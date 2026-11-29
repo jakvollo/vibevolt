@@ -91,17 +91,25 @@ int main(int argc, char** argv) {
   if (renderPng(app, 1200, 680, outDir / "view_xd7_4x4_picker.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // Settings overlay (with quiet v29 version footer) + expandable Changelog view
+  // Settings overlay (with v34 version footer & 2-row theme pack picker) + expandable Changelog view
   app.model().setActiveInstrument("modelv");
   app.setOverlay(VibeVolt::Ui::OverlayKind::Settings);
   if (renderPng(app, 1200, 680, outDir / "view_settings.png")) ++saved;
-  // Click the understated "v33 · CHANGES" button at bottom-right of Settings popover (pop: x=782..1190, y=40..566)
-  app.onMouseDown(1134.0, 547.0, 0, {});
-  app.onMouseUp(1134.0, 547.0, 0, {});
+  // Click "v34 · CHANGES" button at bottom-right of Settings popover (pop: x=782..1190, y=40..596)
+  app.onMouseDown(1131.0, 577.0, 0, {});
+  app.onMouseUp(1131.0, 577.0, 0, {});
   if (renderPng(app, 1200, 680, outDir / "view_settings_changelog.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // v31: Lemons VDS-V 12-pad honeycomb hex kit, 16-pad 4x4 kit, and full-width EXTENDED Deck
+  // v34: D808 Choke Group badges (G1 on CH/OH, G2 on CY)
+  app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
+  app.model().setActiveInstrument("d808");
+  app.model().setInstrumentParam("d808", "chChoke", VibeVolt::Dsp::ParamVal::fromString("g1"));
+  app.model().setInstrumentParam("d808", "ohChoke", VibeVolt::Dsp::ParamVal::fromString("g1"));
+  app.model().setInstrumentParam("d808", "cyChoke", VibeVolt::Dsp::ParamVal::fromString("g2"));
+  if (renderPng(app, 1200, 680, outDir / "view_d808_choke.png")) ++saved;
+
+  // v31/v34: Lemons VDS-V 12-pad honeycomb hex kit, 16-pad 4x4 kit, EXTENDED Deck, and Workshop: 16x China
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.model().setActiveInstrument("vdsv");
   app.model().addVdsVPadFromTemplate("oh");
@@ -122,7 +130,20 @@ int main(int argc, char** argv) {
   app.model().addVdsVPadFromTemplate("kick");
   if (renderPng(app, 1200, 680, outDir / "view_vdsv_16pads.png")) ++saved;
 
-  // FX Rack: TAR + +24dB Boost + 2290 Duck Delaying Delay
+  // Load Workshop: 16x China preset (C4)
+  {
+    const auto& plist = app.model().presetsFor("vdsv");
+    for (int i = 0; i < static_cast<int>(plist.size()); ++i) {
+      if (plist[static_cast<size_t>(i)].name == "Workshop: 16x China") {
+        app.model().loadPreset("vdsv", i);
+        break;
+      }
+    }
+  }
+  if (renderPng(app, 1200, 680, outDir / "view_vdsv_workshop_china.png")) ++saved;
+
+  // FX Rack (MASTER MIX): TAR + +24dB Boost + 2290 Duck Delay + LINK L/R ON
+  app.model().setActiveInstrument("vuno106");
   app.model().setFxParam("global", "driveEnabled", VibeVolt::Dsp::ParamVal::fromBool(true));
   app.model().setFxParam("global", "driveModel", VibeVolt::Dsp::ParamVal::fromString("tar_dist"));
   app.model().setFxParam("global", "driveBoost", VibeVolt::Dsp::ParamVal::fromNumber(24.0));
@@ -131,11 +152,20 @@ int main(int argc, char** argv) {
   app.model().setFxParam("global", "driveMix", VibeVolt::Dsp::ParamVal::fromNumber(1.0));
   app.model().setFxParam("global", "delayEnabled", VibeVolt::Dsp::ParamVal::fromBool(true));
   app.model().setFxParam("global", "delayModel", VibeVolt::Dsp::ParamVal::fromString("duck_2290"));
-  app.model().setFxParam("global", "delayPingPong", VibeVolt::Dsp::ParamVal::fromBool(true));
+  app.model().setFxParam("global", "delayLink", VibeVolt::Dsp::ParamVal::fromBool(true));
+  app.model().setFxParam("global", "delayPingPong", VibeVolt::Dsp::ParamVal::fromBool(false));
+  app.setFxMasterMode(true);
   app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
   if (renderPng(app, 1200, 680, outDir / "view_fx_rack.png")) ++saved;
 
+  // FX Rack (INSTRUMENT mode following active instrument Vuno-106)
+  app.setFxMasterMode(false);
+  app.model().setFxParam("vuno106", "modEnabled", VibeVolt::Dsp::ParamVal::fromBool(true));
+  app.model().setFxParam("vuno106", "reverbEnabled", VibeVolt::Dsp::ParamVal::fromBool(true));
+  if (renderPng(app, 1200, 680, outDir / "view_fx_rack_instrument.png")) ++saved;
+
   // FX Rack: New Bitcrusher 1–16b + +12dB Boost
+  app.setFxMasterMode(true);
   app.model().setFxParam("global", "driveModel", VibeVolt::Dsp::ParamVal::fromString("bitcrusher"));
   app.model().setFxParam("global", "driveBoost", VibeVolt::Dsp::ParamVal::fromNumber(12.0));
   app.model().setFxParam("global", "driveAmount", VibeVolt::Dsp::ParamVal::fromNumber(0.65));
@@ -154,9 +184,21 @@ int main(int argc, char** argv) {
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::SidePanel);
   if (renderPng(app, 1200, 680, outDir / "view_dualdeck_sidebar.png")) ++saved;
 
-  // Scale verification: 75% (900x510) and 150% (1800x1020)
+  // v34: 4 built-in example theme packs
   app.themes().setActiveLayout("theme-a-hardware");
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::TopRetractable);
+  app.model().setActiveInstrument("vuno106");
+  app.themes().setActivePack("builtin-midnight-amber");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_amber.png")) ++saved;
+  app.themes().setActivePack("builtin-nordic-lab");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_nordic.png")) ++saved;
+  app.themes().setActivePack("builtin-phosphor-crt");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_crt.png")) ++saved;
+  app.themes().setActivePack("builtin-synthwave-dusk");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_dusk.png")) ++saved;
+  app.themes().setActivePack("");
+
+  // Scale verification: 75% (900x510) and 150% (1800x1020)
   app.model().setActiveInstrument("carp2600");
   if (renderPng(app, 900, 510, outDir / "scale_75_carp2600.png")) ++saved;
   if (renderPng(app, 1800, 1020, outDir / "scale_150_carp2600.png")) ++saved;

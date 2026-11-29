@@ -104,6 +104,7 @@ public:
   bool delayTimeLSync = false;
   double delayTimeR = 0.5;
   bool delayTimeRSync = false;
+  bool delayLink = false;
   bool delayPingPong = true;
   double delayFeedback = 0.38;
   double delayDamp = 0.55;
@@ -225,6 +226,9 @@ private:
   double dlyWowPhase_ = 0.0;
   double dlyFlutterPhase_ = 0.0;
   double dlyDuckEnv_ = 0.0;
+  double dlyCurSampL_ = 0.0;
+  double dlyCurSampR_ = 0.0;
+  bool dlySlewInit_ = false;
 
   // 4. Reverb state (lazy-allocated buffers)
   std::vector<float> preDelayBufL_;

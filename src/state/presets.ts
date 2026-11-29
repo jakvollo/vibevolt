@@ -10,6 +10,7 @@ export type PresetCategory =
   | 'Arp & Seq'
   | 'SFX & Perc'
   | 'Drum Kits'
+  | 'Workshop'
   | 'User';
 
 export interface PresetModRouteSpec {
@@ -87,6 +88,111 @@ function xdPreset(
     params[`${k}.l4`] = op.l[3];
   });
   return { name, category, author: 'Factory', params };
+}
+
+type VdsVWorkshopPad = {
+  name: string;
+  color: string;
+  Pitch: number;
+  Bend?: number;
+  Decay: number;
+  Tone: number;
+  Balance: number;
+  Click: number;
+  Level?: number;
+  ExtWave: number;
+  ExtHarm: number;
+  ExtShimmer: number;
+  ExtFmDepth?: number;
+  ExtFmRatio?: number;
+  ExtFmDecay?: number;
+  ExtNoiseType?: 'white' | 'pink' | 'banded' | 'grain' | 'metal';
+  ExtNoiseDecay?: number;
+  ExtNoiseHpf?: number;
+  ExtNoiseLpf?: number;
+  ExtTransMode?: 'click' | 'stick' | 'beater' | 'rim' | 'bell' | 'clap';
+  ExtTransTone?: number;
+  ExtTransDecay?: number;
+  ExtFltMode?: 'lpf' | 'bpf' | 'hpf' | 'notch';
+  ExtRes?: number;
+  ExtFltEnv?: number;
+  ExtFltDecay?: number;
+  ExtLowEq?: number;
+  ExtHighEq?: number;
+  ExtDrive?: number;
+  ExtBias?: number;
+  ExtPunch?: number;
+  ExtBitClk?: number;
+  ExtWidth?: number;
+  ExtAttack?: number;
+  ExtDecCurve?: 'exp' | 'punch' | 'gated';
+  ExtVelTimbre?: number;
+  ExtHuman?: number;
+};
+
+const VDSV_ALL_PAD_IDS = [
+  'bd', 'sd', 'lt', 'mt', 'ht', 'hh', 'cy',
+  'p8', 'p9', 'p10', 'p11', 'p12', 'p13', 'p14', 'p15', 'p16',
+] as const;
+
+function vdsvWorkshopPreset(name: string, pads: VdsVWorkshopPad[]): SynthPreset {
+  const params: Record<string, number | string | boolean> = {
+    revision: 'vds7_mod',
+    bpm: 100,
+    shuffle: 0.0,
+    masterVol: 0.9,
+  };
+  const drumPattern: Record<string, boolean[]> = {};
+  for (let i = 0; i < 16; i++) {
+    const id = VDSV_ALL_PAD_IDS[i];
+    const p = pads[i];
+    params[`${id}Active`] = true;
+    params[`${id}IsMetal`] = true;
+    params[`${id}MidiNote`] = 36 + i;
+    params[`${id}Name`] = p.name;
+    params[`${id}Color`] = p.color;
+    params[`${id}Pitch`] = p.Pitch;
+    params[`${id}Bend`] = p.Bend ?? -0.02;
+    params[`${id}Decay`] = p.Decay;
+    params[`${id}Tone`] = p.Tone;
+    params[`${id}Balance`] = p.Balance;
+    params[`${id}Click`] = p.Click;
+    params[`${id}Level`] = p.Level ?? 0.84;
+    params[`pan_${id}`] = 0.0;
+    params[`${id}ExtOn`] = true;
+    params[`${id}ExtWave`] = p.ExtWave;
+    params[`${id}ExtHarm`] = p.ExtHarm;
+    params[`${id}ExtShimmer`] = p.ExtShimmer;
+    params[`${id}ExtFmDepth`] = p.ExtFmDepth ?? 0.10;
+    params[`${id}ExtFmRatio`] = p.ExtFmRatio ?? 0.28;
+    params[`${id}ExtFmDecay`] = p.ExtFmDecay ?? 0.18;
+    params[`${id}ExtNoiseType`] = p.ExtNoiseType ?? 'white';
+    params[`${id}ExtNoiseDecay`] = p.ExtNoiseDecay ?? Math.max(0.14, p.Decay * 0.90);
+    params[`${id}ExtNoiseHpf`] = p.ExtNoiseHpf ?? 0.70;
+    params[`${id}ExtNoiseLpf`] = p.ExtNoiseLpf ?? 0.95;
+    params[`${id}ExtTransMode`] = p.ExtTransMode ?? 'stick';
+    params[`${id}ExtTransTone`] = p.ExtTransTone ?? 0.72;
+    params[`${id}ExtTransDecay`] = p.ExtTransDecay ?? 0.22;
+    params[`${id}ExtFltMode`] = p.ExtFltMode ?? 'lpf';
+    params[`${id}ExtRes`] = p.ExtRes ?? 0.08;
+    params[`${id}ExtFltEnv`] = p.ExtFltEnv ?? 0.20;
+    params[`${id}ExtFltDecay`] = p.ExtFltDecay ?? 0.30;
+    params[`${id}ExtLowEq`] = p.ExtLowEq ?? 0.0;
+    params[`${id}ExtHighEq`] = p.ExtHighEq ?? 0.16;
+    params[`${id}ExtDrive`] = p.ExtDrive ?? 0.0;
+    params[`${id}ExtBias`] = p.ExtBias ?? 0.0;
+    params[`${id}ExtPunch`] = p.ExtPunch ?? 0.0;
+    params[`${id}ExtBitClk`] = p.ExtBitClk ?? 0.0;
+    params[`${id}ExtWidth`] = p.ExtWidth ?? 0.45;
+    params[`${id}ExtChoke`] = 'g1';
+    params[`${id}ExtAttack`] = p.ExtAttack ?? 0.0;
+    params[`${id}ExtDecCurve`] = p.ExtDecCurve ?? 'exp';
+    params[`${id}ExtVelTimbre`] = p.ExtVelTimbre ?? 0.45;
+    params[`${id}ExtHuman`] = p.ExtHuman ?? 0.16;
+    const steps = Array.from({ length: 16 }, (_, s) => s === i);
+    drumPattern[id] = steps;
+  }
+  return { name, category: 'Workshop', author: 'VibeVolt Workshop', params, drumPattern };
 }
 
 export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
@@ -2899,5 +3005,96 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         hh: grid('x.x.x.x.x.x.x.x.'),
       },
     },
+    // --- C4: 5x16 Cymbal Audition Workshop Kits (MIDI C2..D#3, Choke G1 for clean A/B) ---
+    vdsvWorkshopPreset('Workshop: 16x Ride', [
+      { name: '01 JAZZ',   color: '#EAB308', Pitch: 0.48, Decay: 0.66, Tone: 0.78, Balance: 0.24, Click: 0.44, ExtWave: 0.66, ExtHarm: 0.28, ExtShimmer: 0.26, ExtFmDepth: 0.04, ExtTransMode: 'stick', ExtTransTone: 0.56, ExtTransDecay: 0.18, ExtHighEq: 0.06, ExtLowEq: 0.08, ExtWidth: 0.36 },
+      { name: '02 PING',   color: '#FACC15', Pitch: 0.68, Decay: 0.58, Tone: 0.88, Balance: 0.20, Click: 0.68, ExtWave: 0.68, ExtHarm: 0.26, ExtShimmer: 0.18, ExtFmDepth: 0.06, ExtTransMode: 'bell',  ExtTransTone: 0.76, ExtTransDecay: 0.28, ExtHighEq: 0.24, ExtWidth: 0.30 },
+      { name: '03 BELL',   color: '#F59E0B', Pitch: 0.72, Decay: 0.64, Tone: 0.86, Balance: 0.14, Click: 0.86, ExtWave: 0.68, ExtHarm: 0.24, ExtShimmer: 0.16, ExtFmDepth: 0.08, ExtTransMode: 'bell',  ExtTransTone: 0.82, ExtTransDecay: 0.52, ExtHighEq: 0.22, ExtWidth: 0.26 },
+      { name: '04 DRY',    color: '#D97706', Pitch: 0.54, Decay: 0.38, Tone: 0.74, Balance: 0.18, Click: 0.62, ExtWave: 0.66, ExtHarm: 0.22, ExtShimmer: 0.10, ExtFmDepth: 0.04, ExtTransMode: 'stick', ExtTransTone: 0.68, ExtTransDecay: 0.14, ExtNoiseDecay: 0.30, ExtHighEq: 0.10, ExtWidth: 0.20 },
+      { name: '05 WASH',   color: '#FBBF24', Pitch: 0.52, Decay: 0.82, Tone: 0.84, Balance: 0.38, Click: 0.42, ExtWave: 0.70, ExtHarm: 0.46, ExtShimmer: 0.42, ExtFmDepth: 0.10, ExtTransMode: 'stick', ExtTransTone: 0.60, ExtTransDecay: 0.24, ExtNoiseDecay: 0.76, ExtHighEq: 0.14, ExtWidth: 0.62 },
+      { name: '06 FLAT',   color: '#EAB308', Pitch: 0.64, Decay: 0.50, Tone: 0.82, Balance: 0.32, Click: 0.52, ExtWave: 0.65, ExtHarm: 0.30, ExtShimmer: 0.20, ExtFmDepth: 0.02, ExtTransMode: 'stick', ExtTransTone: 0.74, ExtTransDecay: 0.12, ExtHighEq: 0.18, ExtWidth: 0.32 },
+      { name: '07 SIZZLE', color: '#FDE047', Pitch: 0.56, Decay: 0.78, Tone: 0.86, Balance: 0.46, Click: 0.46, ExtWave: 0.67, ExtHarm: 0.36, ExtShimmer: 0.48, ExtFmDepth: 0.06, ExtNoiseType: 'grain', ExtNoiseDecay: 0.82, ExtNoiseHpf: 0.76, ExtTransMode: 'stick', ExtTransTone: 0.64, ExtWidth: 0.54 },
+      { name: '08 DARK',   color: '#B45309', Pitch: 0.38, Decay: 0.68, Tone: 0.70, Balance: 0.28, Click: 0.48, ExtWave: 0.64, ExtHarm: 0.34, ExtShimmer: 0.24, ExtFmDepth: 0.08, ExtTransMode: 'bell',  ExtTransTone: 0.50, ExtTransDecay: 0.30, ExtLowEq: 0.16, ExtHighEq: -0.06, ExtWidth: 0.44 },
+      { name: '09 HEAVY',  color: '#F59E0B', Pitch: 0.74, Decay: 0.62, Tone: 0.90, Balance: 0.22, Click: 0.76, ExtWave: 0.72, ExtHarm: 0.30, ExtShimmer: 0.22, ExtFmDepth: 0.12, ExtTransMode: 'bell',  ExtTransTone: 0.80, ExtTransDecay: 0.40, ExtPunch: 0.18, ExtHighEq: 0.28, ExtWidth: 0.34 },
+      { name: '10 SWEET',  color: '#FACC15', Pitch: 0.58, Decay: 0.66, Tone: 0.84, Balance: 0.30, Click: 0.54, ExtWave: 0.67, ExtHarm: 0.34, ExtShimmer: 0.26, ExtFmDepth: 0.06, ExtTransMode: 'bell',  ExtTransTone: 0.66, ExtTransDecay: 0.32, ExtHighEq: 0.16, ExtWidth: 0.40 },
+      { name: '11 VINT80', color: '#CA8A04', Pitch: 0.60, Decay: 0.64, Tone: 0.82, Balance: 0.34, Click: 0.58, ExtWave: 0.44, ExtHarm: 0.40, ExtShimmer: 0.22, ExtFmDepth: 0.10, ExtNoiseType: 'metal', ExtTransMode: 'bell',  ExtTransTone: 0.68, ExtTransDecay: 0.30, ExtWidth: 0.32 },
+      { name: '12 CRASHRD',color: '#EAB308', Pitch: 0.46, Decay: 0.76, Tone: 0.86, Balance: 0.40, Click: 0.54, ExtWave: 0.70, ExtHarm: 0.50, ExtShimmer: 0.38, ExtFmDepth: 0.16, ExtTransMode: 'stick', ExtTransTone: 0.70, ExtTransDecay: 0.24, ExtDrive: 0.06, ExtWidth: 0.64 },
+      { name: '13 BRIGHT', color: '#FEF08A', Pitch: 0.78, Decay: 0.60, Tone: 0.94, Balance: 0.26, Click: 0.64, ExtWave: 0.74, ExtHarm: 0.38, ExtShimmer: 0.30, ExtFmDepth: 0.06, ExtNoiseHpf: 0.80, ExtTransMode: 'bell',  ExtTransTone: 0.84, ExtTransDecay: 0.28, ExtHighEq: 0.34, ExtWidth: 0.42 },
+      { name: '14 LOFI',   color: '#A16207', Pitch: 0.58, Decay: 0.54, Tone: 0.76, Balance: 0.30, Click: 0.56, ExtWave: 0.66, ExtHarm: 0.32, ExtShimmer: 0.18, ExtFmDepth: 0.05, ExtTransMode: 'bell',  ExtTransTone: 0.64, ExtBitClk: 0.38, ExtDrive: 0.10, ExtHighEq: -0.10, ExtWidth: 0.22 },
+      { name: '15 TRASH',  color: '#D97706', Pitch: 0.44, Decay: 0.58, Tone: 0.80, Balance: 0.42, Click: 0.56, ExtWave: 0.86, ExtHarm: 0.52, ExtShimmer: 0.32, ExtFmDepth: 0.14, ExtNoiseType: 'banded', ExtNoiseHpf: 0.58, ExtTransMode: 'stick', ExtDrive: 0.10, ExtWidth: 0.56 },
+      { name: '16 STUDIO', color: '#FDE047', Pitch: 0.62, Decay: 0.64, Tone: 0.86, Balance: 0.28, Click: 0.58, ExtWave: 0.67, ExtHarm: 0.32, ExtShimmer: 0.22, ExtFmDepth: 0.06, ExtFmDecay: 0.14, ExtNoiseDecay: 0.56, ExtNoiseHpf: 0.72, ExtNoiseLpf: 0.92, ExtTransMode: 'bell', ExtTransTone: 0.68, ExtTransDecay: 0.34, ExtRes: 0.06, ExtFltEnv: 0.16, ExtHighEq: 0.18, ExtWidth: 0.38 },
+    ]),
+    vdsvWorkshopPreset('Workshop: 16x Splash', [
+      { name: '01 TINY 6"',color: '#7DD3FC', Pitch: 0.94, Decay: 0.14, Tone: 0.96, Balance: 0.44, Click: 0.58, ExtWave: 0.68, ExtHarm: 0.40, ExtShimmer: 0.26, ExtFmDepth: 0.12, ExtNoiseHpf: 0.84, ExtNoiseDecay: 0.14, ExtTransTone: 0.88, ExtTransDecay: 0.10, ExtHighEq: 0.34, ExtPunch: 0.22, ExtWidth: 0.44 },
+      { name: '02 FAST 8"',color: '#38BDF8', Pitch: 0.86, Decay: 0.20, Tone: 0.94, Balance: 0.48, Click: 0.54, ExtWave: 0.67, ExtHarm: 0.44, ExtShimmer: 0.28, ExtFmDepth: 0.14, ExtNoiseHpf: 0.80, ExtNoiseDecay: 0.20, ExtTransTone: 0.84, ExtTransDecay: 0.12, ExtHighEq: 0.30, ExtPunch: 0.20, ExtWidth: 0.50 },
+      { name: '03 MED 10"',color: '#0EA5E9', Pitch: 0.76, Decay: 0.26, Tone: 0.90, Balance: 0.46, Click: 0.50, ExtWave: 0.68, ExtHarm: 0.46, ExtShimmer: 0.30, ExtFmDepth: 0.14, ExtNoiseHpf: 0.74, ExtNoiseDecay: 0.26, ExtTransTone: 0.78, ExtTransDecay: 0.16, ExtHighEq: 0.24, ExtWidth: 0.54 },
+      { name: '04 BIG 12"',color: '#0284C7', Pitch: 0.66, Decay: 0.34, Tone: 0.88, Balance: 0.44, Click: 0.48, ExtWave: 0.70, ExtHarm: 0.50, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtNoiseHpf: 0.70, ExtNoiseDecay: 0.34, ExtTransTone: 0.74, ExtTransDecay: 0.18, ExtHighEq: 0.20, ExtWidth: 0.60 },
+      { name: '05 DRY',    color: '#0369A1', Pitch: 0.80, Decay: 0.16, Tone: 0.84, Balance: 0.36, Click: 0.60, ExtWave: 0.66, ExtHarm: 0.32, ExtShimmer: 0.14, ExtFmDepth: 0.08, ExtNoiseHpf: 0.76, ExtNoiseDecay: 0.14, ExtTransTone: 0.78, ExtTransDecay: 0.12, ExtDecCurve: 'punch', ExtPunch: 0.28, ExtWidth: 0.28 },
+      { name: '06 GLASSY', color: '#BAE6FD', Pitch: 0.90, Decay: 0.24, Tone: 0.98, Balance: 0.50, Click: 0.52, ExtWave: 0.74, ExtHarm: 0.48, ExtShimmer: 0.38, ExtFmDepth: 0.10, ExtNoiseHpf: 0.84, ExtNoiseDecay: 0.24, ExtTransTone: 0.90, ExtHighEq: 0.40, ExtWidth: 0.58 },
+      { name: '07 DARK',   color: '#075985', Pitch: 0.62, Decay: 0.24, Tone: 0.78, Balance: 0.42, Click: 0.46, ExtWave: 0.64, ExtHarm: 0.44, ExtShimmer: 0.24, ExtFmDepth: 0.12, ExtNoiseHpf: 0.64, ExtNoiseDecay: 0.24, ExtTransTone: 0.62, ExtLowEq: 0.12, ExtHighEq: 0.04, ExtWidth: 0.48 },
+      { name: '08 TRASH',  color: '#06B6D4', Pitch: 0.74, Decay: 0.22, Tone: 0.88, Balance: 0.54, Click: 0.58, ExtWave: 0.94, ExtHarm: 0.56, ExtShimmer: 0.30, ExtFmDepth: 0.18, ExtNoiseType: 'banded', ExtNoiseHpf: 0.62, ExtNoiseDecay: 0.22, ExtDrive: 0.12, ExtPunch: 0.24, ExtWidth: 0.58 },
+      { name: '09 CHOKED', color: '#22D3EE', Pitch: 0.82, Decay: 0.13, Tone: 0.92, Balance: 0.50, Click: 0.64, ExtWave: 0.68, ExtHarm: 0.42, ExtShimmer: 0.20, ExtFmDepth: 0.12, ExtNoiseHpf: 0.78, ExtNoiseDecay: 0.12, ExtDecCurve: 'gated', ExtPunch: 0.36, ExtWidth: 0.42 },
+      { name: '10 BELL',   color: '#38BDF8', Pitch: 0.88, Decay: 0.28, Tone: 0.92, Balance: 0.26, Click: 0.74, ExtWave: 0.68, ExtHarm: 0.34, ExtShimmer: 0.22, ExtFmDepth: 0.10, ExtTransMode: 'bell', ExtTransTone: 0.86, ExtTransDecay: 0.28, ExtHighEq: 0.26, ExtWidth: 0.38 },
+      { name: '11 AIRY',   color: '#67E8F9', Pitch: 0.84, Decay: 0.28, Tone: 0.96, Balance: 0.64, Click: 0.44, ExtWave: 0.68, ExtHarm: 0.42, ExtShimmer: 0.36, ExtFmDepth: 0.08, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.30, ExtHighEq: 0.36, ExtWidth: 0.66 },
+      { name: '12 SYNTH',  color: '#0891B2', Pitch: 0.82, Decay: 0.22, Tone: 0.90, Balance: 0.42, Click: 0.54, ExtWave: 0.40, ExtHarm: 0.44, ExtShimmer: 0.26, ExtFmDepth: 0.16, ExtNoiseType: 'metal', ExtNoiseHpf: 0.74, ExtHighEq: 0.24, ExtWidth: 0.46 },
+      { name: '13 STACK',  color: '#0E7490', Pitch: 0.78, Decay: 0.12, Tone: 0.86, Balance: 0.56, Click: 0.72, ExtWave: 0.88, ExtHarm: 0.54, ExtShimmer: 0.16, ExtFmDepth: 0.20, ExtNoiseType: 'banded', ExtNoiseHpf: 0.66, ExtNoiseDecay: 0.11, ExtDecCurve: 'punch', ExtPunch: 0.42, ExtWidth: 0.36 },
+      { name: '14 CRISP',  color: '#7DD3FC', Pitch: 0.86, Decay: 0.20, Tone: 0.96, Balance: 0.46, Click: 0.60, ExtWave: 0.70, ExtHarm: 0.46, ExtShimmer: 0.30, ExtFmDepth: 0.12, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.18, ExtHighEq: 0.38, ExtLowEq: -0.18, ExtWidth: 0.52 },
+      { name: '15 WARM',   color: '#38BDF8', Pitch: 0.70, Decay: 0.24, Tone: 0.82, Balance: 0.40, Click: 0.48, ExtWave: 0.66, ExtHarm: 0.40, ExtShimmer: 0.24, ExtFmDepth: 0.10, ExtNoiseType: 'pink', ExtNoiseHpf: 0.68, ExtNoiseDecay: 0.24, ExtHighEq: 0.10, ExtWidth: 0.46 },
+      { name: '16 STUDIO', color: '#BAE6FD', Pitch: 0.84, Decay: 0.22, Tone: 0.94, Balance: 0.48, Click: 0.52, ExtWave: 0.67, ExtHarm: 0.44, ExtShimmer: 0.28, ExtFmDepth: 0.14, ExtFmRatio: 0.34, ExtFmDecay: 0.10, ExtNoiseDecay: 0.22, ExtNoiseHpf: 0.78, ExtNoiseLpf: 0.98, ExtTransTone: 0.82, ExtTransDecay: 0.14, ExtRes: 0.06, ExtFltEnv: 0.22, ExtFltDecay: 0.16, ExtHighEq: 0.30, ExtPunch: 0.18, ExtWidth: 0.52 },
+    ]),
+    vdsvWorkshopPreset('Workshop: 16x China', [
+      { name: '01 RAW',    color: '#F43F5E', Pitch: 0.36, Bend: -0.06, Decay: 0.42, Tone: 0.82, Balance: 0.48, Click: 0.62, ExtWave: 0.98, ExtHarm: 0.62, ExtShimmer: 0.32, ExtFmDepth: 0.18, ExtFmRatio: 0.24, ExtNoiseType: 'banded', ExtNoiseHpf: 0.48, ExtNoiseLpf: 0.84, ExtRes: 0.18, ExtDrive: 0.12, ExtPunch: 0.30, ExtDecCurve: 'punch', ExtWidth: 0.62 },
+      { name: '02 FAST',   color: '#FB7185', Pitch: 0.44, Bend: -0.05, Decay: 0.28, Tone: 0.86, Balance: 0.52, Click: 0.68, ExtWave: 0.98, ExtHarm: 0.56, ExtShimmer: 0.26, ExtFmDepth: 0.16, ExtFmRatio: 0.26, ExtNoiseType: 'banded', ExtNoiseHpf: 0.54, ExtNoiseDecay: 0.26, ExtRes: 0.16, ExtDrive: 0.14, ExtPunch: 0.38, ExtDecCurve: 'punch', ExtWidth: 0.58 },
+      { name: '03 TRASH',  color: '#E11D48', Pitch: 0.32, Bend: -0.07, Decay: 0.50, Tone: 0.84, Balance: 0.56, Click: 0.60, ExtWave: 1.00, ExtHarm: 0.72, ExtShimmer: 0.42, ExtFmDepth: 0.24, ExtFmRatio: 0.22, ExtNoiseType: 'banded', ExtNoiseHpf: 0.44, ExtNoiseLpf: 0.88, ExtRes: 0.20, ExtDrive: 0.18, ExtBias: 0.14, ExtPunch: 0.28, ExtWidth: 0.68 },
+      { name: '04 DARK',   color: '#BE123C', Pitch: 0.24, Bend: -0.06, Decay: 0.58, Tone: 0.74, Balance: 0.44, Click: 0.54, ExtWave: 0.96, ExtHarm: 0.54, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtFmRatio: 0.20, ExtNoiseType: 'pink',   ExtNoiseHpf: 0.40, ExtNoiseLpf: 0.78, ExtLowEq: 0.12, ExtHighEq: 0.04, ExtDrive: 0.08, ExtWidth: 0.66 },
+      { name: '05 BRIGHT', color: '#FDA4AF', Pitch: 0.52, Bend: -0.04, Decay: 0.46, Tone: 0.92, Balance: 0.48, Click: 0.64, ExtWave: 0.96, ExtHarm: 0.58, ExtShimmer: 0.38, ExtFmDepth: 0.14, ExtFmRatio: 0.28, ExtNoiseType: 'white',  ExtNoiseHpf: 0.60, ExtNoiseLpf: 0.94, ExtHighEq: 0.26, ExtDrive: 0.08, ExtPunch: 0.22, ExtWidth: 0.64 },
+      { name: '06 MINI',   color: '#FB7185', Pitch: 0.66, Bend: -0.04, Decay: 0.24, Tone: 0.90, Balance: 0.50, Click: 0.66, ExtWave: 0.98, ExtHarm: 0.52, ExtShimmer: 0.24, ExtFmDepth: 0.16, ExtFmRatio: 0.32, ExtNoiseType: 'banded', ExtNoiseHpf: 0.64, ExtNoiseDecay: 0.22, ExtHighEq: 0.24, ExtPunch: 0.32, ExtDecCurve: 'punch', ExtWidth: 0.50 },
+      { name: '07 SWISH',  color: '#F43F5E', Pitch: 0.40, Bend: -0.03, Decay: 0.76, Tone: 0.82, Balance: 0.50, Click: 0.46, ExtWave: 0.92, ExtHarm: 0.50, ExtShimmer: 0.52, ExtFmDepth: 0.12, ExtFmRatio: 0.24, ExtNoiseType: 'grain',  ExtNoiseHpf: 0.52, ExtNoiseDecay: 0.78, ExtRes: 0.12, ExtWidth: 0.72 },
+      { name: '08 GATED',  color: '#E11D48', Pitch: 0.38, Bend: -0.05, Decay: 0.30, Tone: 0.86, Balance: 0.54, Click: 0.70, ExtWave: 0.98, ExtHarm: 0.62, ExtShimmer: 0.28, ExtFmDepth: 0.18, ExtNoiseType: 'banded', ExtNoiseHpf: 0.50, ExtNoiseDecay: 0.28, ExtDrive: 0.16, ExtPunch: 0.40, ExtDecCurve: 'gated', ExtWidth: 0.60 },
+      { name: '09 PANG',   color: '#9F1239', Pitch: 0.46, Bend: -0.04, Decay: 0.54, Tone: 0.80, Balance: 0.36, Click: 0.62, ExtWave: 0.90, ExtHarm: 0.48, ExtShimmer: 0.30, ExtFmDepth: 0.14, ExtTransMode: 'bell', ExtTransTone: 0.64, ExtTransDecay: 0.32, ExtRes: 0.22, ExtWidth: 0.52 },
+      { name: '10 STACK',  color: '#881337', Pitch: 0.50, Bend: -0.04, Decay: 0.16, Tone: 0.86, Balance: 0.60, Click: 0.74, ExtWave: 1.00, ExtHarm: 0.64, ExtShimmer: 0.18, ExtFmDepth: 0.22, ExtNoiseType: 'banded', ExtNoiseHpf: 0.56, ExtNoiseDecay: 0.15, ExtDrive: 0.16, ExtPunch: 0.44, ExtDecCurve: 'punch', ExtWidth: 0.44 },
+      { name: '11 GONG',   color: '#BE123C', Pitch: 0.18, Bend: -0.08, Decay: 0.88, Tone: 0.70, Balance: 0.38, Click: 0.34, ExtWave: 0.96, ExtHarm: 0.60, ExtShimmer: 0.48, ExtFmDepth: 0.20, ExtAttack: 0.18, ExtNoiseType: 'pink', ExtNoiseHpf: 0.34, ExtNoiseDecay: 0.82, ExtLowEq: 0.22, ExtWidth: 0.80 },
+      { name: '12 CRUNCH', color: '#E11D48', Pitch: 0.36, Bend: -0.06, Decay: 0.40, Tone: 0.84, Balance: 0.52, Click: 0.66, ExtWave: 0.98, ExtHarm: 0.66, ExtShimmer: 0.32, ExtFmDepth: 0.20, ExtNoiseType: 'banded', ExtNoiseHpf: 0.48, ExtDrive: 0.28, ExtBias: 0.22, ExtPunch: 0.30, ExtWidth: 0.62 },
+      { name: '13 AIRY',   color: '#FDA4AF', Pitch: 0.42, Bend: -0.04, Decay: 0.56, Tone: 0.90, Balance: 0.60, Click: 0.54, ExtWave: 0.94, ExtHarm: 0.52, ExtShimmer: 0.44, ExtFmDepth: 0.14, ExtNoiseType: 'white',  ExtNoiseHpf: 0.56, ExtNoiseLpf: 0.96, ExtHighEq: 0.24, ExtWidth: 0.78 },
+      { name: '14 DRY',    color: '#9F1239', Pitch: 0.40, Bend: -0.05, Decay: 0.26, Tone: 0.78, Balance: 0.44, Click: 0.64, ExtWave: 0.98, ExtHarm: 0.50, ExtShimmer: 0.16, ExtFmDepth: 0.12, ExtNoiseType: 'banded', ExtNoiseHpf: 0.52, ExtNoiseDecay: 0.24, ExtRes: 0.14, ExtPunch: 0.32, ExtWidth: 0.36 },
+      { name: '15 HYBRID', color: '#FB7185', Pitch: 0.42, Bend: -0.04, Decay: 0.54, Tone: 0.88, Balance: 0.44, Click: 0.58, ExtWave: 0.84, ExtHarm: 0.56, ExtShimmer: 0.38, ExtFmDepth: 0.16, ExtNoiseType: 'white',  ExtNoiseHpf: 0.58, ExtNoiseLpf: 0.92, ExtHighEq: 0.18, ExtDrive: 0.08, ExtWidth: 0.68 },
+      { name: '16 STUDIO', color: '#FECDD3', Pitch: 0.38, Bend: -0.05, Decay: 0.44, Tone: 0.84, Balance: 0.46, Click: 0.60, ExtWave: 0.98, ExtHarm: 0.58, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtFmRatio: 0.24, ExtFmDecay: 0.18, ExtNoiseType: 'banded', ExtNoiseDecay: 0.42, ExtNoiseHpf: 0.50, ExtNoiseLpf: 0.86, ExtTransTone: 0.64, ExtTransDecay: 0.20, ExtRes: 0.16, ExtFltEnv: 0.28, ExtFltDecay: 0.26, ExtLowEq: -0.10, ExtHighEq: 0.14, ExtDrive: 0.10, ExtBias: 0.08, ExtPunch: 0.28, ExtDecCurve: 'punch', ExtWidth: 0.64 },
+    ]),
+    vdsvWorkshopPreset('Workshop: 16x Crash', [
+      { name: '01 THIN16', color: '#C084FC', Pitch: 0.56, Decay: 0.66, Tone: 0.92, Balance: 0.44, Click: 0.54, ExtWave: 0.68, ExtHarm: 0.50, ExtShimmer: 0.40, ExtFmDepth: 0.18, ExtNoiseHpf: 0.68, ExtHighEq: 0.24, ExtWidth: 0.68 },
+      { name: '02 MED18',  color: '#A855F7', Pitch: 0.44, Decay: 0.80, Tone: 0.90, Balance: 0.40, Click: 0.54, ExtWave: 0.70, ExtHarm: 0.54, ExtShimmer: 0.44, ExtFmDepth: 0.20, ExtNoiseHpf: 0.64, ExtHighEq: 0.20, ExtWidth: 0.74 },
+      { name: '03 DARK',   color: '#7E22CE', Pitch: 0.32, Decay: 0.82, Tone: 0.78, Balance: 0.38, Click: 0.48, ExtWave: 0.64, ExtHarm: 0.52, ExtShimmer: 0.38, ExtFmDepth: 0.16, ExtNoiseType: 'pink', ExtNoiseHpf: 0.56, ExtLowEq: 0.14, ExtHighEq: 0.04, ExtWidth: 0.72 },
+      { name: '04 BRIGHT', color: '#E9D5FF', Pitch: 0.62, Decay: 0.76, Tone: 0.96, Balance: 0.44, Click: 0.58, ExtWave: 0.74, ExtHarm: 0.56, ExtShimmer: 0.46, ExtFmDepth: 0.18, ExtNoiseHpf: 0.74, ExtHighEq: 0.34, ExtWidth: 0.74 },
+      { name: '05 FAST',   color: '#A855F7', Pitch: 0.58, Decay: 0.46, Tone: 0.92, Balance: 0.46, Click: 0.60, ExtWave: 0.68, ExtHarm: 0.48, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtNoiseHpf: 0.70, ExtPunch: 0.24, ExtDecCurve: 'punch', ExtWidth: 0.64 },
+      { name: '06 ROCK',   color: '#9333EA', Pitch: 0.42, Decay: 0.86, Tone: 0.90, Balance: 0.42, Click: 0.64, ExtWave: 0.72, ExtHarm: 0.58, ExtShimmer: 0.46, ExtFmDepth: 0.22, ExtNoiseHpf: 0.62, ExtDrive: 0.10, ExtPunch: 0.18, ExtWidth: 0.76 },
+      { name: '07 EXPLOS', color: '#C084FC', Pitch: 0.48, Decay: 0.74, Tone: 0.94, Balance: 0.52, Click: 0.66, ExtWave: 0.72, ExtHarm: 0.62, ExtShimmer: 0.48, ExtFmDepth: 0.24, ExtNoiseHpf: 0.66, ExtDrive: 0.14, ExtPunch: 0.30, ExtWidth: 0.82 },
+      { name: '08 WARM',   color: '#6B21A8', Pitch: 0.38, Decay: 0.78, Tone: 0.82, Balance: 0.36, Click: 0.46, ExtWave: 0.65, ExtHarm: 0.46, ExtShimmer: 0.36, ExtFmDepth: 0.14, ExtNoiseType: 'pink', ExtNoiseHpf: 0.60, ExtHighEq: 0.10, ExtWidth: 0.68 },
+      { name: '09 TRASH',  color: '#A855F7', Pitch: 0.40, Decay: 0.62, Tone: 0.86, Balance: 0.50, Click: 0.60, ExtWave: 0.88, ExtHarm: 0.60, ExtShimmer: 0.40, ExtFmDepth: 0.20, ExtNoiseType: 'banded', ExtNoiseHpf: 0.56, ExtDrive: 0.12, ExtWidth: 0.74 },
+      { name: '10 SWELL',  color: '#D8B4FE', Pitch: 0.44, Decay: 0.88, Tone: 0.88, Balance: 0.44, Click: 0.22, ExtWave: 0.68, ExtHarm: 0.52, ExtShimmer: 0.52, ExtFmDepth: 0.12, ExtAttack: 0.28, ExtNoiseHpf: 0.64, ExtWidth: 0.86 },
+      { name: '11 VINT80', color: '#7E22CE', Pitch: 0.48, Decay: 0.76, Tone: 0.86, Balance: 0.40, Click: 0.54, ExtWave: 0.44, ExtHarm: 0.50, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtNoiseType: 'metal', ExtNoiseHpf: 0.66, ExtWidth: 0.58 },
+      { name: '12 DRY',    color: '#581C87', Pitch: 0.46, Decay: 0.48, Tone: 0.82, Balance: 0.34, Click: 0.58, ExtWave: 0.66, ExtHarm: 0.40, ExtShimmer: 0.22, ExtFmDepth: 0.12, ExtNoiseHpf: 0.64, ExtNoiseDecay: 0.40, ExtWidth: 0.46 },
+      { name: '13 WIDE',   color: '#C084FC', Pitch: 0.50, Decay: 0.84, Tone: 0.92, Balance: 0.46, Click: 0.52, ExtWave: 0.70, ExtHarm: 0.54, ExtShimmer: 0.48, ExtFmDepth: 0.18, ExtNoiseHpf: 0.68, ExtHighEq: 0.24, ExtWidth: 0.94 },
+      { name: '14 HEAVY',  color: '#9333EA', Pitch: 0.36, Decay: 0.88, Tone: 0.86, Balance: 0.38, Click: 0.68, ExtWave: 0.72, ExtHarm: 0.56, ExtShimmer: 0.42, ExtFmDepth: 0.20, ExtTransMode: 'bell', ExtTransTone: 0.70, ExtDrive: 0.08, ExtWidth: 0.70 },
+      { name: '15 LOFI',   color: '#6B21A8', Pitch: 0.48, Decay: 0.68, Tone: 0.80, Balance: 0.42, Click: 0.54, ExtWave: 0.68, ExtHarm: 0.48, ExtShimmer: 0.30, ExtFmDepth: 0.14, ExtBitClk: 0.34, ExtDrive: 0.10, ExtWidth: 0.42 },
+      { name: '16 STUDIO', color: '#E9D5FF', Pitch: 0.44, Bend: -0.03, Decay: 0.82, Tone: 0.90, Balance: 0.38, Click: 0.54, ExtWave: 0.70, ExtHarm: 0.54, ExtShimmer: 0.44, ExtFmDepth: 0.20, ExtFmRatio: 0.29, ExtFmDecay: 0.22, ExtNoiseDecay: 0.76, ExtNoiseHpf: 0.64, ExtNoiseLpf: 0.96, ExtTransTone: 0.72, ExtTransDecay: 0.24, ExtRes: 0.09, ExtFltEnv: 0.24, ExtFltDecay: 0.44, ExtHighEq: 0.20, ExtDrive: 0.06, ExtWidth: 0.74 },
+    ]),
+    vdsvWorkshopPreset('Workshop: 16x Open HH', [
+      { name: '01 CRISP',  color: '#E2E8F0', Pitch: 0.66, Bend: 0.02, Decay: 0.58, Tone: 0.92, Balance: 0.42, Click: 0.52, ExtWave: 0.44, ExtHarm: 0.38, ExtShimmer: 0.28, ExtFmDepth: 0.08, ExtNoiseHpf: 0.82, ExtHighEq: 0.26, ExtWidth: 0.34 },
+      { name: '02 SIZZLE', color: '#CBD5E1', Pitch: 0.60, Bend: 0.02, Decay: 0.72, Tone: 0.90, Balance: 0.54, Click: 0.44, ExtWave: 0.66, ExtHarm: 0.42, ExtShimmer: 0.42, ExtFmDepth: 0.10, ExtNoiseType: 'grain', ExtNoiseHpf: 0.80, ExtNoiseDecay: 0.72, ExtHighEq: 0.22, ExtWidth: 0.44 },
+      { name: '03 TIGHT',  color: '#94A3B8', Pitch: 0.64, Bend: 0.02, Decay: 0.34, Tone: 0.88, Balance: 0.38, Click: 0.56, ExtWave: 0.42, ExtHarm: 0.34, ExtShimmer: 0.20, ExtFmDepth: 0.06, ExtNoiseHpf: 0.80, ExtNoiseDecay: 0.32, ExtPunch: 0.20, ExtWidth: 0.24 },
+      { name: '04 LOOSE',  color: '#CBD5E1', Pitch: 0.54, Bend: 0.00, Decay: 0.68, Tone: 0.84, Balance: 0.48, Click: 0.46, ExtWave: 0.66, ExtHarm: 0.44, ExtShimmer: 0.34, ExtFmDepth: 0.12, ExtNoiseHpf: 0.74, ExtNoiseDecay: 0.66, ExtWidth: 0.42 },
+      { name: '05 DARK',   color: '#64748B', Pitch: 0.44, Bend: -0.02, Decay: 0.60, Tone: 0.76, Balance: 0.40, Click: 0.44, ExtWave: 0.64, ExtHarm: 0.36, ExtShimmer: 0.24, ExtFmDepth: 0.08, ExtNoiseType: 'pink', ExtNoiseHpf: 0.68, ExtHighEq: 0.02, ExtWidth: 0.32 },
+      { name: '06 BRIGHT', color: '#F8FAFC', Pitch: 0.76, Bend: 0.03, Decay: 0.62, Tone: 0.96, Balance: 0.46, Click: 0.54, ExtWave: 0.70, ExtHarm: 0.42, ExtShimmer: 0.34, ExtFmDepth: 0.08, ExtNoiseHpf: 0.86, ExtHighEq: 0.36, ExtWidth: 0.38 },
+      { name: '07 808ISH', color: '#F59E0B', Pitch: 0.56, Bend: 0.00, Decay: 0.56, Tone: 0.88, Balance: 0.26, Click: 0.38, ExtWave: 0.36, ExtHarm: 0.30, ExtShimmer: 0.14, ExtFmDepth: 0.04, ExtNoiseType: 'metal', ExtNoiseHpf: 0.84, ExtRes: 0.16, ExtWidth: 0.20 },
+      { name: '08 909ISH', color: '#38BDF8', Pitch: 0.62, Bend: 0.02, Decay: 0.60, Tone: 0.90, Balance: 0.52, Click: 0.58, ExtWave: 0.44, ExtHarm: 0.44, ExtShimmer: 0.30, ExtFmDepth: 0.12, ExtNoiseType: 'white', ExtNoiseHpf: 0.78, ExtBitClk: 0.22, ExtHighEq: 0.24, ExtWidth: 0.30 },
+      { name: '09 ROCK',   color: '#94A3B8', Pitch: 0.52, Bend: 0.00, Decay: 0.66, Tone: 0.86, Balance: 0.46, Click: 0.62, ExtWave: 0.68, ExtHarm: 0.48, ExtShimmer: 0.34, ExtFmDepth: 0.14, ExtNoiseHpf: 0.72, ExtDrive: 0.10, ExtPunch: 0.16, ExtWidth: 0.42 },
+      { name: '10 JAZZ',   color: '#CBD5E1', Pitch: 0.58, Bend: 0.01, Decay: 0.54, Tone: 0.82, Balance: 0.36, Click: 0.42, ExtWave: 0.66, ExtHarm: 0.34, ExtShimmer: 0.28, ExtFmDepth: 0.06, ExtNoiseHpf: 0.76, ExtHighEq: 0.12, ExtWidth: 0.36 },
+      { name: '11 TRASH',  color: '#64748B', Pitch: 0.50, Bend: -0.02, Decay: 0.52, Tone: 0.84, Balance: 0.56, Click: 0.56, ExtWave: 0.88, ExtHarm: 0.52, ExtShimmer: 0.32, ExtFmDepth: 0.16, ExtNoiseType: 'banded', ExtNoiseHpf: 0.66, ExtDrive: 0.12, ExtWidth: 0.44 },
+      { name: '12 HALFOP', color: '#94A3B8', Pitch: 0.62, Bend: 0.02, Decay: 0.44, Tone: 0.86, Balance: 0.42, Click: 0.58, ExtWave: 0.66, ExtHarm: 0.38, ExtShimmer: 0.26, ExtFmDepth: 0.10, ExtNoiseHpf: 0.78, ExtNoiseDecay: 0.42, ExtDecCurve: 'punch', ExtWidth: 0.32 },
+      { name: '13 AIRY',   color: '#E2E8F0', Pitch: 0.68, Bend: 0.02, Decay: 0.64, Tone: 0.94, Balance: 0.62, Click: 0.42, ExtWave: 0.48, ExtHarm: 0.36, ExtShimmer: 0.38, ExtFmDepth: 0.06, ExtNoiseHpf: 0.84, ExtHighEq: 0.32, ExtWidth: 0.52 },
+      { name: '14 LOFI',   color: '#475569', Pitch: 0.56, Bend: 0.00, Decay: 0.50, Tone: 0.78, Balance: 0.44, Click: 0.52, ExtWave: 0.44, ExtHarm: 0.38, ExtShimmer: 0.20, ExtFmDepth: 0.08, ExtBitClk: 0.42, ExtDrive: 0.12, ExtWidth: 0.20 },
+      { name: '15 FUNK',   color: '#CBD5E1', Pitch: 0.70, Bend: 0.03, Decay: 0.40, Tone: 0.92, Balance: 0.44, Click: 0.64, ExtWave: 0.66, ExtHarm: 0.36, ExtShimmer: 0.24, ExtFmDepth: 0.10, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.38, ExtPunch: 0.24, ExtHighEq: 0.26, ExtWidth: 0.30 },
+      { name: '16 STUDIO', color: '#F1F5F9', Pitch: 0.60, Bend: 0.02, Decay: 0.62, Tone: 0.88, Balance: 0.40, Click: 0.48, ExtWave: 0.42, ExtHarm: 0.36, ExtShimmer: 0.26, ExtFmDepth: 0.08, ExtNoiseDecay: 0.58, ExtNoiseHpf: 0.78, ExtNoiseLpf: 0.96, ExtTransTone: 0.76, ExtTransDecay: 0.16, ExtRes: 0.10, ExtHighEq: 0.16, ExtWidth: 0.34 },
+    ]),
   ],
 };

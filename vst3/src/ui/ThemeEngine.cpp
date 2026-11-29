@@ -105,6 +105,7 @@ ThemeEngine::ThemeEngine() {
   loadEmbeddedFonts();
   loadSystemFonts();
   loadEmbeddedThemes();
+  loadBuiltInPacks();
 }
 
 void ThemeEngine::attachPresetManager(PresetManager* pm) {
@@ -301,13 +302,121 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
   return true;
 }
 
-void ThemeEngine::reloadUserPacks() {
+void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
+
+  // 1. Midnight Amber — warm walnut console with amber/copper accents and soft rounded geometry
+  {
+    UserThemePack p;
+    p.id = "builtin-midnight-amber";
+    p.name = "Midnight Amber";
+    p.author = "VibeVolt Built-in";
+    p.bg = 0xFF110E0Bu;
+    p.panel = 0xFF1B1510u;
+    p.sectionBg = 0xFF15100Cu;
+    p.header = 0xFF0D0A08u;
+    p.border = 0xFF3E2F22u;
+    p.cheek = 0xFF4A2B16u;
+    p.accent = 0xFFF59E0Bu;
+    p.accent2 = 0xFFFB7185u;
+    p.text = 0xFFFEF3C7u;
+    p.dim = 0xFFB8A286u;
+    p.lcdBg = 0xFF120C06u;
+    p.lcdText = 0xFFFBBF24u;
+    p.knobStyle = KnobStyle::TonalMatte;
+    p.faderStyle = FaderStyle::MatteBlock;
+    p.borderRadius = 8.0f;
+    p.showSideCheeks = true;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 2. Nordic Lab — cool Scandinavian steel-slate precision aesthetic with Dual-Deck rings & LED faders
+  {
+    UserThemePack p;
+    p.id = "builtin-nordic-lab";
+    p.name = "Nordic Lab";
+    p.author = "VibeVolt Built-in";
+    p.bg = 0xFF0D131Au;
+    p.panel = 0xFF151E28u;
+    p.sectionBg = 0xFF101821u;
+    p.header = 0xFF0A1016u;
+    p.border = 0xFF2B3D4Fu;
+    p.cheek = 0xFF1E293Bu;
+    p.accent = 0xFF38BDF8u;
+    p.accent2 = 0xFF34D399u;
+    p.text = 0xFFF0F9FFu;
+    p.dim = 0xFF8DA6BCu;
+    p.lcdBg = 0xFF07121Au;
+    p.lcdText = 0xFF67E8F9u;
+    p.knobStyle = KnobStyle::DualDeckRing;
+    p.faderStyle = FaderStyle::LedBar;
+    p.borderRadius = 2.0f;
+    p.showSideCheeks = false;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 3. Phosphor CRT — retro P31 green oscilloscope instrumentation with razor-sharp corners
+  {
+    UserThemePack p;
+    p.id = "builtin-phosphor-crt";
+    p.name = "Phosphor CRT";
+    p.author = "VibeVolt Built-in";
+    p.bg = 0xFF060C08u;
+    p.panel = 0xFF0B160Fu;
+    p.sectionBg = 0xFF08110Bu;
+    p.header = 0xFF040906u;
+    p.border = 0xFF1E3E28u;
+    p.cheek = 0xFF0D2014u;
+    p.accent = 0xFF22C55Eu;
+    p.accent2 = 0xFF86EFACu;
+    p.text = 0xFFDCFCE7u;
+    p.dim = 0xFF6EA37Fu;
+    p.lcdBg = 0xFF030A05u;
+    p.lcdText = 0xFF4ADE80u;
+    p.knobStyle = KnobStyle::DualDeckRing;
+    p.faderStyle = FaderStyle::LedBar;
+    p.borderRadius = 1.0f;
+    p.showSideCheeks = false;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 4. Synthwave Dusk — twilight indigo-plum console with neon magenta & sunset gold
+  {
+    UserThemePack p;
+    p.id = "builtin-synthwave-dusk";
+    p.name = "Synthwave Dusk";
+    p.author = "VibeVolt Built-in";
+    p.bg = 0xFF120D1Eu;
+    p.panel = 0xFF1C142Eu;
+    p.sectionBg = 0xFF161025u;
+    p.header = 0xFF0D0916u;
+    p.border = 0xFF3E2D60u;
+    p.cheek = 0xFF341A47u;
+    p.accent = 0xFFEC4899u;
+    p.accent2 = 0xFFF59E0Bu;
+    p.text = 0xFFF5F3FFu;
+    p.dim = 0xFFA78BFAu;
+    p.lcdBg = 0xFF0B0617u;
+    p.lcdText = 0xFFF472B6u;
+    p.knobStyle = KnobStyle::DualDeckRing;
+    p.faderStyle = FaderStyle::LedBar;
+    p.borderRadius = 6.0f;
+    p.showSideCheeks = true;
+    userPacks_.push_back(std::move(p));
+  }
+}
+
+void ThemeEngine::reloadUserPacks() {
+  loadBuiltInPacks();
   if (!presetManager_) return;
   std::error_code ec;
   const fs::path packsDir = presetManager_->getThemesDir() / "packs";
-  if (!fs::is_directory(packsDir, ec)) return;
+  if (!fs::is_directory(packsDir, ec)) {
+    loadActivePackResources();
+    return;
+  }
 
+  std::vector<UserThemePack> diskPacks;
   for (const auto& entry : fs::directory_iterator(packsDir, ec)) {
     if (!entry.is_directory(ec)) continue;
     const fs::path dir = entry.path();
@@ -316,12 +425,15 @@ void ThemeEngine::reloadUserPacks() {
     if (!fs::is_regular_file(cfg, ec)) continue;
     UserThemePack pack;
     if (parsePackConfig(dir, cfg, pack)) {
-      userPacks_.push_back(std::move(pack));
+      diskPacks.push_back(std::move(pack));
     }
   }
-  std::sort(userPacks_.begin(), userPacks_.end(), [](const UserThemePack& a, const UserThemePack& b) {
+  std::sort(diskPacks.begin(), diskPacks.end(), [](const UserThemePack& a, const UserThemePack& b) {
     return a.name < b.name;
   });
+  for (auto& dp : diskPacks) {
+    userPacks_.push_back(std::move(dp));
+  }
   loadActivePackResources();
 }
 

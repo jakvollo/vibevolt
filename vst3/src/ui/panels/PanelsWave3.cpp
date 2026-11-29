@@ -208,16 +208,49 @@ void UiApp::renderD808Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF
     const RectF cr{r.x + i * (cw + colGap), r.y, cw, topH};
     drawSectionCard(ctx, themes_, rt, cr, "", c.col);
 
-    // Top Hit Pad / Label
+    // Top Hit Pad / Label (LMB: trigger & select lane · RMB: Choke Group G1–G4)
     const RectF padR{cr.x + 5.0, cr.y + 6.0, cr.w - 10.0, 24.0};
     if (c.vid[0] != '\0') {
-      drawAndRegisterActionButton(ctx, rt, padR, "808.pad." + std::string(c.vid), c.title, false, c.col,
-                                  std::string(tr("Trigger 808 ", "Uderz 808 ")) + c.title, tr("Click to audition and select lane", "Kliknij aby odsłuchać i wybrać ścieżkę"),
-                                  [this, vid = std::string(c.vid)]() {
-                                    drumEditAccent("d808") = false;
-                                    drumEditVoice("d808") = vid;
-                                    model_.triggerDrumPad("d808", vid, 1.0);
-                                  }, 9.2f, true);
+      const std::string chokeVal = model_.getStr("d808", std::string(c.vid) + "Choke", "off");
+      const bool hasChoke = (chokeVal != "off" && !chokeVal.empty());
+      std::string padLbl = c.title;
+      if (hasChoke) {
+        std::string cg = chokeVal;
+        for (char& ch : cg) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        padLbl += "·" + cg;
+      }
+      const std::string hitId = "808.pad." + std::string(c.vid);
+      const bool hov = isHovered(hitId);
+      ctx.set_fill_style(col(hasChoke ? ThemeEngine::withAlpha(0xFF38BDF8u, 44) : (hov ? 0xFF222836u : 0xFF141822u)));
+      ctx.fill_round_rect(padR.x, padR.y, padR.w, padR.h, 4.0);
+      ctx.set_stroke_style(col(hasChoke ? 0xFF38BDF8u : ThemeEngine::withAlpha(c.col, hov ? 240 : 170)));
+      ctx.set_stroke_width(hasChoke ? 1.4 : 1.0);
+      ctx.stroke_round_rect(padR.x + 0.5, padR.y + 0.5, padR.w - 1.0, padR.h - 1.0, 4.0);
+      drawText(ctx, themes_.makeMonoFont(hasChoke ? 7.8f : 9.0f, true), padLbl, padR.cx(), padR.cy(), padR.w - 4.0,
+               hasChoke ? 0xFF38BDF8u : c.col, TextAlign::Center);
+      registerCustomHit(padR, hitId,
+                        std::string(tr("808 ", "808 ")) + c.title + (hasChoke ? (" · Choke " + chokeVal) : ""),
+                        tr("LMB: trigger & select lane · RMB: Choke Group (OFF / G1–G4)", "LPM: uderz i wybierz ścieżkę · PPM: Grupa Choke (OFF / G1–G4)"),
+                        [this, vid = std::string(c.vid), title = std::string(c.title), chokeVal, padR](double, double, int btn, Modifiers) {
+                          if (btn == 1) {
+                            std::vector<DropdownOption> opts = {
+                                {"", "808 " + title + " · CHOKE GROUP", "", true},
+                                {"off", tr("OFF (Independent)", "OFF (Niezależny)"), "", false},
+                                {"g1", "Group G1", tr("Cuts other G1 voices (4 ms fade)", "Ucina inne głosy G1 (4 ms fade)"), false},
+                                {"g2", "Group G2", tr("Cuts other G2 voices (4 ms fade)", "Ucina inne głosy G2 (4 ms fade)"), false},
+                                {"g3", "Group G3", tr("Cuts other G3 voices (4 ms fade)", "Ucina inne głosy G3 (4 ms fade)"), false},
+                                {"g4", "Group G4", tr("Cuts other G4 voices (4 ms fade)", "Ucina inne głosy G4 (4 ms fade)"), false},
+                            };
+                            openDropdown(padR, opts, chokeVal, [this, vid](const std::string& pick) {
+                              if (!pick.empty()) model_.setInstrumentParam("d808", vid + "Choke", Dsp::ParamVal::fromString(pick));
+                            });
+                            return;
+                          }
+                          if (btn != 0) return;
+                          drumEditAccent("d808") = false;
+                          drumEditVoice("d808") = vid;
+                          model_.triggerDrumPad("d808", vid, 1.0);
+                        });
     } else {
       drawText(ctx, themes_.makeMonoFont(9.5f, true), c.title, padR.cx(), padR.cy(), padR.w, c.col, TextAlign::Center);
     }
@@ -283,13 +316,46 @@ void UiApp::renderD909Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
     const RectF padR{cr.x + 5.0, cr.y + 6.0, cr.w - 10.0, 24.0};
     if (c.vid[0] != '\0') {
-      drawAndRegisterActionButton(ctx, rt, padR, "909.pad." + std::string(c.vid), c.title, false, c.col,
-                                  std::string(tr("Trigger 909 ", "Uderz 909 ")) + c.title, "",
-                                  [this, vid = std::string(c.vid)]() {
-                                    drumEditAccent("d909") = false;
-                                    drumEditVoice("d909") = vid;
-                                    model_.triggerDrumPad("d909", vid, 1.0);
-                                  }, 9.2f, true);
+      const std::string chokeVal = model_.getStr("d909", std::string(c.vid) + "Choke", "off");
+      const bool hasChoke = (chokeVal != "off" && !chokeVal.empty());
+      std::string padLbl = c.title;
+      if (hasChoke) {
+        std::string cg = chokeVal;
+        for (char& ch : cg) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        padLbl += "·" + cg;
+      }
+      const std::string hitId = "909.pad." + std::string(c.vid);
+      const bool hov = isHovered(hitId);
+      ctx.set_fill_style(col(hasChoke ? ThemeEngine::withAlpha(0xFF38BDF8u, 44) : (hov ? 0xFF222836u : 0xFF141822u)));
+      ctx.fill_round_rect(padR.x, padR.y, padR.w, padR.h, 4.0);
+      ctx.set_stroke_style(col(hasChoke ? 0xFF38BDF8u : ThemeEngine::withAlpha(c.col, hov ? 240 : 170)));
+      ctx.set_stroke_width(hasChoke ? 1.4 : 1.0);
+      ctx.stroke_round_rect(padR.x + 0.5, padR.y + 0.5, padR.w - 1.0, padR.h - 1.0, 4.0);
+      drawText(ctx, themes_.makeMonoFont(hasChoke ? 7.8f : 9.0f, true), padLbl, padR.cx(), padR.cy(), padR.w - 4.0,
+               hasChoke ? 0xFF38BDF8u : c.col, TextAlign::Center);
+      registerCustomHit(padR, hitId,
+                        std::string("909 ") + c.title + (hasChoke ? (" · Choke " + chokeVal) : ""),
+                        tr("LMB: trigger & select lane · RMB: Choke Group (OFF / G1–G4)", "LPM: uderz i wybierz ścieżkę · PPM: Grupa Choke (OFF / G1–G4)"),
+                        [this, vid = std::string(c.vid), title = std::string(c.title), chokeVal, padR](double, double, int btn, Modifiers) {
+                          if (btn == 1) {
+                            std::vector<DropdownOption> opts = {
+                                {"", "909 " + title + " · CHOKE GROUP", "", true},
+                                {"off", tr("OFF (Independent)", "OFF (Niezależny)"), "", false},
+                                {"g1", "Group G1", tr("Cuts other G1 voices (4 ms fade)", "Ucina inne głosy G1 (4 ms fade)"), false},
+                                {"g2", "Group G2", tr("Cuts other G2 voices (4 ms fade)", "Ucina inne głosy G2 (4 ms fade)"), false},
+                                {"g3", "Group G3", tr("Cuts other G3 voices (4 ms fade)", "Ucina inne głosy G3 (4 ms fade)"), false},
+                                {"g4", "Group G4", tr("Cuts other G4 voices (4 ms fade)", "Ucina inne głosy G4 (4 ms fade)"), false},
+                            };
+                            openDropdown(padR, opts, chokeVal, [this, vid](const std::string& pick) {
+                              if (!pick.empty()) model_.setInstrumentParam("d909", vid + "Choke", Dsp::ParamVal::fromString(pick));
+                            });
+                            return;
+                          }
+                          if (btn != 0) return;
+                          drumEditAccent("d909") = false;
+                          drumEditVoice("d909") = vid;
+                          model_.triggerDrumPad("d909", vid, 1.0);
+                        });
     } else {
       drawText(ctx, themes_.makeMonoFont(9.5f, true), c.title, padR.cx(), padR.cy(), padR.w, c.col, TextAlign::Center);
     }
@@ -333,11 +399,11 @@ void UiApp::renderLeanDrumPanel(BLContext& ctx, const ResolvedTheme& rt, const R
     drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y, kw, in.h}, id + ".tuneSnare", "SNARE TUNE", tr("Snare EPROM clock rate", "Zegar EPROM werbla"), true, leanCyan);
     drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * kw, in.y, kw, in.h}, id + ".tuneTom", "TOM TUNE", tr("Toms EPROM clock rate", "Zegar EPROM tomów"), true, leanCyan);
     drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * kw, in.y, kw, in.h}, id + ".tuneConga", "CONGA TUNE", tr("Conga EPROM clock rate", "Zegar EPROM cong"), true, leanCyan);
-    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * kw, in.y, kw, in.h}, id + ".hiHatDecay", "OH DECAY", "Naturalny decay otwartego hi-hatu (choke przez CH)", false, 0xFFF59E0Bu);
+    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * kw, in.y, kw, in.h}, id + ".hiHatDecay", "OH DECAY", tr("Natural open hi-hat decay (choked by CH)", "Naturalny decay otwartego hi-hatu (choke przez CH)"), false, 0xFFF59E0Bu);
     drawAndRegisterKnob(ctx, rt, {in.x + 5.0 * kw, in.y, kw, in.h}, id + ".masterVol", "MASTER", tr("Master output level", "Poziom wyjściowy"), false, leanCyan);
   }
 
-  // MIDDLE DECK: 15 Authentic LeanDrum Hardware Mixer Channels (PAN + Matte Block LEVEL + HIT Pad)
+  // MIDDLE DECK: 15 Authentic LeanDrum Hardware Mixer Channels (PAN + Matte Block LEVEL + HIT Pad w/ RMB Choke)
   const std::vector<DrumVoiceUi> voices = {
       {"bd", "BD", 0xFF56CFE1u}, {"sd", "SD", 0xFF56CFE1u}, {"ss", "SS", 0xFF56CFE1u},
       {"ch", "CH", 0xFFF59E0Bu}, {"oh", "OH", 0xFFF59E0Bu}, {"lt", "LT", 0xFF38BDF8u},
@@ -355,16 +421,50 @@ void UiApp::renderLeanDrumPanel(BLContext& ctx, const ResolvedTheme& rt, const R
     drawSectionCard(ctx, themes_, rt, cr, "", v.color);
 
     drawAndRegisterKnob(ctx, rt, {cr.x + 2.0, cr.y + 6.0, cr.w - 4.0, 68.0}, id + ".pan_" + v.id, "PAN",
-                        std::string("Panorama ") + v.label, true, v.color);
+                        std::string(tr("Pan: ", "Panorama ")) + v.label, true, v.color);
     drawAndRegisterFader(ctx, rt, {cr.x + 4.0, cr.y + 78.0, cr.w - 8.0, mixH - 114.0}, id + ".lvl_" + v.id, "LVL",
                          std::string(tr("Level: ", "Poziom ")) + v.label, true, v.color, fmtPct);
-    drawAndRegisterActionButton(ctx, rt, {cr.x + 4.0, cr.bottom() - 28.0, cr.w - 8.0, 22.0}, "LeanDrum.pad." + std::string(v.id),
-                                v.label, false, v.color, std::string(tr("Trigger ", "Uderz ")) + v.label, "",
-                                [this, vid = std::string(v.id)]() {
-                                  drumEditAccent("leandrum") = false;
-                                  drumEditVoice("leandrum") = vid;
-                                  model_.triggerDrumPad("leandrum", vid, 1.0);
-                                }, 8.4f, true);
+    const RectF padR{cr.x + 4.0, cr.bottom() - 28.0, cr.w - 8.0, 22.0};
+    const std::string chokeVal = model_.getStr("leandrum", v.id + "Choke", "off");
+    const bool hasChoke = (chokeVal != "off" && !chokeVal.empty());
+    std::string padLbl = v.label;
+    if (hasChoke) {
+      std::string cg = chokeVal;
+      for (char& ch : cg) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+      padLbl += "·" + cg;
+    }
+    const std::string hitId = "LeanDrum.pad." + v.id;
+    const bool hov = isHovered(hitId);
+    ctx.set_fill_style(col(hasChoke ? ThemeEngine::withAlpha(0xFF38BDF8u, 44) : (hov ? 0xFF222836u : 0xFF141822u)));
+    ctx.fill_round_rect(padR.x, padR.y, padR.w, padR.h, 4.0);
+    ctx.set_stroke_style(col(hasChoke ? 0xFF38BDF8u : ThemeEngine::withAlpha(v.color, hov ? 240 : 170)));
+    ctx.set_stroke_width(hasChoke ? 1.4 : 1.0);
+    ctx.stroke_round_rect(padR.x + 0.5, padR.y + 0.5, padR.w - 1.0, padR.h - 1.0, 4.0);
+    drawText(ctx, themes_.makeMonoFont(hasChoke ? 7.2f : 8.2f, true), padLbl, padR.cx(), padR.cy(), padR.w - 3.0,
+             hasChoke ? 0xFF38BDF8u : v.color, TextAlign::Center);
+    registerCustomHit(padR, hitId,
+                      std::string("LeanDrum ") + v.label + (hasChoke ? (" · Choke " + chokeVal) : ""),
+                      tr("LMB: trigger & select lane · RMB: Choke Group (OFF / G1–G4)", "LPM: uderz i wybierz ścieżkę · PPM: Grupa Choke (OFF / G1–G4)"),
+                      [this, vid = v.id, lbl = v.label, chokeVal, padR](double, double, int btn, Modifiers) {
+                        if (btn == 1) {
+                          std::vector<DropdownOption> opts = {
+                              {"", "LM-V " + lbl + " · CHOKE GROUP", "", true},
+                              {"off", tr("OFF (Independent)", "OFF (Niezależny)"), "", false},
+                              {"g1", "Group G1", tr("Cuts other G1 voices (4 ms fade)", "Ucina inne głosy G1 (4 ms fade)"), false},
+                              {"g2", "Group G2", tr("Cuts other G2 voices (4 ms fade)", "Ucina inne głosy G2 (4 ms fade)"), false},
+                              {"g3", "Group G3", tr("Cuts other G3 voices (4 ms fade)", "Ucina inne głosy G3 (4 ms fade)"), false},
+                              {"g4", "Group G4", tr("Cuts other G4 voices (4 ms fade)", "Ucina inne głosy G4 (4 ms fade)"), false},
+                          };
+                          openDropdown(padR, opts, chokeVal, [this, vid](const std::string& pick) {
+                            if (!pick.empty()) model_.setInstrumentParam("leandrum", vid + "Choke", Dsp::ParamVal::fromString(pick));
+                          });
+                          return;
+                        }
+                        if (btn != 0) return;
+                        drumEditAccent("leandrum") = false;
+                        drumEditVoice("leandrum") = vid;
+                        model_.triggerDrumPad("leandrum", vid, 1.0);
+                      });
   }
 
   renderDrumSequencerBar(*this, ctx, rt, {r.x, mixY + mixH + gap, r.w, seqH}, id, voices, "shuffle", false);
@@ -414,12 +514,12 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
     std::vector<DropdownOption> opts = {
         {"", tr("ADD / CLONE PAD (MAX 16)", "DODAJ / KLONUJ PAD (MAX 16)"), "", true},
         {"clone", std::string(tr("Clone: ", "Klonuj: ")) + selName, tr("Copies Basic + EXTENDED parameters", "Kopiuje parametry bazowe + EXTENDED"), false},
-        {"", "SZABLONY PERKUSJI & TALERZY (EXTENDED)", "", true},
-        {"oh", "Open Hi-Hat", "Choke Group G1 z HI-HAT", false},
+        {"", tr("DRUM & CYMBAL TEMPLATES (EXTENDED)", "SZABLONY PERKUSJI & TALERZY (EXTENDED)"), "", true},
+        {"oh", "Open Hi-Hat", "Choke Group G1 · HI-HAT", false},
         {"ride", "Ride Cymbal", "Modal Bronze + Cymbal Bell", false},
         {"crash", "Crash Cymbal", "Natural Bloom + Shimmer + Wide", false},
-        {"china", "China Cymbal", "Dark China Alloy + BPF + Drive", false},
-        {"splash", "Splash Cymbal", "Fast Bright Bronze", false},
+        {"china", "China Cymbal", "Oriental Conical China + Wash", false},
+        {"splash", "Splash Cymbal", "Fast Bright Accent Bronze", false},
         {"clap", "Multi-Clap", "4-burst Studio Clap + Wide", false},
         {"rim", "Rim Crack", "FM + High-Q Rim Exciter", false},
         {"snare", "Snare 2 (Wire)", "Bessel Head + Snare Wire Comb", false},
@@ -449,11 +549,17 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
         {"toggle_ext", pad.extOn ? tr("Disable EXTENDED (Classic Bypass)", "Wyłącz EXTENDED (1981 Bypass)") : tr("Enable EXTENDED", "Włącz EXTENDED"), "", false},
         {"open_ext", tr("Open EXTENDED panel", "Otwórz panel EXTENDED"), tr("Full 6-block sound editor", "Pełna edycja 6 bloków"), false},
         {"toggle_card", pad.isMetal ? tr("Switch card: CYMBAL -> DRUM", "Zmień kartę: CYMBAL -> DRUM") : tr("Switch card: DRUM -> CYMBAL", "Zmień kartę: DRUM -> CYMBAL"), "", false},
+        {"", tr("CHOKE GROUP (4 MS FADE)", "GRUPA CHOKE (4 MS FADE)"), "", true},
+        {"choke:off", std::string(pad.choke == "off" ? "● " : "") + "Choke: OFF", "", false},
+        {"choke:g1", std::string(pad.choke == "g1" ? "● " : "") + "Choke: G1", "", false},
+        {"choke:g2", std::string(pad.choke == "g2" ? "● " : "") + "Choke: G2", "", false},
+        {"choke:g3", std::string(pad.choke == "g3" ? "● " : "") + "Choke: G3", "", false},
+        {"choke:g4", std::string(pad.choke == "g4" ? "● " : "") + "Choke: G4", "", false},
     };
     if (nPads < 16) {
-      opts.push_back({"clone", "Duplikuj ten pad (+)", "", false});
+      opts.push_back({"clone", tr("Duplicate this pad (+)", "Duplikuj ten pad (+)"), "", false});
     }
-    opts.push_back({"", "SZYBKA NAZWA", "", true});
+    opts.push_back({"", tr("QUICK RENAME", "SZYBKA NAZWA"), "", true});
     for (const char* nm : {"KICK", "SNARE", "TOM", "CLAP", "RIM", "CH", "OH", "CRASH", "RIDE", "CHINA", "SPLASH", "PERC"}) {
       opts.push_back({std::string("rename:") + nm, nm, "", false});
     }
@@ -477,6 +583,8 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
       } else if (pick == "toggle_card") {
         bool nextM = !pad.isMetal;
         model_.setVdsVPadMeta(pad.id, nullptr, nullptr, &nextM);
+      } else if (pick.rfind("choke:", 0) == 0) {
+        model_.setInstrumentParam("vdsv", pad.id + "ExtChoke", Dsp::ParamVal::fromString(pick.substr(6)));
       } else if (pick == "clone") {
         std::string nid = model_.addVdsVPadClone(pad.id);
         if (!nid.empty()) {
@@ -498,7 +606,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
   };
 
   // LEFT: Adaptive Lemons Pads (1–7 Large Hex -> 8–12 Compact Hex 3x4 -> 13–16 Crisp 4x4 Octagons)
-  const std::string padsHeader = "HEX PADS · " + std::to_string(pads.size()) + std::string(tr("/16 (LMB: HIT · RMB: OPTIONS)", "/16 (LPM: GRAJ · PPM: OPCJE)"));
+  const std::string padsHeader = "HEX PADS · " + std::to_string(pads.size()) + std::string(tr("/16 (DRAG: REORDER · RMB: OPT)", "/16 (PRZECIĄGNIJ · PPM: OPCJE)"));
   drawSectionCard(ctx, themes_, rt, cPads, padsHeader, 0xFFFFBE0Bu);
   {
     // [+ ADD] button in top-right of pad card header
@@ -514,11 +622,15 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
     const RectF in = cPads.inset(10.0, 26.0);
     const size_t n = pads.size();
+    vdsvPadRects_.clear();
+    vdsvPadRects_.reserve(n);
 
     auto drawSinglePad = [&](const StudioModel::VdsVPadUiInfo& pad, double cx, double cy,
                              double radX, double radY, bool octagonBox) {
       const bool sel = (pad.id == selVoice);
       const bool learning = (vdsvMidiLearnPad_ == pad.id);
+      const bool isDragSrc = (vdsvDragMoved_ && vdsvDragPadId_ == pad.id);
+      const bool isDropTarget = (vdsvDragMoved_ && vdsvDragHoverPadId_ == pad.id && vdsvDragPadId_ != pad.id);
       const std::string hitId = "vdsv.hex." + pad.id;
       const bool hov = isHovered(hitId);
 
@@ -549,16 +661,20 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
         shape.close();
       }
 
-      const uint32_t strokeCol = learning ? 0xFFF59E0Bu
-                                          : (sel ? pad.color : (hov ? ThemeEngine::brighten(pad.color, 1.15f)
-                                                                    : ThemeEngine::withAlpha(pad.color, 150)));
-      const uint32_t fillCol = learning ? 0x55F59E0Bu
-                                        : (sel ? ThemeEngine::withAlpha(pad.color, 65)
-                                               : (hov ? 0xFF222836u : 0xFF141822u));
+      const uint32_t strokeCol = isDropTarget ? 0xFF38BDF8u
+                                              : (learning ? 0xFFF59E0Bu
+                                                          : (isDragSrc ? ThemeEngine::withAlpha(pad.color, 120)
+                                                                       : (sel ? pad.color : (hov ? ThemeEngine::brighten(pad.color, 1.15f)
+                                                                                                 : ThemeEngine::withAlpha(pad.color, 150)))));
+      const uint32_t fillCol = isDropTarget ? 0x4438BDF8u
+                                            : (learning ? 0x55F59E0Bu
+                                                        : (isDragSrc ? 0xFF0E121Au
+                                                                     : (sel ? ThemeEngine::withAlpha(pad.color, 65)
+                                                                            : (hov ? 0xFF222836u : 0xFF141822u))));
       ctx.set_fill_style(col(fillCol));
       ctx.fill_path(shape);
       ctx.set_stroke_style(col(strokeCol));
-      ctx.set_stroke_width((sel || learning) ? 2.4 : 1.5);
+      ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.5);
       ctx.stroke_path(shape);
 
       // EXT active indicator dot at top of pad
@@ -584,10 +700,12 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                learning ? 0xFFFBBF24u : ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Center);
 
       const RectF hitR{cx - radX * 0.88, cy - radY * 0.88, radX * 1.76, radY * 1.76};
+      vdsvPadRects_.push_back({pad.id, hitR});
       registerCustomHit(hitR, hitId,
                         pad.name + " (MIDI " + midiNoteToLabel(pad.midiNote) + (pad.extOn ? " · EXTENDED" : " · 1981") + ")",
-                        tr("LMB: hit & edit · RMB: MIDI Learn, duplicate, rename, remove", "LPM: uderz i edytuj · PPM: MIDI Learn, duplikuj, zmień nazwę, usuń"),
-                        [this, pad, hitR, openPadContextMenu](double, double, int btn, Modifiers) {
+                        tr("LMB: hit & edit · Drag: reorder pads (keeps MIDI note) · RMB: Choke, MIDI Learn, options",
+                           "LPM: uderz i edytuj · Przeciągnij: zamień miejsca (zachowuje nutę MIDI) · PPM: Choke, MIDI Learn, opcje"),
+                        [this, pad, hitR, openPadContextMenu](double mx, double my, int btn, Modifiers) {
                           if (btn == 1) {
                             drumEditAccent("vdsv") = false;
                             drumEditVoice("vdsv") = pad.id;
@@ -598,6 +716,43 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                           drumEditAccent("vdsv") = false;
                           drumEditVoice("vdsv") = pad.id;
                           model_.triggerDrumPad("vdsv", pad.id, 1.0);
+                          vdsvDragPadId_ = pad.id;
+                          vdsvDragPadName_ = pad.name;
+                          vdsvDragHoverPadId_.clear();
+                          vdsvDragStartX_ = mx;
+                          vdsvDragStartY_ = my;
+                          vdsvDragCurX_ = mx;
+                          vdsvDragCurY_ = my;
+                          vdsvDragMoved_ = false;
+                        },
+                        [this](double mx, double my) {
+                          if (vdsvDragPadId_.empty()) return;
+                          vdsvDragCurX_ = mx;
+                          vdsvDragCurY_ = my;
+                          const double dx = mx - vdsvDragStartX_;
+                          const double dy = my - vdsvDragStartY_;
+                          if (!vdsvDragMoved_ && (dx * dx + dy * dy) > 81.0) {
+                            vdsvDragMoved_ = true;
+                          }
+                          if (vdsvDragMoved_) {
+                            std::string hoverId;
+                            for (const auto& [pid, pr] : vdsvPadRects_) {
+                              if (pr.contains(mx, my)) { hoverId = pid; break; }
+                            }
+                            vdsvDragHoverPadId_ = hoverId;
+                            dirty_ = true;
+                          }
+                        },
+                        [this]() {
+                          if (vdsvDragMoved_ && !vdsvDragPadId_.empty() &&
+                              !vdsvDragHoverPadId_.empty() && vdsvDragHoverPadId_ != vdsvDragPadId_) {
+                            model_.reorderVdsVPad(vdsvDragPadId_, vdsvDragHoverPadId_);
+                          }
+                          vdsvDragPadId_.clear();
+                          vdsvDragPadName_.clear();
+                          vdsvDragHoverPadId_.clear();
+                          vdsvDragMoved_ = false;
+                          dirty_ = true;
                         });
     };
 
@@ -640,6 +795,18 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
         const double cy = in.y + (row + 0.5) * cellH;
         drawSinglePad(pads[i], cx, cy, cellW * 0.48, cellH * 0.46, true);
       }
+    }
+
+    // Floating drag indicator pill when reordering pads
+    if (vdsvDragMoved_ && !vdsvDragPadId_.empty()) {
+      const RectF ghost{vdsvDragCurX_ - 46.0, vdsvDragCurY_ - 13.0, 92.0, 24.0};
+      ctx.set_fill_style(col(0xDD0F172Au));
+      ctx.fill_round_rect(ghost.x, ghost.y, ghost.w, ghost.h, 5.0);
+      ctx.set_stroke_style(col(0xFF38BDF8u));
+      ctx.set_stroke_width(1.5);
+      ctx.stroke_round_rect(ghost.x + 0.5, ghost.y + 0.5, ghost.w - 1.0, ghost.h - 1.0, 5.0);
+      drawText(ctx, themes_.makeMonoFont(8.2f, true), "↔ " + vdsvDragPadName_, ghost.cx(), ghost.cy(), ghost.w - 8.0,
+               0xFF38BDF8u, TextAlign::Center);
     }
   }
 

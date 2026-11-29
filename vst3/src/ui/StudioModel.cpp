@@ -189,16 +189,34 @@ void StudioModel::loadEmbeddedCatalog() {
     paramIdxByCanonical_[bp.canonicalId] = idx;
     params_.push_back(std::move(bp));
   }
+  if (!paramIdxByCanonical_.count("fx.global.delayLink")) {
+    ParamInfo lp;
+    lp.vstId = 0;
+    lp.canonicalId = "fx.global.delayLink";
+    lp.scope = "globalFx";
+    lp.instrumentId = "global";
+    lp.key = "delayLink";
+    lp.label = "Global FX Delay L/R Link";
+    lp.kind = "bool";
+    lp.min = 0.0;
+    lp.max = 1.0;
+    lp.step = 1.0;
+    lp.defaultNormalized = 0.0;
+    lp.defaultValue = Dsp::ParamVal::fromBool(false);
+    const size_t idx = params_.size();
+    paramIdxByCanonical_[lp.canonicalId] = idx;
+    params_.push_back(std::move(lp));
+  }
   if (auto git = paramIdxByCanonical_.find("fx.global.driveMix"); git != paramIdxByCanonical_.end()) {
     params_[git->second].defaultNormalized = 1.0;
     params_[git->second].defaultValue = Dsp::ParamVal::fromNumber(1.0);
   }
 
-  // Synthesize non-VST3 UI metadata for extra Channel FX keys (models, driveBias, driveBoost, BPM sync toggles)
+  // Synthesize non-VST3 UI metadata for extra Channel FX keys (models, driveBias, driveBoost, delayLink, BPM sync toggles)
   // so Channel FX cards work 1:1 with Global Master FX without altering the 1333 VST3 parameter IDs.
   static const char* kExtraChannelFxKeys[] = {
       "driveModel", "delayModel", "reverbModel", "eqModel", "compModel",
-      "driveBias", "driveBoost", "modRateSync", "delayTimeLSync", "delayTimeRSync"};
+      "driveBias", "driveBoost", "modRateSync", "delayTimeLSync", "delayTimeRSync", "delayLink"};
   for (const auto& inst : instruments_) {
     if (auto mit = paramIdxByCanonical_.find("fx." + inst.id + ".driveMix"); mit != paramIdxByCanonical_.end()) {
       params_[mit->second].defaultNormalized = 1.0;
@@ -218,6 +236,41 @@ void StudioModel::loadEmbeddedCatalog() {
       const size_t idx = params_.size();
       paramIdxByCanonical_[cp.canonicalId] = idx;
       params_.push_back(std::move(cp));
+    }
+  }
+
+  // Synthesize non-VST3 UI/DSP metadata for Choke Groups (G1-G4, default OFF) across 808, 909, and LeanDrum (C1)
+  {
+    auto addDrumChoke = [&](const std::string& instId, const std::string& voiceId) {
+      const std::string key = voiceId + "Choke";
+      const std::string cid = instId + "." + key;
+      if (paramIdxByCanonical_.count(cid)) return;
+      ParamInfo p;
+      p.vstId = 0;
+      p.canonicalId = cid;
+      p.scope = "instrument";
+      p.instrumentId = instId;
+      p.key = key;
+      p.label = instId + " " + voiceId + " Choke Group";
+      p.kind = "enum";
+      p.min = 0.0;
+      p.max = 4.0;
+      p.step = 1.0;
+      p.options = {"off", "g1", "g2", "g3", "g4"};
+      p.defaultValue = Dsp::ParamVal::fromString("off");
+      p.defaultNormalized = 0.0;
+      const size_t idx = params_.size();
+      paramIdxByCanonical_[p.canonicalId] = idx;
+      params_.push_back(std::move(p));
+    };
+    for (const char* v : {"bd", "sd", "lt", "mt", "ht", "rs", "cp", "cb", "cy", "oh", "ch"}) {
+      addDrumChoke("d808", v);
+    }
+    for (const char* v : {"bd", "sd", "lt", "mt", "ht", "rs", "cp", "ch", "oh", "cr", "rd"}) {
+      addDrumChoke("d909", v);
+    }
+    for (const char* v : {"bd", "sd", "ss", "ch", "oh", "lt", "mt", "ht", "cr", "rd", "cb", "cp", "cab", "tam", "cga"}) {
+      addDrumChoke("leandrum", v);
     }
   }
 
@@ -583,6 +636,28 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       }
     }
 
+    if (instId == "vdsv") {
+      resetVdsVPadOrder();
+      if (doc.contains("vdsvPadOrder") && doc["vdsvPadOrder"].is_array()) {
+        std::vector<std::string> nextOrder;
+        for (const auto& item : doc["vdsvPadOrder"]) {
+          if (item.is_string()) {
+            const std::string pid = item.get<std::string>();
+            if (std::find(nextOrder.begin(), nextOrder.end(), pid) == nextOrder.end()) {
+              nextOrder.push_back(pid);
+            }
+          }
+        }
+        for (const char* defId : {"bd", "sd", "lt", "mt", "ht", "hh", "cy",
+                                  "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"}) {
+          if (std::find(nextOrder.begin(), nextOrder.end(), defId) == nextOrder.end()) {
+            nextOrder.emplace_back(defId);
+          }
+        }
+        vdsvPadOrder_ = std::move(nextOrder);
+      }
+    }
+
     if (instId == "mvs20") {
       // Always replace MVS20 patch cables cleanly (empty if preset uses no cables!)
       std::vector<Dsp::Mvs20PatchCable> cables;
@@ -896,6 +971,24 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
         drumAccents_[it.key()] = acc;
       }
     }
+    if (doc.contains("vdsvPadOrder") && doc["vdsvPadOrder"].is_array()) {
+      std::vector<std::string> nextOrder;
+      for (const auto& item : doc["vdsvPadOrder"]) {
+        if (item.is_string()) {
+          const std::string pid = item.get<std::string>();
+          if (std::find(nextOrder.begin(), nextOrder.end(), pid) == nextOrder.end()) {
+            nextOrder.push_back(pid);
+          }
+        }
+      }
+      for (const char* defId : {"bd", "sd", "lt", "mt", "ht", "hh", "cy",
+                                "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"}) {
+        if (std::find(nextOrder.begin(), nextOrder.end(), defId) == nextOrder.end()) {
+          nextOrder.emplace_back(defId);
+        }
+      }
+      vdsvPadOrder_ = std::move(nextOrder);
+    }
     modWheelVal_ = std::clamp(doc.value("modWheelValue", modWheelVal_), 0.0, 1.0);
     modWheelEnabled_ = doc.value("modWheelEnabled", modWheelEnabled_);
     velocityVal_ = std::clamp(doc.value("velocityValue", velocityVal_), 0.0, 1.0);
@@ -993,6 +1086,7 @@ std::string StudioModel::exportStateJson() const {
   json daObj = json::object();
   for (const auto& [id, acc] : drumAccents_) daObj[id] = acc;
   doc["drumAccents"] = std::move(daObj);
+  doc["vdsvPadOrder"] = vdsvPadOrder_;
 
   doc["modWheelValue"] = modWheelVal_;
   doc["modWheelEnabled"] = modWheelEnabled_;
@@ -1180,19 +1274,39 @@ std::string StudioModel::getFxStr(const std::string& scopeId, const std::string&
 }
 
 void StudioModel::setFxParam(const std::string& scopeId, const std::string& key, const Dsp::ParamVal& val) {
-  if (scopeId == "global") {
-    globalFx_[key] = val;
-    if (bridge_) {
-      json msg = {{"type", "fxParam"}, {"key", key}, {"value", paramValToJson(val)}};
-      bridge_->sendDspMessage(msg.dump());
-      emitVstParamEditIfMapped("fx.global." + key, val);
+  auto writeOne = [&](const std::string& k, const Dsp::ParamVal& v) {
+    if (scopeId == "global") {
+      globalFx_[k] = v;
+      if (bridge_) {
+        json msg = {{"type", "fxParam"}, {"key", k}, {"value", paramValToJson(v)}};
+        bridge_->sendDspMessage(msg.dump());
+        emitVstParamEditIfMapped("fx.global." + k, v);
+      }
+    } else {
+      channelFx_[scopeId][k] = v;
+      if (bridge_) {
+        json msg = {{"type", "channelFxParam"}, {"id", scopeId}, {"key", k}, {"value", paramValToJson(v)}};
+        bridge_->sendDspMessage(msg.dump());
+        emitVstParamEditIfMapped("fx." + scopeId + "." + k, v);
+      }
     }
-  } else {
-    channelFx_[scopeId][key] = val;
-    if (bridge_) {
-      json msg = {{"type", "channelFxParam"}, {"id", scopeId}, {"key", key}, {"value", paramValToJson(val)}};
-      bridge_->sendDspMessage(msg.dump());
-      emitVstParamEditIfMapped("fx." + scopeId + "." + key, val);
+  };
+
+  writeOne(key, val);
+
+  const bool linked = (key == "delayLink") ? val.asBool() : getFxBool(scopeId, "delayLink", false);
+  if (linked) {
+    if (key == "delayLink" && val.asBool()) {
+      writeOne("delayTimeR", Dsp::ParamVal::fromNumber(getFxNum(scopeId, "delayTimeL", 0.375)));
+      writeOne("delayTimeRSync", Dsp::ParamVal::fromBool(getFxBool(scopeId, "delayTimeLSync", false)));
+    } else if (key == "delayTimeL") {
+      writeOne("delayTimeR", val);
+    } else if (key == "delayTimeR") {
+      writeOne("delayTimeL", val);
+    } else if (key == "delayTimeLSync") {
+      writeOne("delayTimeRSync", val);
+    } else if (key == "delayTimeRSync") {
+      writeOne("delayTimeLSync", val);
     }
   }
   notifyChanged();
@@ -1220,6 +1334,7 @@ void StudioModel::resetFxScope(const std::string& scopeId) {
       {"delayTimeLSync", Dsp::ParamVal::fromBool(false)},
       {"delayTimeR", Dsp::ParamVal::fromNumber(0.5)},
       {"delayTimeRSync", Dsp::ParamVal::fromBool(false)},
+      {"delayLink", Dsp::ParamVal::fromBool(false)},
       {"delayPingPong", Dsp::ParamVal::fromBool(true)},
       {"delayFeedback", Dsp::ParamVal::fromNumber(0.38)},
       {"delayDamp", Dsp::ParamVal::fromNumber(0.55)},
@@ -1601,12 +1716,28 @@ StudioModel::VdsVPadUiInfo StudioModel::vdsvPadInfo(const std::string& padId) co
 std::vector<StudioModel::VdsVPadUiInfo> StudioModel::vdsvActivePads() const {
   std::vector<VdsVPadUiInfo> out;
   out.reserve(16);
-  for (const char* id : kVdsVAllIds) {
+  for (const auto& id : vdsvPadOrder_) {
     auto info = vdsvPadInfo(id);
     if (info.active) out.push_back(std::move(info));
   }
   if (out.empty()) out.push_back(vdsvPadInfo("bd"));
   return out;
+}
+
+void StudioModel::reorderVdsVPad(const std::string& srcPadId, const std::string& dstPadId) {
+  if (srcPadId.empty() || dstPadId.empty() || srcPadId == dstPadId) return;
+  auto itSrc = std::find(vdsvPadOrder_.begin(), vdsvPadOrder_.end(), srcPadId);
+  auto itDst = std::find(vdsvPadOrder_.begin(), vdsvPadOrder_.end(), dstPadId);
+  if (itSrc == vdsvPadOrder_.end() || itDst == vdsvPadOrder_.end()) return;
+  std::iter_swap(itSrc, itDst);
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::resetVdsVPadOrder() {
+  vdsvPadOrder_ = {
+      "bd", "sd", "lt", "mt", "ht", "hh", "cy",
+      "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"};
 }
 
 std::string StudioModel::addVdsVPadClone(const std::string& sourcePadId) {
@@ -1755,51 +1886,52 @@ std::string StudioModel::addVdsVPadFromTemplate(const std::string& tmplId) {
   setNum("ExtWidth", 0.0); setNum("ExtAttack", 0.0); setStr("ExtFltMode", "lpf");
   setStr("ExtChoke", "off"); setStr("ExtDecCurve", "exp"); setStr("ExtRoll", "off");
 
-  // Studio-tuned VDS-V EXTENDED Pad Presets (24-partial B20 Bronze / Conical China / XOR 6-Osc / Physical Drum Cards)
+  // Studio-tuned VDS-V EXTENDED Pad Presets (v34 retuned Ride/Splash + rebuilt Oriental China)
   if (tmplId == "ride") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(51)));
     setStr("Name", "RIDE"); setStr("Color", "#EAB308");
-    setNum("Pitch", 0.56); setNum("Bend", -0.01); setNum("Decay", 0.82); setNum("Tone", 0.88);
-    setNum("Balance", 0.22); setNum("Click", 0.64); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.36));
-    setB("ExtOn", true); setNum("ExtWave", 0.68); setNum("ExtHarm", 0.38); setNum("ExtShimmer", 0.28);
-    setNum("ExtFmDepth", 0.10); setNum("ExtFmRatio", 0.31); setNum("ExtFmDecay", 0.18);
-    setStr("ExtNoiseType", "metal"); setNum("ExtNoiseDecay", 0.68); setNum("ExtNoiseHpf", 0.72); setNum("ExtNoiseLpf", 0.92);
-    setStr("ExtTransMode", "bell"); setNum("ExtTransTone", 0.66); setNum("ExtTransDecay", 0.56);
-    setNum("ExtRes", 0.08); setNum("ExtFltEnv", 0.18); setNum("ExtFltDecay", 0.35);
-    setNum("ExtHighEq", 0.16); setNum("ExtWidth", 0.42); setNum("ExtVelTimbre", 0.45); setNum("ExtHuman", 0.24);
+    setNum("Pitch", 0.62); setNum("Bend", -0.01); setNum("Decay", 0.64); setNum("Tone", 0.86);
+    setNum("Balance", 0.28); setNum("Click", 0.58); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.34));
+    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.32); setNum("ExtShimmer", 0.22);
+    setNum("ExtFmDepth", 0.06); setNum("ExtFmRatio", 0.28); setNum("ExtFmDecay", 0.14);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.56); setNum("ExtNoiseHpf", 0.72); setNum("ExtNoiseLpf", 0.92);
+    setStr("ExtTransMode", "bell"); setNum("ExtTransTone", 0.68); setNum("ExtTransDecay", 0.34);
+    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.16); setNum("ExtFltDecay", 0.28);
+    setNum("ExtHighEq", 0.18); setNum("ExtWidth", 0.38); setNum("ExtVelTimbre", 0.48); setNum("ExtHuman", 0.20);
   } else if (tmplId == "crash") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(57)));
     setStr("Name", "CRASH"); setStr("Color", "#A855F7");
-    setNum("Pitch", 0.44); setNum("Bend", -0.03); setNum("Decay", 0.86); setNum("Tone", 0.90);
-    setNum("Balance", 0.36); setNum("Click", 0.56); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.34));
-    setB("ExtOn", true); setNum("ExtWave", 0.71); setNum("ExtHarm", 0.56); setNum("ExtShimmer", 0.46);
-    setNum("ExtFmDepth", 0.22); setNum("ExtFmRatio", 0.29); setNum("ExtFmDecay", 0.24);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.80); setNum("ExtNoiseHpf", 0.64); setNum("ExtNoiseLpf", 0.96);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.72); setNum("ExtTransDecay", 0.26);
-    setNum("ExtRes", 0.10); setNum("ExtFltEnv", 0.26); setNum("ExtFltDecay", 0.48);
-    setNum("ExtHighEq", 0.20); setNum("ExtDrive", 0.08); setNum("ExtWidth", 0.76); setNum("ExtVelTimbre", 0.50); setNum("ExtHuman", 0.26);
+    setNum("Pitch", 0.44); setNum("Bend", -0.03); setNum("Decay", 0.82); setNum("Tone", 0.90);
+    setNum("Balance", 0.38); setNum("Click", 0.54); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.34));
+    setB("ExtOn", true); setNum("ExtWave", 0.70); setNum("ExtHarm", 0.54); setNum("ExtShimmer", 0.44);
+    setNum("ExtFmDepth", 0.20); setNum("ExtFmRatio", 0.29); setNum("ExtFmDecay", 0.22);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.76); setNum("ExtNoiseHpf", 0.64); setNum("ExtNoiseLpf", 0.96);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.72); setNum("ExtTransDecay", 0.24);
+    setNum("ExtRes", 0.09); setNum("ExtFltEnv", 0.24); setNum("ExtFltDecay", 0.44);
+    setNum("ExtHighEq", 0.20); setNum("ExtDrive", 0.06); setNum("ExtWidth", 0.74); setNum("ExtVelTimbre", 0.50); setNum("ExtHuman", 0.24);
   } else if (tmplId == "china") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(52)));
     setStr("Name", "CHINA"); setStr("Color", "#F43F5E");
-    setNum("Pitch", 0.36); setNum("Bend", -0.06); setNum("Decay", 0.64); setNum("Tone", 0.86);
-    setNum("Balance", 0.38); setNum("Click", 0.62); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.44));
-    setB("ExtOn", true); setNum("ExtWave", 0.98); setNum("ExtHarm", 0.64); setNum("ExtShimmer", 0.38);
-    setNum("ExtFmDepth", 0.36); setNum("ExtFmRatio", 0.23); setNum("ExtFmDecay", 0.22);
-    setStr("ExtNoiseType", "metal"); setNum("ExtNoiseDecay", 0.56); setNum("ExtNoiseHpf", 0.56); setNum("ExtNoiseLpf", 0.92);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.68); setNum("ExtTransDecay", 0.24);
-    setNum("ExtRes", 0.22); setNum("ExtFltEnv", 0.24); setNum("ExtFltDecay", 0.34);
-    setNum("ExtLowEq", -0.18); setNum("ExtHighEq", 0.18); setNum("ExtDrive", 0.24); setNum("ExtBias", 0.18);
-    setNum("ExtPunch", 0.22); setNum("ExtWidth", 0.68); setNum("ExtHuman", 0.22);
+    setNum("Pitch", 0.38); setNum("Bend", -0.05); setNum("Decay", 0.44); setNum("Tone", 0.84);
+    setNum("Balance", 0.46); setNum("Click", 0.60); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.44));
+    setB("ExtOn", true); setNum("ExtWave", 0.98); setNum("ExtHarm", 0.58); setNum("ExtShimmer", 0.34);
+    setNum("ExtFmDepth", 0.16); setNum("ExtFmRatio", 0.24); setNum("ExtFmDecay", 0.18);
+    setStr("ExtNoiseType", "banded"); setNum("ExtNoiseDecay", 0.42); setNum("ExtNoiseHpf", 0.50); setNum("ExtNoiseLpf", 0.86);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.64); setNum("ExtTransDecay", 0.20);
+    setNum("ExtRes", 0.16); setNum("ExtFltEnv", 0.28); setNum("ExtFltDecay", 0.26);
+    setNum("ExtLowEq", -0.10); setNum("ExtHighEq", 0.14); setNum("ExtDrive", 0.10); setNum("ExtBias", 0.08);
+    setNum("ExtPunch", 0.28); setStr("ExtDecCurve", "punch"); setNum("ExtWidth", 0.64); setNum("ExtHuman", 0.20);
   } else if (tmplId == "splash") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(55)));
     setStr("Name", "SPLASH"); setStr("Color", "#38BDF8");
-    setNum("Pitch", 0.78); setNum("Bend", -0.02); setNum("Decay", 0.35); setNum("Tone", 0.92);
-    setNum("Balance", 0.34); setNum("Click", 0.54); setNum("Level", 0.80); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.24));
-    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.46); setNum("ExtShimmer", 0.34);
-    setNum("ExtFmDepth", 0.18); setNum("ExtFmRatio", 0.33); setNum("ExtFmDecay", 0.14);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.28); setNum("ExtNoiseHpf", 0.74); setNum("ExtNoiseLpf", 0.98);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.78); setNum("ExtTransDecay", 0.18);
-    setNum("ExtRes", 0.08); setNum("ExtFltEnv", 0.22); setNum("ExtHighEq", 0.24); setNum("ExtWidth", 0.56); setNum("ExtHuman", 0.22);
+    setNum("Pitch", 0.84); setNum("Bend", -0.02); setNum("Decay", 0.22); setNum("Tone", 0.94);
+    setNum("Balance", 0.48); setNum("Click", 0.52); setNum("Level", 0.82); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.24));
+    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.44); setNum("ExtShimmer", 0.28);
+    setNum("ExtFmDepth", 0.14); setNum("ExtFmRatio", 0.34); setNum("ExtFmDecay", 0.10);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.22); setNum("ExtNoiseHpf", 0.78); setNum("ExtNoiseLpf", 0.98);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.82); setNum("ExtTransDecay", 0.14);
+    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.22); setNum("ExtFltDecay", 0.16);
+    setNum("ExtHighEq", 0.30); setNum("ExtPunch", 0.18); setNum("ExtWidth", 0.52); setNum("ExtHuman", 0.20);
   } else if (tmplId == "oh") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(46)));
     setStr("Name", "OPEN HH"); setStr("Color", "#CBD5E1");

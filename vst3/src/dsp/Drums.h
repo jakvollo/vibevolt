@@ -57,6 +57,7 @@ private:
   public:
     bool isActive() const noexcept { return std::abs(x_) + std::abs(v_) > 1e-6; }
     void excite(double impulse) noexcept { v_ += impulse; }
+    void silence() noexcept { x_ = 0.0; v_ = 0.0; }
     double process(double freqHz, double decaySamples, double sampleRate) noexcept;
 
   private:
@@ -268,6 +269,11 @@ private:
   double ohLevel_ = 0.68;
   double ohDecay_ = 0.5;
   double chLevel_ = 0.75;
+
+  void silenceVoice(int voiceIdx) noexcept;
+  std::array<uint8_t, VOICE_COUNT> chokeGroup_{};
+  std::array<double, VOICE_COUNT> chokeMult_{};
+  std::array<uint8_t, VOICE_COUNT> chokeFading_{};
 };
 
 // ============================================================================
@@ -412,6 +418,11 @@ private:
   double crTune_ = 0.5;
   double rdLevel_ = 0.65;
   double rdTune_ = 0.5;
+
+  void silenceVoice(int voiceIdx) noexcept;
+  std::array<uint8_t, VOICE_COUNT> chokeGroup_{};
+  std::array<double, VOICE_COUNT> chokeMult_{};
+  std::array<uint8_t, VOICE_COUNT> chokeFading_{};
 };
 
 // ============================================================================
@@ -510,6 +521,10 @@ private:
   std::array<double, VOICE_COUNT> voiceGain_{};
   std::array<double, VOICE_COUNT> voicePanL_{};
   std::array<double, VOICE_COUNT> voicePanR_{};
+
+  std::array<uint8_t, VOICE_COUNT> chokeGroup_{};
+  std::array<double, VOICE_COUNT> chokeMult_{};
+  std::array<uint8_t, VOICE_COUNT> chokeFading_{};
 };
 
 // ============================================================================

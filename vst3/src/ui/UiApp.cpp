@@ -2926,7 +2926,7 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
 }
 
 void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
-  const RectF pop{kDesignW - 418.0, 40.0, 408.0, 526.0};
+  const RectF pop{kDesignW - 418.0, 40.0, 408.0, 556.0};
   ctx.set_fill_style(col(0x99000000u));
   ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
   ctx.set_fill_style(col(0xFA10141Eu));
@@ -2973,6 +2973,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v34",
+         "Drum Choke Groups, Cymbal Workshops, FX Toggle & Themes",
+         "Grupy Choke, Warsztaty Talerzy, FX Toggle i Motywy",
+         "• Click-free 4ms Choke Groups (G1–G4) on all 4 drum machines + VDS-V pad drag-reorder.",
+         "• Grupy Choke 4ms (G1–G4) na wszystkich 4 perkusjach + przeciąganie padów VDS-V.",
+         "• Rebuilt China, retuned Ride/Splash + 5x16 Cymbal Workshop kits (244 presets).",
+         "• Nowa China, przestrojone Ride/Splash + 5x16 warsztatów talerzy (244 presety).",
+         "• FX Rack INSTRUMENT|MASTER toggle, Delay L/R LINK, calibrated Mod Hz & 4 theme packs.",
+         "• Przełącznik FX INSTRUMENT|MASTER, Delay LINK, skalibrowane Mod Hz i 4 motywy."},
         {"v33",
          "ENG/PL i18n, Persistent userconfig & Public Rebrand",
          "Język ENG/PL, userconfig & Publiczny Rebrand",
@@ -3037,7 +3046,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const double ch = rn.l3En ? 60.0 : 48.0;
       if (cy + ch > pop.bottom() - 28.0) break;
       const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v33");
+      const bool isCur = (std::string(rn.ver) == "v34");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3063,7 +3072,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v33 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v34 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3112,10 +3121,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     y += 47.0;
   }
 
-  // Section 2: Modular User Theme Packs (Documents/VibeVolt/themes/packs/)
+  // Section 2: Color Schemes & Theme Packs (Built-in + Documents/VibeVolt/themes/packs/)
   y += 4.0;
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
-           tr("CUSTOM THEME PACKS (themes/packs/)", "WŁASNE FOLDERY THEME (themes/packs/)"),
+           tr("COLOR SCHEMES & THEME PACKS", "PALETY KOLORÓW I MOTYWY (themes/packs/)"),
            lx, y + 6.0, lw - 90.0, rt.colors.dim, TextAlign::Left);
   drawAndRegisterActionButton(ctx, rt, {lx + lw - 86.0, y - 2.0, 86.0, 18.0}, "set.reloadpacks",
                               tr("REFRESH", "ODŚWIEŻ"), false,
@@ -3124,21 +3133,32 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 8.2f, true);
   y += 20.0;
   double px = lx;
-  drawAndRegisterActionButton(ctx, rt, {px, y, 82.0, 22.0}, "set.pack.def", tr("DEFAULT", "DOMYŚLNY"),
-                              themes_.activePackId().empty(), rt.colors.accent, tr("Default palette", "Domyślna paleta"), "",
-                              [this]() { themes_.setActivePack(""); persistUserConfig(); dirty_ = true; }, 8.6f, true);
-  px += 87.0;
+  double py = y;
+  int packRow = 0;
+  drawAndRegisterActionButton(ctx, rt, {px, py, 74.0, 22.0}, "set.pack.def", tr("DEFAULT", "DOMYŚLNY"),
+                              themes_.activePackId().empty(), rt.colors.accent, tr("Default per-instrument palette", "Domyślna paleta instrumentów"), "",
+                              [this]() { themes_.setActivePack(""); persistUserConfig(); dirty_ = true; }, 8.3f, true);
+  px += 79.0;
   for (const auto& pk : themes_.userPacks()) {
-    const double pw = std::min(126.0, std::max(72.0, pk.name.size() * 7.0 + 16.0));
-    if (px + pw > lx + lw) break;
-    drawAndRegisterActionButton(ctx, rt, {px, y, pw, 22.0}, "set.pack." + pk.id, pk.name,
-                                themes_.activePackId() == pk.id, rt.colors.accent,
+    const double pw = std::min(120.0, std::max(74.0, pk.name.size() * 6.6 + 18.0));
+    if (px + pw > lx + lw + 0.5) {
+      if (packRow >= 1) break;
+      packRow++;
+      px = lx;
+      py += 26.0;
+    }
+    const uint32_t pkAccent = pk.accent.value_or(rt.colors.accent);
+    const bool isBuiltin = (pk.id.rfind("builtin-", 0) == 0);
+    drawAndRegisterActionButton(ctx, rt, {px, py, pw, 22.0}, "set.pack." + pk.id, pk.name,
+                                themes_.activePackId() == pk.id, pkAccent,
                                 pk.name + (pk.author.empty() ? "" : " · " + pk.author),
-                                std::string(tr("Theme folder: themes/packs/", "Folder motywu: themes/packs/")) + pk.id,
-                                [this, id = pk.id]() { themes_.setActivePack(id); persistUserConfig(); dirty_ = true; }, 8.6f, false);
+                                isBuiltin
+                                    ? std::string(tr("Built-in theme pack", "Wbudowany motyw kolorystyczny"))
+                                    : std::string(tr("Theme folder: themes/packs/", "Folder motywu: themes/packs/")) + pk.id,
+                                [this, id = pk.id]() { themes_.setActivePack(id); persistUserConfig(); dirty_ = true; }, 8.3f, false);
     px += pw + 5.0;
   }
-  y += 32.0;
+  y = py + 30.0;
 
   // Section 3: Font Mode (DEFAULT | SYSTEM UI)
   drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("FONT MODE", "TRYB CZCIONKI"), lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
@@ -3236,7 +3256,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v33 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v34 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -3244,10 +3264,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v33 · CHANGES", "v33 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v34 · CHANGES", "v34 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v33", "Wersja VibeVolt v33"),
-                    tr("Click to view version history (v27–v33)", "Kliknij aby zobaczyć skróconą historię zmian (v27–v33)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v34", "Wersja VibeVolt v34"),
+                    tr("Click to view version history (v27–v34)", "Kliknij aby zobaczyć skróconą historię zmian (v27–v34)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
                     });

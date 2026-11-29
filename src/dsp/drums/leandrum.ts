@@ -226,7 +226,7 @@ function generateLeanEproms(epromRate: number): LeanEpromBank {
       return clamp(head * 0.88 + slap, -1, 1);
     }),
 
-    // Acoustic Zildjian-style Crash & Ride EPROMs (NO audible pure sine tone!)
+    // Acoustic B20 bronze Crash & Ride EPROMs (NO audible pure sine tone!)
     cr: makeCymbal(1.4, 60, 1450, 13800, 1.9, 1.45, 0.55, 0.78, 2800),
     rd: makeCymbal(1.25, 64, 1850, 13600, 2.4, 1.6, 0.95, 0.68, 3200),
 

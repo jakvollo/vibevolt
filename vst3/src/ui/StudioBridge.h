@@ -228,6 +228,8 @@ public:
   void setVdsVPadMidiNote(const std::string& padId, int midiNote);
   void setVdsVPadMeta(const std::string& padId, const std::string* name, const uint32_t* color, const bool* isMetal);
   void resetVdsVPadExtended(const std::string& padId);
+  void reorderVdsVPad(const std::string& srcPadId, const std::string& dstPadId);
+  void resetVdsVPadOrder();
 
   const std::array<int, 16>& shlolNotes() const noexcept { return shlolNotes_; }
   void setShLolStepNote(int step, int midi);
@@ -305,6 +307,9 @@ private:
   std::array<int, 16> shlolNotes_{36, 48, 36, 43, 48, 39, 43, 48, 36, 48, 46, 43, 39, 43, 41, 39};
   std::unordered_map<std::string, std::unordered_map<std::string, std::array<bool, 16>>> drumPatterns_;
   std::unordered_map<std::string, std::array<bool, 16>> drumAccents_;
+  std::vector<std::string> vdsvPadOrder_{
+      "bd", "sd", "lt", "mt", "ht", "hh", "cy",
+      "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"};
 
   double modWheelVal_ = 0.0;
   bool modWheelEnabled_ = true;

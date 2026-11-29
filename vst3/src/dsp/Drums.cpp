@@ -462,7 +462,7 @@ LeanEpromBank generateLeanEproms(double epromRate) {
 
   LeanEpromBank bank;
 
-  // 1. BASS DRUM — 22" close-miked muffled Ludwig kick with punchy felt/wood beater
+  // 1. BASS DRUM — 22" close-miked muffled studio maple kick with punchy felt/wood beater
   bank.bd = synthAcousticMembrane(
       0.38, 54.0, 148.0, 82.0, 11.8, 0.24, 0.14, 0.08, 102.0, 0.92, 3400.0, 210.0, 0.15, 1.38);
 
@@ -531,10 +531,10 @@ LeanEpromBank generateLeanEproms(double epromRate) {
     return body;
   });
 
-  // 4. HI-HAT — Tight 14" Zildjian studio hat (seamless loop zone for U37/U91 VCA)
+  // 4. HI-HAT — Tight 14" B20 studio hat (seamless loop zone for U37/U91 VCA)
   bank.hat = makeCymbal(1.35, 48, 2400.0, 14600.0, 0.02, 0.26, 0.62, 0.84, 3900.0, true, 0.16, 0.0);
 
-  // 5-7. CONCERT TOMS (LT / MT / HT) — Deadened/taped 80s Art Wood Ludwig toms with stick punch
+  // 5-7. CONCERT TOMS (LT / MT / HT) — Deadened/taped 80s studio concert toms with stick punch
   bank.lt = synthAcousticMembrane(
       0.44, 82.0, 62.0, 40.0, 8.6, 0.28, 0.14, 0.07, 138.0, 0.58, 2800.0, 170.0, 0.18, 1.28);
   bank.mt = synthAcousticMembrane(
@@ -892,7 +892,16 @@ int D808DrumMachine::voiceIndex(std::string_view id) noexcept {
   return -1;
 }
 
+static uint8_t parseChokeGroupStr(std::string_view s) noexcept {
+  if (s == "g1" || s == "G1") return 1;
+  if (s == "g2" || s == "G2") return 2;
+  if (s == "g3" || s == "G3") return 3;
+  if (s == "g4" || s == "G4") return 4;
+  return 0;
+}
+
 D808DrumMachine::D808DrumMachine() {
+  chokeMult_.fill(1.0);
   for (int i = 0; i < 16; ++i) {
     accents_[static_cast<size_t>(i)] = (i % 4 == 0);
   }
@@ -904,11 +913,40 @@ D808DrumMachine::D808DrumMachine() {
   for (int s : {1, 7, 11}) pattern_[CB][static_cast<size_t>(s)] = true;
 }
 
+void D808DrumMachine::silenceVoice(int voiceIdx) noexcept {
+  switch (voiceIdx) {
+    case BD: bdRes_.silence(); bdPitchEnv_ = 0.0; bdClickEnv_ = 0.0; bdLp_ = 0.0; break;
+    case SD: sdRes1_.silence(); sdRes2_.silence(); sdNoiseEnv_ = 0.0; break;
+    case LT: ltRes_.silence(); break;
+    case MT: mtRes_.silence(); break;
+    case HT: htRes_.silence(); break;
+    case RS: rsRes1_.silence(); rsRes2_.silence(); break;
+    case CP: cpTime_ = -1; cpTailEnv_ = 0.0; break;
+    case CB: cbFastEnv_ = 0.0; cbSlowEnv_ = 0.0; break;
+    case CY: cyHighEnv_ = 0.0; cyHighVca_ = 0.0; cyMidEnv_ = 0.0; cyMidVca_ = 0.0; break;
+    case OH: ohEnv_ = 0.0; ohVca_ = 0.0; break;
+    case CH: chEnv_ = 0.0; chVca_ = 0.0; break;
+    default: break;
+  }
+}
+
 void D808DrumMachine::setEnvironment(const EnvironmentState& env) {
   envImpact_ = env;
 }
 
 void D808DrumMachine::triggerVoice(int voiceIdx, double velocity) noexcept {
+  if (voiceIdx < 0 || voiceIdx >= VOICE_COUNT) return;
+  const uint8_t grp = chokeGroup_[static_cast<size_t>(voiceIdx)];
+  if (grp > 0) {
+    for (int other = 0; other < VOICE_COUNT; ++other) {
+      if (other != voiceIdx && chokeGroup_[static_cast<size_t>(other)] == grp) {
+        chokeFading_[static_cast<size_t>(other)] = 1u;
+      }
+    }
+  }
+  chokeFading_[static_cast<size_t>(voiceIdx)] = 0u;
+  chokeMult_[static_cast<size_t>(voiceIdx)] = 1.0;
+
   const double vel = clamp(velocity, 0.2, 1.35);
   switch (voiceIdx) {
     case BD:
@@ -1071,6 +1109,9 @@ void D808DrumMachine::setParam(const std::string& key, const ParamVal& value) {
     ohDecay_ = value.asNumber(ohDecay_);
   } else if (key == "chLevel") {
     chLevel_ = value.asNumber(chLevel_);
+  } else if (key.size() > 5 && key.compare(key.size() - 5, 5, "Choke") == 0) {
+    const int idx = voiceIndex(std::string_view(key).substr(0, key.size() - 5));
+    if (idx >= 0) chokeGroup_[static_cast<size_t>(idx)] = parseChokeGroupStr(value.asString());
   }
 }
 
@@ -1313,8 +1354,23 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
       hum = std::sin(humPhase_ * TWO_PI) * envF.humLevel;
     }
 
+    const double chokeDec = 1.0 / std::max(1.0, std::round(0.004 * sampleRate));
+    for (int v = 0; v < VOICE_COUNT; ++v) {
+      const size_t vu = static_cast<size_t>(v);
+      if (chokeFading_[vu]) {
+        chokeMult_[vu] = std::max(0.0, chokeMult_[vu] - chokeDec);
+        if (chokeMult_[vu] <= 0.0) {
+          chokeFading_[vu] = 0u;
+          silenceVoice(v);
+        }
+      }
+    }
+
     const double mix =
-        bdOut + sdOut + ltOut + mtOut + htOut + rsOut + cpOut + cbOut + chOut + ohOut + cyOut + hum;
+        bdOut * chokeMult_[BD] + sdOut * chokeMult_[SD] + ltOut * chokeMult_[LT] +
+        mtOut * chokeMult_[MT] + htOut * chokeMult_[HT] + rsOut * chokeMult_[RS] +
+        cpOut * chokeMult_[CP] + cbOut * chokeMult_[CB] + chOut * chokeMult_[CH] +
+        ohOut * chokeMult_[OH] + cyOut * chokeMult_[CY] + hum;
     const float finalSample = static_cast<float>(softLimit(mix * masterVol_));
 
     outL[i] += finalSample;
@@ -1346,6 +1402,7 @@ D909DrumMachine::D909DrumMachine() {
   ridePcm_ = bank.ride.data();
   ridePcmLen_ = static_cast<int>(bank.ride.size());
 
+  chokeMult_.fill(1.0);
   for (int i = 0; i < 16; ++i) {
     accents_[static_cast<size_t>(i)] = (i % 4 == 0);
   }
@@ -1358,11 +1415,40 @@ D909DrumMachine::D909DrumMachine() {
   for (int s : {0}) pattern_[CR][static_cast<size_t>(s)] = true;
 }
 
+void D909DrumMachine::silenceVoice(int voiceIdx) noexcept {
+  switch (voiceIdx) {
+    case BD: bdAmpEnv_ = 0.0; bdClickEnv_ = 0.0; break;
+    case SD: sdToneEnv_ = 0.0; sdNoiseEnv_ = 0.0; break;
+    case LT: tomEnv_[0] = 0.0; tomClickEnv_[0] = 0.0; break;
+    case MT: tomEnv_[1] = 0.0; tomClickEnv_[1] = 0.0; break;
+    case HT: tomEnv_[2] = 0.0; tomClickEnv_[2] = 0.0; break;
+    case RS: rsEnv_ = 0.0; break;
+    case CP: cpTime_ = -1; cpTail_ = 0.0; break;
+    case CH: chPos_ = -1.0; chEnv_ = 0.0; break;
+    case OH: ohPos_ = -1.0; ohEnv_ = 0.0; break;
+    case CR: crPos_ = -1.0; crEnv_ = 0.0; break;
+    case RD: rdPos_ = -1.0; rdEnv_ = 0.0; break;
+    default: break;
+  }
+}
+
 void D909DrumMachine::setEnvironment(const EnvironmentState& env) {
   envImpact_ = env;
 }
 
 void D909DrumMachine::triggerVoice(int voiceIdx, double velocity) noexcept {
+  if (voiceIdx < 0 || voiceIdx >= VOICE_COUNT) return;
+  const uint8_t grp = chokeGroup_[static_cast<size_t>(voiceIdx)];
+  if (grp > 0) {
+    for (int other = 0; other < VOICE_COUNT; ++other) {
+      if (other != voiceIdx && chokeGroup_[static_cast<size_t>(other)] == grp) {
+        chokeFading_[static_cast<size_t>(other)] = 1u;
+      }
+    }
+  }
+  chokeFading_[static_cast<size_t>(voiceIdx)] = 0u;
+  chokeMult_[static_cast<size_t>(voiceIdx)] = 1.0;
+
   const double vel = clamp(velocity, 0.2, 1.35);
   switch (voiceIdx) {
     case BD:
@@ -1536,6 +1622,9 @@ void D909DrumMachine::setParam(const std::string& key, const ParamVal& value) {
     rdLevel_ = value.asNumber(rdLevel_);
   } else if (key == "rdTune") {
     rdTune_ = value.asNumber(rdTune_);
+  } else if (key.size() > 5 && key.compare(key.size() - 5, 5, "Choke") == 0) {
+    const int idx = voiceIndex(std::string_view(key).substr(0, key.size() - 5));
+    if (idx >= 0) chokeGroup_[static_cast<size_t>(idx)] = parseChokeGroupStr(value.asString());
   }
 }
 
@@ -1676,7 +1765,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
         const double s2 = std::sin(tomPh2_[t] * TWO_PI);
         const double body = std::tanh((s1 * 0.86 + s2 * 0.24 * tomPitchEnv_[t]) * 1.18) * tomEnv_[t];
         const double atkNoise = nWhite * tomClickEnv_[t] * 0.28;
-        tomOut += (body + atkNoise) * tomLvls_[t];
+        tomOut += (body + atkNoise) * tomLvls_[t] * chokeMult_[LT + t];
         tomEnv_[t] *= tomDecCoeffs_[t];
         tomPitchEnv_[t] *= tomPitchCoeff;
         tomClickEnv_[t] *= tomClickCoeff;
@@ -1716,7 +1805,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
     double hatRaw = 0.0;
     if (chPos_ >= 0.0 && chEnv_ > 0.001) {
       if (static_cast<int>(std::floor(chPos_)) < hatPcmLen_) {
-        hatRaw += readPcmZoh(hatPcm_, hatPcmLen_, chPos_) * chEnv_ * chLevel_ * 0.92;
+        hatRaw += readPcmZoh(hatPcm_, hatPcmLen_, chPos_) * chEnv_ * chLevel_ * 0.92 * chokeMult_[CH];
         chPos_ += pcmBaseStep;
         chEnv_ *= chCoeff;
       } else {
@@ -1725,7 +1814,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
     }
     if (ohPos_ >= 0.0 && ohEnv_ > 0.001) {
       if (static_cast<int>(std::floor(ohPos_)) < hatPcmLen_) {
-        hatRaw += readPcmZoh(hatPcm_, hatPcmLen_, ohPos_) * ohEnv_ * ohLevel_ * 0.88;
+        hatRaw += readPcmZoh(hatPcm_, hatPcmLen_, ohPos_) * ohEnv_ * ohLevel_ * 0.88 * chokeMult_[OH];
         ohPos_ += pcmBaseStep;
         ohEnv_ *= ohCoeff;
       } else {
@@ -1746,7 +1835,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
     double cymRaw = 0.0;
     if (crPos_ >= 0.0 && crEnv_ > 0.002) {
       if (static_cast<int>(std::floor(crPos_)) < crashPcmLen_) {
-        cymRaw += readPcmZoh(crashPcm_, crashPcmLen_, crPos_) * crEnv_ * crLevel_ * 0.85;
+        cymRaw += readPcmZoh(crashPcm_, crashPcmLen_, crPos_) * crEnv_ * crLevel_ * 0.85 * chokeMult_[CR];
         crPos_ += crStep;
         crEnv_ *= crCoeff;
       } else {
@@ -1757,7 +1846,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
     }
     if (rdPos_ >= 0.0 && rdEnv_ > 0.002) {
       if (static_cast<int>(std::floor(rdPos_)) < ridePcmLen_) {
-        cymRaw += readPcmZoh(ridePcm_, ridePcmLen_, rdPos_) * rdEnv_ * rdLevel_ * 0.85;
+        cymRaw += readPcmZoh(ridePcm_, ridePcmLen_, rdPos_) * rdEnv_ * rdLevel_ * 0.85 * chokeMult_[RD];
         rdPos_ += rdStep;
         rdEnv_ *= rdCoeff;
       } else {
@@ -1775,7 +1864,20 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
       cymOut = asymSat(cymLp_ * 1.1, 1.0);
     }
 
-    const double mix = bdOut + sdOut + tomOut + rsOut + cpOut + hatOut + cymOut;
+    const double mix = bdOut * chokeMult_[BD] + sdOut * chokeMult_[SD] + tomOut +
+                       rsOut * chokeMult_[RS] + cpOut * chokeMult_[CP] + hatOut + cymOut;
+
+    const double chokeDec = 1.0 / std::max(1.0, std::round(0.004 * sampleRate));
+    for (int v = 0; v < VOICE_COUNT; ++v) {
+      const size_t vu = static_cast<size_t>(v);
+      if (chokeFading_[vu]) {
+        chokeMult_[vu] = std::max(0.0, chokeMult_[vu] - chokeDec);
+        if (chokeMult_[vu] <= 0.0) {
+          chokeFading_[vu] = 0u;
+          silenceVoice(v);
+        }
+      }
+    }
     const float out = static_cast<float>(softLimit(mix * masterVol_));
 
     outL[i] += out;
@@ -1838,6 +1940,7 @@ LeanDrumMachine::LeanDrumMachine() {
     voiceIsHat_[u] = (idx == CH || idx == OH) ? 1u : 0u;
   }
 
+  chokeMult_.fill(1.0);
   for (int i = 0; i < 16; ++i) {
     accents_[static_cast<size_t>(i)] = (i == 0 || i == 4 || i == 8 || i == 12);
   }
@@ -1856,6 +1959,17 @@ void LeanDrumMachine::setEnvironment(const EnvironmentState& env) {
 
 void LeanDrumMachine::triggerVoice(int voiceIdx, double velocity) noexcept {
   if (voiceIdx < 0 || voiceIdx >= VOICE_COUNT) return;
+  const uint8_t grp = chokeGroup_[static_cast<size_t>(voiceIdx)];
+  if (grp > 0) {
+    for (int other = 0; other < VOICE_COUNT; ++other) {
+      if (other != voiceIdx && chokeGroup_[static_cast<size_t>(other)] == grp) {
+        chokeFading_[static_cast<size_t>(other)] = 1u;
+      }
+    }
+  }
+  chokeFading_[static_cast<size_t>(voiceIdx)] = 0u;
+  chokeMult_[static_cast<size_t>(voiceIdx)] = 1.0;
+
   auto& st = voices_[static_cast<size_t>(voiceIdx)];
   st.pos = 0.0;
   st.active = true;
@@ -1950,6 +2064,9 @@ void LeanDrumMachine::setParam(const std::string& key, const ParamVal& value) {
     tuneTom_ = value.asNumber(tuneTom_);
   } else if (sv == "tuneConga") {
     tuneConga_ = value.asNumber(tuneConga_);
+  } else if (sv.size() > 5 && sv.substr(sv.size() - 5) == "Choke") {
+    const int idx = voiceIndex(sv.substr(0, sv.size() - 5));
+    if (idx >= 0) chokeGroup_[static_cast<size_t>(idx)] = parseChokeGroupStr(value.asString());
   }
 }
 
@@ -2080,6 +2197,16 @@ void LeanDrumMachine::process(float* outL, float* outR, int numSamples, double s
       }
 
       st.pos += baseStep * voicePitchMult_[u];
+
+      if (chokeFading_[u]) {
+        const double chokeDec = 1.0 / std::max(1.0, std::round(0.004 * sampleRate));
+        chokeMult_[u] = std::max(0.0, chokeMult_[u] - chokeDec);
+        if (chokeMult_[u] <= 0.0) {
+          chokeFading_[u] = 0u;
+          st.active = false;
+        }
+      }
+      sample *= chokeMult_[u];
 
       sumL += sample * voicePanL_[u];
       sumR += sample * voicePanR_[u];
@@ -2552,7 +2679,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
 
   const double extMetal6HpfC = 1.0 - std::exp((-TWO_PI * 3150.0) / sampleRate);
   const double extBronzeHpfC = 1.0 - std::exp((-TWO_PI * 1560.0) / sampleRate);
-  const double extChinaHpfC = 1.0 - std::exp((-TWO_PI * 1080.0) / sampleRate);
+  const double extChinaHpfC = 1.0 - std::exp((-TWO_PI * 520.0) / sampleRate);
   const double extMetalBpLpC = 1.0 - std::exp((-TWO_PI * 7600.0) / sampleRate);
   const double extMetalBpHpC = 1.0 - std::exp((-TWO_PI * 2400.0) / sampleRate);
   const double clapF1C = 1.0 - std::exp((-TWO_PI * 1180.0) / sampleRate);
@@ -2580,11 +2707,11 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
       1.0000, 1.1387, 1.2894, 1.4471, 1.6180, 1.7983, 1.9876, 2.1935,
       2.4142, 2.6519, 2.9087, 3.1844, 3.4816, 3.8029, 4.1492, 4.5238,
       4.9285, 5.3661, 5.8394, 6.3518, 6.9063, 7.5072, 8.1581, 8.8634};
-  // 24 conical-flange oriental China doublet ratios (tight beating pairs + wide high roar)
+  // 24 rebuilt conical-flange Oriental China doublet ratios (dark trashy low-mid pang + tight beating shimmer)
   static constexpr std::array<double, BRONZE_PARTIALS> kChinaRatios = {
-      0.7840, 0.8315, 1.0190, 1.0764, 1.3142, 1.3895, 1.6780, 1.7643,
-      2.0915, 2.1982, 2.5840, 2.7195, 3.1680, 3.3412, 3.8750, 4.1120,
-      4.6920, 5.0480, 5.6890, 6.2140, 6.9420, 7.6850, 8.4910, 9.3820};
+      0.6210, 0.6445, 0.7930, 0.8240, 0.9850, 1.0280, 1.2140, 1.2690,
+      1.4820, 1.5460, 1.8150, 1.8980, 2.2150, 2.3180, 2.6950, 2.8350,
+      3.3100, 3.5050, 4.1200, 4.3950, 5.1800, 5.5600, 6.4800, 7.3500};
 
   for (int idx = 0; idx < MAX_VOICES; ++idx) {
     const size_t u = static_cast<size_t>(idx);
@@ -2887,28 +3014,30 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
           metal6Sig = ((ch.extMetalBp1 - ch.extMetalBp2) * 1.65 + rawCluster * 0.32) * ampOutEnv;
         }
 
-        // Generator C/D: 24-Partial Coupled B20 Bronze Plate & Conical Oriental China
+        // Generator C/D: 24-Partial Coupled B20 Bronze Plate & Rebuilt Conical Oriental China
         double bronzeSig = 0.0;
         if (w > 0.34) {
           const double chinaBlend = clamp((w - 0.67) / 0.33, 0.0, 1.0);
-          const double fRoot = clamp(980.0 * fastExp2(p.pitch * 1.45 + p.bend * 1.15 * bendVal) * ch.hitPitchMult, 520.0, 3400.0);
+          // Oriental China sits lower in the dark conical flange band (~0.64x root) for authentic Oriental pang
+          const double rootBase = 980.0 * (1.0 - chinaBlend * 0.36);
+          const double fRoot = clamp(rootBase * fastExp2(p.pitch * 1.45 + p.bend * 1.15 * bendVal) * ch.hitPitchMult, 360.0, 3400.0);
           ch.fmPhase += clamp(fRoot * fmRatioVal, 90.0, srMax44) / sampleRate;
           if (ch.fmPhase >= 1.0) ch.fmPhase -= 1.0;
-          const double fmMod = std::sin(TWO_PI * ch.fmPhase) * (fmIdx * 0.28 + chinaBlend * 0.52 * (0.35 + ch.fltEnv * 0.65));
+          const double fmMod = std::sin(TWO_PI * ch.fmPhase) * (fmIdx * 0.28 + chinaBlend * 0.24 * (0.20 + ch.fltEnv * 0.80));
 
           // High-frequency noise derivative injects micro-turbulence into plate phase (eliminates static organ chords!)
           const double nDiff = nWhite - ch.nPrevMetal;
           ch.nPrevMetal = nWhite;
-          const double turbAmt = 0.16 + 0.42 * ch.fltEnv + chinaBlend * 0.28 + e.harmSpread * 0.18;
+          const double turbAmt = 0.16 + 0.42 * ch.fltEnv + chinaBlend * 0.22 * ch.fltEnv + e.harmSpread * 0.18;
 
           ch.shimmerPhase += (4.6 + e.shimmer * 6.4) * dtSec;
           if (ch.shimmerPhase >= 1.0) ch.shimmerPhase -= 1.0;
           const double shimSin = std::sin(TWO_PI * ch.shimmerPhase);
           const double shimCos = std::cos(TWO_PI * ch.shimmerPhase);
 
-          // Fast per-partial modal damping interpolation (high partials decay ~2.8x faster than wash modes)
+          // Per-partial modal damping: high bronze modes decay faster; China edge modes damp even quicker for dry trash bark
           const double ampFastC = ampStepCoeff * ampStepCoeff;
-          const double ampUltraC = ampFastC * ampStepCoeff;
+          const double ampUltraC = ampFastC * ampStepCoeff * (1.0 - chinaBlend * (1.0 - ampStepCoeff));
 
           double oddSum = 0.0;
           double evenSum = 0.0;
@@ -2917,7 +3046,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
             const double fkNorm = static_cast<double>(k) * (1.0 / static_cast<double>(BRONZE_PARTIALS - 1));
             const double rAlloy = kBronzeRatios[ku] * (1.0 - chinaBlend) + kChinaRatios[ku] * chinaBlend;
             const double rSpread = rAlloy * (1.0 + (e.harmSpread - 0.35) * 0.22 * fkNorm);
-            const double fk = clamp(fRoot * rSpread, 480.0, srMax44);
+            const double fk = clamp(fRoot * rSpread, 340.0, srMax44);
 
             double& ph = ch.bronzePhase[ku];
             ph += fk / sampleRate;
@@ -2927,27 +3056,31 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
             const double crossMod = (ch.bronzePrev[(ku + 7) % BRONZE_PARTIALS] * 0.62 +
                                      ch.bronzePrev[(ku + 13) % BRONZE_PARTIALS] * 0.38) *
                                     turbAmt * (0.45 + fkNorm * 0.75);
-            const double airJitter = nDiff * (0.05 + 0.14 * fkNorm) * (0.35 + ch.fltEnv * 0.65);
+            const double airJitter = nDiff * (0.05 + 0.16 * fkNorm + chinaBlend * 0.10) * (0.35 + ch.fltEnv * 0.65);
             const double s = std::sin(TWO_PI * ph + crossMod + airJitter + fmMod * (0.25 + fkNorm * 0.65));
             ch.bronzePrev[ku] = s;
 
             const double pCoeff = ampStepCoeff + (ampUltraC - ampStepCoeff) * fkNorm;
             ch.bronzeEnv[ku] *= pCoeff;
 
+            // China emphasizes dark mid-pang clusters (k=2..14) and rolls off piercing extreme highs
+            const double chinaShape = 1.0 - chinaBlend * (0.28 * fkNorm * fkNorm);
             const double shimW = 1.0 + e.shimmer * 0.26 * ((k & 1) ? shimSin : shimCos);
-            const double partGain = (0.95 - fkNorm * 0.32) * ch.bronzeEnv[ku] * shimW;
+            const double partGain = (0.95 - fkNorm * 0.32) * chinaShape * ch.bronzeEnv[ku] * shimW;
             if (k & 1) oddSum += s * partGain;
             else evenSum += s * partGain;
           }
 
           double plateMix = (oddSum + evenSum) * 0.145;
           if (chinaBlend > 0.02) {
-            // Conical China flange cross-ring-mod bark + trashy edge saturation
-            const double chinaBark = (oddSum * evenSum) * 0.045 * chinaBlend;
-            plateMix = fastTanh((plateMix + chinaBark) * (1.05 + chinaBlend * 1.35)) * (0.96 + chinaBlend * 0.16);
+            // Rebuilt Oriental China: envelope-gated trashy flange bloom + air-wash burst (zero harsh continuous buzz!)
+            const double bloomEnv = clamp(ch.fltEnv * 1.15, 0.0, 1.2);
+            const double trashMod = (oddSum * evenSum) * 0.0085 * bloomEnv * chinaBlend;
+            const double airBurst = nDiff * 0.24 * bloomEnv * chinaBlend * ampOutEnv;
+            plateMix = fastTanh((plateMix * 1.18 + trashMod + airBurst) * (1.0 + chinaBlend * 0.28)) * 0.96;
           }
           // Subtle Lemons EPROM high-sheen keeps cohesive hardware DNA
-          bronzeSig = (plateMix + ch.epromHold * ch.ampEnv * (0.10 + chinaBlend * 0.08)) * ch.attackEnv;
+          bronzeSig = (plateMix + ch.epromHold * ch.ampEnv * (0.10 - chinaBlend * 0.04)) * ch.attackEnv;
         }
 
         double rawMetal = 0.0;
@@ -3127,23 +3260,23 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
         transientSig = (std::sin(TWO_PI * ch.bellPhase1) * 0.55 +
                         std::sin(TWO_PI * ch.bellPhase2) * 0.45 + trBp * 0.4) *
                        ch.clickEnv * p.click * 1.55;
-      } else if (e.transMode == 4) { // 3-Partial Acoustic Ride Bell Dome + Stick Tip Ping
-        const double b1Hz = clamp(trHz * 0.78, 950.0, srMax44);
-        const double b2Hz = clamp(b1Hz * 1.563, 1400.0, srMax44);
-        const double b3Hz = clamp(b1Hz * 2.417, 2100.0, srMax44);
+      } else if (e.transMode == 4) { // 3-Partial Acoustic Ride Bell Dome + Articulate Stick Tip Ping
+        const double b1Hz = clamp(trHz * 0.82, 1050.0, srMax44);
+        const double b2Hz = clamp(b1Hz * 1.563, 1550.0, srMax44);
+        const double b3Hz = clamp(b1Hz * 2.417, 2300.0, srMax44);
         ch.bellPhase1 += b1Hz / sampleRate;
         ch.bellPhase2 += b2Hz / sampleRate;
         ch.bellPhase3 += b3Hz / sampleRate;
         if (ch.bellPhase1 >= 1.0) ch.bellPhase1 -= 1.0;
         if (ch.bellPhase2 >= 1.0) ch.bellPhase2 -= 1.0;
         if (ch.bellPhase3 >= 1.0) ch.bellPhase3 -= 1.0;
-        const double domeMod = std::sin(TWO_PI * ch.bellPhase3) * (0.42 + 0.65 * ch.clickEnv);
-        const double domeRing = (std::sin(TWO_PI * ch.bellPhase1 + domeMod * 0.55) * 0.58 +
-                                 std::sin(TWO_PI * ch.bellPhase2 + domeMod * 0.35) * 0.32 +
-                                 std::sin(TWO_PI * ch.bellPhase3) * 0.18) *
+        const double domeMod = std::sin(TWO_PI * ch.bellPhase3) * (0.16 + 0.38 * ch.clickEnv);
+        const double domeRing = (std::sin(TWO_PI * ch.bellPhase1 + domeMod * 0.35) * 0.62 +
+                                 std::sin(TWO_PI * ch.bellPhase2 + domeMod * 0.22) * 0.28 +
+                                 std::sin(TWO_PI * ch.bellPhase3) * 0.14) *
                                 ch.bellEnv;
-        const double stickTip = trBp * ch.clickEnv * 0.58;
-        transientSig = (domeRing * 0.86 + stickTip) * p.click * 1.18;
+        const double stickTip = trBp * ch.clickEnv * 0.82;
+        transientSig = (domeRing * 0.74 + stickTip) * p.click * 1.15;
       } else if (e.transMode == 5) { // Studio Multi-Clap (dual palm/skin formants + 4 staggered snaps + room tail)
         const double spMs = 6.0 + e.clapSpread * 36.0; // 6..42 ms human hand spread
         const double ageMs = ch.transAgeSec * 1000.0;

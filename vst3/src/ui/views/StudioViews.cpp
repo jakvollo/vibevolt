@@ -172,46 +172,64 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   ctx.set_fill_style(col(rt.colors.panel));
   ctx.fill_rect(r.x, r.y, r.w, r.h);
 
-  // Compact Scope Bar: MASTER + 14 Channel Scopes + DRY/BYPASS + Live Mini Oscilloscope
+  const std::string scope = activeFxScope();
+  const auto* activeIm = model_.findInstrument(model_.activeInstrumentId());
+  const std::string activeName = activeIm ? activeIm->name : model_.activeInstrumentId();
+  const uint32_t activeAcc = activeIm ? activeIm->accentColor : rt.colors.accent;
+
+  // Compact Header Bar: INSTRUMENT (<Active>) | MASTER toggle + Active FX Summary + DRY/BYPASS + Live Mini Oscilloscope
   const RectF bar{r.x + 10.0, r.y + 8.0, r.w - 20.0, 30.0};
   ctx.set_fill_style(col(0xFF10131Bu));
   ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, 5.0);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
   ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 5.0);
 
-  // Right side of scope bar: Live Mini Oscilloscope + DRY / BYPASS reset button
-  const double scopeW = 116.0;
-  const double resetW = 84.0;
+  // Right side of header bar: Live Mini Oscilloscope + DRY / BYPASS reset button
+  const double scopeW = 132.0;
+  const double resetW = 92.0;
   const RectF scopeR{bar.right() - scopeW - 5.0, bar.y + 3.0, scopeW, 24.0};
-  drawLiveMiniScope(ctx, rt, scopeR, rt.colors.accent);
+  drawLiveMiniScope(ctx, rt, scopeR, fxMasterMode_ ? 0xFFF59E0Bu : activeAcc);
 
   const RectF resetR{scopeR.x - resetW - 6.0, bar.y + 4.0, resetW, 22.0};
   drawAndRegisterActionButton(ctx, rt, resetR, "fx.reset.dry", "DRY / BYPASS", false, 0xFFEF4444u,
-                              std::string(tr("Reset current FX rack (", "Wyzeruj bieżący rack FX (")) + (fxScope_ == "global" ? std::string("MASTER") : shortInstrumentLabel(fxScope_)) + ")",
+                              std::string(tr("Reset current FX rack (", "Wyzeruj bieżący rack FX (")) +
+                                  (fxMasterMode_ ? std::string("MASTER") : activeName) + ")",
                               tr("Bypasses all effects and restores neutral EQ / Compressor / Output", "Wyłącza wszystkie efekty i przywraca neutralny EQ/Kompresor/Output"),
-                              [this]() { model_.resetFxScope(fxScope_); }, 7.8f, true);
+                              [this, scope]() { model_.resetFxScope(scope); }, 7.8f, true);
 
+  // Left side: Segmented [ INSTRUMENT · <Active> ] | [ MASTER ] toggle (FX Rack follows left module selector!)
   double bx = bar.x + 6.0;
-  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, 74.0, 22.0}, "fx.scope.global", "MASTER",
-                              fxScope_ == "global", 0xFFF59E0Bu, "Master FX Rack",
-                              tr("Master bus effects (Main Mix 1-2)", "Efekty na głównej szynie sumy (Main Mix 1-2)"),
-                              [this]() { fxScope_ = "global"; dirty_ = true; }, 8.4f, true);
-  bx += 79.0;
+  const std::string instToggleLbl = std::string("INSTRUMENT · ") + activeName;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, 224.0, 22.0}, "fx.scope.instrument", instToggleLbl,
+                              !fxMasterMode_, activeAcc,
+                              std::string(tr("Channel FX Insert: ", "Tor Channel FX: ")) + activeName,
+                              tr("Automatically follows the instrument selected in the top/left module selector", "Automatycznie podąża za instrumentem wybranym w lewym/górnym selektorze"),
+                              [this]() { setFxMasterMode(false); }, 8.4f, true);
+  bx += 229.0;
 
-  const double chAvailW = std::max(280.0, resetR.x - 6.0 - bx);
-  const double chBtnW = (chAvailW - 13.0 * 2.5) / 14.0;
-  for (const auto& im : model_.instruments()) {
-    const std::string lbl = shortInstrumentLabel(im.id);
-    const bool sel = (fxScope_ == im.id);
-    drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, chBtnW, 22.0}, "fx.scope." + im.id, lbl,
-                                sel, im.accentColor, "Channel FX: " + im.name,
-                                tr("Dedicated per-instrument FX insert chain", "Indywidualny tor efektów tego instrumentu"),
-                                [this, id = im.id]() { fxScope_ = id; dirty_ = true; }, 7.6f, true);
-    bx += chBtnW + 2.5;
-  }
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, 126.0, 22.0}, "fx.scope.global",
+                              tr("MASTER (MIX)", "MASTER (SUMA)"),
+                              fxMasterMode_, 0xFFF59E0Bu, "Master FX Rack",
+                              tr("Global master bus effects (Main Mix 1-2)", "Globalne efekty na głównej szynie sumy (Main Mix 1-2)"),
+                              [this]() { setFxMasterMode(true); }, 8.4f, true);
+  bx += 136.0;
+
+  // Routing hint & active FX count in center of header
+  int onSlots = 0;
+  if (model_.getFxBool(scope, "driveEnabled", false)) ++onSlots;
+  if (model_.getFxBool(scope, "modEnabled", false)) ++onSlots;
+  if (model_.getFxBool(scope, "delayEnabled", false)) ++onSlots;
+  if (model_.getFxBool(scope, "reverbEnabled", false)) ++onSlots;
+  const std::string hintTxt = fxMasterMode_
+                                  ? (std::string(tr("GLOBAL MAIN BUS · ACTIVE FX: ", "GLOBALNA SZYNA MASTER · AKTYWNE FX: ")) + std::to_string(onSlots) + "/4")
+                                  : (std::string(tr("FOLLOWS SELECTOR (", "PODĄŻA ZA SELEKTOREM (")) + shortInstrumentLabel(scope) +
+                                     tr(") · ACTIVE FX: ", ") · AKTYWNE FX: ") + std::to_string(onSlots) + "/4");
+  const double hintW = std::max(60.0, resetR.x - 10.0 - bx);
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), hintTxt, bx, bar.cy(), hintW,
+           ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Left);
 
   // CRITICAL: Channel FX canonical prefix in PARAM_MAP_JSON is "fx.<instId>." (NOT "fx.ch.<instId>.")!
-  const std::string pfx = (fxScope_ == "global") ? "fx.global." : ("fx." + fxScope_ + ".");
+  const std::string pfx = (scope == "global") ? "fx.global." : ("fx." + scope + ".");
   const RectF grid{r.x + 10.0, bar.bottom() + 8.0, r.w - 20.0, r.bottom() - bar.bottom() - 16.0};
   const double gap = 8.0;
   const double colW = (grid.w - 2.0 * gap) / 3.0;
@@ -225,10 +243,10 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%";
   };
 
-  // 1. DRIVE / SATURATION (11 authentic circuits with dynamic per-model knob labels & formatters!)
+  // 1. DRIVE / SATURATION (12 authentic circuits with dynamic per-model knob labels & formatters!)
   {
     const RectF cr = cardRect(0, 0);
-    const std::string curDrv = model_.getFxStr(fxScope_, "driveModel", "tape_1073");
+    const std::string curDrv = model_.getFxStr(scope, "driveModel", "tape_1073");
 
     struct DriveSpec {
       const char* amtLbl;
@@ -300,7 +318,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     }
 
     drawSectionCard(ctx, themes_, rt, cr, std::string("DRIVE · ") + ds.subnote, 0xFFF97316u);
-    const double curBoostDb = model_.getFxNum(fxScope_, "driveBoost", 0.0);
+    const double curBoostDb = model_.getFxNum(scope, "driveBoost", 0.0);
     const int boostInt = static_cast<int>(std::llround(curBoostDb));
     const std::string boostLbl = boostInt > 0 ? ("+" + std::to_string(boostInt) + "dB") : "0dB";
     const RectF boostR{cr.right() - 102.0, cr.y + 22.0, 42.0, 22.0};
@@ -308,25 +326,25 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 boostInt >= 18 ? 0xFFEF4444u : 0xFFF59E0Bu,
                                 std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
                                 tr("Click to toggle 0 / +12 / +24 dB · Mouse wheel: 2 dB steps", "Kliknij aby przełączyć 0 / +12 / +24 dB · Kółko myszy: co 2 dB"),
-                                [this, boostInt]() {
+                                [this, scope, boostInt]() {
                                   const double next = (boostInt < 6) ? 12.0 : ((boostInt < 18) ? 24.0 : 0.0);
-                                  model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                                  model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                                 }, 7.8f, true);
     registerCustomHit(boostR, "fx.drv.boost.whl",
                       std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
                       tr("Click: 0 / +12 / +24 dB · Mouse wheel: smooth 2 dB steps", "Kliknij: 0 / +12 / +24 dB · Kółko myszy: płynnie co 2 dB"),
-                      [this, boostInt](double, double, int btn, Modifiers) {
+                      [this, scope, boostInt](double, double, int btn, Modifiers) {
                         if (btn == 0) {
                           const double next = (boostInt < 6) ? 12.0 : ((boostInt < 18) ? 24.0 : 0.0);
-                          model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                          model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                         } else if (btn == 1) {
-                          model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(0.0));
+                          model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(0.0));
                         }
                       },
                       nullptr, nullptr, nullptr,
-                      [this, curBoostDb](double, double dy) {
+                      [this, scope, curBoostDb](double, double dy) {
                         const double next = std::clamp(std::round(curBoostDb + (dy > 0.0 ? 2.0 : -2.0)), 0.0, 24.0);
-                        model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                        model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                       });
 
     drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "driveEnabled", "", tr("Enable Drive", "Włącz Drive"), 0xFFF97316u);
@@ -369,23 +387,31 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
     const RectF inner{cr.x + 8.0, cr.y + 58.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
-    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "modRate", "RATE", tr("Modulation rate", "Szybkość modulacji"), false, 0xFF38BDF8u,
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "modRate", "RATE", tr("Modulation rate (calibrated 0.06–6.6 Hz)", "Szybkość modulacji (kalibrowane 0.06–6.6 Hz)"), false, 0xFF38BDF8u,
                         [mSync](double v) { return mSync ? formatBpmDivision(v) : formatHzRange(v, 0.06, 6.6); });
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "modDepth", "DEPTH", tr("Modulation depth", "Głębokość modulacji"), false, 0xFF38BDF8u, fmtPct);
     drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "modFeedback", "RES/FB", tr("Feedback", "Sprzężenie zwrotne"), false, 0xFF38BDF8u, fmtPct);
     drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "modMix", "MIX", tr("Wet/dry mix", "Proporcja efektu"), false, 0xFF38BDF8u, fmtPct);
   }
 
-  // 3. DELAY (5 models + Independent L/R BPM Sync + PONG Ping-Pong + 2290 DUCK)
+  // 3. DELAY (5 models + Independent L/R BPM Sync + LINK L/R + PONG Ping-Pong + 2290 DUCK)
   {
     const RectF cr = cardRect(2, 0);
-    const std::string curDly = model_.getFxStr(fxScope_, "delayModel", "space_vibe_201");
+    const std::string curDly = model_.getFxStr(scope, "delayModel", "space_vibe_201");
     drawSectionCard(ctx, themes_, rt, cr, "STEREO DELAY (5)", 0xFF2EC4B6u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 52.0, cr.y + 22.0, 46.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 96.0, cr.y + 24.0, 40.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 134.0, cr.y + 24.0, 35.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·SY");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 172.0, cr.y + 24.0, 35.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·SY");
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 186.0, 24.0}, pfx + "delayModel", "",
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 50.0, cr.y + 22.0, 44.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 92.0, cr.y + 24.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
+    const bool dlyLinked = model_.getFxBool(scope, "delayLink", false);
+    drawAndRegisterActionButton(ctx, rt, {cr.right() - 131.0, cr.y + 24.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
+                                dlyLinked, 0xFF38BDF8u,
+                                tr("Link Delay Time L & R", "Połącz czas Delay L i R"),
+                                tr("Locks TIME L = TIME R (and BPM sync) for exact simultaneous stereo echoes without buffer reset", "Blokuje TIME L = TIME R (oraz sync BPM) dla równych powtórzeń stereo bez resetu bufora"),
+                                [this, scope, dlyLinked]() {
+                                  model_.setFxParam(scope, "delayLink", Dsp::ParamVal::fromBool(!dlyLinked));
+                                }, 7.4f, true);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 166.0, cr.y + 24.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 201.0, cr.y + 24.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 214.0, 24.0}, pfx + "delayModel", "",
                             {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
                              {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
                              {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
@@ -610,7 +636,7 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 63.0, sr.w - 10.0, 19.0}, "mix.fx." + im.id,
                                 "CH FX", false, im.accentColor,
                                 std::string(tr("Open Channel FX: ", "Otwórz Channel FX: ")) + im.name, "",
-                                [this, id = im.id]() { fxScope_ = id; setTab(WorkspaceTab::FxRack); },
+                                [this, id = im.id]() { model_.setActiveInstrument(id); setFxMasterMode(false); setTab(WorkspaceTab::FxRack); },
                                 7.6f, true);
   }
 }

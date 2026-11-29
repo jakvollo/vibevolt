@@ -176,7 +176,9 @@ public:
   std::string& drumEditVoice(const std::string& instId);
   bool& drumEditAccent(const std::string& instId);
   std::string& mvs20PendingFrom() noexcept { return mvs20PendingFrom_; }
-  std::string& fxScope() noexcept { return fxScope_; }
+  std::string activeFxScope() const { return fxMasterMode_ ? std::string("global") : model_.activeInstrumentId(); }
+  bool fxMasterMode() const noexcept { return fxMasterMode_; }
+  void setFxMasterMode(bool master) noexcept { fxMasterMode_ = master; dirty_ = true; }
   bool& shlolRecActive() noexcept { return shlolRecActive_; }
   int& shlolRecStep() noexcept { return shlolRecStep_; }
   bool& vdsvExtendedView() noexcept { return vdsvExtendedView_; }
@@ -352,13 +354,24 @@ private:
   std::unordered_map<std::string, std::string> drumEditVoices_;
   std::unordered_map<std::string, bool> drumEditAccents_;
   std::string mvs20PendingFrom_;
-  std::string fxScope_ = "global";
+  bool fxMasterMode_ = false;
   bool shlolRecActive_ = false;
   int shlolRecStep_ = 0;
   bool vdsvExtendedView_ = false;
   std::string vdsvMidiLearnPad_;
   uint32_t lastSeenMidiSeq_ = 0;
   bool settingsChangelogOpen_ = false;
+
+  // Lemons VDS-V drag-and-drop pad reordering state (C5)
+  std::string vdsvDragPadId_;
+  std::string vdsvDragPadName_;
+  std::string vdsvDragHoverPadId_;
+  double vdsvDragStartX_ = 0.0;
+  double vdsvDragStartY_ = 0.0;
+  double vdsvDragCurX_ = 0.0;
+  double vdsvDragCurY_ = 0.0;
+  bool vdsvDragMoved_ = false;
+  std::vector<std::pair<std::string, RectF>> vdsvPadRects_;
 
   // Building overlay flag & hit list rebuilt per frame
   bool registeringOverlay_ = false;

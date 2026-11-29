@@ -132,6 +132,7 @@ private:
   void loadEmbeddedFonts();
   void loadSystemFonts();
   void loadEmbeddedThemes();
+  void loadBuiltInPacks();
   void loadActivePackResources();
   void loadSettingsFromDisk();
   void saveSettingsToDisk() const;

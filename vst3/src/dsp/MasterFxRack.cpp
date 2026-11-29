@@ -77,6 +77,7 @@ enum class FxParamKey : uint8_t {
   DelayTimeLSync,
   DelayTimeR,
   DelayTimeRSync,
+  DelayLink,
   DelayPingPong,
   DelayFeedback,
   DelayDamp,
@@ -124,6 +125,7 @@ const std::unordered_map<std::string_view, FxParamKey>& paramKeyMap() {
       {"delayTimeLSync", FxParamKey::DelayTimeLSync},
       {"delayTimeR", FxParamKey::DelayTimeR},
       {"delayTimeRSync", FxParamKey::DelayTimeRSync},
+      {"delayLink", FxParamKey::DelayLink},
       {"delayPingPong", FxParamKey::DelayPingPong},
       {"delayFeedback", FxParamKey::DelayFeedback},
       {"delayDamp", FxParamKey::DelayDamp},
@@ -227,6 +229,7 @@ ParamMap createDefaultFxState() {
   m.emplace("delayTimeLSync", ParamVal::fromBool(false));
   m.emplace("delayTimeR", ParamVal::fromNumber(0.5));
   m.emplace("delayTimeRSync", ParamVal::fromBool(false));
+  m.emplace("delayLink", ParamVal::fromBool(false));
   m.emplace("delayPingPong", ParamVal::fromBool(true));
   m.emplace("delayFeedback", ParamVal::fromNumber(0.38));
   m.emplace("delayDamp", ParamVal::fromNumber(0.55));
@@ -400,6 +403,9 @@ void MasterFxRack::setParam(const std::string& key, const ParamVal& value) {
     case FxParamKey::DelayTimeRSync:
       delayTimeRSync = value.asBool();
       break;
+    case FxParamKey::DelayLink:
+      delayLink = value.asBool();
+      break;
     case FxParamKey::DelayPingPong:
       delayPingPong = value.asBool();
       break;
@@ -553,6 +559,9 @@ void MasterFxRack::resetDelayState() noexcept {
   dlyBumpL_ = 0.0;
   dlyBumpR_ = 0.0;
   dlyDuckEnv_ = 0.0;
+  dlyCurSampL_ = 0.0;
+  dlyCurSampR_ = 0.0;
+  dlySlewInit_ = false;
 }
 
 void MasterFxRack::resetReverbState() noexcept {
@@ -838,15 +847,10 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
   const bool modOn = modEnabled && modMix > 0.001;
   if (modOn) ensureModBufs();
   const bool isPhaser = (modMode == ModModelId::Vutron2Phase || modMode == ModModelId::SmallStoneVaser);
+  // Exact 0.06..6.60 Hz exponential calibration across all 6 modulation circuits (matches UI formatHzRange 1:1)
   const double modHz = modRateSync
       ? syncedRateHz(syncBpm, modRate)
-      : (modMode == ModModelId::Ensemble
-             ? 0.45 + modRate * 1.4
-             : (isPhaser
-                    ? 0.07 * std::pow(90.0, modRate)
-                    : (modMode == ModModelId::Flanger
-                           ? 0.06 * std::pow(65.0, modRate)
-                           : 0.08 * std::pow(75.0, modRate))));
+      : (0.06 * std::pow(110.0, clamp(modRate, 0.0, 1.0)));
   const double bbdLpCoeff = 1.0 - std::exp((-TWO_PI * 6200.0) / sampleRate);
 
   // === 3. DELAY PARAMETERS ===
@@ -856,11 +860,21 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
   const double effDelaySecL = delayTimeLSync
       ? syncedDelaySec(syncBpm, (clamp(delayTimeL, 0.01, 1.5) - 0.01) / 1.49, maxDlySec)
       : delayTimeL;
-  const double effDelaySecR = delayTimeRSync
-      ? syncedDelaySec(syncBpm, (clamp(delayTimeR, 0.01, 1.5) - 0.01) / 1.49, maxDlySec)
-      : delayTimeR;
-  const double dlySamplesL = clamp(effDelaySecL * sampleRate, 64.0, static_cast<double>(kDlyLen - 64));
-  const double dlySamplesR = clamp(effDelaySecR * sampleRate, 64.0, static_cast<double>(kDlyLen - 64));
+  const double effDelaySecR = delayLink
+      ? effDelaySecL
+      : (delayTimeRSync
+             ? syncedDelaySec(syncBpm, (clamp(delayTimeR, 0.01, 1.5) - 0.01) / 1.49, maxDlySec)
+             : delayTimeR);
+  const double targetDlySampL = clamp(effDelaySecL * sampleRate, 64.0, static_cast<double>(kDlyLen - 64));
+  const double targetDlySampR = delayLink
+      ? targetDlySampL
+      : clamp(effDelaySecR * sampleRate, 64.0, static_cast<double>(kDlyLen - 64));
+  if (!dlySlewInit_) {
+    dlyCurSampL_ = targetDlySampL;
+    dlyCurSampR_ = targetDlySampR;
+    dlySlewInit_ = true;
+  }
+  const double dlySlewCoeff = 1.0 - std::exp(-1.0 / (0.014 * sampleRate));
   double dlyCutHz = 1200.0 + (1.0 - delayDamp) * 11500.0;
   switch (delayModel) {
     case DelayModelId::MemoryVanVvd:
@@ -1430,6 +1444,15 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
     // 3. ICONIC DELAYS (Space Vibe 201 3-Head / DMM / P3 / 2290 / Oil Container)
     // ================================================================
     if (dlyReady) {
+      dlyCurSampL_ += (targetDlySampL - dlyCurSampL_) * dlySlewCoeff;
+      if (delayLink) {
+        dlyCurSampR_ = dlyCurSampL_;
+      } else {
+        dlyCurSampR_ += (targetDlySampR - dlyCurSampR_) * dlySlewCoeff;
+      }
+      const double dlySamplesL = dlyCurSampL_;
+      const double dlySamplesR = dlyCurSampR_;
+
       dlyWowPhase_ += 0.58 / sampleRate;
       if (dlyWowPhase_ >= 1.0) dlyWowPhase_ -= 1.0;
       dlyFlutterPhase_ += (delayModel == DelayModelId::OilContainer ? 2.15 : 5.3) / sampleRate;
