@@ -1,0 +1,42 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Resonant Bassline Sequence",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "10_resonant_bassline_sequence.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "range": "16",
+    "sawLevel": 0.92,
+    "pulseLevel": 0.4,
+    "subLevel": 0.82,
+    "subMode": "1oct",
+    "cutoff": 0.22,
+    "resonance": 0.76,
+    "envAmt": 0.84,
+    "attack": 0,
+    "decay": 0.24,
+    "sustain": 0.1,
+    "release": 0.14
+  },
+  "shlolNotes": [
+    36,
+    36,
+    48,
+    36,
+    39,
+    36,
+    43,
+    36,
+    36,
+    48,
+    46,
+    43,
+    39,
+    43,
+    36,
+    48
+  ]
+}

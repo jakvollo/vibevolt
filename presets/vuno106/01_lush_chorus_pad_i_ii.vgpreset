@@ -1,0 +1,28 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Lush Chorus Pad (I+II)",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "01_lush_chorus_pad_i_ii.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.45,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.45,
+    "hpfMode": 0,
+    "cutoff": 0.42,
+    "resonance": 0.24,
+    "envAmt": 0.45,
+    "kbdTrack": 0.65,
+    "attack": 0.35,
+    "decay": 0.58,
+    "sustain": 0.65,
+    "release": 0.55,
+    "chorusMode": 3
+  }
+}

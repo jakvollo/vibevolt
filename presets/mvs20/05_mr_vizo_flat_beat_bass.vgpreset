@@ -1,0 +1,37 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Mr. Vizo Flat Beat Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "05_mr_vizo_flat_beat_bass.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 2,
+    "vco1Scale": "16",
+    "vco1Pw": 0.48,
+    "vco2Wave": 1,
+    "vco2Scale": "16",
+    "vco2Pitch": 0,
+    "vco1Level": 0.9,
+    "vco2Level": 0.82,
+    "hpfCutoff": 0.24,
+    "hpfPeak": 0.84,
+    "hpfEg2Amt": 0.25,
+    "lpfCutoff": 0.32,
+    "lpfPeak": 0.78,
+    "eg2FilterAmt": 0.62,
+    "modAmt": 1,
+    "eg2Attack": 0,
+    "eg2Decay": 0.18,
+    "eg2Sustain": 0.15,
+    "eg2Release": 0.12
+  },
+  "mvs20Cables": [
+    {
+      "from": "eg2",
+      "to": "lpf_cut"
+    }
+  ]
+}

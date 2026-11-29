@@ -1,0 +1,17 @@
+{
+  "id": "shlol",
+  "name": "SH LOL Industrial Gray & Red",
+  "instrumentId": "shlol",
+  "bg": "#15171c",
+  "panel": "#1f232b",
+  "sectionBg": "#181b22",
+  "header": "#0f1116",
+  "border": "#363d4a",
+  "cheek": "#2a2f3a",
+  "accent": "#ef476f",
+  "accent2": "#fbbf24",
+  "text": "#f1f5f9",
+  "dim": "#94a3b8",
+  "lcdBg": "#0a0c10",
+  "lcdText": "#ef476f"
+}

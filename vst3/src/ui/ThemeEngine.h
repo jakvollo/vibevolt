@@ -1,0 +1,180 @@
+#pragma once
+
+#include <blend2d/blend2d.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace VibeVolt {
+class PresetManager;
+}
+
+namespace VibeVolt::Ui {
+
+enum class KnobStyle { TonalMatte, DualDeckRing };
+enum class FaderStyle { MatteBlock, LedBar };
+enum class SidebarMode { TopRetractable, SidePanel };
+enum class FontMode { Default, SystemUi };
+
+struct Palette {
+  uint32_t bg = 0xFF0E1015u;
+  uint32_t panel = 0xFF161A22u;
+  uint32_t sectionBg = 0xFF12151Cu;
+  uint32_t header = 0xFF0B0D12u;
+  uint32_t border = 0xFF2B3242u;
+  uint32_t cheek = 0xFF2B1D14u;
+  uint32_t accent = 0xFFE08B38u;
+  uint32_t accent2 = 0xFF38BDF8u;
+  uint32_t text = 0xFFF1F5F9u;
+  uint32_t dim = 0xFF8B96ABu;
+  uint32_t lcdBg = 0xFF080D10u;
+  uint32_t lcdText = 0xFF5EEAD4u;
+};
+
+struct LayoutSpec {
+  std::string id;
+  std::string code; // "A" | "B"
+  std::string name;
+  std::string description;
+  KnobStyle knobStyle = KnobStyle::TonalMatte;
+  FaderStyle faderStyle = FaderStyle::MatteBlock;
+  bool showTopVisualizers = false;
+  bool showSideCheeks = true;
+  float borderRadius = 6.0f;
+  float panelGap = 6.0f;
+  float faderRimWidth = 1.5f;
+};
+
+struct UserThemePack {
+  std::string id;
+  std::string name;
+  std::string author;
+  std::filesystem::path folderPath;
+  std::string baseLayout;
+
+  std::optional<uint32_t> bg, panel, sectionBg, header, border, cheek;
+  std::optional<uint32_t> accent, accent2, text, dim, lcdBg, lcdText;
+
+  std::optional<float> uiScale;
+  std::optional<float> fontScale;
+  std::optional<SidebarMode> sidebarMode;
+  std::optional<KnobStyle> knobStyle;
+  std::optional<FaderStyle> faderStyle;
+  std::optional<float> faderRimWidth;
+  std::optional<float> borderRadius;
+  std::optional<float> panelGap;
+  std::optional<bool> showSideCheeks;
+  std::optional<bool> showTopVisualizers;
+
+  float panelOpacity = 0.22f;
+  std::filesystem::path fontPath;
+  std::filesystem::path monoFontPath;
+  std::filesystem::path backgroundImagePath;
+  std::filesystem::path panelImagePath;
+  std::filesystem::path logoImagePath;
+};
+
+struct ResolvedTheme {
+  Palette colors;
+  KnobStyle knobStyle = KnobStyle::TonalMatte;
+  FaderStyle faderStyle = FaderStyle::MatteBlock;
+  bool showTopVisualizers = false;
+  bool showSideCheeks = true;
+  float borderRadius = 6.0f;
+  float panelGap = 6.0f;
+  float faderRimWidth = 1.5f;
+  float fontScale = 1.0f;
+  float panelOpacity = 0.22f;
+  const BLImage* bgImage = nullptr;
+  const BLImage* panelImage = nullptr;
+  const BLImage* logoImage = nullptr;
+};
+
+class ThemeEngine {
+public:
+  ThemeEngine();
+
+  void attachPresetManager(PresetManager* pm);
+  void reloadUserPacks();
+
+  const std::vector<LayoutSpec>& layouts() const noexcept { return layouts_; }
+  const std::vector<UserThemePack>& userPacks() const noexcept { return userPacks_; }
+
+  const std::string& activeLayoutId() const noexcept { return activeLayoutId_; }
+  const std::string& activePackId() const noexcept { return activePackId_; }
+  FontMode fontMode() const noexcept { return fontMode_; }
+  SidebarMode sidebarMode() const noexcept { return sidebarMode_; }
+  float uiScale() const noexcept { return uiScale_; }
+
+  void setActiveLayout(const std::string& id);
+  void setActivePack(const std::string& packId); // empty = default
+  void setFontMode(FontMode mode);
+  void setSidebarMode(SidebarMode mode);
+  void setUiScale(float scale);
+
+  ResolvedTheme resolve(const std::string& instrumentId) const;
+  Palette basePaletteFor(const std::string& instrumentId) const;
+
+  // Blend2D fonts (logical pixel size; automatically applies active fontScale)
+  BLFont makeSansFont(float logicalSize, bool bold = false, bool medium = false) const;
+  BLFont makeMonoFont(float logicalSize, bool bold = false) const;
+
+  static uint32_t parseColor(const std::string& raw, uint32_t fallback);
+  static uint32_t withAlpha(uint32_t argb, uint8_t alpha);
+  static uint32_t blendColor(uint32_t a, uint32_t b, float t);
+  static uint32_t brighten(uint32_t argb, float factor);
+
+private:
+  void loadEmbeddedFonts();
+  void loadSystemFonts();
+  void loadEmbeddedThemes();
+  void loadActivePackResources();
+  void loadSettingsFromDisk();
+  void saveSettingsToDisk() const;
+  static bool parsePackConfig(const std::filesystem::path& folder,
+                              const std::filesystem::path& configFile,
+                              UserThemePack& out);
+
+  PresetManager* presetManager_ = nullptr;
+
+  std::vector<LayoutSpec> layouts_;
+  std::unordered_map<std::string, Palette> colorThemes_;
+  std::vector<UserThemePack> userPacks_;
+
+  std::string activeLayoutId_ = "theme-a-hardware";
+  std::string activePackId_;
+  FontMode fontMode_ = FontMode::Default;
+  SidebarMode sidebarMode_ = SidebarMode::TopRetractable;
+  float uiScale_ = 1.0f;
+
+  // Embedded Space Grotesk & JetBrains Mono
+  BLFontFace sansRegular_;
+  BLFontFace sansMedium_;
+  BLFontFace sansBold_;
+  BLFontFace monoRegular_;
+  BLFontFace monoBold_;
+
+  // SYSTEM UI fallback faces
+  BLFontFace sysSansRegular_;
+  BLFontFace sysSansBold_;
+  BLFontFace sysMonoRegular_;
+  BLFontFace sysMonoBold_;
+
+  // Active user pack optional resources
+  BLFontFace packSans_;
+  BLFontFace packMono_;
+  BLImage packBgImg_;
+  BLImage packPanelImg_;
+  BLImage packLogoImg_;
+  bool hasPackSans_ = false;
+  bool hasPackMono_ = false;
+  bool hasPackBg_ = false;
+  bool hasPackPanel_ = false;
+  bool hasPackLogo_ = false;
+};
+
+} // namespace VibeVolt::Ui

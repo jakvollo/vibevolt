@@ -1,0 +1,28 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Synthwave Pluck Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "02_synthwave_pluck_bass.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "16",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.72,
+    "pwmMode": "man",
+    "pwmAmt": 0.25,
+    "hpfMode": 0,
+    "cutoff": 0.24,
+    "resonance": 0.38,
+    "envAmt": 0.72,
+    "kbdTrack": 0.5,
+    "attack": 0,
+    "decay": 0.28,
+    "sustain": 0.18,
+    "release": 0.2,
+    "chorusMode": 1
+  }
+}

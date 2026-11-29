@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Acid Arp Pluck",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "04_acid_arp_pluck.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "8",
+    "sawLevel": 0.9,
+    "pulseLevel": 0.3,
+    "subLevel": 0.5,
+    "cutoff": 0.25,
+    "resonance": 0.68,
+    "envAmt": 0.8,
+    "attack": 0,
+    "decay": 0.22,
+    "sustain": 0.08,
+    "release": 0.15
+  },
+  "shlolNotes": [
+    36,
+    39,
+    43,
+    48,
+    51,
+    48,
+    43,
+    39,
+    36,
+    41,
+    44,
+    48,
+    53,
+    48,
+    44,
+    41
+  ]
+}

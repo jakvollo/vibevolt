@@ -1,0 +1,47 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "modelv",
+  "name": "Berlin School Filter Seq",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "16_berlin_school_filter_seq.vgpreset",
+  "params": {
+    "revision": "rev1_discrete",
+    "osc1Range": "8",
+    "osc1Wave": 2,
+    "osc1On": true,
+    "osc1Vol": 0.88,
+    "osc2Range": "8",
+    "osc2Detune": 0.12,
+    "osc2Wave": 4,
+    "osc2On": true,
+    "osc2Vol": 0.82,
+    "osc3Range": "16",
+    "osc3Detune": -0.1,
+    "osc3Wave": 2,
+    "osc3On": true,
+    "osc3Vol": 0.75,
+    "cutoff": 0.26,
+    "emphasis": 0.66,
+    "contourAmt": 0.82,
+    "glide": 0.04,
+    "glideOn": false,
+    "fltAttack": 0,
+    "fltDecay": 0.2,
+    "fltSustain": 0.08,
+    "ampAttack": 0,
+    "ampDecay": 0.24,
+    "ampSustain": 0.18,
+    "decaySwitch": false
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "modelv.cutoff",
+      "min": 0.12,
+      "max": 0.92,
+      "depth": 0.38
+    }
+  ]
+}

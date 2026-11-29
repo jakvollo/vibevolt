@@ -1,0 +1,33 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Snappy AR Acid Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "06_snappy_ar_acid_bass.vgpreset",
+  "params": {
+    "revision": "rev2_4072",
+    "vco1Coarse": -12,
+    "vco1Wave": 0,
+    "vco2Coarse": -12,
+    "vco2Fine": 0.04,
+    "vco2Wave": 3,
+    "vco1Level": 0.88,
+    "vco2Level": 0.68,
+    "vco3Level": 0,
+    "cutoff": 0.2,
+    "resonance": 0.68,
+    "vcfAdsrAmt": 0.84,
+    "kbdTrack": 0.6,
+    "adsrAttack": 0,
+    "adsrDecay": 0.22,
+    "adsrSustain": 0.08,
+    "adsrRelease": 0.16,
+    "arAttack": 0,
+    "arRelease": 0.24,
+    "vcaSource": "ar",
+    "springMix": 0.05,
+    "masterVol": 0.85
+  }
+}

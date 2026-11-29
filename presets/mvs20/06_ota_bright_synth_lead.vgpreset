@@ -1,0 +1,39 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "OTA Bright Synth Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "06_ota_bright_synth_lead.vgpreset",
+  "params": {
+    "revision": "rev2_ota",
+    "vco1Wave": 1,
+    "vco1Scale": "8",
+    "vco2Wave": 2,
+    "vco2Scale": "4",
+    "vco2Pitch": 0.06,
+    "vco1Level": 0.8,
+    "vco2Level": 0.72,
+    "hpfCutoff": 0.12,
+    "hpfPeak": 0.25,
+    "lpfCutoff": 0.62,
+    "lpfPeak": 0.55,
+    "mgRate": 0.38,
+    "mgPitchAmt": 0.04,
+    "mgFilterAmt": 0.12,
+    "eg2FilterAmt": 0.5,
+    "modAmt": 1,
+    "eg2Attack": 0.01,
+    "eg2Decay": 0.35,
+    "eg2Sustain": 0.65,
+    "eg2Release": 0.3,
+    "portamento": 0.1
+  },
+  "mvs20Cables": [
+    {
+      "from": "wheel",
+      "to": "vco_freq"
+    }
+  ]
+}

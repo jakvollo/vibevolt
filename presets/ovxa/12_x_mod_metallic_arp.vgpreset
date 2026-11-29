@@ -1,0 +1,29 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "X-Mod Metallic Arp",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "12_x_mod_metallic_arp.vgpreset",
+  "params": {
+    "revision": "ovxa_12",
+    "osc1Pitch": 12,
+    "osc2Pitch": 7,
+    "osc1Saw": true,
+    "osc2Pulse": true,
+    "xmod": 0.55,
+    "cutoff": 0.34,
+    "resonance": 0.52,
+    "fltEnvAmt": 0.68,
+    "panSpread": 0.85,
+    "fltAttack": 0,
+    "fltDecay": 0.22,
+    "fltSustain": 0.08,
+    "fltRelease": 0.2,
+    "ampAttack": 0,
+    "ampDecay": 0.26,
+    "ampSustain": 0.1,
+    "ampRelease": 0.22
+  }
+}

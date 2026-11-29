@@ -1,0 +1,618 @@
+#include "../UiApp.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+inline BLRgba32 col(uint32_t argb) noexcept {
+  return BLRgba32(argb);
+}
+
+void drawSyncMiniBtn(UiApp& app,
+                     BLContext& ctx,
+                     const ResolvedTheme& rt,
+                     const RectF& r,
+                     const std::string& syncCanonicalId,
+                     uint32_t accent,
+                     const char* label = "SYNC") {
+  const bool on = app.model().getCanonicalNormalized(syncCanonicalId) >= 0.5;
+  app.drawAndRegisterActionButton(ctx, rt, r, syncCanonicalId, label, on, accent,
+                                  std::string("BPM ") + label, "Synchronizuj czas/tempo z zegarem BPM",
+                                  [&app, syncCanonicalId, on]() {
+                                    app.model().setCanonicalNormalized(syncCanonicalId, on ? 0.0 : 1.0);
+                                  },
+                                  7.6f, true);
+}
+
+} // namespace
+
+// ============================================================================
+// Dual-Deck Live Top Visualizers (Oscilloscope, Filter Curve, Envelope Curve)
+// ============================================================================
+
+void UiApp::renderDualDeckVisualizers(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const double gap = 8.0;
+  const double w = (r.w - 2.0 * gap) / 3.0;
+  const std::string& id = model_.activeInstrumentId();
+
+  auto drawScreen = [&](const RectF& sr, const char* title) {
+    ctx.set_fill_style(col(rt.colors.lcdBg));
+    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 5.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 110)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 5.0);
+
+    // Subtle oscilloscope grid
+    ctx.set_stroke_style(col(0x16FFFFFFu));
+    ctx.set_stroke_width(0.75);
+    ctx.stroke_line(sr.x + 4.0, sr.cy(), sr.right() - 4.0, sr.cy());
+    for (int g = 1; g < 4; ++g) {
+      double gx = sr.x + (sr.w * g) / 4.0;
+      ctx.stroke_line(gx, sr.y + 14.0, gx, sr.bottom() - 4.0);
+    }
+    drawText(ctx, themes_.makeMonoFont(7.8f, true), title, sr.x + 8.0, sr.y + 8.5, sr.w - 16.0,
+             ThemeEngine::withAlpha(rt.colors.lcdText, 210), TextAlign::Left);
+  };
+
+  // 1. Live Oscilloscope (lock-free UiTelemetry ring buffer)
+  const RectF s1{r.x, r.y, w, r.h};
+  drawScreen(s1, "OSCILLOSCOPE · LIVE");
+  {
+    const RectF plot{s1.x + 6.0, s1.y + 16.0, s1.w - 12.0, s1.h - 22.0};
+    BLPath wave;
+    auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+    constexpr int N = 128;
+    uint32_t wpos = tel ? tel->scopeWritePos.load(std::memory_order_acquire) : 0u;
+    for (int i = 0; i < N; ++i) {
+      float samp = 0.0f;
+      if (tel) {
+        uint32_t idx = (wpos - N + static_cast<uint32_t>(i)) & (Dsp::UiTelemetry::SCOPE_SIZE - 1u);
+        samp = std::clamp(tel->scopeRing[idx].load(std::memory_order_relaxed), -1.0f, 1.0f);
+      }
+      double px = plot.x + (plot.w * i) / (N - 1);
+      double py = plot.cy() - samp * (plot.h * 0.44);
+      if (i == 0) wave.move_to(px, py);
+      else wave.line_to(px, py);
+    }
+    ctx.set_stroke_style(col(rt.colors.lcdText));
+    ctx.set_stroke_width(1.6);
+    ctx.stroke_path(wave);
+  }
+
+  // 2. Filter Transfer Curve (interactive drag adjusts cutoff & resonance!)
+  const RectF s2{r.x + w + gap, r.y, w, r.h};
+  drawScreen(s2, "FILTER RESPONSE");
+  {
+    const std::string cutKey = (id == "mvs20") ? "lpfCutoff" : "cutoff";
+    const std::string resKey = (id == "mvs20") ? "lpfPeak" : (id == "modelv" ? "emphasis" : "resonance");
+    const double cut = std::clamp(model_.getNum(id, cutKey, 0.55), 0.0, 1.0);
+    const double res = std::clamp(model_.getNum(id, resKey, 0.28), 0.0, 1.0);
+    const RectF plot{s2.x + 8.0, s2.y + 18.0, s2.w - 16.0, s2.h - 24.0};
+
+    BLPath curve;
+    BLPath fill;
+    constexpr int N = 64;
+    for (int i = 0; i < N; ++i) {
+      double xNorm = static_cast<double>(i) / (N - 1);
+      double ratio = std::pow(2.0, (xNorm - cut) * 6.5);
+      double mag = 1.0 / std::sqrt(1.0 + std::pow(ratio, 4.0));
+      double bump = res * 0.85 * std::exp(-std::pow((xNorm - cut) / 0.075, 2.0));
+      double yNorm = std::clamp(mag * 0.62 + bump * 0.36, 0.02, 0.96);
+      double px = plot.x + xNorm * plot.w;
+      double py = plot.bottom() - yNorm * plot.h;
+      if (i == 0) {
+        curve.move_to(px, py);
+        fill.move_to(px, plot.bottom());
+        fill.line_to(px, py);
+      } else {
+        curve.line_to(px, py);
+        fill.line_to(px, py);
+      }
+    }
+    fill.line_to(plot.right(), plot.bottom());
+    fill.close();
+    ctx.set_fill_style(col(ThemeEngine::withAlpha(rt.colors.accent, 38)));
+    ctx.fill_path(fill);
+    ctx.set_stroke_style(col(rt.colors.accent));
+    ctx.set_stroke_width(1.8);
+    ctx.stroke_path(curve);
+
+    // Cutoff node dot
+    const double dotX = plot.x + cut * plot.w;
+    const double dotY = plot.bottom() - std::clamp(0.45 + res * 0.48, 0.1, 0.94) * plot.h;
+    ctx.set_fill_style(col(0xFFFFFFFFu));
+    ctx.fill_circle(dotX, dotY, 3.0);
+  }
+
+  // 3. Envelope Contour Curve (ADSR)
+  const RectF s3{r.x + 2.0 * (w + gap), r.y, w, r.h};
+  drawScreen(s3, "ENVELOPE CONTOUR");
+  {
+    const double a = std::clamp(model_.getNum(id, "attack", model_.getNum(id, "ampAttack", model_.getNum(id, "adsrAttack", 0.08))), 0.0, 1.0);
+    const double d = std::clamp(model_.getNum(id, "decay", model_.getNum(id, "ampDecay", model_.getNum(id, "adsrDecay", 0.35))), 0.0, 1.0);
+    const double su = std::clamp(model_.getNum(id, "sustain", model_.getNum(id, "ampSustain", model_.getNum(id, "adsrSustain", 0.65))), 0.0, 1.0);
+    const double rl = std::clamp(model_.getNum(id, "release", model_.getNum(id, "ampRelease", model_.getNum(id, "adsrRelease", 0.30))), 0.0, 1.0);
+    const RectF plot{s3.x + 8.0, s3.y + 18.0, s3.w - 16.0, s3.h - 24.0};
+
+    const double x0 = plot.x;
+    const double x1 = x0 + (0.04 + a * 0.24) * plot.w;
+    const double x2 = x1 + (0.06 + d * 0.24) * plot.w;
+    const double x3 = plot.x + 0.72 * plot.w;
+    const double x4 = std::min(plot.right(), x3 + (0.05 + rl * 0.23) * plot.w);
+    const double yTop = plot.y + 3.0;
+    const double ySus = plot.bottom() - su * (plot.h - 4.0);
+
+    BLPath envP;
+    envP.move_to(x0, plot.bottom());
+    envP.line_to(x1, yTop);
+    envP.line_to(x2, ySus);
+    envP.line_to(x3, ySus);
+    envP.line_to(x4, plot.bottom());
+
+    BLPath envFill = envP;
+    envFill.close();
+    ctx.set_fill_style(col(ThemeEngine::withAlpha(rt.colors.accent2, 34)));
+    ctx.fill_path(envFill);
+    ctx.set_stroke_style(col(rt.colors.accent2));
+    ctx.set_stroke_width(1.8);
+    ctx.stroke_path(envP);
+  }
+}
+
+// ============================================================================
+// FX Rack View (Global Master + 14 Per-Channel Racks — 6 Modules, Zero Scroll!)
+// ============================================================================
+
+void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(rt.colors.panel));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+
+  // Compact Scope Bar: MASTER + 14 Channel Scopes + DRY/BYPASS + Live Mini Oscilloscope
+  const RectF bar{r.x + 10.0, r.y + 8.0, r.w - 20.0, 30.0};
+  ctx.set_fill_style(col(0xFF10131Bu));
+  ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, 5.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
+  ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 5.0);
+
+  // Right side of scope bar: Live Mini Oscilloscope + DRY / BYPASS reset button
+  const double scopeW = 116.0;
+  const double resetW = 84.0;
+  const RectF scopeR{bar.right() - scopeW - 5.0, bar.y + 3.0, scopeW, 24.0};
+  drawLiveMiniScope(ctx, rt, scopeR, rt.colors.accent);
+
+  const RectF resetR{scopeR.x - resetW - 6.0, bar.y + 4.0, resetW, 22.0};
+  drawAndRegisterActionButton(ctx, rt, resetR, "fx.reset.dry", "DRY / BYPASS", false, 0xFFEF4444u,
+                              std::string(tr("Reset current FX rack (", "Wyzeruj bieżący rack FX (")) + (fxScope_ == "global" ? std::string("MASTER") : shortInstrumentLabel(fxScope_)) + ")",
+                              tr("Bypasses all effects and restores neutral EQ / Compressor / Output", "Wyłącza wszystkie efekty i przywraca neutralny EQ/Kompresor/Output"),
+                              [this]() { model_.resetFxScope(fxScope_); }, 7.8f, true);
+
+  double bx = bar.x + 6.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, 74.0, 22.0}, "fx.scope.global", "MASTER",
+                              fxScope_ == "global", 0xFFF59E0Bu, "Master FX Rack",
+                              tr("Master bus effects (Main Mix 1-2)", "Efekty na głównej szynie sumy (Main Mix 1-2)"),
+                              [this]() { fxScope_ = "global"; dirty_ = true; }, 8.4f, true);
+  bx += 79.0;
+
+  const double chAvailW = std::max(280.0, resetR.x - 6.0 - bx);
+  const double chBtnW = (chAvailW - 13.0 * 2.5) / 14.0;
+  for (const auto& im : model_.instruments()) {
+    const std::string lbl = shortInstrumentLabel(im.id);
+    const bool sel = (fxScope_ == im.id);
+    drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 4.0, chBtnW, 22.0}, "fx.scope." + im.id, lbl,
+                                sel, im.accentColor, "Channel FX: " + im.name,
+                                tr("Dedicated per-instrument FX insert chain", "Indywidualny tor efektów tego instrumentu"),
+                                [this, id = im.id]() { fxScope_ = id; dirty_ = true; }, 7.6f, true);
+    bx += chBtnW + 2.5;
+  }
+
+  // CRITICAL: Channel FX canonical prefix in PARAM_MAP_JSON is "fx.<instId>." (NOT "fx.ch.<instId>.")!
+  const std::string pfx = (fxScope_ == "global") ? "fx.global." : ("fx." + fxScope_ + ".");
+  const RectF grid{r.x + 10.0, bar.bottom() + 8.0, r.w - 20.0, r.bottom() - bar.bottom() - 16.0};
+  const double gap = 8.0;
+  const double colW = (grid.w - 2.0 * gap) / 3.0;
+  const double rowH = (grid.h - gap) * 0.5;
+
+  auto cardRect = [&](int c, int row) -> RectF {
+    return {grid.x + c * (colW + gap), grid.y + row * (rowH + gap), colW, rowH};
+  };
+
+  auto fmtPct = [](double v) -> std::string {
+    return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%";
+  };
+
+  // 1. DRIVE / SATURATION (11 authentic circuits with dynamic per-model knob labels & formatters!)
+  {
+    const RectF cr = cardRect(0, 0);
+    const std::string curDrv = model_.getFxStr(fxScope_, "driveModel", "tape_1073");
+
+    struct DriveSpec {
+      const char* amtLbl;
+      const char* toneLbl;
+      const char* biasLbl;
+      const char* subnote;
+      bool biasBipolar = false;
+      std::function<std::string(double)> amtFmt = nullptr;
+      std::function<std::string(double)> toneFmt = nullptr;
+      std::function<std::string(double)> biasFmt = nullptr;
+    };
+    auto fmtBipPct = [](double v) -> std::string {
+      int p = static_cast<int>(std::llround((v - 0.5) * 200.0));
+      char b[20]{};
+      std::snprintf(b, sizeof(b), "%+d%%", p);
+      return b;
+    };
+    DriveSpec ds{"SAT", "SILK HI", "HEAD BMP", "1073 Inductor + Reel Flux"};
+    if (curDrv == "tar_dist") {
+      ds = {"DIST", "FILTER", "RUETZ", "LM308 + 1N914 Si + Ruetz", false, nullptr,
+            [](double v) { return std::to_string(static_cast<int>(std::llround(480.0 + std::pow(1.0 - v, 1.7) * 15520.0))) + "Hz"; }, nullptr};
+    } else if (curDrv == "ivanez_808") {
+      ds = {"DRIVE", "TONE", "CLEAN", "720Hz Mid Split + 1S1588"};
+    } else if (curDrv == "big_muv") {
+      ds = {"SUSTAIN", "TONE", "MIDS", "4-Stage 2N5088 + Tilt Stack"};
+    } else if (curDrv == "gross_dsv") {
+      ds = {"DIST", "TONE", "ASYM", "TA7136 + Si/LED Asym Hard Clip"};
+    } else if (curDrv == "alone_ventaur") {
+      ds = {"GAIN", "TREBLE", "HEADRM", "Dual-Gang Clean + 1N34A Ge"};
+    } else if (curDrv == "vuzz_face") {
+      ds = {"FUZZ", "HI-CUT", "BATT V", "Dual AC128 + Voltage Starve", false, nullptr, nullptr,
+            [](double v) {
+              char b[16]{};
+              std::snprintf(b, sizeof(b), "%.1fV", 2.0 + v * 7.0);
+              return std::string(b);
+            }};
+    } else if (curDrv == "gross_hmv") {
+      ds = {"DIST", "CHNSAW", "LOW EQ", "87Hz + 1.24kHz SVF Gyrators"};
+    } else if (curDrv == "tube_amp") {
+      ds = {"PREAMP", "WARMTH", "BIAS", "Dual 12AX7 Triode + Sag", true, nullptr, nullptr, fmtBipPct};
+    } else if (curDrv == "west_fold") {
+      ds = {"FOLDS", "LPF", "SYMM", "259-Style Multi-Wavefolder", true,
+            [](double v) {
+              char b[16]{};
+              std::snprintf(b, sizeof(b), "%.1fx", 1.5 + std::pow(v, 1.15) * 10.5);
+              return std::string(b);
+            },
+            nullptr, fmtBipPct};
+    } else if (curDrv == "vpc60_12") {
+      ds = {"BITS", "CLOCK", "JITTER", "12-Bit ADC + Clock Jitter", false,
+            [](double v) { return std::to_string(std::max(5, static_cast<int>(std::llround(16.0 - v * 11.0)))) + "b"; },
+            nullptr, nullptr};
+    } else if (curDrv == "bitcrusher") {
+      ds = {"BITS", "DOWNSAMP", "CRUSH", "Bitcrusher 1–12b + ZOH SRR", false,
+            [](double v) {
+              const double bits = 12.0 * std::pow(1.0 / 12.0, v);
+              char b[16]{};
+              std::snprintf(b, sizeof(b), bits >= 10.0 ? "%.0fb" : "%.1fb", bits);
+              return std::string(b);
+            },
+            [](double v) {
+              const double hz = 48000.0 * std::pow(300.0 / 48000.0, v);
+              char b[20]{};
+              if (hz >= 1000.0) std::snprintf(b, sizeof(b), "%.1fk", hz / 1000.0);
+              else std::snprintf(b, sizeof(b), "%.0fHz", hz);
+              return std::string(b);
+            },
+            nullptr};
+    }
+
+    drawSectionCard(ctx, themes_, rt, cr, std::string("DRIVE · ") + ds.subnote, 0xFFF97316u);
+    const double curBoostDb = model_.getFxNum(fxScope_, "driveBoost", 0.0);
+    const int boostInt = static_cast<int>(std::llround(curBoostDb));
+    const std::string boostLbl = boostInt > 0 ? ("+" + std::to_string(boostInt) + "dB") : "0dB";
+    const RectF boostR{cr.right() - 102.0, cr.y + 22.0, 42.0, 22.0};
+    drawAndRegisterActionButton(ctx, rt, boostR, "fx.drv.boost", boostLbl, boostInt > 0,
+                                boostInt >= 18 ? 0xFFEF4444u : 0xFFF59E0Bu,
+                                std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
+                                tr("Click to toggle 0 / +12 / +24 dB · Mouse wheel: 2 dB steps", "Kliknij aby przełączyć 0 / +12 / +24 dB · Kółko myszy: co 2 dB"),
+                                [this, boostInt]() {
+                                  const double next = (boostInt < 6) ? 12.0 : ((boostInt < 18) ? 24.0 : 0.0);
+                                  model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                                }, 7.8f, true);
+    registerCustomHit(boostR, "fx.drv.boost.whl",
+                      std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
+                      tr("Click: 0 / +12 / +24 dB · Mouse wheel: smooth 2 dB steps", "Kliknij: 0 / +12 / +24 dB · Kółko myszy: płynnie co 2 dB"),
+                      [this, boostInt](double, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          const double next = (boostInt < 6) ? 12.0 : ((boostInt < 18) ? 24.0 : 0.0);
+                          model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                        } else if (btn == 1) {
+                          model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(0.0));
+                        }
+                      },
+                      nullptr, nullptr, nullptr,
+                      [this, curBoostDb](double, double dy) {
+                        const double next = std::clamp(std::round(curBoostDb + (dy > 0.0 ? 2.0 : -2.0)), 0.0, 24.0);
+                        model_.setFxParam(fxScope_, "driveBoost", Dsp::ParamVal::fromNumber(next));
+                      });
+
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "driveEnabled", "", tr("Enable Drive", "Włącz Drive"), 0xFFF97316u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 116.0, 24.0}, pfx + "driveModel", "",
+                            {{"tape_1073", "1073 Vape", "1073 Inductor + V-Reel Flux"},
+                             {"tar_dist", "TAR", "LM308 + 1N914 Si + Ruetz"},
+                             {"ivanez_808", "Ivanez VS-808", "720Hz Mid Split + 1S1588"},
+                             {"big_muv", "Big Muv", "4-Stage 2N5088 + Tilt Stack"},
+                             {"gross_dsv", "GROSS DS-V", "TA7136 + Si/LED Asym Hard Clip"},
+                             {"alone_ventaur", "ALONE Ventaur", "Dual-Gang Clean + 1N34A Ge"},
+                             {"vuzz_face", "Vuzz Face Ge", "Dual AC128 + Voltage Starve"},
+                             {"gross_hmv", "GROSS HM-V", "87Hz + 1.24kHz SVF Gyrators"},
+                             {"tube_amp", "12AX7 Tube", "Dual 12AX7 Triode + Sag"},
+                             {"west_fold", "Wavefolder", "259-Style Multi-Wavefolder"},
+                             {"vpc60_12", "VPC60 12-Bit", "12-Bit ADC + Clock Jitter"},
+                             {"bitcrusher", "Bitcrusher 1–12b", "1–12 Bit + 48kHz→300Hz ZOH SRR"}},
+                            tr("Drive / saturation / bitcrusher circuit", "Model przesteru / saturacji / bitcrushera"), 0xFFF97316u);
+    const RectF inner{cr.x + 8.0, cr.y + 58.0, cr.w - 16.0, cr.h - 68.0};
+    const double cw = inner.w / 4.0;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "driveAmount", ds.amtLbl, "", false, 0xFFF97316u, ds.amtFmt);
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "driveTone", ds.toneLbl, "", false, 0xFFF97316u, ds.toneFmt);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "driveBias", ds.biasLbl, "", ds.biasBipolar, 0xFFF97316u, ds.biasFmt);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "driveMix", "MIX", "", false, 0xFFF97316u, fmtPct);
+  }
+
+  // 2. MODULATION (6 models + BPM Sync)
+  {
+    const RectF cr = cardRect(1, 0);
+    drawSectionCard(ctx, themes_, rt, cr, "MODULATION (6)", 0xFF38BDF8u);
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "modEnabled", "", tr("Enable Modulation", "Włącz Modulację"), 0xFF38BDF8u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 118.0, 24.0}, pfx + "modMode", "",
+                            {{"chorus", "GROSS CE-V Chorus", "MN3009 Analog BBD"},
+                             {"dimension_v", "Dimension V", "VDD-320 Spatial Matrix"},
+                             {"ensemble", "Volina Ensemble", "3-Phase 120° BBD"},
+                             {"vutron_2phase", "Vutron 2Phase", "6+6 Opto Phaser"},
+                             {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
+                             {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
+                            tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 104.0, cr.y + 24.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
+    const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
+    const RectF inner{cr.x + 8.0, cr.y + 58.0, cr.w - 16.0, cr.h - 68.0};
+    const double cw = inner.w / 4.0;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "modRate", "RATE", tr("Modulation rate", "Szybkość modulacji"), false, 0xFF38BDF8u,
+                        [mSync](double v) { return mSync ? formatBpmDivision(v) : formatHzRange(v, 0.06, 6.6); });
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "modDepth", "DEPTH", tr("Modulation depth", "Głębokość modulacji"), false, 0xFF38BDF8u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "modFeedback", "RES/FB", tr("Feedback", "Sprzężenie zwrotne"), false, 0xFF38BDF8u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "modMix", "MIX", tr("Wet/dry mix", "Proporcja efektu"), false, 0xFF38BDF8u, fmtPct);
+  }
+
+  // 3. DELAY (5 models + Independent L/R BPM Sync + PONG Ping-Pong + 2290 DUCK)
+  {
+    const RectF cr = cardRect(2, 0);
+    const std::string curDly = model_.getFxStr(fxScope_, "delayModel", "space_vibe_201");
+    drawSectionCard(ctx, themes_, rt, cr, "STEREO DELAY (5)", 0xFF2EC4B6u);
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 52.0, cr.y + 22.0, 46.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 96.0, cr.y + 24.0, 40.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 134.0, cr.y + 24.0, 35.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·SY");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 172.0, cr.y + 24.0, 35.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·SY");
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 186.0, 24.0}, pfx + "delayModel", "",
+                            {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
+                             {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
+                             {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
+                             {"duck_2290", "2290 Duck Delay", "Dynamic Ducking Delay"},
+                             {"oil_container", "Oil Container", "Rotating Oil Container"}},
+                            tr("Delay circuit model", "Model linii opóźniającej"), 0xFF2EC4B6u);
+
+    const bool syncL = model_.getCanonicalNormalized(pfx + "delayTimeLSync") >= 0.5;
+    const bool syncR = model_.getCanonicalNormalized(pfx + "delayTimeRSync") >= 0.5;
+    auto fmtSec = [](double v) -> std::string {
+      char buf[24]{};
+      if (v >= 1.0) std::snprintf(buf, sizeof(buf), "%.2fs", v);
+      else std::snprintf(buf, sizeof(buf), "%.0fms", v * 1000.0);
+      return buf;
+    };
+    const RectF inner{cr.x + 8.0, cr.y + 54.0, cr.w - 16.0, cr.h - 60.0};
+    const double cw = inner.w / 3.0;
+    const double ch = inner.h * 0.5;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, ch}, pfx + "delayTimeL", "TIME L", tr("Left channel delay time", "Czas opóźnienia lewego kanału"), false, 0xFF2EC4B6u,
+                        [syncL, fmtSec](double v) { return syncL ? formatBpmDivision((v - 0.01) / 1.49) : fmtSec(v); });
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, ch}, pfx + "delayTimeR", "TIME R", tr("Right channel delay time", "Czas opóźnienia prawego kanału"), false, 0xFF2EC4B6u,
+                        [syncR, fmtSec](double v) { return syncR ? formatBpmDivision((v - 0.01) / 1.49) : fmtSec(v); });
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, ch}, pfx + "delayFeedback", "FDBK", tr("Delay feedback", "Sprzężenie zwrotne Delay"), false, 0xFF2EC4B6u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y + ch, cw, ch}, pfx + "delayDamp", "HI-CUT", tr("High-frequency damping", "Tłumienie góry"), false, 0xFF2EC4B6u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y + ch, cw, ch}, pfx + "delayFlutter",
+                        curDly == "duck_2290" ? "DUCK" : "WOW/FLT",
+                        curDly == "duck_2290" ? tr("Dynamic ducking depth", "Głębokość dynamicznego duckingu 2290") : tr("Tape / BBD wow & flutter", "Kołysanie taśmy / BBD"),
+                        false, 0xFF2EC4B6u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y + ch, cw, ch}, pfx + "delayMix", "MIX", tr("Delay wet/dry mix", "Proporcja efektu Delay"), false, 0xFF2EC4B6u, fmtPct);
+  }
+
+  // 4. REVERB (5 models)
+  {
+    const RectF cr = cardRect(0, 1);
+    drawSectionCard(ctx, themes_, rt, cr, "REVERB (5)", 0xFFA855F7u);
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "reverbEnabled", "", tr("Enable Reverb", "Włącz Reverb"), 0xFFA855F7u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 72.0, 24.0}, pfx + "reverbModel", "",
+                            {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
+                             {"plate_140", "140 Steel Plate", "Steel Plate"},
+                             {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},
+                             {"vrs_room", "VRS Wood Room", "Wood Room"},
+                             {"shimmer_verb", "Shimmer", "+12st Shimmer"}},
+                            tr("Reverb algorithm", "Algorytm pogłosu"), 0xFFA855F7u);
+    const RectF inner{cr.x + 8.0, cr.y + 54.0, cr.w - 16.0, cr.h - 60.0};
+    const double cw = inner.w / 3.0;
+    const double ch = inner.h * 0.5;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, ch}, pfx + "reverbPreDelay", "PRE-DLY", tr("Reverb pre-delay", "Pre-delay pogłosu"), false, 0xFFA855F7u,
+                        [](double v) { return std::to_string(static_cast<int>(std::llround(v * 1000.0))) + "ms"; });
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, ch}, pfx + "reverbSize", "SIZE", tr("Room size", "Wielkość pomieszczenia"), false, 0xFFA855F7u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, ch}, pfx + "reverbDecay", "DECAY", tr("Decay time", "Czas wybrzmienia"), false, 0xFFA855F7u,
+                        [](double v) {
+                          char buf[20]{};
+                          std::snprintf(buf, sizeof(buf), "%.1fs", 0.35 + std::pow(std::clamp(v, 0.0, 1.0), 2.1) * 18.0);
+                          return std::string(buf);
+                        });
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y + ch, cw, ch}, pfx + "reverbDamp", "DAMP", tr("High-frequency damping", "Tłumienie wysokich tonów"), false, 0xFFA855F7u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y + ch, cw, ch}, pfx + "reverbWidth", "WIDTH", tr("Stereo width", "Szerokość stereo"), false, 0xFFA855F7u, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y + ch, cw, ch}, pfx + "reverbMix", "MIX", tr("Reverb level", "Poziom pogłosu"), false, 0xFFA855F7u, fmtPct);
+  }
+
+  // 5. CONSOLE EQ (3 models)
+  {
+    const RectF cr = cardRect(1, 1);
+    drawSectionCard(ctx, themes_, rt, cr, "CONSOLE EQ (3)", 0xFF22C55Eu);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 20.0, 24.0}, pfx + "eqModel", "",
+                            {{"console_4000v", "4000V Console EQ", ""}, {"vqp1a_tube", "VQP1A Tube", ""},
+                             {"eq_550v", "550 Proportion V", ""}},
+                            tr("EQ topology", "Topologia korektora"), 0xFF22C55Eu);
+    auto fmtDb = [](double v) -> std::string {
+      char buf[24]{};
+      std::snprintf(buf, sizeof(buf), "%+.1fdB", v);
+      return buf;
+    };
+    const RectF inner{cr.x + 10.0, cr.y + 62.0, cr.w - 20.0, cr.h - 76.0};
+    const double cw = inner.w / 3.0;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "eqLowDb", "LOW", tr("Low band (±12 dB)", "Pasmo niskie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "eqMidDb", "MID", tr("Mid band (±12 dB)", "Pasmo średnie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "eqHighDb", "HIGH", tr("High band (±12 dB)", "Pasmo wysokie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
+  }
+
+  // 6. BUS COMPRESSOR & OUTPUT (3 models)
+  {
+    const RectF cr = cardRect(2, 1);
+    drawSectionCard(ctx, themes_, rt, cr, "COMPRESSOR & LIMITER (3)", 0xFFF59E0Bu);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 20.0, 24.0}, pfx + "compModel", "",
+                            {{"vbus_vca", "V-Bus VCA", ""}, {"lava_opto", "LA-VA Opto Tube", ""},
+                             {"v176_fet", "V176 FET Limiter", ""}},
+                            tr("Compressor circuit", "Model kompresora"), 0xFFF59E0Bu);
+    const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 76.0};
+    const double cw = inner.w / 4.0;
+    drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "compThreshold", "THRESH", tr("Compressor threshold", "Próg kompresji"), false, 0xFFF59E0Bu, fmtPct);
+    drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "compRatio", "RATIO", tr("Compression ratio (1:1 – 12:1)", "Stopień kompresji (1:1 – 12:1)"), false, 0xFFF59E0Bu,
+                        [](double v) {
+                          char buf[24]{};
+                          std::snprintf(buf, sizeof(buf), "%.1f:1", v);
+                          return std::string(buf);
+                        });
+    drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "compMakeup", "MAKEUP", tr("Compressor makeup gain", "Wzmocnienie wyjściowe kompresora"), false, 0xFFF59E0Bu,
+                        [](double v) {
+                          char buf[24]{};
+                          std::snprintf(buf, sizeof(buf), "%.1fx", v);
+                          return std::string(buf);
+                        });
+    drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "masterGain", "OUTPUT", tr("FX output level", "Poziom wyjściowy FX"), false, 0xFFF59E0Bu, fmtPct);
+  }
+}
+
+// ============================================================================
+// 14-Channel Multi-Bus Mixer (All 14 Strips + DSP Power-Off + WŁĄCZ WSZYSTKIE!)
+// ============================================================================
+
+void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(rt.colors.panel));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+
+  // Top Mixer Bar (28px): DSP power count + WŁĄCZ WSZYSTKIE (Unmute/Unsolo) + WŁĄCZ DSP
+  const RectF bar{r.x + 8.0, r.y + 7.0, r.w - 16.0, 28.0};
+  ctx.set_fill_style(col(0xFF10131Bu));
+  ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, 5.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
+  ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 5.0);
+
+  int dspOnCnt = 0;
+  for (const auto& ch : model_.channels()) {
+    if (!ch.id.empty() && ch.dspEnabled) ++dspOnCnt;
+  }
+  drawText(ctx, themes_.makeMonoFont(9.0f, true),
+           std::string(tr("MIXER 14 · STEM OUTPUTS (OUT 1–28) · ACTIVE DSP MODULES: ", "MIXER 14 · WYJŚCIA STEM (OUT 1–28) · AKTYWNE MODUŁY DSP: ")) + std::to_string(dspOnCnt) + "/14",
+           bar.x + 10.0, bar.cy(), bar.w - 280.0, rt.colors.text, TextAlign::Left);
+
+  drawAndRegisterActionButton(ctx, rt, {bar.right() - 126.0, bar.y + 3.0, 120.0, 22.0}, "mix.unmuteall",
+                              tr("UNMUTE ALL", "WŁĄCZ WSZYSTKIE"), false, 0xFF10B981u,
+                              tr("Unmute all channels", "Odcisz wszystkie kanały"), tr("Enables all 14 channel outputs and clears SOLO", "Włącza wyjścia wszystkich 14 kanałów i zdejmuje SOLO"),
+                              [this]() { model_.unmuteAllChannels(); }, 8.2f, true);
+
+  if (dspOnCnt < 14) {
+    drawAndRegisterActionButton(ctx, rt, {bar.right() - 252.0, bar.y + 3.0, 120.0, 22.0}, "mix.dspallon",
+                                tr("POWER ALL DSP", "ZASIL WSZYSTKIE DSP"), true, 0xFFEF4444u,
+                                tr("Power on all disabled DSP modules", "Uruchom wszystkie wyłączone moduły DSP"),
+                                tr("Restores all synthesizers and drum machines to the audio engine", "Przywraca wszystkie syntezatory i automaty do obwodu audio"),
+                                [this]() {
+                                  for (const auto& im : model_.instruments()) {
+                                    if (!model_.channel(im.id).dspEnabled) model_.setChannelDspEnabled(im.id, true);
+                                  }
+                                }, 8.0f, true);
+  }
+
+  const RectF area{r.x + 8.0, bar.bottom() + 7.0, r.w - 16.0, r.bottom() - bar.bottom() - 15.0};
+  const auto& insts = model_.instruments();
+  const int n = static_cast<int>(insts.size());
+  const double gap = 4.0;
+  const double stripW = (area.w - (n - 1) * gap) / std::max(1, n);
+
+  auto fmtPan = [](double v) -> std::string {
+    int p = static_cast<int>(std::llround(v * 100.0));
+    if (std::abs(p) <= 1) return "C";
+    return (p < 0 ? "L" : "R") + std::to_string(std::abs(p));
+  };
+
+  for (int i = 0; i < n; ++i) {
+    const auto& im = insts[static_cast<size_t>(i)];
+    const auto& ch = model_.channel(im.id);
+    const RectF sr{area.x + i * (stripW + gap), area.y, stripW, area.h};
+    const bool isActive = (im.id == model_.activeInstrumentId());
+    const bool dspOn = ch.dspEnabled;
+
+    ctx.set_fill_style(col(!dspOn ? 0xFF0C0E14u : (isActive ? 0xFF171D29u : 0xFF11151Eu)));
+    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 5.0);
+    ctx.set_stroke_style(col(!dspOn ? 0x66EF4444u : (isActive ? im.accentColor : ThemeEngine::withAlpha(rt.colors.border, 150))));
+    ctx.set_stroke_width(isActive ? 1.3 : 0.9);
+    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 5.0);
+
+    // Top accent cap + bus index
+    ctx.set_fill_style(col(dspOn ? im.accentColor : 0xFFEF4444u));
+    ctx.fill_round_rect(sr.x + 3.0, sr.y + 3.0, sr.w - 6.0, 3.0, 1.5);
+    drawText(ctx, themes_.makeMonoFont(7.4f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
+             sr.cx(), sr.y + 14.0, sr.w - 6.0, rt.colors.dim, TextAlign::Center);
+
+    // Clickable instrument name -> jumps directly to Synth tab
+    std::string shortName = im.name;
+    if (shortName == "Minimooo Model V") shortName = "Minimooo";
+    const RectF nmR{sr.x + 3.0, sr.y + 21.0, sr.w - 6.0, 21.0};
+    drawAndRegisterActionButton(ctx, rt, nmR, "mix.go." + im.id, shortName, isActive, dspOn ? im.accentColor : 0xFF64748Bu,
+                                im.name, std::string(tr("Click to open panel: ", "Kliknij aby przejść do panelu ")) + im.name,
+                                [this, id = im.id]() { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); },
+                                8.2f, false);
+
+    // Pan knob (formatted cleanly as C / L50 / R50!)
+    drawAndRegisterKnob(ctx, rt, {sr.x + 4.0, sr.y + 47.0, sr.w - 8.0, 72.0},
+                        "mixer." + im.id + ".pan", "PAN", std::string(tr("Stereo pan: ", "Panorama stereo: ")) + im.name, true,
+                        dspOn ? im.accentColor : 0xFF475569u, fmtPan);
+
+    // Live Stereo VU Meter + Matte Block Gain Fader side-by-side
+    const double midY = sr.y + 125.0;
+    const double midH = std::max(90.0, sr.h - 222.0);
+    float pL = 0.0f, pR = 0.0f;
+    getLiveMeters(im.id, pL, pR);
+    drawVuMeter(ctx, {sr.x + 8.0, midY + 14.0, 11.0, midH - 28.0}, pL, pR, dspOn ? im.accentColor : 0xFF475569u);
+    drawAndRegisterFader(ctx, rt, {sr.x + 21.0, midY, sr.w - 25.0, midH},
+                         "mixer." + im.id + ".gain", "GAIN", std::string(tr("Channel level: ", "Poziom kanału ")) + im.name, true,
+                         dspOn ? im.accentColor : 0xFF475569u,
+                         [](double v) { return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%"; });
+
+    // Bottom 4 quick controls: DSP ON/OFF | OUT ON/MUTE | SOLO | CH FX
+    const double botY = sr.bottom() - 88.0;
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY, sr.w - 10.0, 19.0}, "mix.dsp." + im.id,
+                                dspOn ? "DSP ON" : "DSP OFF", !dspOn, dspOn ? 0xFF34D399u : 0xFFEF4444u,
+                                im.name + (dspOn ? tr(" — DSP Active", " — DSP Aktywne") : tr(" — DSP Off (0% CPU)", " — DSP Wyłączone (0% CPU)")),
+                                tr("Completely disconnects module from audio graph and frees buffers", "Całkowicie odłącza moduł z obwodu audio i zwalnia pamięć buforów"),
+                                [this, id = im.id, dspOn]() { model_.setChannelDspEnabled(id, !dspOn); },
+                                7.6f, true);
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 21.0, sr.w - 10.0, 19.0}, "mix.out." + im.id,
+                                ch.outputEnabled ? "OUT ON" : "MUTE", ch.outputEnabled && dspOn, 0xFF10B981u,
+                                im.name + " Output", tr("Mute / unmute channel", "Włącz / wycisz kanał"),
+                                [this, id = im.id, en = ch.outputEnabled]() { model_.setChannelOutput(id, !en); },
+                                7.6f, true);
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 42.0, sr.w - 10.0, 19.0}, "mix.solo." + im.id,
+                                "SOLO", ch.solo, 0xFFF59E0Bu,
+                                im.name + " Solo", tr("Solo this channel", "Odsłuch solo tego kanału"),
+                                [this, id = im.id, s = ch.solo]() { model_.setChannelSolo(id, !s); },
+                                7.6f, true);
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 63.0, sr.w - 10.0, 19.0}, "mix.fx." + im.id,
+                                "CH FX", false, im.accentColor,
+                                std::string(tr("Open Channel FX: ", "Otwórz Channel FX: ")) + im.name, "",
+                                [this, id = im.id]() { fxScope_ = id; setTab(WorkspaceTab::FxRack); },
+                                7.6f, true);
+  }
+}
+
+} // namespace VibeVolt::Ui

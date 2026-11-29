@@ -1,0 +1,44 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Dual Sallen-Key Hoover",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "03_dual_sallen_key_hoover.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 2,
+    "vco1Scale": "16",
+    "vco1Pw": 0.25,
+    "vco2Wave": 0,
+    "vco2Scale": "8",
+    "vco2Pitch": 0.15,
+    "vco1Level": 0.85,
+    "vco2Level": 0.8,
+    "hpfCutoff": 0.28,
+    "hpfPeak": 0.72,
+    "hpfMgAmt": 0.28,
+    "hpfEg2Amt": 0.2,
+    "lpfCutoff": 0.42,
+    "lpfPeak": 0.75,
+    "mgRate": 0.48,
+    "mgPitchAmt": 0.15,
+    "mgFilterAmt": 0.22,
+    "eg2FilterAmt": 0.58,
+    "modAmt": 1,
+    "eg1PitchAmt": 0.18,
+    "eg1Attack": 0.08,
+    "eg1Release": 0.3,
+    "eg2Attack": 0.02,
+    "eg2Decay": 0.45,
+    "eg2Sustain": 0.6,
+    "eg2Release": 0.35
+  },
+  "mvs20Cables": [
+    {
+      "from": "mg_tri",
+      "to": "total"
+    }
+  ]
+}

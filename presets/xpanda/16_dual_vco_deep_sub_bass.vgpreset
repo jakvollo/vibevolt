@@ -1,0 +1,46 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "Dual VCO Deep Sub Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "16_dual_vco_deep_sub_bass.vgpreset",
+  "params": {
+    "revision": "xpanda_1984",
+    "polyMode": "unison",
+    "unisonDetune": 0.12,
+    "panSpread": 0.1,
+    "vco1Pitch": -24,
+    "vco1Tri": true,
+    "vco1Saw": true,
+    "vco1Level": 0.9,
+    "vco2Pitch": -12,
+    "vco2Fine": 0.04,
+    "vco2Saw": true,
+    "vco2Level": 0.72,
+    "filterMode": "lp4",
+    "cutoff": 0.2,
+    "resonance": 0.36,
+    "fltEnvAmt": 0.72,
+    "kbdTrack": 0.55,
+    "env1Attack": 0.001,
+    "env1Decay": 0.26,
+    "env1Sustain": 0.18,
+    "env1Release": 0.18,
+    "env2Attack": 0.001,
+    "env2Decay": 0.34,
+    "env2Sustain": 0.68,
+    "env2Release": 0.2,
+    "masterVol": 0.86
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.1,
+      "max": 0.78,
+      "depth": 0.3
+    }
+  ]
+}

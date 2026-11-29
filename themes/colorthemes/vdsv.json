@@ -1,0 +1,17 @@
+{
+  "id": "vdsv",
+  "name": "Lemons VDS-V Hex Gold & Slate",
+  "instrumentId": "vdsv",
+  "bg": "#0f0e13",
+  "panel": "#1a1822",
+  "sectionBg": "#14121b",
+  "header": "#09080c",
+  "border": "#4a3f5c",
+  "cheek": "#2b2233",
+  "accent": "#ffbe0b",
+  "accent2": "#ff006e",
+  "text": "#f8f7fb",
+  "dim": "#a19bb0",
+  "lcdBg": "#120914",
+  "lcdText": "#ffbe0b"
+}

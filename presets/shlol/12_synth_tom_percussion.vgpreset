@@ -1,0 +1,25 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Synth Tom / Percussion",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "12_synth_tom_percussion.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "16",
+    "sawLevel": 0.3,
+    "pulseLevel": 0.3,
+    "subLevel": 0.5,
+    "noiseLevel": 0.35,
+    "cutoff": 0.18,
+    "resonance": 0.92,
+    "envAmt": 0.88,
+    "kbdTrack": 0.9,
+    "attack": 0,
+    "decay": 0.16,
+    "sustain": 0,
+    "release": 0.12
+  }
+}

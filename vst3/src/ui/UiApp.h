@@ -1,0 +1,368 @@
+#pragma once
+
+#include "I18n.h"
+#include "StudioBridge.h"
+#include "ThemeEngine.h"
+#include "UserConfig.h"
+#include "Widgets.h"
+
+#include <blend2d/blend2d.h>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace VibeVolt::Ui {
+
+enum class WorkspaceTab { Synth, FxRack, Mixer };
+
+enum class KeyboardMode { Full, Mini, Hidden };
+
+enum class OverlayKind {
+  None,
+  InstrumentPicker,
+  PresetBrowser,
+  Settings,
+  Dropdown,
+  Xd7AlgPicker,
+};
+
+struct DropdownOption {
+  std::string value;
+  std::string label;
+  std::string note;
+  bool isHeader = false;
+};
+
+struct Modifiers {
+  bool shift = false;
+  bool ctrl = false;
+  bool alt = false;
+};
+
+class UiApp {
+public:
+  explicit UiApp(IHostBridge* bridge = nullptr);
+
+  StudioModel& model() noexcept { return model_; }
+  const StudioModel& model() const noexcept { return model_; }
+  ThemeEngine& themes() noexcept { return themes_; }
+  const ThemeEngine& themes() const noexcept { return themes_; }
+  UserConfig& userConfig() noexcept { return userConfig_; }
+  const UserConfig& userConfig() const noexcept { return userConfig_; }
+
+  Language language() const noexcept { return userConfig_.data().language; }
+  void setLanguage(Language lang, bool persist = true);
+  const char* tr(const char* en, const char* pl) const noexcept { return VibeVolt::Ui::tr(language(), en, pl); }
+  std::string trDyn(const std::string& text) const { return translateDynamicText(language(), text); }
+
+  void setHostBridge(IHostBridge* bridge);
+
+  // Rendering into any Blend2D image (physicalWidth x physicalHeight, scaled 1:1 from 1200x680)
+  void render(BLImage& target);
+  bool consumeDirty() noexcept;
+  void markDirty() noexcept { dirty_ = true; }
+
+  // 60 Hz timer tick (updates live VU meters, playheads, oscilloscope, hover tooltip dwell)
+  // Returns true if a repaint is needed.
+  bool tick(double dtSec);
+
+  // Input events (coordinates in physical pixels of target image; converted automatically to 1200x680)
+  void setViewportSize(int physicalW, int physicalH);
+  void onMouseMove(double physX, double physY, Modifiers mods);
+  void onMouseDown(double physX, double physY, int button, Modifiers mods); // button: 0=L, 1=R, 2=M
+  void onMouseUp(double physX, double physY, int button, Modifiers mods);
+  void onMouseDoubleClick(double physX, double physY, int button, Modifiers mods);
+  void onMouseWheel(double physX, double physY, double deltaX, double deltaY, Modifiers mods);
+  void onMouseLeave();
+  bool onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods); // returns true if consumed
+  bool onKeyUp(int keyCode, Modifiers mods);
+  void releaseHeldPreviewKeys();
+
+  // Programmatic helpers (used by headless snapshot tester & overlays)
+  void setTab(WorkspaceTab tab);
+  void setKeyboardMode(KeyboardMode mode);
+  KeyboardMode keyboardMode() const noexcept { return kbdMode_; }
+  void setMacroDrawerOpen(bool open);
+  void setOverlay(OverlayKind ov);
+  void openParamContextMenu(double lx, double ly, const std::string& canonicalId);
+  void openDropdown(const RectF& anchor,
+                    const std::vector<DropdownOption>& options,
+                    const std::string& selectedValue,
+                    std::function<void(const std::string&)> onPick);
+  void simulateHover(double logicalX, double logicalY);
+
+  // =========================================================================
+  // Declarative widget helpers (used by all 14 instrument panels & views)
+  // =========================================================================
+  void drawAndRegisterKnob(BLContext& ctx,
+                           const ResolvedTheme& rt,
+                           const RectF& r,
+                           const std::string& canonicalId,
+                           const std::string& label,
+                           const std::string& tooltipDetail = {},
+                           bool bipolar = false,
+                           uint32_t accentOverride = 0,
+                           std::function<std::string(double)> customFmt = nullptr);
+
+  void drawAndRegisterFader(BLContext& ctx,
+                            const ResolvedTheme& rt,
+                            const RectF& r,
+                            const std::string& canonicalId,
+                            const std::string& label,
+                            const std::string& tooltipDetail = {},
+                            bool vertical = true,
+                            uint32_t accentOverride = 0,
+                            std::function<std::string(double)> customFmt = nullptr);
+
+  void drawAndRegisterSwitch(BLContext& ctx,
+                             const ResolvedTheme& rt,
+                             const RectF& r,
+                             const std::string& canonicalId,
+                             const std::string& label,
+                             const std::string& tooltipDetail = {},
+                             uint32_t activeColor = 0,
+                             const std::string& onText = "ON",
+                             const std::string& offText = "OFF");
+
+  void drawAndRegisterSelector(BLContext& ctx,
+                               const ResolvedTheme& rt,
+                               const RectF& r,
+                               const std::string& canonicalId,
+                               const std::string& label,
+                               const std::vector<DropdownOption>& options,
+                               bool vertical = false,
+                               const std::string& tooltipDetail = {},
+                               uint32_t accentOverride = 0);
+
+  void drawAndRegisterDropdown(BLContext& ctx,
+                               const ResolvedTheme& rt,
+                               const RectF& r,
+                               const std::string& canonicalId,
+                               const std::string& label,
+                               const std::vector<DropdownOption>& options,
+                               const std::string& tooltipDetail = {},
+                               uint32_t accentOverride = 0);
+
+  void drawAndRegisterActionButton(BLContext& ctx,
+                                   const ResolvedTheme& rt,
+                                   const RectF& r,
+                                   const std::string& id,
+                                   const std::string& text,
+                                   bool active,
+                                   uint32_t accent,
+                                   const std::string& tipTitle,
+                                   const std::string& tipDetail,
+                                   std::function<void()> onClick,
+                                   float fontSize = 9.5f,
+                                   bool mono = false);
+
+  void registerCustomHit(const RectF& r,
+                         const std::string& id,
+                         const std::string& tipTitle,
+                         const std::string& tipDetail,
+                         std::function<void(double, double, int, Modifiers)> onDown,
+                         std::function<void(double, double)> onDrag = nullptr,
+                         std::function<void()> onUp = nullptr,
+                         std::function<void()> onDoubleClick = nullptr,
+                         std::function<void(double, double)> onWheel = nullptr);
+
+  // Per-instrument UI sub-state accessors (used by specialized panels)
+  int& dx7SelectedOp() noexcept { return xd7SelectedOp_; }
+  int& dx7AlgBank() noexcept { return xd7AlgBank_; }
+  std::string& drumEditVoice(const std::string& instId);
+  bool& drumEditAccent(const std::string& instId);
+  std::string& mvs20PendingFrom() noexcept { return mvs20PendingFrom_; }
+  std::string& fxScope() noexcept { return fxScope_; }
+  bool& shlolRecActive() noexcept { return shlolRecActive_; }
+  int& shlolRecStep() noexcept { return shlolRecStep_; }
+  bool& vdsvExtendedView() noexcept { return vdsvExtendedView_; }
+  void setVdsVExtendedView(bool open) noexcept { vdsvExtendedView_ = open; dirty_ = true; }
+  std::string& vdsvMidiLearnPad() noexcept { return vdsvMidiLearnPad_; }
+  void armVdsVMidiLearn(const std::string& padId);
+  bool isHovered(const std::string& id) const noexcept { return hoveredId_ == id; }
+  bool isDragging(const std::string& id) const noexcept { return activeDragId_ == id; }
+  bool isMultiSelected(const std::string& cid) const;
+  bool isMultiMode() const noexcept { return multiMode_; }
+  int getLiveSeqStep(const std::string& instId) const;
+  void getLiveMeters(const std::string& instId, float& outL, float& outR) const;
+  bool isInstrumentPlayingNow(const std::string& instId) const;
+  void drawLiveMiniScope(BLContext& ctx, const ResolvedTheme& rt, const RectF& r, uint32_t accent);
+
+  // Helpers shared with Waves 1-4 panels
+  static std::string formatHzRange(double norm, double minHz, double maxHz);
+  static std::string formatMsExp(double norm, double minSec, double maxSec, double expPow = 2.2);
+  static std::string formatBpmDivision(double norm);
+  static std::string shortInstrumentLabel(const std::string& id);
+
+private:
+  struct HitItem {
+    RectF rect;
+    std::string id;
+    std::string canonicalId; // non-empty for VST/studio params
+    std::string tipTitle;
+    std::string tipDetail;
+    bool isOverlay = false;
+    bool isNumericParam = false;
+    bool verticalDrag = true;
+    bool isFader = false;
+    double trackStart = 0.0;
+    double trackEnd = 0.0;
+    std::function<void(double, double, int, Modifiers)> onDown;
+    std::function<void(double, double)> onDrag;
+    std::function<void()> onUp;
+    std::function<void()> onDoubleClick;
+    std::function<void(double, double)> onWheel;
+  };
+
+  void toLogical(double physX, double physY, double& outX, double& outY) const noexcept;
+  const HitItem* hitTest(double lx, double ly) const;
+  void applyScalePreset(float scale);
+  bool isTextInputActive() const noexcept;
+  void commitContextValueInput();
+  void triggerPreviewNoteOn(int midi);
+  void triggerPreviewNoteOff(int midi);
+  void openGroupedModTargetDropdown(const RectF& anchor,
+                                    const std::string& selectedValue,
+                                    std::function<void(const std::string&)> onPick);
+  double currentDockHeight() const noexcept;
+
+  // Shell rendering
+  void renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderMainStage(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderMultiActionBar(BLContext& ctx, const ResolvedTheme& rt);
+  void renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt);
+  void renderOverlays(BLContext& ctx, const ResolvedTheme& rt);
+  void renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& rt);
+  void renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt);
+  void renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt);
+  void renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt);
+  void renderContextMenuOverlay(BLContext& ctx, const ResolvedTheme& rt);
+
+  // Declared in separate modular .cpp files
+  void renderDualDeckVisualizers(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+
+  // 14 Instrument Panels (Waves 1–4)
+  void renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderProfit5Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderOvXaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderD808Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderD909Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderLeanDrumPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderVdsVExtendedDeck(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderXd7AlgPickerOverlay(BLContext& ctx, const ResolvedTheme& rt);
+  void renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+
+  void persistUserConfig();
+
+  StudioModel model_;
+  ThemeEngine themes_;
+  UserConfig userConfig_;
+  IHostBridge* bridge_ = nullptr;
+
+  int viewportW_ = static_cast<int>(kDesignW);
+  int viewportH_ = static_cast<int>(kDesignH);
+  bool dirty_ = true;
+
+  WorkspaceTab tab_ = WorkspaceTab::Synth;
+  KeyboardMode kbdMode_ = KeyboardMode::Full;
+  OverlayKind overlay_ = OverlayKind::None;
+  bool macroDrawerOpen_ = false;
+  double macroScrollX_ = 0.0;
+  double macroMaxScrollX_ = 0.0;
+
+  // Pointer & tooltip tracking
+  double mouseX_ = -100.0;
+  double mouseY_ = -100.0;
+  std::string hoveredId_;
+  std::string hoveredTipTitle_;
+  std::string hoveredTipDetail_;
+  double hoverTimeSec_ = 0.0;
+  bool forceTooltipVisible_ = false;
+
+  // Active drag state (supports relative knobs AND direct 1:1 click-to-jump faders!)
+  std::string activeDragId_;
+  std::string activeDragCanonical_;
+  double dragStartX_ = 0.0;
+  double dragStartY_ = 0.0;
+  double dragStartNorm_ = 0.0;
+  bool dragVertical_ = true;
+  bool dragIsCustom_ = false;
+  bool activeDragIsFader_ = false;
+  double dragTrackStart_ = 0.0;
+  double dragTrackEnd_ = 0.0;
+  bool dragShiftFine_ = false;
+  std::function<void(double, double)> activeCustomDrag_;
+  std::function<void()> activeCustomUp_;
+
+  // Safe MULTI mode (toggle button only — never risky accidental Ctrl+Click)
+  bool multiMode_ = false;
+  std::vector<std::string> multiSelected_;
+
+  // Keyboard dock & QWERTY play state
+  int kbdOctave_ = 3; // C3 = 48
+  double pitchWheelVal_ = 0.0;
+  int activePreviewMidi_ = -1;
+  std::unordered_set<int> heldPreviewKeys_;
+  std::unordered_map<int, int> heldQwertyNotes_; // keyCode -> midi note
+
+  // Dropdown state
+  RectF dropdownAnchor_{};
+  std::vector<DropdownOption> dropdownOptions_;
+  std::string dropdownSelected_;
+  double dropdownScrollY_ = 0.0;
+  std::function<void(const std::string&)> dropdownCallback_;
+
+  // Rich PPM Value & Modulation Editor state
+  bool contextMenuOpen_ = false;
+  double contextMenuX_ = 0.0;
+  double contextMenuY_ = 0.0;
+  std::string contextMenuCanonical_;
+  bool contextInputActive_ = false;
+  std::string contextInputBuf_;
+
+  // Preset browser scroll & inline save input
+  double presetScrollY_ = 0.0;
+  bool savingPresetInputActive_ = false;
+  std::string savePresetNameBuf_;
+  std::string savePresetCategory_ = "User";
+
+  // Inline macro rename state
+  int editingMacroId_ = 0;
+  std::string editingMacroBuf_;
+
+  // Specialized panel states
+  int xd7SelectedOp_ = 1;
+  int xd7AlgBank_ = 0;
+  std::unordered_map<std::string, std::string> drumEditVoices_;
+  std::unordered_map<std::string, bool> drumEditAccents_;
+  std::string mvs20PendingFrom_;
+  std::string fxScope_ = "global";
+  bool shlolRecActive_ = false;
+  int shlolRecStep_ = 0;
+  bool vdsvExtendedView_ = false;
+  std::string vdsvMidiLearnPad_;
+  uint32_t lastSeenMidiSeq_ = 0;
+  bool settingsChangelogOpen_ = false;
+
+  // Building overlay flag & hit list rebuilt per frame
+  bool registeringOverlay_ = false;
+  std::vector<HitItem> hits_;
+};
+
+} // namespace VibeVolt::Ui

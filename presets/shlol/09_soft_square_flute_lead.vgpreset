@@ -1,0 +1,28 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Soft Square Flute Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "09_soft_square_flute_lead.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "4",
+    "sawLevel": 0,
+    "pulseLevel": 0.9,
+    "subLevel": 0.2,
+    "pwmSource": "man",
+    "pwmAmt": 0.5,
+    "lfoRate": 0.42,
+    "vcoMod": 0.05,
+    "cutoff": 0.52,
+    "resonance": 0.18,
+    "envAmt": 0.25,
+    "attack": 0.06,
+    "decay": 0.35,
+    "sustain": 0.82,
+    "release": 0.32,
+    "portamento": 0.1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "profit5",
+  "name": "Profit-5 Rosewood & Red LED",
+  "instrumentId": "profit5",
+  "bg": "#161210",
+  "panel": "#1e1917",
+  "sectionBg": "#171311",
+  "header": "#110d0c",
+  "border": "#42332c",
+  "cheek": "#5e2418",
+  "accent": "#e05a3a",
+  "accent2": "#f59e0b",
+  "text": "#f3ece6",
+  "dim": "#a39287",
+  "lcdBg": "#110706",
+  "lcdText": "#ff5c40"
+}

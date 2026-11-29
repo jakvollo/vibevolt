@@ -1,0 +1,17 @@
+{
+  "id": "modelv",
+  "name": "Minimooo Model V Walnut & Brushed Black",
+  "instrumentId": "modelv",
+  "bg": "#141210",
+  "panel": "#1b1815",
+  "sectionBg": "#151310",
+  "header": "#100e0c",
+  "border": "#3a322a",
+  "cheek": "#542914",
+  "accent": "#e08b38",
+  "accent2": "#38bdf8",
+  "text": "#f4efe6",
+  "dim": "#9c8f7a",
+  "lcdBg": "#0a0806",
+  "lcdText": "#f59e0b"
+}

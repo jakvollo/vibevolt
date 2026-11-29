@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Hollow PWM Organ",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "11_hollow_pwm_organ.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "8",
+    "sawLevel": 0,
+    "pulseLevel": 0.85,
+    "subLevel": 0.65,
+    "subMode": "1oct",
+    "pwmSource": "lfo",
+    "pwmAmt": 0.5,
+    "lfoRate": 0.35,
+    "cutoff": 0.56,
+    "resonance": 0.22,
+    "envAmt": 0.2,
+    "attack": 0.005,
+    "decay": 0.3,
+    "sustain": 0.85,
+    "release": 0.22
+  }
+}

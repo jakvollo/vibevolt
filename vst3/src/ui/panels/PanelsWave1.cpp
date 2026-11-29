@@ -1,0 +1,518 @@
+#include "../UiApp.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+inline BLRgba32 col(uint32_t argb) noexcept {
+  return BLRgba32(argb);
+}
+
+void drawSyncChip(UiApp& app,
+                  BLContext& ctx,
+                  const ResolvedTheme& rt,
+                  const RectF& r,
+                  const std::string& syncCid,
+                  uint32_t accent) {
+  const bool on = app.model().getCanonicalNormalized(syncCid) >= 0.5;
+  app.drawAndRegisterActionButton(ctx, rt, r, syncCid, "SYNC", on, accent,
+                                  "BPM Sync", app.tr("Sync LFO/S&H rate to BPM", "Synchronizuj częstotliwość LFO/S&H z tempem BPM"),
+                                  [&app, syncCid, on]() {
+                                    app.model().setCanonicalNormalized(syncCid, on ? 0.0 : 1.0);
+                                  },
+                                  7.4f, true);
+}
+
+} // namespace
+
+// ============================================================================
+// 1. Minimooo Model V — Authentic 5-Column Hardware Console (Zero Wasted Space!)
+// ============================================================================
+
+void UiApp::renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "modelv";
+  const double gap = rt.panelGap;
+  const double totalW = r.w - 4.0 * gap;
+
+  const double wCtrl = totalW * 0.155;
+  const double wOsc  = totalW * 0.320;
+  const double wMix  = totalW * 0.175;
+  const double wMod  = totalW * 0.250;
+  const double wOut  = totalW - (wCtrl + wOsc + wMix + wMod);
+
+  double x = r.x;
+  const RectF cCtrl{x, r.y, wCtrl, r.h}; x += wCtrl + gap;
+  const RectF cOsc {x, r.y, wOsc,  r.h}; x += wOsc  + gap;
+  const RectF cMix {x, r.y, wMix,  r.h}; x += wMix  + gap;
+  const RectF cMod {x, r.y, wMod,  r.h}; x += wMod  + gap;
+  const RectF cOut {x, r.y, wOut,  r.h};
+
+  const uint32_t modelVRed  = 0xFFDC3545u;
+  const uint32_t modelVBlue = 0xFF3B82F6u;
+
+  auto waveFmt = [](double v) -> std::string {
+    static const char* kW[6] = {"TRI", "SHK", "SAW", "SQR", "W-P", "N-P"};
+    return kW[std::clamp(static_cast<int>(std::llround(v)), 0, 5)];
+  };
+  auto detFmt = [](double v) -> std::string {
+    char b[20]{};
+    std::snprintf(b, sizeof(b), "%+.1fst", v);
+    return b;
+  };
+  auto tuneFmt = [](double v) -> std::string {
+    char b[20]{};
+    std::snprintf(b, sizeof(b), "%+.2f", v);
+    return b;
+  };
+
+  // --- COL 1: CONTROLLERS ---
+  drawSectionCard(ctx, themes_, rt, cCtrl, "CONTROLLERS");
+  {
+    const RectF in = cCtrl.inset(8.0, 26.0);
+    const double hw = in.w * 0.5;
+    const double kh = 88.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 8.0, hw, kh}, id + ".tune", "TUNE",
+                        tr("Master fine tune (-1..+1 semitone)", "Strojenie główne (-1..+1 półtonu)"), true, 0, tuneFmt);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 8.0, hw, kh}, id + ".glide", "GLIDE",
+                        tr("Portamento glide time between notes", "Czas portamento (slajd między nutami)"));
+
+    drawAndRegisterKnob(ctx, rt, {in.x + in.w * 0.15, in.y + 116.0, in.w * 0.70, 92.0}, id + ".modMix", "MOD MIX",
+                        tr("Modulation source mix: OSC 3 ↔ Noise", "Miks źródła modulacji: OSC 3 ↔ Szum"));
+
+    const double sy1 = in.y + 236.0;
+    drawAndRegisterSwitch(ctx, rt, {in.x, sy1, hw, 42.0}, id + ".glideOn", "GLIDE", tr("Enable portamento glide", "Włącz portamento"), modelVRed);
+    drawAndRegisterSwitch(ctx, rt, {in.x + hw, sy1, hw, 42.0}, id + ".osc3Control", "OSC 3 CTRL", tr("OSC 3 keyboard tracking", "Śledzenie klawiatury przez OSC 3"), modelVRed);
+
+    const double sy2 = in.y + 306.0;
+    drawAndRegisterSwitch(ctx, rt, {in.x, sy2, hw, 42.0}, id + ".oscModOn", "OSC MOD", tr("VCO pitch modulation", "Modulacja wysokości VCO"), modelVRed);
+    drawAndRegisterSwitch(ctx, rt, {in.x + hw, sy2, hw, 42.0}, id + ".filterModOn", "FLT MOD", tr("Filter cutoff modulation", "Modulacja odcięcia filtra"), modelVRed);
+  }
+
+  // --- COL 2: OSCILLATOR BANK (3 clean horizontal rows — ZERO wrapped orphans!) ---
+  drawSectionCard(ctx, themes_, rt, cOsc, "OSCILLATOR BANK");
+  {
+    const RectF in = cOsc.inset(8.0, 26.0);
+    const double rowGap = 10.0;
+    const double rowH = (in.h - 2.0 * rowGap) / 3.0;
+
+    const std::vector<DropdownOption> rng5 = {{"32", "32'"}, {"16", "16'"}, {"8", "8'"}, {"4", "4'"}, {"2", "2'"}};
+    const std::vector<DropdownOption> rng6 = {{"LO", "LO"}, {"32", "32'"}, {"16", "16'"}, {"8", "8'"}, {"4", "4'"}, {"2", "2'"}};
+
+    for (int oi = 1; oi <= 3; ++oi) {
+      const RectF rr{in.x, in.y + (oi - 1) * (rowH + rowGap), in.w, rowH};
+      ctx.set_fill_style(col(0xFF0E1118u));
+      ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 5.0);
+      ctx.set_stroke_style(col(0x1EFFFFFFu));
+      ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 5.0);
+
+      drawText(ctx, themes_.makeMonoFont(9.5f, true), "OSC " + std::to_string(oi),
+               rr.x + 10.0, rr.y + 13.0, 60.0, rt.colors.accent, TextAlign::Left);
+
+      const double ky = rr.y + 24.0;
+      const double kh = rr.h - 32.0;
+      if (oi == 1) {
+        drawAndRegisterSelector(ctx, rt, {rr.x + 10.0, ky + 18.0, rr.w * 0.56, 38.0},
+                                id + ".osc1Range", "RANGE", rng5, false, tr("Oscillator 1 octave range", "Oktawa oscylatora 1"));
+        drawAndRegisterKnob(ctx, rt, {rr.right() - rr.w * 0.34, ky, rr.w * 0.30, kh},
+                            id + ".osc1Wave", "WAVEFORM", tr("OSC 1 waveform", "Kształt fali OSC 1"), false, 0, waveFmt);
+      } else {
+        const std::string p = id + ".osc" + std::to_string(oi);
+        drawAndRegisterSelector(ctx, rt, {rr.x + 8.0, ky + 18.0, rr.w * 0.44, 38.0},
+                                p + "Range", "RANGE", oi == 3 ? rng6 : rng5, false,
+                                std::string(tr("Oscillator octave ", "Oktawa oscylatora ")) + std::to_string(oi));
+        drawAndRegisterKnob(ctx, rt, {rr.x + rr.w * 0.46, ky, rr.w * 0.25, kh},
+                            p + "Detune", "FREQ", tr("Detune (-7..+7 semitones)", "Odstrojenie (-7..+7 półtonów)"), true, 0, detFmt);
+        drawAndRegisterKnob(ctx, rt, {rr.x + rr.w * 0.72, ky, rr.w * 0.26, kh},
+                            p + "Wave", "WAVEFORM", std::string(tr("Waveform OSC ", "Kształt fali OSC ")) + std::to_string(oi), false, 0, waveFmt);
+      }
+    }
+  }
+
+  // --- COL 3: CP3 MIXER ---
+  drawSectionCard(ctx, themes_, rt, cMix, "CP3 MIXER");
+  {
+    const RectF in = cMix.inset(8.0, 26.0);
+    const double hw = in.w * 0.5;
+    struct MixCh { const char* vol; const char* on; const char* lbl; };
+    const MixCh chs[4] = {
+        {"osc1Vol", "osc1On", "OSC 1"},
+        {"osc2Vol", "osc2On", "OSC 2"},
+        {"osc3Vol", "osc3On", "OSC 3"},
+        {"noiseVol", "noiseOn", "NOISE"},
+    };
+    for (int i = 0; i < 4; ++i) {
+      int ci = i % 2;
+      int ri = i / 2;
+      double bx = in.x + ci * hw;
+      double by = in.y + ri * 172.0 + 10.0;
+      drawAndRegisterKnob(ctx, rt, {bx, by, hw, 88.0}, id + "." + chs[i].vol, chs[i].lbl,
+                          std::string(tr("Level: ", "Poziom ")) + chs[i].lbl + " w mikserze CP3");
+      drawAndRegisterSwitch(ctx, rt, {bx + 8.0, by + 94.0, hw - 16.0, 34.0}, id + "." + chs[i].on, "",
+                            std::string(tr("Enable ", "Włącz ")) + chs[i].lbl, modelVBlue);
+    }
+    drawAndRegisterSelector(ctx, rt, {in.x + 8.0, in.bottom() - 56.0, in.w - 16.0, 40.0},
+                            id + ".noiseType", "NOISE COLOR", {{"white", "WHITE"}, {"pink", "PINK"}},
+                            false, "Barwa generatora szumu");
+  }
+
+  // --- COL 4: MODIFIERS (24dB LADDER & CONTOURS) ---
+  drawSectionCard(ctx, themes_, rt, cMod, "MODIFIERS (24dB LADDER)");
+  {
+    const RectF in = cMod.inset(8.0, 24.0);
+    const double cw3 = in.w / 3.0;
+    const bool compact = (in.h < 440.0);
+    const double khTop = compact ? 72.0 : 86.0;
+    const double khEnv = compact ? 70.0 : 82.0;
+    const double swH = compact ? 32.0 : 38.0;
+
+    // Row 1: Filter Main Knobs
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 2.0, cw3, khTop}, id + ".cutoff", "CUTOFF",
+                        tr("24dB Ladder filter cutoff frequency", "Częstotliwość odcięcia 24dB Ladder"), false, 0,
+                        [](double v) { return formatHzRange(v, 30.0, 16000.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3, in.y + 2.0, cw3, khTop}, id + ".emphasis", "EMPHASIS",
+                        tr("Ladder filter emphasis / resonance", "Rezonans filtra drabinkowego"));
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, in.y + 2.0, cw3, khTop}, id + ".contourAmt", "CONTOUR",
+                        tr("Filter contour / envelope amount", "Głębokość obwiedni filtra"));
+
+    // Keyboard Tracking Switches side-by-side
+    const double swY = in.y + khTop + (compact ? 6.0 : 12.0);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 12.0, swY, in.w * 0.44, swH}, id + ".kbdCtrl1", "KBD 1/3",
+                          tr("Keyboard tracking 1/3", "Śledzenie klawiatury 1/3"), modelVRed);
+    drawAndRegisterSwitch(ctx, rt, {in.x + in.w * 0.52, swY, in.w * 0.44, swH}, id + ".kbdCtrl2", "KBD 2/3",
+                          tr("Keyboard tracking 2/3 (100% combined)", "Śledzenie klawiatury 2/3 (razem 100%)"), modelVRed);
+
+    // Filter Contour (ADS)
+    const double fcY = swY + swH + (compact ? 10.0 : 20.0);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), "FILTER CONTOUR", in.x + 4.0, fcY, in.w, rt.colors.dim, TextAlign::Left);
+    drawAndRegisterKnob(ctx, rt, {in.x, fcY + 8.0, cw3, khEnv}, id + ".fltAttack", "ATTACK", tr("Filter attack", "Atak filtra"), false, 0,
+                        [](double v) { return formatMsExp(v, 0.002, 4.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3, fcY + 8.0, cw3, khEnv}, id + ".fltDecay", "DECAY", "Opadek filtra", false, 0,
+                        [](double v) { return formatMsExp(v, 0.005, 6.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, fcY + 8.0, cw3, khEnv}, id + ".fltSustain", "SUSTAIN", tr("Filter sustain", "Podtrzymanie filtra"));
+
+    // Loudness Contour (ADS) + DECAY SW
+    const double lcY = fcY + 8.0 + khEnv + (compact ? 10.0 : 24.0);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), "LOUDNESS CONTOUR", in.x + 4.0, lcY, in.w, rt.colors.dim, TextAlign::Left);
+    drawAndRegisterKnob(ctx, rt, {in.x, lcY + 8.0, cw3, khEnv}, id + ".ampAttack", "ATTACK", tr("Loudness attack", "Atak wzmacniacza"), false, 0,
+                        [](double v) { return formatMsExp(v, 0.002, 4.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3, lcY + 8.0, cw3, khEnv}, id + ".ampDecay", "DECAY", "Opadek wzmacniacza", false, 0,
+                        [](double v) { return formatMsExp(v, 0.005, 6.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, lcY + 8.0, cw3, khEnv}, id + ".ampSustain", "SUSTAIN", tr("Loudness sustain", "Podtrzymanie głośności"));
+
+    const double decSwY = std::max(lcY + 8.0 + khEnv + 6.0, in.bottom() - swH - 4.0);
+    drawAndRegisterSwitch(ctx, rt, {in.cx() - 52.0, std::min(decSwY, in.bottom() - swH), 104.0, swH}, id + ".decaySwitch", "DECAY RELEASE",
+                          tr("Enables Release matching Decay time", "Włącza wybrzmiewanie Release równe Decay"), modelVBlue);
+  }
+
+  // --- COL 5: OUTPUT (Authentic Right-Side Column — Eliminates Dead Bottom Row!) ---
+  drawSectionCard(ctx, themes_, rt, cOut, "OUTPUT");
+  {
+    const RectF in = cOut.inset(6.0, 26.0);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 84.0, in.w, 108.0}, id + ".masterVol", "VOLUME",
+                        tr("Master output volume", "Główna głośność wyjściowa"));
+    drawAndRegisterSwitch(ctx, rt, {in.x + 4.0, in.y + 244.0, in.w - 8.0, 44.0}, id + ".a440On", "A-440 TUNER",
+                          "Generator tonu wzorcowego 440 Hz", modelVBlue);
+  }
+}
+
+// ============================================================================
+// 2. Vuno-106 — Classic Crimson/Blue Stripe + Matte Block Faders (Zero Scroll!)
+// ============================================================================
+
+void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "vuno106";
+  const uint32_t vunoRed = 0xFFEF476Fu;
+  const uint32_t vunoBlue = 0xFF4895EFu;
+
+  // Signature Vuno-106 dual horizontal accent stripe (compact 6px!)
+  ctx.set_fill_style(col(vunoRed));
+  ctx.fill_round_rect(r.x, r.y, r.w, 2.5, 1.0);
+  ctx.set_fill_style(col(vunoBlue));
+  ctx.fill_round_rect(r.x, r.y + 4.0, r.w, 2.0, 1.0);
+
+  const double gap = rt.panelGap;
+  const double botH = 74.0;
+  const double mainY = r.y + 11.0;
+  const double mainH = r.h - 11.0 - botH - gap;
+
+  const double totalW = r.w - 5.0 * gap;
+  const double wLfo = totalW * 0.115;
+  const double wDco = totalW * 0.250;
+  const double wHpf = totalW * 0.085;
+  const double wVcf = totalW * 0.265;
+  const double wVca = totalW * 0.115;
+  const double wEnv = totalW - (wLfo + wDco + wHpf + wVcf + wVca);
+
+  double x = r.x;
+  const RectF cLfo{x, mainY, wLfo, mainH}; x += wLfo + gap;
+  const RectF cDco{x, mainY, wDco, mainH}; x += wDco + gap;
+  const RectF cHpf{x, mainY, wHpf, mainH}; x += wHpf + gap;
+  const RectF cVcf{x, mainY, wVcf, mainH}; x += wVcf + gap;
+  const RectF cVca{x, mainY, wVca, mainH}; x += wVca + gap;
+  const RectF cEnv{x, mainY, wEnv, mainH};
+
+  // --- LFO ---
+  drawSectionCard(ctx, themes_, rt, cLfo, "LFO", vunoBlue);
+  {
+    const RectF in = cLfo.inset(6.0, 26.0);
+    drawSyncChip(*this, ctx, rt, {in.x + 4.0, in.y, in.w - 8.0, 18.0}, id + ".lfoSync", vunoBlue);
+    const double fw = in.w * 0.5;
+    const bool synced = model_.getBool(id, "lfoSync", false);
+    drawAndRegisterFader(ctx, rt, {in.x, in.y + 26.0, fw, in.h - 32.0}, id + ".lfoRate", "RATE",
+                         tr("LFO rate", "Częstotliwość LFO"), true, vunoBlue,
+                         [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.1, 30.0); });
+    drawAndRegisterFader(ctx, rt, {in.x + fw, in.y + 26.0, fw, in.h - 32.0}, id + ".lfoDelay", "DELAY",
+                         tr("LFO fade-in delay", "Opóźnienie narastania LFO"), true, vunoBlue);
+  }
+
+  // --- DCO ---
+  drawSectionCard(ctx, themes_, rt, cDco, "DCO", vunoBlue);
+  {
+    const RectF in = cDco.inset(8.0, 24.0);
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".range", "RANGE",
+                            {{"16", "16'"}, {"8", "8'"}, {"4", "4'"}}, false, tr("DCO octave range", "Zakres oktawowy DCO"), vunoBlue);
+
+    const double swY = in.y + 42.0;
+    drawAndRegisterSwitch(ctx, rt, {in.x, swY, in.w * 0.48, 36.0}, id + ".pulseOn", "PULSE", tr("Enable pulse wave", "Włącz falę prostokątną"), vunoBlue);
+    drawAndRegisterSwitch(ctx, rt, {in.x + in.w * 0.52, swY, in.w * 0.48, 36.0}, id + ".sawOn", "SAW", tr("Enable sawtooth wave", "Włącz falę piłokształtną"), vunoBlue);
+
+    drawAndRegisterSelector(ctx, rt, {in.x, swY + 42.0, in.w, 34.0}, id + ".pwmMode", "PWM MODE",
+                            {{"lfo", "LFO"}, {"man", "MAN"}, {"env", "ENV"}}, false, tr("Pulse width modulation source", "Źródło modulacji szerokości impulsu"), vunoBlue);
+
+    const double fy = swY + 86.0;
+    const double fh = in.bottom() - fy - 4.0;
+    const double fw = in.w / 4.0;
+    drawAndRegisterFader(ctx, rt, {in.x, fy, fw, fh}, id + ".lfoPitchAmt", "LFO", "Vibrato DCO", true, vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + fw, fy, fw, fh}, id + ".pwmAmt", "PWM", tr("Pulse width / PWM depth", "Szerokość / głębia PWM"), true, vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, fy, fw, fh}, id + ".subLevel", "SUB", tr("Sub-oscillator level (-1 oct)", "Poziom sub-oscylatora (-1 okt)"), true, vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, fy, fw, fh}, id + ".noiseLevel", "NOISE", tr("White noise level", "Poziom białego szumu"), true, vunoBlue);
+  }
+
+  // --- HPF ---
+  drawSectionCard(ctx, themes_, rt, cHpf, "HPF", vunoBlue);
+  {
+    const RectF in = cHpf.inset(6.0, 26.0);
+    drawAndRegisterFader(ctx, rt, {in.x, in.y + 12.0, in.w, in.h - 24.0}, id + ".hpfMode", "FREQ",
+                         tr("4-position HPF (pos 0 = +3dB bass boost)", "4-pozycyjny filtr górnoprzepustowy (0 = +3dB basu)"), true, vunoBlue,
+                         [](double v) -> std::string {
+                           static const char* kH[4] = {"0 (+3dB)", "1 (FLAT)", "2 (240Hz)", "3 (700Hz)"};
+                           return kH[std::clamp(static_cast<int>(std::llround(v)), 0, 3)];
+                         });
+  }
+
+  // --- VCF (IR3109) ---
+  drawSectionCard(ctx, themes_, rt, cVcf, "VCF (IR3109)", vunoRed);
+  {
+    const RectF in = cVcf.inset(8.0, 26.0);
+    const double fw = in.w / 5.0;
+    const double fh = in.h - 52.0;
+    drawAndRegisterFader(ctx, rt, {in.x, in.y, fw, fh}, id + ".cutoff", "FREQ", tr("IR3109 filter cutoff", "Odcięcie filtra IR3109"), true, vunoRed,
+                         [](double v) { return formatHzRange(v, 30.0, 18000.0); });
+    drawAndRegisterFader(ctx, rt, {in.x + fw, in.y, fw, fh}, id + ".resonance", "RES", tr("IR3109 resonance", "Rezonans IR3109"), true, vunoRed);
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, in.y, fw, fh}, id + ".envAmt", "ENV", tr("Envelope depth to VCF", "Głębokość obwiedni na VCF"), true, vunoRed);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, in.y, fw, fh}, id + ".lfoFilterAmt", "LFO", "Modulacja filtra z LFO", true, vunoRed);
+    drawAndRegisterFader(ctx, rt, {in.x + 4.0 * fw, in.y, fw, fh}, id + ".kbdTrack", "KYBD", tr("Keyboard tracking", "Śledzenie klawiatury"), true, vunoRed);
+
+    drawAndRegisterSelector(ctx, rt, {in.cx() - 62.0, in.bottom() - 40.0, 124.0, 34.0},
+                            id + ".envPolarity", "ENV POLARITY", {{"1", "+ NORM"}, {"-1", "− INV"}},
+                            false, "Polaryzacja obwiedni filtra", vunoRed);
+  }
+
+  // --- VCA ---
+  drawSectionCard(ctx, themes_, rt, cVca, "VCA", vunoBlue);
+  {
+    const RectF in = cVca.inset(6.0, 26.0);
+    drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.y, in.w - 4.0, 34.0}, id + ".vcaMode", "MODE",
+                            {{"env", "ENV"}, {"gate", "GATE"}}, false, tr("VCA control: Envelope or Gate", "Sterowanie VCA: Obwiednia lub Gate"), vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.cx() - 26.0, in.y + 44.0, 52.0, in.h - 50.0}, id + ".vcaLevel", "LEVEL",
+                         tr("VCA output level", "Poziom wyjściowy VCA"), true, vunoBlue);
+  }
+
+  // --- ENV (4 side-by-side Matte Block faders — clean, spacious!) ---
+  drawSectionCard(ctx, themes_, rt, cEnv, "ENV (ADSR)", vunoBlue);
+  {
+    const RectF in = cEnv.inset(6.0, 26.0);
+    const double fw = in.w / 4.0;
+    drawAndRegisterFader(ctx, rt, {in.x, in.y + 12.0, fw, in.h - 24.0}, id + ".attack", "A", "Attack", true, vunoBlue,
+                         [](double v) { return formatMsExp(v, 0.002, 3.5); });
+    drawAndRegisterFader(ctx, rt, {in.x + fw, in.y + 12.0, fw, in.h - 24.0}, id + ".decay", "D", "Decay", true, vunoBlue,
+                         [](double v) { return formatMsExp(v, 0.005, 6.0); });
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, in.y + 12.0, fw, in.h - 24.0}, id + ".sustain", "S", "Sustain", true, vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, in.y + 12.0, fw, in.h - 24.0}, id + ".release", "R", "Release", true, vunoBlue,
+                         [](double v) { return formatMsExp(v, 0.005, 6.0); });
+  }
+
+  // --- BOTTOM DECK: CHORUS (MN3009 BBD) & UNISON (100% visible, zero scroll!) ---
+  const RectF cBot{r.x, mainY + mainH + gap, r.w, botH};
+  drawSectionCard(ctx, themes_, rt, cBot, "CHORUS (MN3009 BBD) & UNISON", vunoBlue);
+  {
+    const RectF in = cBot.inset(10.0, 22.0);
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y + 4.0, 290.0, 36.0}, id + ".chorusMode", "",
+                            {{"0", "OFF"}, {"1", "CHORUS I"}, {"2", "CHORUS II"}, {"3", "I + II"}},
+                            false, "Analogowy stereo BBD Chorus MN3009", 0xFFF59E0Bu);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 306.0, in.y + 6.0, 106.0, 34.0}, id + ".bbdNoise", "",
+                          "Autentyczny szum zegara BBD MN3009", vunoBlue, "BBD HISS", "CLEAN");
+    drawAndRegisterSwitch(ctx, rt, {in.x + 422.0, in.y + 6.0, 96.0, 34.0}, id + ".unison", "",
+                          tr("Unison mode (stack all voices)", "Tryb Unison (wszystkie głosy razem)"), vunoRed, "UNISON", "UNISON");
+    drawAndRegisterSelector(ctx, rt, {in.x + 528.0, in.y + 4.0, 146.0, 36.0}, id + ".unisonMode", "",
+                            {{"mono", "MONO"}, {"poly", "POLY"}}, false, "Zachowanie Unison", vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + 692.0, in.y + 12.0, 220.0, 20.0}, id + ".unisonDetune", "",
+                         "Rozstrojenie Unison (Detune)", false, vunoBlue);
+    char detBuf[24]{};
+    std::snprintf(detBuf, sizeof(detBuf), "DETUNE %d%%", static_cast<int>(std::llround(model_.getNum(id, "unisonDetune", 0.25) * 100.0)));
+    drawText(ctx, themes_.makeMonoFont(9.0f, true), detBuf, in.x + 924.0, in.y + 22.0, 120.0, rt.colors.text, TextAlign::Left);
+  }
+}
+
+// ============================================================================
+// 3. CARP 2600 — Balanced 2-Row Semi-Modular Console (All 27 Faders, Zero Overlap!)
+// ============================================================================
+
+void UiApp::renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "carp2600";
+  const uint32_t carpOrange = 0xFFFB8500u;
+  const double gap = rt.panelGap;
+  const double topH = (r.h - gap) * 0.49;
+  const double botH = r.h - gap - topH;
+
+  // TOP ROW: VCO 1 (22%) | VCO 2 (31%) | VCO 3 & S&H / NOISE (47%)
+  const double topW = r.w - 2.0 * gap;
+  const double w1 = topW * 0.22;
+  const double w2 = topW * 0.31;
+  const double w3 = topW - w1 - w2;
+
+  const RectF cV1{r.x, r.y, w1, topH};
+  const RectF cV2{cV1.right() + gap, r.y, w2, topH};
+  const RectF cV3{cV2.right() + gap, r.y, w3, topH};
+
+  auto coarseFmt = [](double v) -> std::string {
+    char b[16]{};
+    std::snprintf(b, sizeof(b), "%+d", static_cast<int>(std::llround(v)));
+    return b;
+  };
+  auto fineFmt = [](double v) -> std::string {
+    char b[16]{};
+    std::snprintf(b, sizeof(b), "%+.2f", v);
+    return b;
+  };
+
+  // --- VCO 1 ---
+  drawSectionCard(ctx, themes_, rt, cV1, "VCO 1", carpOrange);
+  {
+    const RectF in = cV1.inset(8.0, 26.0);
+    const double fw = 48.0;
+    drawAndRegisterFader(ctx, rt, {in.x, in.y, fw, in.h}, id + ".vco1Coarse", "COARSE", tr("VCO 1 pitch (-24..+24 st)", "Strój VCO 1 (-24..+24)"), true, carpOrange, coarseFmt);
+    drawAndRegisterFader(ctx, rt, {in.x + fw + 2.0, in.y, fw, in.h}, id + ".vco1Fine", "FINE", "Dostrojenie VCO 1", true, carpOrange, fineFmt);
+    const double rx = in.x + 2.0 * fw + 10.0;
+    const double rw = std::max(54.0, in.right() - rx);
+    drawAndRegisterSelector(ctx, rt, {rx, in.y + 10.0, rw, 94.0}, id + ".vco1Wave", "WAVE",
+                            {{"0", "SAW"}, {"1", "SQR"}, {"2", "PLS"}}, true, tr("VCO 1 waveform", "Kształt fali VCO 1"), carpOrange);
+    drawAndRegisterSwitch(ctx, rt, {rx, in.y + 124.0, rw, 40.0}, id + ".vco1LfMode", "LF MODE",
+                          tr("Low-frequency mode (LFO)", "Tryb niskich częstotliwości (LFO)"), carpOrange);
+  }
+
+  // --- VCO 2 (FM / PWM / SYNC) ---
+  drawSectionCard(ctx, themes_, rt, cV2, "VCO 2 (FM / PWM / SYNC)", carpOrange);
+  {
+    const RectF in = cV2.inset(8.0, 26.0);
+    const double rightW = 84.0;
+    const double fw = (in.w - rightW - 8.0) / 4.0;
+    drawAndRegisterFader(ctx, rt, {in.x, in.y, fw, in.h}, id + ".vco2Coarse", "COARSE", tr("VCO 2 pitch", "Strój VCO 2"), true, carpOrange, coarseFmt);
+    drawAndRegisterFader(ctx, rt, {in.x + fw, in.y, fw, in.h}, id + ".vco2Fine", "FINE", "Dostrojenie VCO 2", true, carpOrange, fineFmt);
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, in.y, fw, in.h}, id + ".vco2Pw", "PW", tr("VCO 2 pulse width", "Szerokość impulsu VCO 2"), true, carpOrange);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, in.y, fw, in.h}, id + ".vco2FmAmt", "ADSR FM", "Modulacja FM z ADSR", true, carpOrange);
+    const double rx = in.right() - rightW;
+    drawAndRegisterSelector(ctx, rt, {rx, in.y + 6.0, rightW, 114.0}, id + ".vco2Wave", "WAVE",
+                            {{"0", "SAW"}, {"1", "TRI"}, {"2", "PLS"}, {"3", "SQR"}}, true, tr("VCO 2 waveform", "Kształt fali VCO 2"), carpOrange);
+    drawAndRegisterSwitch(ctx, rt, {rx, in.y + 132.0, rightW, 40.0}, id + ".vco2Sync", "SYNC", "Hard Sync VCO 2 → VCO 1", carpOrange);
+  }
+
+  // --- VCO 3 & S&H / NOISE (All 5 faders on ONE clean horizontal row — zero orphan!) ---
+  drawSectionCard(ctx, themes_, rt, cV3, "VCO 3 · SAMPLE & HOLD · NOISE", carpOrange);
+  {
+    const RectF in = cV3.inset(8.0, 26.0);
+    const double ctrlColW = 148.0;
+    const double fw = (in.w - ctrlColW - 10.0) / 5.0;
+    const bool shSynced = model_.getBool(id, "shSync", false);
+
+    drawAndRegisterFader(ctx, rt, {in.x, in.y, fw, in.h}, id + ".vco3Coarse", "VCO3", tr("VCO 3 pitch", "Strój VCO 3"), true, carpOrange, coarseFmt);
+    drawAndRegisterFader(ctx, rt, {in.x + fw, in.y, fw, in.h}, id + ".vco3Fine", "FINE", "Dostrojenie VCO 3", true, carpOrange, fineFmt);
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, in.y, fw, in.h}, id + ".shRate", "S&H CLK", tr("Sample & Hold clock rate", "Zegar Sample & Hold"), true, carpOrange,
+                         [shSynced](double v) { return shSynced ? formatBpmDivision(v) : formatHzRange(v, 0.2, 40.0); });
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, in.y, fw, in.h}, id + ".shVcoMod", "S&H→VCO", "Modulacja S&H na VCO", true, carpOrange);
+    drawAndRegisterFader(ctx, rt, {in.x + 4.0 * fw, in.y, fw, in.h}, id + ".shFilterMod", "S&H→VCF", "Modulacja S&H na filtr", true, carpOrange);
+
+    const double rx = in.right() - ctrlColW;
+    drawAndRegisterSelector(ctx, rt, {rx, in.y + 4.0, ctrlColW, 40.0}, id + ".vco3Wave", "VCO 3 WAVE",
+                            {{"0", "SAW"}, {"1", "PLS"}, {"2", "TRI"}}, false, tr("VCO 3 waveform", "Kształt fali VCO 3"), carpOrange);
+    drawAndRegisterSwitch(ctx, rt, {rx, in.y + 56.0, ctrlColW * 0.48, 38.0}, id + ".vco3LfMode", "LF/CLK",
+                          tr("VCO 3 LFO / Clock mode", "Tryb LFO / Zegar VCO 3"), carpOrange);
+    drawSyncChip(*this, ctx, rt, {rx + ctrlColW * 0.52, in.y + 58.0, ctrlColW * 0.48, 22.0}, id + ".shSync", carpOrange);
+    drawAndRegisterSelector(ctx, rt, {rx, in.y + 114.0, ctrlColW, 42.0}, id + ".noiseColor", "NOISE COLOR",
+                            {{"white", "WHITE"}, {"pink", "PINK"}}, false, "Barwa generatora szumu", carpOrange);
+  }
+
+  // BOTTOM ROW: MIXER & VCF (52%) | ADSR · AR · VCA · SPRING (48%)
+  const double botY = r.y + topH + gap;
+  const double wMix = (r.w - gap) * 0.52;
+  const double wEnv = r.w - gap - wMix;
+  const RectF cBotL{r.x, botY, wMix, botH};
+  const RectF cBotR{cBotL.right() + gap, botY, wEnv, botH};
+
+  // --- MIXER & VCF (4012 / 4072) ---
+  drawSectionCard(ctx, themes_, rt, cBotL, "AUDIO MIXER & VCF (4012 / 4072)", carpOrange);
+  {
+    const RectF in = cBotL.inset(8.0, 26.0);
+    struct FSpec { const char* key; const char* lbl; const char* tip; };
+    const FSpec fs[10] = {
+        {"vco1Level", "VCO 1", tr("VCO 1 level", "Poziom VCO 1")},
+        {"vco2Level", "VCO 2", tr("VCO 2 level", "Poziom VCO 2")},
+        {"vco3Level", "VCO 3", tr("VCO 3 level", "Poziom VCO 3")},
+        {"ringModLevel", "RING", tr("Ring modulator VCO1×VCO2", "Modulator pierścieniowy VCO1×VCO2")},
+        {"noiseLevel", "NOISE", tr("Noise level", "Poziom szumu")},
+        {"cutoff", "FREQ", tr("4012/4072 filter cutoff", "Odcięcie filtra 4012/4072")},
+        {"resonance", "RES", tr("Filter resonance", "Rezonans filtra")},
+        {"vcfAdsrAmt", "ADSR", tr("ADSR envelope depth to VCF", "Głębokość obwiedni ADSR na filtr")},
+        {"vcfVco2Fm", "VCO2 FM", "Audio-rate FM filtra z VCO 2"},
+        {"kbdTrack", "KBD", tr("Filter keyboard tracking", "Śledzenie klawiatury na filtrze")},
+    };
+    const double fw = in.w / 10.0;
+    for (int i = 0; i < 10; ++i) {
+      std::function<std::string(double)> fmt = nullptr;
+      if (i == 5) fmt = [](double v) { return formatHzRange(v, 30.0, 16000.0); };
+      drawAndRegisterFader(ctx, rt, {in.x + i * fw, in.y, fw, in.h}, id + "." + fs[i].key, fs[i].lbl,
+                           fs[i].tip, true, carpOrange, fmt);
+    }
+  }
+
+  // --- ADSR · AR · VCA · SPRING ---
+  drawSectionCard(ctx, themes_, rt, cBotR, "ADSR · AR ENVELOPES · VCA · SPRING TANK", carpOrange);
+  {
+    const RectF in = cBotR.inset(8.0, 26.0);
+    const double rightSideW = 190.0;
+    const double fw = (in.w - rightSideW - 10.0) / 6.0;
+    const char* eKeys[6] = {"adsrAttack", "adsrDecay", "adsrSustain", "adsrRelease", "arAttack", "arRelease"};
+    const char* eLbls[6] = {"A", "D", "S", "R", "AR A", "AR R"};
+    for (int i = 0; i < 6; ++i) {
+      std::function<std::string(double)> fmt = nullptr;
+      if (i != 2) fmt = [](double v) { return formatMsExp(v, 0.002, 4.5); };
+      drawAndRegisterFader(ctx, rt, {in.x + i * fw, in.y, fw, in.h}, id + "." + eKeys[i], eLbls[i],
+                           std::string(tr("Envelope ", "Obwiednia ")) + eLbls[i], true, carpOrange, fmt);
+    }
+
+    const double rx = in.right() - rightSideW;
+    drawAndRegisterSelector(ctx, rt, {rx, in.y + 4.0, rightSideW, 38.0}, id + ".vcaSource", "VCA ENVELOPE",
+                            {{"adsr", "ADSR"}, {"ar", "AR"}}, false, tr("Select VCA controlling envelope", "Wybór obwiedni sterującej VCA"), carpOrange);
+
+    const double kw = rightSideW / 2.0;
+    drawAndRegisterKnob(ctx, rt, {rx, in.y + 52.0, kw, 84.0}, id + ".portamento", "PORTA", tr("Portamento time", "Czas portamento"), false, carpOrange);
+    drawAndRegisterKnob(ctx, rt, {rx + kw, in.y + 52.0, kw, 84.0}, id + ".springMix", "SPRING", tr("3-spring mechanical reverb tank", "3-sprężynowy pogłos mechaniczny"), false, carpOrange);
+    drawAndRegisterKnob(ctx, rt, {rx + kw * 0.4, in.y + 142.0, kw * 1.2, 82.0}, id + ".masterVol", "VOLUME", tr("Master output level", "Poziom wyjściowy"), false, carpOrange);
+  }
+}
+
+} // namespace VibeVolt::Ui

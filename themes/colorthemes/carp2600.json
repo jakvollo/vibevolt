@@ -1,0 +1,17 @@
+{
+  "id": "carp2600",
+  "name": "CARP 2600 Charcoal & Orange Silkscreen",
+  "instrumentId": "carp2600",
+  "bg": "#141210",
+  "panel": "#1c1916",
+  "sectionBg": "#161311",
+  "header": "#0f0d0b",
+  "border": "#3f362d",
+  "cheek": "#4a2410",
+  "accent": "#fb8500",
+  "accent2": "#ffb703",
+  "text": "#f7efe6",
+  "dim": "#a89886",
+  "lcdBg": "#0d0905",
+  "lcdText": "#fb8500"
+}

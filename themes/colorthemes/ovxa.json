@@ -1,0 +1,17 @@
+{
+  "id": "ovxa",
+  "name": "OV-Xa Blue Pinstripe",
+  "instrumentId": "ovxa",
+  "bg": "#0e131d",
+  "panel": "#141c2b",
+  "sectionBg": "#101622",
+  "header": "#0a0d15",
+  "border": "#2a3b59",
+  "cheek": "#3d2214",
+  "accent": "#3a86ff",
+  "accent2": "#60a5fa",
+  "text": "#eef2ff",
+  "dim": "#8496b8",
+  "lcdBg": "#070b12",
+  "lcdText": "#60a5fa"
+}

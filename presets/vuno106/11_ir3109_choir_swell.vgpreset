@@ -1,0 +1,29 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "IR3109 Choir Swell",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "11_ir3109_choir_swell.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.4,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.65,
+    "lfoRate": 0.42,
+    "lfoDelay": 0.25,
+    "hpfMode": 1,
+    "cutoff": 0.46,
+    "resonance": 0.36,
+    "envAmt": 0.42,
+    "attack": 0.38,
+    "decay": 0.6,
+    "sustain": 0.8,
+    "release": 0.65,
+    "chorusMode": 2
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "d808",
+  "name": "808 Charcoal & Orange-Yellow",
+  "instrumentId": "d808",
+  "bg": "#141312",
+  "panel": "#1c1b19",
+  "sectionBg": "#161513",
+  "header": "#0f0e0d",
+  "border": "#383530",
+  "cheek": "#362314",
+  "accent": "#f77f00",
+  "accent2": "#facc15",
+  "text": "#f5f5f4",
+  "dim": "#a8a29e",
+  "lcdBg": "#0b0908",
+  "lcdText": "#f77f00"
+}

@@ -1,0 +1,25 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Aphecs Analog Acid Squelch",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "13_aphecs_analog_acid_squelch.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "range": "16",
+    "sawLevel": 0.85,
+    "pulseLevel": 0.85,
+    "subLevel": 0.75,
+    "subMode": "2oct_pulse",
+    "cutoff": 0.24,
+    "resonance": 0.84,
+    "envAmt": 0.92,
+    "attack": 0,
+    "decay": 0.28,
+    "sustain": 0.12,
+    "release": 0.16,
+    "portamento": 0.08
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "S&H Clockwork Computer",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "11_s_h_clockwork_computer.vgpreset",
+  "params": {
+    "revision": "rev2_4072",
+    "vco1Coarse": 0,
+    "vco1Wave": 1,
+    "vco2Coarse": 12,
+    "vco2Wave": 2,
+    "vco2Pw": 0.35,
+    "vco3Coarse": 0,
+    "vco3LfMode": true,
+    "shRate": 0.58,
+    "shVcoMod": 0.48,
+    "shFilterMod": 0.62,
+    "vco1Level": 0.75,
+    "vco2Level": 0.7,
+    "vco3Level": 0,
+    "cutoff": 0.44,
+    "resonance": 0.65,
+    "vcfAdsrAmt": 0.35,
+    "arAttack": 0.01,
+    "arRelease": 0.45,
+    "vcaSource": "ar",
+    "springMix": 0.32,
+    "masterVol": 0.82
+  }
+}

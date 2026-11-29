@@ -1,0 +1,921 @@
+#include "../UiApp.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+inline BLRgba32 col(uint32_t argb) noexcept {
+  return BLRgba32(argb);
+}
+
+// ============================================================================
+// Exact 32 Yahaha XD7 YM21280 Operator Topologies (1:1 with xd7Panel.ts)
+// ============================================================================
+
+struct Dx7AlgSpec {
+  int id;
+  std::vector<int> carriers;
+  int fbSrc; // 0 = none
+  int fbDst;
+  std::vector<std::pair<int, int>> edges;
+  std::array<std::pair<int, int>, 7> pos; // 1-indexed op -> [col, row]
+};
+
+const std::vector<Dx7AlgSpec>& dx7Algorithms() {
+  static const std::vector<Dx7AlgSpec> kAlgs = {
+      {1,  {3, 1}, 6, 6, {{6, 5}, {5, 4}, {4, 3}, {2, 1}}, {{{0, 0}, {1, 3}, {1, 2}, {0, 3}, {0, 2}, {0, 1}, {0, 0}}}},
+      {2,  {3, 1}, 2, 2, {{6, 5}, {5, 4}, {4, 3}, {2, 1}}, {{{0, 0}, {1, 3}, {1, 2}, {0, 3}, {0, 2}, {0, 1}, {0, 0}}}},
+      {3,  {4, 1}, 6, 6, {{6, 5}, {5, 4}, {3, 2}, {2, 1}}, {{{0, 0}, {1, 2}, {1, 1}, {1, 0}, {0, 2}, {0, 1}, {0, 0}}}},
+      {4,  {4, 1}, 4, 6, {{6, 5}, {5, 4}, {3, 2}, {2, 1}}, {{{0, 0}, {1, 2}, {1, 1}, {1, 0}, {0, 2}, {0, 1}, {0, 0}}}},
+      {5,  {5, 3, 1}, 6, 6, {{6, 5}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 1}, {2, 0}, {1, 1}, {1, 0}, {0, 1}, {0, 0}}}},
+      {6,  {5, 3, 1}, 5, 6, {{6, 5}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 1}, {2, 0}, {1, 1}, {1, 0}, {0, 1}, {0, 0}}}},
+      {7,  {3, 1}, 6, 6, {{6, 5}, {5, 3}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {0, 2}, {1, 1}, {0, 1}, {0, 0}}}},
+      {8,  {3, 1}, 4, 4, {{6, 5}, {5, 3}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {0, 2}, {1, 1}, {0, 1}, {0, 0}}}},
+      {9,  {3, 1}, 2, 2, {{6, 5}, {5, 3}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {0, 2}, {1, 1}, {0, 1}, {0, 0}}}},
+      {10, {4, 1}, 3, 3, {{6, 4}, {5, 4}, {3, 2}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {2, 0}, {0, 2}, {1, 1}, {0, 1}}}},
+      {11, {4, 1}, 6, 6, {{6, 4}, {5, 4}, {3, 2}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {2, 0}, {0, 2}, {1, 1}, {0, 1}}}},
+      {12, {3, 1}, 2, 2, {{6, 3}, {5, 3}, {4, 3}, {2, 1}}, {{{0, 0}, {3, 1}, {3, 0}, {1, 1}, {2, 0}, {1, 0}, {0, 0}}}},
+      {13, {3, 1}, 6, 6, {{6, 3}, {5, 3}, {4, 3}, {2, 1}}, {{{0, 0}, {3, 1}, {3, 0}, {1, 1}, {2, 0}, {1, 0}, {0, 0}}}},
+      {14, {3, 1}, 6, 6, {{6, 4}, {5, 4}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {0, 2}, {0, 1}, {1, 0}, {0, 0}}}},
+      {15, {3, 1}, 2, 2, {{6, 4}, {5, 4}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {0, 2}, {0, 1}, {1, 0}, {0, 0}}}},
+      {16, {1},    6, 6, {{6, 5}, {5, 1}, {4, 3}, {3, 1}, {2, 1}}, {{{0, 0}, {1, 2}, {2, 1}, {1, 1}, {1, 0}, {0, 1}, {0, 0}}}},
+      {17, {1},    2, 2, {{6, 5}, {5, 1}, {4, 3}, {3, 1}, {2, 1}}, {{{0, 0}, {1, 2}, {2, 1}, {1, 1}, {1, 0}, {0, 1}, {0, 0}}}},
+      {18, {1},    3, 3, {{6, 5}, {5, 4}, {4, 1}, {3, 1}, {2, 1}}, {{{0, 0}, {1, 3}, {2, 2}, {1, 2}, {0, 2}, {0, 1}, {0, 0}}}},
+      {19, {5, 4, 1}, 6, 6, {{6, 5}, {6, 4}, {3, 2}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {2, 0}, {1, 2}, {0, 2}, {0, 1}}}},
+      {20, {4, 2, 1}, 3, 3, {{6, 4}, {5, 4}, {3, 2}, {3, 1}}, {{{0, 0}, {3, 1}, {2, 1}, {2, 0}, {0, 1}, {1, 0}, {0, 0}}}},
+      {21, {5, 4, 2, 1}, 3, 3, {{6, 5}, {6, 4}, {3, 2}, {3, 1}}, {{{0, 0}, {3, 1}, {2, 1}, {2, 0}, {1, 1}, {0, 1}, {0, 0}}}},
+      {22, {5, 4, 3, 1}, 6, 6, {{6, 5}, {6, 4}, {6, 3}, {2, 1}}, {{{0, 0}, {3, 1}, {3, 0}, {2, 1}, {1, 1}, {0, 1}, {1, 0}}}},
+      {23, {5, 4, 2, 1}, 6, 6, {{6, 5}, {6, 4}, {3, 2}}, {{{0, 0}, {3, 1}, {2, 1}, {2, 0}, {1, 1}, {0, 1}, {0, 0}}}},
+      {24, {5, 4, 3, 2, 1}, 6, 6, {{6, 5}, {6, 4}, {6, 3}}, {{{0, 0}, {4, 1}, {3, 1}, {2, 1}, {1, 1}, {0, 1}, {1, 0}}}},
+      {25, {5, 4, 3, 2, 1}, 6, 6, {{6, 5}, {6, 4}}, {{{0, 0}, {4, 1}, {3, 1}, {2, 1}, {1, 1}, {0, 1}, {0, 0}}}},
+      {26, {4, 2, 1}, 6, 6, {{6, 4}, {5, 4}, {3, 2}}, {{{0, 0}, {3, 1}, {2, 1}, {2, 0}, {0, 1}, {1, 0}, {0, 0}}}},
+      {27, {4, 2, 1}, 3, 3, {{6, 4}, {5, 4}, {3, 2}}, {{{0, 0}, {3, 1}, {2, 1}, {2, 0}, {0, 1}, {1, 0}, {0, 0}}}},
+      {28, {6, 3, 1}, 5, 5, {{5, 4}, {4, 3}, {2, 1}}, {{{0, 0}, {2, 2}, {2, 1}, {1, 2}, {1, 1}, {1, 0}, {0, 2}}}},
+      {29, {5, 3, 2, 1}, 6, 6, {{6, 5}, {4, 3}}, {{{0, 0}, {3, 1}, {2, 1}, {1, 1}, {1, 0}, {0, 1}, {0, 0}}}},
+      {30, {6, 3, 2, 1}, 5, 5, {{5, 4}, {4, 3}}, {{{0, 0}, {3, 2}, {2, 2}, {1, 2}, {1, 1}, {1, 0}, {0, 2}}}},
+      {31, {5, 4, 3, 2, 1}, 6, 6, {{6, 5}}, {{{0, 0}, {4, 1}, {3, 1}, {2, 1}, {1, 1}, {0, 1}, {0, 0}}}},
+      {32, {6, 5, 4, 3, 2, 1}, 6, 6, {}, {{{0, 0}, {5, 0}, {4, 0}, {3, 0}, {2, 0}, {1, 0}, {0, 0}}}},
+  };
+  return kAlgs;
+}
+
+void drawXd7Topology(BLContext& ctx, const ThemeEngine& themes, int algNum, const RectF& r, bool isMini) {
+  const auto& algs = dx7Algorithms();
+  const auto& alg = algs[static_cast<size_t>(std::clamp(algNum - 1, 0, 31))];
+
+  int maxC = 0, maxR = 0;
+  for (int op = 1; op <= 6; ++op) {
+    maxC = std::max(maxC, alg.pos[static_cast<size_t>(op)].first);
+    maxR = std::max(maxR, alg.pos[static_cast<size_t>(op)].second);
+  }
+  const double padL = isMini ? 5.0 : 10.0;
+  const double padR = isMini ? 9.0 : 14.0;
+  const double padT = isMini ? 5.0 : 8.0;
+  const double padB = isMini ? 6.0 : 8.0;
+  const double availW = std::max(10.0, r.w - padL - padR);
+  const double availH = std::max(10.0, r.h - padT - padB);
+
+  const double bh = std::clamp((availH - maxR * 4.0) / (maxR + 1), 8.5, isMini ? 14.0 : 18.0);
+  const double bw = std::clamp((availW - maxC * 5.0) / (maxC + 1), 12.0, isMini ? 22.0 : 28.0);
+  const double xStep = (maxC == 0) ? 0.0 : std::min(bw * 1.55, (availW - bw) / maxC);
+  const double yStep = (maxR == 0) ? 0.0 : std::min(bh * 1.50, (availH - bh) / maxR);
+  const double usedW = maxC * xStep + bw;
+  const double usedH = maxR * yStep + bh;
+  const double cx0 = r.x + padL + (availW - usedW) * 0.5 + bw * 0.5;
+  const double cy0 = r.y + padT + (availH - usedH) + bh * 0.5;
+
+  auto pt = [&](int op) -> std::pair<double, double> {
+    const auto [c, rw] = alg.pos[static_cast<size_t>(op)];
+    return {cx0 + c * xStep, cy0 + rw * yStep};
+  };
+
+  // Carrier bus line (emerald)
+  const double busY = r.bottom() - (isMini ? 3.0 : 4.0);
+  double minCx = 1e9, maxCx = -1e9;
+  ctx.set_stroke_style(col(0xFF10B981u));
+  ctx.set_stroke_width(isMini ? 1.3 : 1.7);
+  for (int c : alg.carriers) {
+    auto [px, py] = pt(c);
+    minCx = std::min(minCx, px);
+    maxCx = std::max(maxCx, px);
+    ctx.stroke_line(px, py + bh * 0.5, px, busY);
+  }
+  if (alg.carriers.size() > 1) {
+    ctx.stroke_line(minCx, busY, maxCx, busY);
+  }
+
+  // Modulation edges (bright cyan-teal)
+  ctx.set_stroke_style(col(0xFF5EEAD4u));
+  ctx.set_stroke_width(isMini ? 1.3 : 1.6);
+  for (const auto& [src, dst] : alg.edges) {
+    auto [x1, y1] = pt(src);
+    auto [x2, y2] = pt(dst);
+    const double sy = y1 + bh * 0.5;
+    const double dy = y2 - bh * 0.5;
+    if (std::abs(x1 - x2) <= 1.0) {
+      ctx.stroke_line(x1, sy, x2, dy);
+    } else {
+      const double my = (sy + dy) * 0.5;
+      BLPath p;
+      p.move_to(x1, sy);
+      p.line_to(x1, my);
+      p.line_to(x2, my);
+      p.line_to(x2, dy);
+      ctx.stroke_path(p);
+    }
+  }
+
+  // Feedback loop (amber)
+  if (alg.fbSrc > 0) {
+    auto [x1, y1] = pt(alg.fbSrc);
+    auto [x2, y2] = pt(alg.fbDst);
+    const double sx = x1 + bw * 0.5;
+    const double rx = std::max(x1, x2) + bw * 0.5 + (isMini ? 4.5 : 6.0);
+    const double ty = y2 - bh * 0.5 - (isMini ? 3.0 : 4.0);
+    BLPath fb;
+    fb.move_to(sx, y1);
+    fb.line_to(rx, y1);
+    fb.line_to(rx, ty);
+    fb.line_to(x2, ty);
+    fb.line_to(x2, y2 - bh * 0.5);
+    ctx.set_stroke_style(col(0xFFF59E0Bu));
+    ctx.set_stroke_width(isMini ? 1.25 : 1.55);
+    ctx.stroke_path(fb);
+  }
+
+  // 6 Operator Boxes
+  const BLFont f = themes.makeMonoFont(static_cast<float>(std::clamp(bh - 2.0, 7.5, 11.0)), true);
+  for (int op = 1; op <= 6; ++op) {
+    auto [px, py] = pt(op);
+    const bool isC = std::find(alg.carriers.begin(), alg.carriers.end(), op) != alg.carriers.end();
+    const double rx = px - bw * 0.5;
+    const double ry = py - bh * 0.5;
+    ctx.set_fill_style(col(isC ? 0xFF10B981u : 0xFF0F2B23u));
+    ctx.fill_round_rect(rx, ry, bw, bh, 2.2);
+    ctx.set_stroke_style(col(isC ? 0xFFA7F3D0u : 0xFF34D399u));
+    ctx.set_stroke_width(isMini ? 1.0 : 1.3);
+    ctx.stroke_round_rect(rx + 0.5, ry + 0.5, bw - 1.0, bh - 1.0, 2.2);
+    drawText(ctx, f, std::to_string(op), px, py, bw, isC ? 0xFF021C12u : 0xFFFFFFFFu, TextAlign::Center);
+  }
+}
+
+} // namespace
+
+// ============================================================================
+// 12. Yahaha XD7 (16x2 LCD + OLED Alg + 4x4 Foreground Picker + Interactive EG Curve)
+// ============================================================================
+
+void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "xd7";
+  const uint32_t xdTeal = 0xFF2EC4B6u;
+  const double gap = rt.panelGap;
+  const double topH = 148.0;
+  const double botH = r.h - topH - gap;
+
+  const int curAlg = std::clamp(static_cast<int>(std::llround(model_.getNum(id, "algorithm", 5.0))), 1, 32);
+  const int fb = static_cast<int>(std::llround(model_.getNum(id, "feedback", 6.0)));
+  const std::string rev = model_.getStr(id, "revision", "mk1_12bit");
+  const std::string opPfx = "op" + std::to_string(xd7SelectedOp_) + ".";
+
+  // TOP DECK: LCD (24%) | GLOBAL FM CONTROLS (48%) | OLED ALGORITHM UNIT (28%)
+  const double tw = r.w - 2.0 * gap;
+  const double wLcd = tw * 0.24;
+  const double wGlb = tw * 0.48;
+  const double wAlg = tw - wLcd - wGlb;
+  const RectF cLcd{r.x, r.y, wLcd, topH};
+  const RectF cGlb{cLcd.right() + gap, r.y, wGlb, topH};
+  const RectF cAlg{cGlb.right() + gap, r.y, wAlg, topH};
+
+  // 16×2 Backlit Green LCD
+  drawSectionCard(ctx, themes_, rt, cLcd, "YM21280 6-OP FM · DISPLAY", xdTeal);
+  {
+    const RectF lcd{cLcd.x + 10.0, cLcd.y + 28.0, cLcd.w - 20.0, cLcd.h - 38.0};
+    ctx.set_fill_style(col(0xFF081A14u));
+    ctx.fill_round_rect(lcd.x, lcd.y, lcd.w, lcd.h, 5.0);
+    ctx.set_stroke_style(col(0xAA2EC4B6u));
+    ctx.set_stroke_width(1.2);
+    ctx.stroke_round_rect(lcd.x + 0.5, lcd.y + 0.5, lcd.w - 1.0, lcd.h - 1.0, 5.0);
+
+    const int opLvl = static_cast<int>(std::llround(model_.getNum(id, opPfx + "level", 99.0)));
+    const double opRat = model_.getNum(id, opPfx + "ratio", 1.0);
+    char l1[64]{}, l2[64]{};
+    std::snprintf(l1, sizeof(l1), "ALG:%02d  FB:%d  %s", curAlg, fb, rev == "mk1_12bit" ? "12-BIT" : "16-BIT");
+    std::snprintf(l2, sizeof(l2), "OP%d  LVL:%02d  RATIO:%.2f", xd7SelectedOp_, opLvl, opRat);
+    drawText(ctx, themes_.makeMonoFont(11.5f, true), l1, lcd.x + 12.0, lcd.y + 34.0, lcd.w - 24.0, 0xFF6EE7B7u, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(11.5f, true), l2, lcd.x + 12.0, lcd.y + 68.0, lcd.w - 24.0, 0xFFA7F3D0u, TextAlign::Left);
+  }
+
+  // GLOBAL FM CONTROLS
+  drawSectionCard(ctx, themes_, rt, cGlb, "GLOBAL FM & LFO", xdTeal);
+  {
+    const RectF in = cGlb.inset(8.0, 26.0);
+    const bool synced = model_.getBool(id, "lfoSync", false);
+    drawAndRegisterActionButton(ctx, rt, {in.right() - 52.0, in.y - 2.0, 52.0, 16.0}, id + ".lfoSync", "SYNC", synced, xdTeal,
+                                "LFO BPM Sync", "", [this, synced]() { model_.setInstrumentParam("xd7", "lfoSync", Dsp::ParamVal::fromBool(!synced)); }, 7.4f, true);
+    const double cw5 = (in.w - 108.0) / 5.0;
+    const double ky = in.y + 16.0;
+    const double kh = in.h - 18.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, kh}, id + ".feedback", "FEEDBACK", tr("Modulator feedback (0–7)", "Sprzężenie zwrotne modulatora (0–7)"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, kh}, id + ".transpose", "TRANSPOSE", "Transpozycja (-24..+24)", true, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, kh}, id + ".lfoSpeed", "LFO SPD", tr("LFO rate", "Prędkość LFO"), false, xdTeal,
+                        [synced](double v) { return synced ? formatBpmDivision(v / 99.0) : formatHzRange(v / 99.0, 0.1, 30.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, kh}, id + ".lfoPmd", "PITCH MOD", tr("Vibrato depth (LFO PMD)", "Głębokość vibrato (LFO PMD)"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw5, ky, cw5, kh}, id + ".lfoAmd", "AMP MOD", tr("Tremolo depth (LFO AMD)", "Głębokość tremolo (LFO AMD)"), false, xdTeal);
+    drawAndRegisterSelector(ctx, rt, {in.right() - 102.0, in.y + 20.0, 102.0, in.h - 24.0}, id + ".lfoWave", "LFO WAVE",
+                            {{"tri", "TRI"}, {"sine", "SIN"}, {"saw", "SAW"}, {"square", "SQR"}, {"sh", "S&H"}},
+                            true, tr("LFO waveform", "Kształt LFO"), xdTeal);
+  }
+
+  // INTEGRATED OLED ALGORITHM UNIT + PREV / 4×4 PICKER TRIGGER / NEXT
+  drawSectionCard(ctx, themes_, rt, cAlg, "FM ALGORITHM TOPOLOGY (32)", xdTeal);
+  {
+    const RectF oled{cAlg.x + 10.0, cAlg.y + 24.0, cAlg.w - 20.0, cAlg.h - 56.0};
+    ctx.set_fill_style(col(0xFF061310u));
+    ctx.fill_round_rect(oled.x, oled.y, oled.w, oled.h, 5.0);
+    ctx.set_stroke_style(col(hoveredId_ == "xd7.alg.open" ? 0xFF5EEAD4u : 0x882EC4B6u));
+    ctx.stroke_round_rect(oled.x + 0.5, oled.y + 0.5, oled.w - 1.0, oled.h - 1.0, 5.0);
+    drawXd7Topology(ctx, themes_, curAlg, oled, false);
+    registerCustomHit(oled, "xd7.alg.open", "Algorytm FM #" + std::to_string(curAlg),
+                      tr("Click to open 4×4 visual picker for all 32 algorithms", "Kliknij aby otworzyć graficzny wybierak 4×4 wszystkich 32 algorytmów"),
+                      [this, curAlg](double, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          xd7AlgBank_ = (curAlg > 16) ? 1 : 0;
+                          setOverlay(overlay_ == OverlayKind::Xd7AlgPicker ? OverlayKind::None : OverlayKind::Xd7AlgPicker);
+                        }
+                      });
+
+    const double by = oled.bottom() + 5.0;
+    drawAndRegisterActionButton(ctx, rt, {oled.x, by, 30.0, 22.0}, "xd7.alg.prev", "◀", false, xdTeal,
+                                "Poprzedni algorytm (-1)", "", [this, curAlg]() {
+                                  model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(curAlg <= 1 ? 32 : curAlg - 1));
+                                }, 9.0f, true);
+    char aLbl[32]{};
+    std::snprintf(aLbl, sizeof(aLbl), "ALG %02d / 32 ▾", curAlg);
+    drawAndRegisterActionButton(ctx, rt, {oled.x + 34.0, by, oled.w - 68.0, 22.0}, "xd7.alg.pick", aLbl,
+                                overlay_ == OverlayKind::Xd7AlgPicker, xdTeal,
+                                tr("Select FM algorithm (4×4 grid)", "Wybierz algorytm FM (siatka 4×4)"), tr("Opens full 4×4 algorithm overlay", "Otwiera nakładkę 4×4 na pierwszym planie"),
+                                [this, curAlg]() {
+                                  xd7AlgBank_ = (curAlg > 16) ? 1 : 0;
+                                  setOverlay(overlay_ == OverlayKind::Xd7AlgPicker ? OverlayKind::None : OverlayKind::Xd7AlgPicker);
+                                }, 9.2f, true);
+    drawAndRegisterActionButton(ctx, rt, {oled.right() - 30.0, by, 30.0, 22.0}, "xd7.alg.next", "▶", false, xdTeal,
+                                tr("Next algorithm (+1)", "Następny algorytm (+1)"), "", [this, curAlg]() {
+                                  model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(curAlg >= 32 ? 1 : curAlg + 1));
+                                }, 9.0f, true);
+  }
+
+  // BOTTOM DECK: 6 Membrane Operator Tabs + Per-Operator Editor + Live EG Curve + Master Fader
+  const double botY = r.y + topH + gap;
+  const double wMaster = 76.0;
+  const RectF cOpDeck{r.x, botY, r.w - wMaster - gap, botH};
+  const RectF cMaster{cOpDeck.right() + gap, botY, wMaster, botH};
+
+  drawSectionCard(ctx, themes_, rt, cOpDeck, "6-OPERATOR FM EDITOR & LIVE ENVELOPE GENERATOR", xdTeal);
+  {
+    const RectF in = cOpDeck.inset(10.0, 24.0);
+    const auto& alg = dx7Algorithms()[static_cast<size_t>(curAlg - 1)];
+
+    // 6 Operator Tabs with CARRIER / MODULATOR badge
+    const double tabGap = 6.0;
+    const double tabW = (in.w - 5.0 * tabGap) / 6.0;
+    for (int op = 1; op <= 6; ++op) {
+      const bool isC = std::find(alg.carriers.begin(), alg.carriers.end(), op) != alg.carriers.end();
+      const bool on = model_.getBool(id, "op" + std::to_string(op) + ".on", true);
+      const std::string tLbl = "OP " + std::to_string(op) + (isC ? " · CAR" : " · MOD") + (on ? "" : " (OFF)");
+      drawAndRegisterActionButton(ctx, rt, {in.x + (op - 1) * (tabW + tabGap), in.y, tabW, 28.0},
+                                  "xd7.optab." + std::to_string(op), tLbl, xd7SelectedOp_ == op,
+                                  isC ? 0xFF10B981u : xdTeal,
+                                  "Operator " + std::to_string(op) + (isC ? tr(" (CARRIER — audio output)", " (CARRIER — sygnał wyjściowy)") : tr(" (MODULATOR — shapes timbre)", " (MODULATOR — kształtuje barwę)")),
+                                  tr("Click to edit this operator's params and envelope", "Kliknij aby edytować parametry i obwiednię tego operatora"),
+                                  [this, op]() { xd7SelectedOp_ = op; dirty_ = true; }, 9.2f, true);
+    }
+
+    // Left Column (36%): Operator Pitch/Level/Velocity/Enable
+    const double edY = in.y + 38.0;
+    const double edH = in.bottom() - edY;
+    const double leftW = in.w * 0.36;
+    const RectF opLeft{in.x, edY, leftW, edH};
+    const RectF opRight{opLeft.right() + 10.0, edY, in.w - leftW - 10.0, edH};
+
+    ctx.set_fill_style(col(0xFF0E121Au));
+    ctx.fill_round_rect(opLeft.x, opLeft.y, opLeft.w, opLeft.h, 5.0);
+    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.stroke_round_rect(opLeft.x + 0.5, opLeft.y + 0.5, opLeft.w - 1.0, opLeft.h - 1.0, 5.0);
+
+    drawAndRegisterSwitch(ctx, rt, {opLeft.x + 12.0, opLeft.y + 12.0, opLeft.w - 24.0, 32.0},
+                          id + "." + opPfx + "on", "", std::string(tr("Enable / mute operator ", "Włącz / wycisz operator ")) + std::to_string(xd7SelectedOp_),
+                          xdTeal, "OPERATOR " + std::to_string(xd7SelectedOp_) + " ON", "MUTED");
+
+    const double kw2 = (opLeft.w - 16.0) * 0.5;
+    drawAndRegisterKnob(ctx, rt, {opLeft.x + 8.0, opLeft.y + 56.0, kw2, 108.0}, id + "." + opPfx + "level", "OUTPUT LVL",
+                        tr("Operator output level (0–99)", "Poziom wyjściowy operatora (0–99)"), false, 0xFF10B981u);
+    drawAndRegisterKnob(ctx, rt, {opLeft.x + 8.0 + kw2, opLeft.y + 56.0, kw2, 108.0}, id + "." + opPfx + "ratio", "FREQ RATIO",
+                        tr("Harmonic frequency ratio (0.50–16.00)", "Stosunek częstotliwości harmonicznej (0.50–16.00)"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {opLeft.x + 8.0, opLeft.y + 178.0, kw2, 108.0}, id + "." + opPfx + "detune", "DETUNE",
+                        "Mikro-odstrojenie (-7..+7)", true, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {opLeft.x + 8.0 + kw2, opLeft.y + 178.0, kw2, 108.0}, id + "." + opPfx + "velSens", "VEL SENS",
+                        tr("Velocity sensitivity (0–7)", "Wrażliwość na dynamikę (0–7)"), false, 0xFFF59E0Bu);
+
+    // Right Column (64%): LIVE INTERACTIVE EG CURVE + 4×2 Intuitive Rate/Level Knobs
+    ctx.set_fill_style(col(0xFF0E121Au));
+    ctx.fill_round_rect(opRight.x, opRight.y, opRight.w, opRight.h, 5.0);
+    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.stroke_round_rect(opRight.x + 0.5, opRight.y + 0.5, opRight.w - 1.0, opRight.h - 1.0, 5.0);
+
+    // Live EG Curve Canvas (top 94px)
+    const RectF egR{opRight.x + 10.0, opRight.y + 10.0, opRight.w - 20.0, 96.0};
+    ctx.set_fill_style(col(0xFF06110Eu));
+    ctx.fill_round_rect(egR.x, egR.y, egR.w, egR.h, 5.0);
+    ctx.set_stroke_style(col(0x662EC4B6u));
+    ctx.stroke_round_rect(egR.x + 0.5, egR.y + 0.5, egR.w - 1.0, egR.h - 1.0, 5.0);
+
+    const double r1 = std::clamp(model_.getNum(id, opPfx + "r1", 95.0), 0.0, 99.0);
+    const double r2 = std::clamp(model_.getNum(id, opPfx + "r2", 55.0), 0.0, 99.0);
+    const double r3 = std::clamp(model_.getNum(id, opPfx + "r3", 35.0), 0.0, 99.0);
+    const double r4 = std::clamp(model_.getNum(id, opPfx + "r4", 65.0), 0.0, 99.0);
+    const double l1 = std::clamp(model_.getNum(id, opPfx + "l1", 99.0), 0.0, 99.0);
+    const double l2 = std::clamp(model_.getNum(id, opPfx + "l2", 85.0), 0.0, 99.0);
+    const double l3 = std::clamp(model_.getNum(id, opPfx + "l3", 60.0), 0.0, 99.0);
+    const double l4 = std::clamp(model_.getNum(id, opPfx + "l4", 0.0),  0.0, 99.0);
+
+    auto segLen = [](double rv) { return 8.0 + ((99.0 - rv) / 99.0) * 44.0; };
+    const double s1 = segLen(r1), s2 = segLen(r2), s3 = segLen(r3);
+    const double preSpan = (egR.w - 28.0) * 0.62;
+    const double sc = preSpan / std::max(1.0, s1 + s2 + s3);
+    const double x0 = egR.x + 12.0;
+    const double x1 = x0 + s1 * sc;
+    const double x2 = x1 + s2 * sc;
+    const double x3 = x2 + s3 * sc;
+    const double xHold = egR.x + 12.0 + (egR.w - 28.0) * 0.76;
+    const double x4 = std::min(egR.right() - 10.0, xHold + (segLen(r4) / 52.0) * (egR.w - 28.0) * 0.24);
+
+    auto toY = [&](double lvl) { return egR.bottom() - 12.0 - (lvl / 99.0) * (egR.h - 26.0); };
+    const double y0 = toY(l4), y1 = toY(l1), y2 = toY(l2), y3 = toY(l3), y4 = toY(l4);
+
+    // Sustain release guide line
+    ctx.set_stroke_style(col(0x88F59E0Bu));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_line(xHold, egR.y + 8.0, xHold, egR.bottom() - 8.0);
+    drawText(ctx, themes_.makeMonoFont(7.6f, true), "KEY OFF", xHold + 4.0, egR.y + 14.0, 56.0, 0xFFF59E0Bu, TextAlign::Left);
+
+    BLPath curve, fill;
+    curve.move_to(x0, y0); curve.line_to(x1, y1); curve.line_to(x2, y2); curve.line_to(x3, y3); curve.line_to(xHold, y3); curve.line_to(x4, y4);
+    fill.move_to(x0, egR.bottom() - 10.0); fill.line_to(x0, y0); fill.line_to(x1, y1); fill.line_to(x2, y2); fill.line_to(x3, y3); fill.line_to(xHold, y3); fill.line_to(x4, y4); fill.line_to(x4, egR.bottom() - 10.0); fill.close();
+    ctx.set_fill_style(col(0x2A2EC4B6u));
+    ctx.fill_path(fill);
+    ctx.set_stroke_style(col(xdTeal));
+    ctx.set_stroke_width(2.2);
+    ctx.stroke_path(curve);
+
+    const std::pair<double, double> pts[4] = {{x1, y1}, {x2, y2}, {x3, y3}, {x4, y4}};
+    const uint32_t ptCols[4] = {0xFF5EEAD4u, 0xFF5EEAD4u, 0xFFFDE047u, 0xFFF97316u};
+    for (int i = 0; i < 4; ++i) {
+      ctx.set_fill_style(col(ptCols[i]));
+      ctx.fill_circle(pts[i].first, pts[i].second, 3.2);
+    }
+
+    // Intuitive 4×2 Rate & Level Knobs
+    const double kw4 = (opRight.w - 16.0) / 4.0;
+    const double rRow = egR.bottom() + 10.0;
+    const double lRow = rRow + 94.0;
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0, rRow, kw4, 88.0}, id + "." + opPfx + "r1", "ATK SPD (R1)", tr("Attack rate (99 = instant)", "Szybkość ataku (99 = natychmiast)"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + kw4, rRow, kw4, 88.0}, id + "." + opPfx + "r2", "DEC1 SPD (R2)", tr("First decay rate", "Szybkość pierwszego opadania"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + 2.0 * kw4, rRow, kw4, 88.0}, id + "." + opPfx + "r3", "DEC2 SPD (R3)", tr("Second decay rate to Sustain", "Szybkość dojścia do Sustain"), false, xdTeal);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + 3.0 * kw4, rRow, kw4, 88.0}, id + "." + opPfx + "r4", "REL SPD (R4)", tr("Release rate after note-off", "Szybkość wybrzmienia po puszczeniu"), false, 0xFFF97316u);
+
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0, lRow, kw4, 88.0}, id + "." + opPfx + "l1", "PEAK LVL (L1)", tr("Attack peak level", "Poziom szczytu ataku"), false, 0xFF5EEAD4u);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + kw4, lRow, kw4, 88.0}, id + "." + opPfx + "l2", "MID LVL (L2)", tr("Intermediate decay level", "Poziom pośredni"), false, 0xFF5EEAD4u);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + 2.0 * kw4, lRow, kw4, 88.0}, id + "." + opPfx + "l3", "SUSTAIN (L3)", tr("Sustain level", "Poziom podtrzymania nuty"), false, 0xFFFDE047u);
+    drawAndRegisterKnob(ctx, rt, {opRight.x + 8.0 + 3.0 * kw4, lRow, kw4, 88.0}, id + "." + opPfx + "l4", "BASE LVL (L4)", tr("Final release level", "Poziom końcowy / spoczynkowy"), false, 0xFFF97316u);
+  }
+
+  // Right Master Fader Column
+  drawSectionCard(ctx, themes_, rt, cMaster, "OUT", xdTeal);
+  drawAndRegisterFader(ctx, rt, {cMaster.x + 8.0, cMaster.y + 30.0, cMaster.w - 16.0, cMaster.h - 40.0},
+                       id + ".masterVol", "VOLUME", tr("Master output level", "Główny poziom wyjściowy"), true, xdTeal);
+}
+
+// XD7 4×4 Foreground Floating Algorithm Picker Overlay (ALG 01–16 / ALG 17–32)
+void UiApp::renderXd7AlgPickerOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  const uint32_t xdTeal = 0xFF2EC4B6u;
+  const int curAlg = std::clamp(static_cast<int>(std::llround(model_.getNum("xd7", "algorithm", 5.0))), 1, 32);
+
+  const RectF pop{kDesignW - 504.0, 96.0, 490.0, 430.0};
+  ctx.set_fill_style(col(0xB8000000u));
+  ctx.fill_round_rect(pop.x + 4.0, pop.y + 6.0, pop.w, pop.h, 8.0);
+  ctx.set_fill_style(col(0xFA0A1412u));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 8.0);
+  ctx.set_stroke_style(col(xdTeal));
+  ctx.set_stroke_width(1.4);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 8.0);
+  registerCustomHit(pop, "xd7.pop.bg", "", "", [](double, double, int, Modifiers) {});
+
+  // Header + Bank Tabs (ALG 01-16 | ALG 17-32) + Close
+  drawText(ctx, themes_.makeMonoFont(10.0f, true), "FM TOPOLOGY (32 ALGORITHMS)", pop.x + 12.0, pop.y + 18.0, 220.0, xdTeal, TextAlign::Left);
+  drawAndRegisterActionButton(ctx, rt, {pop.right() - 208.0, pop.y + 8.0, 84.0, 22.0}, "xd7.b0", "ALG 01–16",
+                              xd7AlgBank_ == 0, xdTeal, "Algorytmy 01–16", "", [this]() { xd7AlgBank_ = 0; dirty_ = true; }, 8.6f, true);
+  drawAndRegisterActionButton(ctx, rt, {pop.right() - 118.0, pop.y + 8.0, 84.0, 22.0}, "xd7.b1", "ALG 17–32",
+                              xd7AlgBank_ == 1, xdTeal, "Algorytmy 17–32", "", [this]() { xd7AlgBank_ = 1; dirty_ = true; }, 8.6f, true);
+  drawIconButton(ctx, rt, {pop.right() - 28.0, pop.y + 8.0, 20.0, 22.0}, IconKind::Close, false, hoveredId_ == "xd7.pop.x", 0xFF334155u, rt.colors.text);
+  registerCustomHit({pop.right() - 28.0, pop.y + 8.0, 20.0, 22.0}, "xd7.pop.x", tr("Close", "Zamknij"), "",
+                    [this](double, double, int b, Modifiers) { if (b == 0) setOverlay(OverlayKind::None); });
+
+  // 4×4 Tile Grid maximizing tile space for crisp diagrams + numbering
+  const RectF grid{pop.x + 10.0, pop.y + 38.0, pop.w - 20.0, pop.h - 48.0};
+  const double g = 6.0;
+  const double tw = (grid.w - 3.0 * g) / 4.0;
+  const double th = (grid.h - 3.0 * g) / 4.0;
+  const int startId = (xd7AlgBank_ == 0) ? 1 : 17;
+
+  for (int i = 0; i < 16; ++i) {
+    const int aid = startId + i;
+    const int c = i % 4;
+    const int rw = i / 4;
+    const RectF tileR{grid.x + c * (tw + g), grid.y + rw * (th + g), tw, th};
+    const bool sel = (aid == curAlg);
+    const bool hov = isHovered("xd7.tile." + std::to_string(aid));
+
+    ctx.set_fill_style(col(sel ? 0xFF10342Bu : (hov ? 0xFF0E2620u : 0xFF071612u)));
+    ctx.fill_round_rect(tileR.x, tileR.y, tileR.w, tileR.h, 5.0);
+    ctx.set_stroke_style(col(sel ? 0xFF5EEAD4u : (hov ? xdTeal : 0x442EC4B6u)));
+    ctx.set_stroke_width(sel ? 1.8 : 1.0);
+    ctx.stroke_round_rect(tileR.x + 0.5, tileR.y + 0.5, tileR.w - 1.0, tileR.h - 1.0, 5.0);
+
+    char nBuf[8]{};
+    std::snprintf(nBuf, sizeof(nBuf), "%02d", aid);
+    drawText(ctx, themes_.makeMonoFont(9.0f, true), nBuf, tileR.x + 6.0, tileR.y + 10.0, 20.0,
+             sel ? 0xFFFFFFFFu : xdTeal, TextAlign::Left);
+    drawXd7Topology(ctx, themes_, aid, {tileR.x + 2.0, tileR.y + 12.0, tileR.w - 4.0, tileR.h - 14.0}, true);
+
+    registerCustomHit(tileR, "xd7.tile." + std::to_string(aid),
+                      std::string(tr("FM Algorithm #", "Algorytm FM #")) + std::to_string(aid),
+                      tr("Click to select FM topology", "Kliknij aby wybrać topologię FM"),
+                      [this, aid](double, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(aid));
+                          setOverlay(OverlayKind::None);
+                        }
+                      });
+  }
+}
+
+// ============================================================================
+// 13. MVS20 (Dual Sallen-Key Filters + Interactive Vector Bezier Patchbay)
+// ============================================================================
+
+void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "mvs20";
+  const uint32_t mvsGold = 0xFFE2B640u;
+  const double gap = rt.panelGap;
+  const double leftW = (r.w - gap) * 0.675;
+  const double rightW = r.w - gap - leftW;
+  const RectF leftArea{r.x, r.y, leftW, r.h};
+  const RectF patchArea{leftArea.right() + gap, r.y, rightW, r.h};
+
+  const double rowH = (leftArea.h - 2.0 * gap) / 3.0;
+  auto w1Fmt = [](double v) -> std::string { static const char* k[4] = {"TRI", "SAW", "PW", "NSE"}; return k[std::clamp(static_cast<int>(std::llround(v)), 0, 3)]; };
+  auto w2Fmt = [](double v) -> std::string { static const char* k[4] = {"SAW", "SQR", "PLS", "RING"}; return k[std::clamp(static_cast<int>(std::llround(v)), 0, 3)]; };
+
+  // ROW 1: VCO 1 | VCO 2 | VCO MIX & PORTA
+  {
+    const double y = leftArea.y;
+    const double w = (leftArea.w - 2.0 * gap) / 3.0;
+    const RectF b1{leftArea.x, y, w, rowH};
+    const RectF b2{b1.right() + gap, y, w, rowH};
+    const RectF b3{b2.right() + gap, y, w, rowH};
+
+    drawSectionCard(ctx, themes_, rt, b1, "VCO 1", mvsGold);
+    {
+      const RectF in = b1.inset(6.0, 24.0);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w * 0.5, 86.0}, id + ".vco1Wave", "WAVE", "Fala VCO 1", false, mvsGold, w1Fmt);
+      drawAndRegisterKnob(ctx, rt, {in.x + in.w * 0.5, in.y, in.w * 0.5, 86.0}, id + ".vco1Pw", "PW", tr("Pulse width", "Szerokość impulsu"), false, mvsGold);
+      drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.bottom() - 36.0, in.w - 4.0, 34.0}, id + ".vco1Scale", "SCALE",
+                              {{"32", "32'"}, {"16", "16'"}, {"8", "8'"}, {"4", "4'"}}, false, tr("VCO 1 octave", "Oktawa VCO 1"), mvsGold);
+    }
+
+    drawSectionCard(ctx, themes_, rt, b2, "VCO 2", mvsGold);
+    {
+      const RectF in = b2.inset(6.0, 24.0);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w * 0.5, 86.0}, id + ".vco2Wave", "WAVE", "Fala VCO 2 (w tym RING)", false, mvsGold, w2Fmt);
+      drawAndRegisterKnob(ctx, rt, {in.x + in.w * 0.5, in.y, in.w * 0.5, 86.0}, id + ".vco2Pitch", "PITCH", tr("VCO 2 pitch (-12..+12 st)", "Strój VCO 2 (-12..+12)"), true, mvsGold);
+      drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.bottom() - 36.0, in.w - 4.0, 34.0}, id + ".vco2Scale", "SCALE",
+                              {{"16", "16'"}, {"8", "8'"}, {"4", "4'"}, {"2", "2'"}}, false, tr("VCO 2 octave", "Oktawa VCO 2"), mvsGold);
+    }
+
+    drawSectionCard(ctx, themes_, rt, b3, "VCO MIX & PORTA", mvsGold);
+    {
+      const RectF in = b3.inset(6.0, 24.0);
+      const double hw = in.w * 0.5;
+      const double kh = (in.h - 2.0) * 0.5;
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".vco1Level", "VCO 1", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".vco2Level", "VCO 2", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".portamento", "PORTA", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".masterTune", "TUNE", "", true, mvsGold);
+    }
+  }
+
+  // ROW 2: HPF SALLEN-KEY | LPF SALLEN-KEY | MODULATION GENERATOR
+  {
+    const double y = leftArea.y + rowH + gap;
+    const double w = (leftArea.w - 2.0 * gap) / 3.0;
+    const RectF b1{leftArea.x, y, w, rowH};
+    const RectF b2{b1.right() + gap, y, w, rowH};
+    const RectF b3{b2.right() + gap, y, w, rowH};
+
+    auto draw4 = [&](const RectF& cr, const char* title, const char* k1, const char* l1,
+                     const char* k2, const char* l2, const char* k3, const char* l3, const char* k4, const char* l4) {
+      drawSectionCard(ctx, themes_, rt, cr, title, mvsGold);
+      const RectF in = cr.inset(6.0, 24.0);
+      const double hw = in.w * 0.5;
+      const double kh = in.h * 0.5;
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + "." + k1, l1, "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + "." + k2, l2, "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + "." + k3, l3, "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + "." + k4, l4, "", false, mvsGold);
+    };
+    draw4(b1, "HIGHPASS (SALLEN-KEY)", "hpfCutoff", "CUTOFF", "hpfPeak", "PEAK", "hpfMgAmt", "MG→HPF", "hpfEg2Amt", "EG2→HPF");
+    draw4(b2, "LOWPASS (SALLEN-KEY)", "lpfCutoff", "CUTOFF", "lpfPeak", "PEAK", "mgFilterAmt", "MG→LPF", "eg2FilterAmt", "EG2→LPF");
+
+    drawSectionCard(ctx, themes_, rt, b3, "MOD GENERATOR (MG)", mvsGold);
+    const RectF in = b3.inset(6.0, 24.0);
+    const bool s = model_.getBool(id, "mgSync", false);
+    drawAndRegisterActionButton(ctx, rt, {b3.right() - 48.0, b3.y + 3.0, 42.0, 14.0}, id + ".mgSync", "SYNC", s, mvsGold,
+                                "MG BPM Sync", "", [this, s]() { model_.setInstrumentParam("mvs20", "mgSync", Dsp::ParamVal::fromBool(!s)); }, 7.0f, true);
+    const double hw = in.w * 0.5;
+    const double kh = in.h * 0.5;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".mgRate", "FREQ", tr("MG modulation rate", "Częstotliwość MG"), false, mvsGold,
+                        [s](double v) { return s ? formatBpmDivision(v) : formatHzRange(v, 0.15, 40.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".mgShape", "WAVE", tr("MG waveform", "Kształt MG"), false, mvsGold);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".modAmt", "MOD AMT", tr("Patch cable depth", "Głębokość kabli"), false, mvsGold);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".mgPitchAmt", "MG→PIT", tr("MG to pitch", "MG na wysokość"), false, mvsGold);
+  }
+
+  // ROW 3: EG 1 | EG 2 (HADSR) | OUTPUT & MOMENTARY TRIG SW
+  {
+    const double y = leftArea.y + 2.0 * (rowH + gap);
+    const double w1 = (leftArea.w - 2.0 * gap) * 0.28;
+    const double w2 = (leftArea.w - 2.0 * gap) * 0.48;
+    const double w3 = leftArea.w - 2.0 * gap - w1 - w2;
+    const RectF b1{leftArea.x, y, w1, rowH};
+    const RectF b2{b1.right() + gap, y, w2, rowH};
+    const RectF b3{b2.right() + gap, y, w3, rowH};
+
+    drawSectionCard(ctx, themes_, rt, b1, "EG 1 (AR)", mvsGold);
+    {
+      const RectF in = b1.inset(6.0, 26.0);
+      const double cw3 = in.w / 3.0;
+      const double ky = in.cy() - 44.0;
+      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw3, 88.0}, id + ".eg1Attack", "ATK", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.002, 3.0); });
+      drawAndRegisterKnob(ctx, rt, {in.x + cw3, ky, cw3, 88.0}, id + ".eg1Release", "REL", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.0); });
+      drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, ky, cw3, 88.0}, id + ".eg1PitchAmt", "→PIT", "", false, mvsGold);
+    }
+
+    drawSectionCard(ctx, themes_, rt, b2, "EG 2 (HADSR)", mvsGold);
+    {
+      const RectF in = b2.inset(6.0, 26.0);
+      const double cw5 = in.w / 5.0;
+      const double ky = in.cy() - 44.0;
+      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, 88.0}, id + ".eg2Hold", "HOLD", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, 88.0}, id + ".eg2Attack", "ATK", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.002, 3.0); });
+      drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, 88.0}, id + ".eg2Decay", "DEC", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.5); });
+      drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, 88.0}, id + ".eg2Sustain", "SUS", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw5, ky, cw5, 88.0}, id + ".eg2Release", "REL", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.5); });
+    }
+
+    drawSectionCard(ctx, themes_, rt, b3, "OUT & TRIG SW", mvsGold);
+    {
+      const RectF in = b3.inset(6.0, 26.0);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w, 86.0}, id + ".masterVol", "VOLUME", tr("Master output level", "Poziom wyjściowy"), false, mvsGold);
+      const bool mom = model_.getBool(id, "momentaryPressed", false);
+      const RectF trigR{in.x + 8.0, in.bottom() - 32.0, in.w - 16.0, 26.0};
+      drawButton(ctx, themes_, rt, {trigR, "TRIG SW", mom, hoveredId_ == "mvs20.mom", false, 0xFFEF476Fu, 4.0f, 9.0f, true});
+      registerCustomHit(trigR, "mvs20.mom", "Momentary Trigger Switch", tr("Hold button — sends gate signal to MOM SW output in patchbay", "Przytrzymaj przycisk — wysyła sygnał na wyjście MOM SW w patchbayu"),
+                        [this](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.setInstrumentParam("mvs20", "momentaryPressed", Dsp::ParamVal::fromBool(true));
+                        },
+                        [](double, double) {},
+                        [this]() { model_.setInstrumentParam("mvs20", "momentaryPressed", Dsp::ParamVal::fromBool(false)); });
+    }
+  }
+
+  // RIGHT SIDE: INTERACTIVE VECTOR PATCHBAY (8 Outputs × 6 Inputs + Hanging Bezier Cables!)
+  drawSectionCard(ctx, themes_, rt, patchArea, "SEMI-MODULAR PATCHBAY (MAX 12)", mvsGold);
+  {
+    const RectF in = patchArea.inset(10.0, 26.0);
+    drawAndRegisterActionButton(ctx, rt, {patchArea.right() - 88.0, patchArea.y + 3.0, 80.0, 15.0}, "mvs20.clr",
+                                "WYPNIJ KABLE", false, 0xFFEF4444u, tr("Clear all patch cables", "Usuń wszystkie kable"), "",
+                                [this]() { model_.setMvs20Cables({}); mvs20PendingFrom_.clear(); }, 7.2f, true);
+
+    static const std::pair<const char*, const char*> kSrcs[8] = {
+        {"mg_tri", "MG △"}, {"mg_sq", "MG ⊓"}, {"eg1", "EG1 OUT"}, {"eg2", "EG2 REV"},
+        {"kbd_cv", "KBD CV"}, {"noise", "PINK NSE"}, {"wheel", "WHEEL"}, {"button", "MOM SW"},
+    };
+    static const std::pair<const char*, const char*> kDsts[6] = {
+        {"total", "TOTAL IN"}, {"vco_freq", "VCO 1+2"}, {"vco2_freq", "VCO 2"},
+        {"hpf_cut", "HPF CUT"}, {"lpf_cut", "LPF CUT"}, {"vca_gain", "VCA GAIN"},
+    };
+    static const uint32_t kCableCols[6] = {0xFFEF476Fu, 0xFFFFD166u, 0xFF06D6A0u, 0xFF4CC9F0u, 0xFFF77F00u, 0xFFE0AAFFu};
+
+    const double listH = 104.0;
+    const RectF pbStage{in.x, in.y, in.w, in.h - listH - 8.0};
+    ctx.set_fill_style(col(0xFF0B0E14u));
+    ctx.fill_round_rect(pbStage.x, pbStage.y, pbStage.w, pbStage.h, 5.0);
+    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.stroke_round_rect(pbStage.x + 0.5, pbStage.y + 0.5, pbStage.w - 1.0, pbStage.h - 1.0, 5.0);
+
+    drawText(ctx, themes_.makeMonoFont(8.0f, true), "OUTPUTS (MOD)", pbStage.x + 12.0, pbStage.y + 12.0, 120.0, mvsGold, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(8.0f, true), "INPUTS (DEST)", pbStage.right() - 12.0, pbStage.y + 12.0, 120.0, 0xFF38BDF8u, TextAlign::Right);
+
+    std::unordered_map<std::string, std::pair<double, double>> jackPos;
+    const double jTop = pbStage.y + 28.0;
+    const double jSpan = pbStage.h - 38.0;
+
+    // Output jacks (left column)
+    for (int i = 0; i < 8; ++i) {
+      const double cy = jTop + (jSpan * (i + 0.5)) / 8.0;
+      const double jx = pbStage.x + 92.0;
+      const std::string jid = kSrcs[i].first;
+      jackPos["s:" + jid] = {jx, cy};
+      const bool pending = (mvs20PendingFrom_ == jid);
+
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), kSrcs[i].second, jx - 18.0, cy, 72.0,
+               pending ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Right);
+      ctx.set_fill_style(col(pending ? mvsGold : 0xFF2B3242u));
+      ctx.fill_circle(jx, cy, 10.5);
+      ctx.set_fill_style(col(0xFF06080Cu));
+      ctx.fill_circle(jx, cy, 5.2);
+      ctx.set_stroke_style(col(pending ? 0xFFFFFFFFu : mvsGold));
+      ctx.set_stroke_width(pending ? 1.8 : 1.1);
+      ctx.stroke_circle(jx, cy, 10.5);
+
+      registerCustomHit({pbStage.x + 8.0, cy - 14.0, 104.0, 28.0}, "mvs20.src." + jid,
+                        std::string(tr("Output: ", "Wyjście: ")) + kSrcs[i].second, tr("Click an output, then an input jack on the right", "Kliknij wyjście, a potem gniazdo wejścia po prawej"),
+                        [this, jid](double, double, int btn, Modifiers) {
+                          if (btn == 0) { mvs20PendingFrom_ = (mvs20PendingFrom_ == jid) ? "" : jid; dirty_ = true; }
+                        });
+    }
+
+    // Input jacks (right column)
+    for (int i = 0; i < 6; ++i) {
+      const double cy = jTop + (jSpan * (i + 0.5)) / 6.0;
+      const double jx = pbStage.right() - 92.0;
+      const std::string jid = kDsts[i].first;
+      jackPos["d:" + jid] = {jx, cy};
+
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), kDsts[i].second, jx + 18.0, cy, 72.0, rt.colors.text, TextAlign::Left);
+      ctx.set_fill_style(col(!mvs20PendingFrom_.empty() ? 0xFF1D364Cu : 0xFF2B3242u));
+      ctx.fill_circle(jx, cy, 10.5);
+      ctx.set_fill_style(col(0xFF06080Cu));
+      ctx.fill_circle(jx, cy, 5.2);
+      ctx.set_stroke_style(col(!mvs20PendingFrom_.empty() ? 0xFF38BDF8u : 0xFF64748Bu));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_circle(jx, cy, 10.5);
+
+      registerCustomHit({jx - 16.0, cy - 15.0, 106.0, 30.0}, "mvs20.dst." + jid,
+                        std::string(tr("Input: ", "Wejście: ")) + kDsts[i].second,
+                        mvs20PendingFrom_.empty() ? tr("Click an output jack on the left first", "Najpierw kliknij wyjście po lewej") : (std::string(tr("Click to patch ", "Kliknij aby połączyć ")) + mvs20PendingFrom_ + " → " + jid),
+                        [this, jid](double, double, int btn, Modifiers) {
+                          if (btn != 0 || mvs20PendingFrom_.empty()) return;
+                          auto c = model_.mvs20Cables();
+                          c.push_back({mvs20PendingFrom_, jid});
+                          model_.setMvs20Cables(c);
+                          mvs20PendingFrom_.clear();
+                        });
+    }
+
+    // Hanging colored quadratic Bezier patch cables
+    const auto& cables = model_.mvs20Cables();
+    for (size_t idx = 0; idx < cables.size(); ++idx) {
+      auto sit = jackPos.find("s:" + cables[idx].from);
+      auto dit = jackPos.find("d:" + cables[idx].to);
+      if (sit == jackPos.end() || dit == jackPos.end()) continue;
+      const auto [x1, y1] = sit->second;
+      const auto [x2, y2] = dit->second;
+      const double cx = (x1 + x2) * 0.5;
+      const double cy = std::max(y1, y2) + 28.0 + (idx % 3) * 16.0;
+      const uint32_t cCol = kCableCols[idx % 6];
+
+      BLPath p;
+      p.move_to(x1, y1);
+      p.quad_to(cx, cy, x2, y2);
+      ctx.set_stroke_style(col(0x88000000u));
+      ctx.set_stroke_width(5.5);
+      ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+      ctx.stroke_path(p);
+      ctx.set_stroke_style(col(cCol));
+      ctx.set_stroke_width(3.6);
+      ctx.stroke_path(p);
+      ctx.set_fill_style(col(cCol));
+      ctx.fill_circle(x1, y1, 4.2);
+      ctx.fill_circle(x2, y2, 4.2);
+    }
+
+    // Active cable list pills at bottom (click any pill to unplug!)
+    const RectF listR{in.x, pbStage.bottom() + 8.0, in.w, listH};
+    ctx.set_fill_style(col(0xFF0E121Au));
+    ctx.fill_round_rect(listR.x, listR.y, listR.w, listR.h, 5.0);
+    if (cables.empty()) {
+      drawText(ctx, themes_.makeSansFont(9.4f, false), tr("Click OUTPUT jack → then INPUT", "Kliknij gniazdo OUTPUT → potem INPUT"),
+               listR.cx(), listR.cy(), listR.w - 12.0, rt.colors.dim, TextAlign::Center);
+    } else {
+      const double pw = (listR.w - 18.0) * 0.5;
+      for (size_t idx = 0; idx < cables.size() && idx < 8; ++idx) {
+        int colI = static_cast<int>(idx % 2);
+        int rowI = static_cast<int>(idx / 2);
+        const RectF pr{listR.x + 6.0 + colI * (pw + 6.0), listR.y + 6.0 + rowI * 24.0, pw, 20.0};
+        drawAndRegisterActionButton(ctx, rt, pr, "mvs20.cab." + std::to_string(idx),
+                                    cables[idx].from + " → " + cables[idx].to + " ×",
+                                    false, kCableCols[idx % 6], "Wypnij kabel", tr("Click to unplug", "Kliknij aby odłączyć"),
+                                    [this, idx]() {
+                                      auto next = model_.mvs20Cables();
+                                      if (idx < next.size()) next.erase(next.begin() + static_cast<ptrdiff_t>(idx));
+                                      model_.setMvs20Cables(next);
+                                    }, 8.0f, true);
+      }
+    }
+  }
+}
+
+// ============================================================================
+// 14. X-Panda / Vatrix-12 (15-Mode Filter + 3×DADSR + 3×LFO + 6-Slot Matrix)
+// ============================================================================
+
+void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "xpanda";
+  const uint32_t xpTeal = 0xFF2EC4B6u;
+  const uint32_t xpGold = 0xFFFFBE0Bu;
+  const double gap = rt.panelGap;
+  const double topH = (r.h - gap) * 0.45;
+  const double botH = r.h - gap - topH;
+
+  // TOP ROW: VCO 1 & VCO 2 (48%) | 15-MODE CEM3372 FILTER (32%) | VOICE & OUT (20%)
+  const double tw = r.w - 2.0 * gap;
+  const double wVco = tw * 0.48;
+  const double wFlt = tw * 0.32;
+  const double wOut = tw - wVco - wFlt;
+  const RectF cVco{r.x, r.y, wVco, topH};
+  const RectF cFlt{cVco.right() + gap, r.y, wFlt, topH};
+  const RectF cOut{cFlt.right() + gap, r.y, wOut, topH};
+
+  // --- VCO 1 & VCO 2 + LINEAR FM ---
+  drawSectionCard(ctx, themes_, rt, cVco, "VCO 1 & VCO 2 (CEM3374) · LINEAR FM", xpTeal);
+  {
+    const RectF in = cVco.inset(8.0, 24.0);
+    const double cw7 = in.w / 7.0;
+    const double ry1 = in.y + 4.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, ry1, cw7, 82.0}, id + ".vco1Pitch", "V1 PIT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw7, ry1, cw7, 82.0}, id + ".vco1Pw", "V1 PW", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw7, ry1, cw7, 82.0}, id + ".vco1Level", "V1 LVL", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Pitch", "V2 PIT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Fine", "V2 FINE", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 5.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Pw", "V2 PW", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 6.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Level", "V2 LVL", "", false, xpTeal);
+
+    const double ry2 = in.y + 98.0;
+    const double sw = (in.w - 230.0) / 7.0;
+    drawAndRegisterSwitch(ctx, rt, {in.x, ry2 + 12.0, sw, 38.0}, id + ".vco1Tri", "V1 Δ", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + sw, ry2 + 12.0, sw, 38.0}, id + ".vco1Saw", "V1 SAW", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 2.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco1Pulse", "V1 PLS", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 3.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Tri", "V2 Δ", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 4.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Saw", "V2 SAW", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 5.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Pulse", "V2 PLS", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 6.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Sync", "SYNC", "", xpGold);
+
+    const double fx = in.right() - 224.0;
+    drawAndRegisterKnob(ctx, rt, {fx, ry2, 68.0, 82.0}, id + ".fmAmt", "LIN FM", "Liniowa modulacja FM", false, xpGold);
+    drawAndRegisterSelector(ctx, rt, {fx + 72.0, ry2 + 16.0, 80.0, 38.0}, id + ".fmDest", "FM DEST",
+                            {{"vco1", "VCO1"}, {"vcf", "VCF"}}, false, "Cel Linear FM", xpGold);
+    drawAndRegisterKnob(ctx, rt, {fx + 156.0, ry2, 68.0, 82.0}, id + ".noiseLevel", "NOISE", "", false, xpTeal);
+  }
+
+  // --- CEM3372 15-MODE POLE-MIX FILTER ---
+  drawSectionCard(ctx, themes_, rt, cFlt, "CEM3372 15-MODE POLE-MIX VCF", xpTeal);
+  {
+    const RectF in = cFlt.inset(8.0, 24.0);
+    drawAndRegisterDropdown(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".filterMode", "FILTER TOPOLOGY (15 MODES)",
+                            {{"lp4", "1: 4-Pole Lowpass (24dB)"}, {"lp3", "2: 3-Pole Lowpass (18dB)"},
+                             {"lp2", "3: 2-Pole Lowpass (12dB)"}, {"lp1", "4: 1-Pole Lowpass (6dB)"},
+                             {"hp3", "5: 3-Pole Highpass (18dB)"}, {"hp2", "6: 2-Pole Highpass (12dB)"},
+                             {"hp1", "7: 1-Pole Highpass (6dB)"}, {"bp4", "8: 4-Pole Bandpass"},
+                             {"bp2", "9: 2-Pole Bandpass"}, {"notch2", "10: 2-Pole Notch"},
+                             {"ap3", "11: 3-Pole Allpass / Phase"}, {"ph3_lp1", "12: 3P Phase + 1P Lowpass"},
+                             {"hp2_lp1", "13: 2P Highpass + 1P LP"}, {"hp3_lp1", "14: 3P Highpass + 1P LP"},
+                             {"notch_lp1", "15: 2P Notch + 1P LP"}},
+                            tr("15 analog CEM3372 pole-mix filter modes", "15 analogowych kombinacji biegunów CEM3372"), xpTeal);
+    const double cw4 = in.w / 4.0;
+    const double ky = in.y + 62.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw4, 96.0}, id + ".cutoff", "CUTOFF", "", false, xpTeal,
+                        [](double v) { return formatHzRange(v, 30.0, 18000.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ky, cw4, 96.0}, id + ".resonance", "RESON", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ky, cw4, 96.0}, id + ".fltEnvAmt", "ENV AMT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, 96.0}, id + ".kbdTrack", "KBD TRK", "", false, xpTeal);
+  }
+
+  // --- VOICE / UNISON / OUTPUT ---
+  drawSectionCard(ctx, themes_, rt, cOut, "VOICE & OUTPUT", xpGold);
+  {
+    const RectF in = cOut.inset(8.0, 24.0);
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".polyMode", "ASSIGN",
+                            {{"poly", "POLY"}, {"unison", "UNISON"}}, false, tr("Polyphony mode", "Tryb polifonii"), xpGold);
+    const double hw = in.w * 0.5;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 42.0, hw, 76.0}, id + ".unisonDetune", "DETUNE", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 42.0, hw, 76.0}, id + ".panSpread", "SPREAD", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", "Portamento / Lag", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 122.0, hw, 76.0}, id + ".masterVol", "VOLUME", "", false, xpGold);
+  }
+
+  // BOTTOM ROW: 3× ENVELOPES (34%) | 3× LFO + RAMP (26%) | 6-SLOT MOD MATRIX (40%)
+  const double by = r.y + topH + gap;
+  const double wEnv = tw * 0.35;
+  const double wLfo = tw * 0.25;
+  const double wMat = tw - wEnv - wLfo;
+  const RectF cEnv{r.x, by, wEnv, botH};
+  const RectF cLfo{cEnv.right() + gap, by, wLfo, botH};
+  const RectF cMat{cLfo.right() + gap, by, wMat, botH};
+
+  // --- 3× ENVELOPES (ENV1, ENV2, ENV3 DADSR) ---
+  drawSectionCard(ctx, themes_, rt, cEnv, "ENVELOPES (ENV 1 · ENV 2 · ENV 3 DADSR)", xpTeal);
+  {
+    const RectF in = cEnv.inset(6.0, 22.0);
+    const double rh = in.h / 3.0;
+    auto drawEnvRow = [&](int row, const char* tag, const std::string& p, bool hasDelay) {
+      const double y = in.y + row * rh;
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), tag, in.x + 2.0, y + rh * 0.5, 32.0, xpTeal, TextAlign::Left);
+      const double rx = in.x + 34.0;
+      const int cols = hasDelay ? 5 : 4;
+      const double kw = (in.w - 34.0) / cols;
+      int idx = 0;
+      if (hasDelay) drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Delay", "DLY", "", false, xpTeal);
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Attack", "ATK", "", false, xpTeal);
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Decay", "DEC", "", false, xpTeal);
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Sustain", "SUS", "", false, xpTeal);
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Release", "REL", "", false, xpTeal);
+    };
+    drawEnvRow(0, "ENV1", "env1", false);
+    drawEnvRow(1, "ENV2", "env2", false);
+    drawEnvRow(2, "ENV3", "env3", true);
+  }
+
+  // --- 3× LFO + RAMP ---
+  drawSectionCard(ctx, themes_, rt, cLfo, "LFO 1–3 & RAMP", xpTeal);
+  {
+    const RectF in = cLfo.inset(8.0, 24.0);
+    const double rh = (in.h - 68.0) / 3.0;
+    const std::vector<DropdownOption> shapes = {{"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}, {"sh", "S&H"}, {"sine", "SIN"}};
+    for (int i = 1; i <= 3; ++i) {
+      const double y = in.y + (i - 1) * rh;
+      const std::string lp = id + ".lfo" + std::to_string(i);
+      const bool s = model_.getBool(id, "lfo" + std::to_string(i) + "Sync", false);
+      drawAndRegisterKnob(ctx, rt, {in.x, y, 70.0, rh}, lp + "Rate", "LFO " + std::to_string(i), "", false, xpTeal,
+                          [s](double v) { return s ? formatBpmDivision(v) : formatHzRange(v, 0.1, 30.0); });
+      drawAndRegisterDropdown(ctx, rt, {in.x + 74.0, y + 16.0, in.w - 122.0, 26.0}, lp + "Shape", "", shapes, tr("LFO waveform", "Kształt LFO"), xpTeal);
+      drawAndRegisterActionButton(ctx, rt, {in.right() - 44.0, y + 18.0, 44.0, 22.0}, lp + "Sync", "SYNC", s, xpTeal,
+                                  "LFO Sync", "", [this, i, s]() {
+                                    model_.setInstrumentParam("xpanda", "lfo" + std::to_string(i) + "Sync", Dsp::ParamVal::fromBool(!s));
+                                  }, 7.6f, true);
+    }
+    drawAndRegisterFader(ctx, rt, {in.x, in.bottom() - 36.0, in.w, 22.0}, id + ".rampTime", "", "Ramp Generator Time", false, xpGold);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP GENERATOR TIME", in.cx(), in.bottom() - 8.0, in.w, rt.colors.dim, TextAlign::Center);
+  }
+
+  // --- 6-SLOT MODULATION MATRIX ---
+  drawSectionCard(ctx, themes_, rt, cMat, "6-SLOT MODULATION MATRIX", xpGold);
+  {
+    const RectF in = cMat.inset(8.0, 24.0);
+    const std::vector<DropdownOption> srcs = {
+        {"none", "OFF"}, {"env1", "ENV 1"}, {"env2", "ENV 2"}, {"env3", "ENV 3"},
+        {"lfo1", "LFO 1"}, {"lfo2", "LFO 2"}, {"lfo3", "LFO 3"},
+        {"ramp", "RAMP"}, {"vel", "VEL"}, {"kbd", "KBD"}, {"wheel", "WHEEL"},
+    };
+    const std::vector<DropdownOption> dsts = {
+        {"vco1Pitch", "VCO1 PIT"}, {"vco2Pitch", "VCO2 PIT"}, {"vco12Pitch", "VCO1+2"},
+        {"vco1Pw", "VCO1 PW"}, {"vco2Pw", "VCO2 PW"}, {"fmAmt", "LIN FM"},
+        {"cutoff", "CUTOFF"}, {"resonance", "RESON"}, {"vca", "VCA"},
+        {"lfo1Rate", "LFO1 RT"}, {"pan", "PAN"},
+    };
+    const double rh = in.h / 6.0;
+    for (int m = 1; m <= 6; ++m) {
+      const double y = in.y + (m - 1) * rh;
+      const std::string mp = id + ".mod" + std::to_string(m);
+      drawText(ctx, themes_.makeMonoFont(8.8f, true), "M" + std::to_string(m), in.x + 2.0, y + rh * 0.5, 22.0, xpGold, TextAlign::Left);
+      const double ddW = (in.w - 156.0) * 0.5;
+      drawAndRegisterDropdown(ctx, rt, {in.x + 24.0, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Src", "", srcs, std::string(tr("Matrix slot source M", "Źródło slotu M")) + std::to_string(m), xpTeal);
+      drawText(ctx, themes_.makeMonoFont(9.5f, true), "→", in.x + 28.0 + ddW, y + rh * 0.5, 14.0, rt.colors.dim, TextAlign::Center);
+      drawAndRegisterDropdown(ctx, rt, {in.x + 42.0 + ddW, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Dst", "", dsts, "Cel slotu M" + std::to_string(m), xpTeal);
+      // Compact horizontal bipolar depth bar + % readout
+      const double amt = model_.getNum(id, "mod" + std::to_string(m) + "Amt", 0.0);
+      const RectF ar{in.right() - 106.0, y + (rh - 18.0) * 0.5, 68.0, 18.0};
+      drawAndRegisterFader(ctx, rt, ar, mp + "Amt", "", std::string(tr("Matrix modulation depth M", "Głębokość modulacji M")) + std::to_string(m) + " (-100%..+100%)", false, xpGold);
+      char aBuf[16]{};
+      std::snprintf(aBuf, sizeof(aBuf), "%+d%%", static_cast<int>(std::llround(amt * 100.0)));
+      drawText(ctx, themes_.makeMonoFont(8.2f, true), aBuf, in.right() - 2.0, y + rh * 0.5, 34.0, rt.colors.text, TextAlign::Right);
+    }
+  }
+}
+
+} // namespace VibeVolt::Ui

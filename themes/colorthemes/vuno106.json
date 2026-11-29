@@ -1,0 +1,17 @@
+{
+  "id": "vuno106",
+  "name": "Vuno-106 Blue & Crimson",
+  "instrumentId": "vuno106",
+  "bg": "#12151b",
+  "panel": "#1a1e26",
+  "sectionBg": "#14181f",
+  "header": "#0d0f14",
+  "border": "#303747",
+  "cheek": "#232833",
+  "accent": "#4895ef",
+  "accent2": "#ef476f",
+  "text": "#f1f5f9",
+  "dim": "#8b96ab",
+  "lcdBg": "#080b10",
+  "lcdText": "#ef476f"
+}

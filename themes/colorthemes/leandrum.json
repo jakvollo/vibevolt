@@ -1,0 +1,17 @@
+{
+  "id": "leandrum",
+  "name": "LeanDrum LM-V Walnut & Cyan Silkscreen",
+  "instrumentId": "leandrum",
+  "bg": "#131518",
+  "panel": "#1a1d22",
+  "sectionBg": "#14171b",
+  "header": "#0e1013",
+  "border": "#333942",
+  "cheek": "#4f2713",
+  "accent": "#56cfe1",
+  "accent2": "#f59e0b",
+  "text": "#f1f5f9",
+  "dim": "#94a3b8",
+  "lcdBg": "#080b0e",
+  "lcdText": "#56cfe1"
+}

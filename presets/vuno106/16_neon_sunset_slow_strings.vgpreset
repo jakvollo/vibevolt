@@ -1,0 +1,38 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Neon Sunset Slow Strings",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "16_neon_sunset_slow_strings.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.3,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.62,
+    "lfoRate": 0.28,
+    "hpfMode": 1,
+    "cutoff": 0.46,
+    "resonance": 0.2,
+    "envAmt": 0.34,
+    "kbdTrack": 0.7,
+    "attack": 0.42,
+    "decay": 0.64,
+    "sustain": 0.82,
+    "release": 0.68,
+    "chorusMode": 3
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.cutoff",
+      "min": 0.2,
+      "max": 0.9,
+      "depth": 0.24
+    }
+  ]
+}

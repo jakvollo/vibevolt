@@ -1,0 +1,204 @@
+#pragma once
+
+#include "DspCommon.h"
+#include "Drums.h"
+#include "MasterFxRack.h"
+#include "SynthsPart1.h"
+#include "SynthsPart2.h"
+#include "UiTelemetry.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace VibeVolt::Dsp {
+
+struct ParamDef {
+  uint32_t vstId = 0;
+  std::string canonicalId;
+  std::string scope;        // "instrument" | "globalFx" | "channelFx" | "mixer" | "studio" | "env"
+  std::string instrumentId; // optional
+  std::string key;
+  std::string kind;         // "float" | "int" | "bool" | "enum"
+  double min = 0.0;
+  double max = 1.0;
+  double step = 0.0;
+  double defaultNormalized = 0.0;
+  ParamVal defaultValue;
+  std::vector<std::string> options;
+};
+
+struct MacroSlotState {
+  int id = 1;
+  std::string name = "MACRO 1";
+  double value = 0.0;
+  bool visible = false;
+  bool enabled = true;
+};
+
+struct ModRoute {
+  std::string id;
+  std::string source; // "modWheel" | "velocity" | "macro1".."macro8"
+  std::string target;
+  double min = 0.0;
+  double max = 1.0;
+  double depth = 0.0;
+  bool bipolar = false;
+};
+
+class NativeDspHost {
+public:
+  static constexpr int NUM_CHANNELS = 14;
+  static constexpr int NUM_BUSES = 15; // Bus 0 = Main Mix, Bus 1..14 = Individual stems
+
+  NativeDspHost();
+  ~NativeDspHost() = default;
+
+  void loadParamMapJson(const std::string& rawJson);
+  void initDefaultPresets();
+
+  void setHostTransport(double bpm, bool playing, bool hasPpq, double ppq, bool hasHostClock);
+  void noteOn(int midi, double velocity, const std::string& targetId = {});
+  void noteOff(int midi, const std::string& targetId = {});
+  void allNotesOff(const std::string& targetId = {});
+  void pitchBend(double norm, const std::string& targetId = {});
+  void modWheel(double norm, const std::string& targetId = {});
+  void setVelocity(double value);
+  void setMacro(int index, double value, const std::string* name = nullptr,
+                const bool* visible = nullptr, const bool* enabled = nullptr);
+  void setModSourceEnabled(const std::string& source, bool enabled);
+
+  bool setParamByVstId(uint32_t vstId, double normValue);
+  void handleMessageJson(const std::string& json);
+
+  std::string exportStateJson() const;
+  bool importStateJson(const std::string& json);
+
+  // Renders Main Mix (bus 0) + individual active stems (bus 1..14).
+  // busL[b] / busR[b] may be null for disabled/unconnected buses.
+  // Returns 15-bit activeBusMask (bit b == 1 means bus b has active non-silent audio).
+  uint32_t processMultiBus(float* const* busL, float* const* busR, int numBuses, int numSamples, double sampleRate);
+
+  double getHostBpm() const noexcept { return hostBpm_; }
+  const std::string& getActiveId() const noexcept { return activeId_; }
+  std::shared_ptr<UiTelemetry> telemetry() const noexcept { return telemetry_; }
+
+private:
+  struct ChannelSlot {
+    std::string id;
+    int busIndex = 1;
+    bool dspEnabled = true;
+    bool outputEnabled = true;
+    bool solo = false;
+    double gain = 1.0;
+    double pan = 0.0;
+    double baseGain = 1.0;
+    double basePan = 0.0;
+    double peakL = 0.0;
+    double peakR = 0.0;
+    bool seqActive = false;
+    int awakeFrames = 0;
+    std::unordered_set<int> heldNotes;
+    MasterFxRack fx;
+    ParamMap paramMirror;
+    ParamMap channelFxMirror;
+    SynthInstrument* synth = nullptr;
+    DrumInstrument* drum = nullptr;
+  };
+
+  static bool isClockInstrument(const std::string& id) noexcept;
+  static int getSourceCacheIdx(const std::string& source) noexcept;
+  static double normalizeParamValue(const ParamDef& def, const ParamVal& raw);
+  static ParamVal denormalizeParamValue(const ParamDef& def, double norm);
+
+  ChannelSlot* findChannel(const std::string& id);
+  const ChannelSlot* findChannel(const std::string& id) const;
+  bool isModSourceEnabled(const std::string& source) const noexcept;
+  double getModSourceValue(const std::string& source) const noexcept;
+  double computeModulatedNumericValue(double baseVal, double pMin, double pMax, double step,
+                                      const std::string& targetId) const noexcept;
+
+  void setChannelDspEnabled(ChannelSlot& ch, bool enabled);
+  void clearDrumMachinePattern(ChannelSlot& ch);
+  void wakeChannel(ChannelSlot& ch, int frames);
+  bool checkContinuousDrone(const ChannelSlot& ch) const noexcept;
+  void propagateEnvironment();
+  void propagateSyncBpm(double bpm);
+  void setInstrumentBpmDirect(ChannelSlot& ch, double bpm);
+  static double circularStepDistance(int aStep, double aFrac, int bStep, double bFrac) noexcept;
+  bool getClockPos(const ChannelSlot& ch, double sr, SequencerClockPosition& out) const;
+  void alignClockPos(ChannelSlot& ch, int step, double frac, double sr);
+  void alignSyncedToReference(ChannelSlot& ch, const std::string& refId = {});
+  void applyDawBpmToSynced(double bpm, bool hasPpq, double ppq, bool playing);
+  void applyVelocityForNoteOn(double velocity);
+  void rebuildModCaches(const std::unordered_set<std::string>& prevTargets);
+  void applyEffectiveValueForTarget(const std::string& targetId);
+  void setInstrumentParamInternal(ChannelSlot& ch, const std::string& key, const ParamVal& value);
+  void syncHeldNotesTelemetry() noexcept;
+
+  // Owned instruments
+  std::unique_ptr<ModelVSynth> modelv_;
+  std::unique_ptr<Vp8000Synth> vp8000_;
+  std::unique_ptr<Mvs20Synth> mvs20_;
+  std::unique_ptr<Profit5Synth> profit5_;
+  std::unique_ptr<Vuno106Synth> vuno106_;
+  std::unique_ptr<OvXaSynth> ovxa_;
+  std::unique_ptr<ShLolSynth> shlol_;
+  std::unique_ptr<Xd7Synth> xd7_;
+  std::unique_ptr<Carp2600Synth> carp2600_;
+  std::unique_ptr<XpandaSynth> xpanda_;
+  std::unique_ptr<D808DrumMachine> d808_;
+  std::unique_ptr<D909DrumMachine> d909_;
+  std::unique_ptr<LeanDrumMachine> leandrum_;
+  std::unique_ptr<VdsVDrumMachine> vdsv_;
+
+  std::array<ChannelSlot, NUM_CHANNELS> channels_;
+  std::unordered_map<std::string, int> channelIndexById_;
+
+  MasterFxRack globalFx_;
+  ParamMap globalFxMirror_;
+
+  EnvironmentState envImpact_{};
+  std::string activeId_ = "modelv";
+  double hostBpm_ = 120.0;
+  bool hasHostClock_ = false;
+  bool hostPlaying_ = false;
+  double lastHostPpq_ = 0.0;
+  double lastSampleRate_ = 48000.0;
+
+  std::vector<Mvs20PatchCable> mvs20CablesMirror_;
+  std::array<int, 16> shlolNotesMirror_{36, 48, 36, 43, 48, 39, 43, 48, 36, 48, 46, 43, 39, 43, 41, 39};
+  std::unordered_map<std::string, std::unordered_map<std::string, std::array<bool, 16>>> drumPatternsMirror_;
+  std::unordered_map<std::string, std::array<bool, 16>> drumAccentsMirror_;
+
+  double modWheelVal_ = 0.0;
+  bool modWheelEnabled_ = true;
+  double velocityVal_ = 0.88;
+  bool velocityEnabled_ = true;
+  std::array<double, 8> macroValues_{};
+  std::array<MacroSlotState, 8> macroStates_{};
+  std::vector<ModRoute> modRoutes_;
+  std::unordered_set<std::string> modulatedTargets_;
+  std::array<std::vector<std::string>, 10> sourceTargetCache_{};
+
+  std::unordered_map<uint32_t, ParamDef> paramByVstId_;
+  std::unordered_map<std::string, uint32_t> vstIdByCanonical_;
+  std::unordered_map<uint32_t, double> normalizedCache_;
+
+  uint32_t stemDirtyMask_ = 0x7fffu;
+  std::vector<float> mixL_;
+  std::vector<float> mixR_;
+  std::vector<float> chL_;
+  std::vector<float> chR_;
+
+  std::shared_ptr<UiTelemetry> telemetry_;
+  double masterPeakL_ = 0.0;
+  double masterPeakR_ = 0.0;
+  uint32_t scopeDecimCounter_ = 0;
+};
+
+} // namespace VibeVolt::Dsp

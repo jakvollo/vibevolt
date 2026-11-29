@@ -1,0 +1,32 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "Soft Analog Polysynth",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "12_soft_analog_polysynth.vgpreset",
+  "params": {
+    "revision": "rev2_ssm2040",
+    "oscAFreq": 0,
+    "oscASaw": true,
+    "oscAPulse": true,
+    "oscAPw": 0.5,
+    "oscBFreq": 0,
+    "oscBFine": -0.09,
+    "oscBSaw": true,
+    "oscBTri": true,
+    "cutoff": 0.38,
+    "resonance": 0.2,
+    "fltEnvAmt": 0.45,
+    "kbdTrack": true,
+    "fltAttack": 0.02,
+    "fltDecay": 0.42,
+    "fltSustain": 0.48,
+    "fltRelease": 0.4,
+    "ampAttack": 0.01,
+    "ampDecay": 0.45,
+    "ampSustain": 0.75,
+    "ampRelease": 0.42
+  }
+}

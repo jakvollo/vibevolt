@@ -1,0 +1,17 @@
+{
+  "id": "xpanda",
+  "name": "X-Panda Matrix Cyan",
+  "instrumentId": "xpanda",
+  "bg": "#0b1117",
+  "panel": "#131c24",
+  "sectionBg": "#0e161d",
+  "header": "#090d12",
+  "border": "#264653",
+  "cheek": "#1c252c",
+  "accent": "#2ec4b6",
+  "accent2": "#00f5d4",
+  "text": "#ecf6f5",
+  "dim": "#8aa3a0",
+  "lcdBg": "#061918",
+  "lcdText": "#38f2d8"
+}

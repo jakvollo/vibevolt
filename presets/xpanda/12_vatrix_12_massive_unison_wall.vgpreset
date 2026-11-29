@@ -1,0 +1,51 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "Vatrix-12 Massive Unison Wall",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "12_vatrix_12_massive_unison_wall.vgpreset",
+  "params": {
+    "revision": "vatrix12_mod",
+    "polyMode": "unison",
+    "unisonDetune": 0.62,
+    "panSpread": 0.92,
+    "vco1Pitch": -12,
+    "vco1Saw": true,
+    "vco1Pulse": true,
+    "vco1Pw": 0.44,
+    "vco1Level": 0.8,
+    "vco2Pitch": 0,
+    "vco2Fine": 0.18,
+    "vco2Saw": true,
+    "vco2Tri": true,
+    "vco2Level": 0.78,
+    "filterMode": "lp4",
+    "cutoff": 0.56,
+    "resonance": 0.34,
+    "fltEnvAmt": 0.44,
+    "kbdTrack": 0.65,
+    "env1Attack": 0.018,
+    "env1Decay": 0.48,
+    "env1Sustain": 0.65,
+    "env1Release": 0.52,
+    "env2Attack": 0.01,
+    "env2Decay": 0.4,
+    "env2Sustain": 0.9,
+    "env2Release": 0.5,
+    "mod1Src": "lfo1",
+    "mod1Dst": "vco1Pw",
+    "mod1Amt": 0.35,
+    "masterVol": 0.8
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.1,
+      "max": 0.95,
+      "depth": 0.28
+    }
+  ]
+}

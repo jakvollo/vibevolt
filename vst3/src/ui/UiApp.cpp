@@ -1,0 +1,3498 @@
+#include "UiApp.h"
+#include "../PresetManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+inline BLRgba32 col(uint32_t argb) noexcept {
+  return BLRgba32(argb);
+}
+
+constexpr bool kIsBlackKey[12] = {false, true, false, true, false, false, true, false, true, false, true, false};
+
+const char* kBpmDivLabels[12] = {
+    "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/2", "1/1", "2/1", "4/1"};
+
+// QWERTY piano mapping matching WebView2 keyboardView.ts (2 rows: Z–M lower, Q–P upper)
+int qwertyKeyToSemitone(int keyCode) noexcept {
+  switch (keyCode) {
+    case 'Z': case 'z': return 0;
+    case 'S': case 's': return 1;
+    case 'X': case 'x': return 2;
+    case 'D': case 'd': return 3;
+    case 'C': case 'c': return 4;
+    case 'V': case 'v': return 5;
+    case 'G': case 'g': return 6;
+    case 'B': case 'b': return 7;
+    case 'H': case 'h': return 8;
+    case 'N': case 'n': return 9;
+    case 'J': case 'j': return 10;
+    case 'M': case 'm': return 11;
+    case 0xBC: case ',': return 12; // VK_OEM_COMMA
+    case 'Q': case 'q': return 12;
+    case '2': return 13;
+    case 'W': case 'w': return 14;
+    case '3': return 15;
+    case 'E': case 'e': return 16;
+    case 'R': case 'r': return 17;
+    case '5': return 18;
+    case 'T': case 't': return 19;
+    case '6': return 20;
+    case 'Y': case 'y': return 21;
+    case '7': return 22;
+    case 'U': case 'u': return 23;
+    case 'I': case 'i': return 24;
+    case '9': return 25;
+    case 'O': case 'o': return 26;
+    case '0': return 27;
+    case 'P': case 'p': return 28;
+    default: return -1;
+  }
+}
+
+} // namespace
+
+UiApp::UiApp(IHostBridge* bridge) : model_(bridge), bridge_(bridge) {
+  if (bridge && bridge->getPresetManager()) {
+    themes_.attachPresetManager(bridge->getPresetManager());
+  }
+  if (userConfig_.load()) {
+    const auto& cfg = userConfig_.data();
+    if (!cfg.layoutId.empty()) themes_.setActiveLayout(cfg.layoutId);
+    if (!cfg.packId.empty()) themes_.setActivePack(cfg.packId);
+    themes_.setFontMode(cfg.fontMode == "system" ? FontMode::SystemUi : FontMode::Default);
+    themes_.setSidebarMode(cfg.sidebarMode == "side" ? SidebarMode::SidePanel : SidebarMode::TopRetractable);
+    themes_.setUiScale(cfg.uiScale);
+  }
+  model_.setOnStateChanged([this]() { dirty_ = true; });
+  drumEditVoices_["d808"] = "bd";
+  drumEditVoices_["d909"] = "bd";
+  drumEditVoices_["leandrum"] = "bd";
+  drumEditVoices_["vdsv"] = "bd";
+}
+
+void UiApp::setLanguage(Language lang, bool persist) {
+  if (userConfig_.data().language == lang) return;
+  userConfig_.data().language = lang;
+  if (persist) persistUserConfig();
+  dirty_ = true;
+}
+
+void UiApp::persistUserConfig() {
+  auto& cfg = userConfig_.data();
+  cfg.layoutId = themes_.activeLayoutId();
+  cfg.packId = themes_.activePackId();
+  cfg.fontMode = (themes_.fontMode() == FontMode::SystemUi) ? "system" : "default";
+  cfg.sidebarMode = (themes_.sidebarMode() == SidebarMode::SidePanel) ? "side" : "top";
+  cfg.uiScale = themes_.uiScale();
+  userConfig_.save();
+}
+
+void UiApp::setHostBridge(IHostBridge* bridge) {
+  bridge_ = bridge;
+  model_.setHostBridge(bridge);
+  if (bridge && bridge->getPresetManager()) {
+    themes_.attachPresetManager(bridge->getPresetManager());
+    if (!userConfig_.data().packId.empty()) {
+      themes_.setActivePack(userConfig_.data().packId);
+    }
+  }
+  dirty_ = true;
+}
+
+bool UiApp::consumeDirty() noexcept {
+  bool was = dirty_;
+  dirty_ = false;
+  return was;
+}
+
+void UiApp::setViewportSize(int physicalW, int physicalH) {
+  viewportW_ = std::max(1, physicalW);
+  viewportH_ = std::max(1, physicalH);
+  dirty_ = true;
+}
+
+void UiApp::toLogical(double physX, double physY, double& outX, double& outY) const noexcept {
+  const double sx = kDesignW / std::max(1, viewportW_);
+  const double sy = kDesignH / std::max(1, viewportH_);
+  outX = physX * sx;
+  outY = physY * sy;
+}
+
+double UiApp::currentDockHeight() const noexcept {
+  switch (kbdMode_) {
+    case KeyboardMode::Full: return 58.0;
+    case KeyboardMode::Mini: return 38.0;
+    case KeyboardMode::Hidden: return 28.0;
+  }
+  return 58.0;
+}
+
+void UiApp::setTab(WorkspaceTab tab) {
+  tab_ = tab;
+  overlay_ = OverlayKind::None;
+  contextMenuOpen_ = false;
+  contextInputActive_ = false;
+  editingMacroId_ = 0;
+  hoveredId_.clear();
+  hoveredTipTitle_.clear();
+  hoveredTipDetail_.clear();
+  hoverTimeSec_ = 0.0;
+  forceTooltipVisible_ = false;
+  dirty_ = true;
+}
+
+void UiApp::setKeyboardMode(KeyboardMode mode) {
+  if (kbdMode_ == mode) return;
+  kbdMode_ = mode;
+  dirty_ = true;
+}
+
+void UiApp::setMacroDrawerOpen(bool open) {
+  macroDrawerOpen_ = open;
+  if (!open) editingMacroId_ = 0;
+  hoveredId_.clear();
+  hoveredTipTitle_.clear();
+  hoveredTipDetail_.clear();
+  hoverTimeSec_ = 0.0;
+  forceTooltipVisible_ = false;
+  dirty_ = true;
+}
+
+void UiApp::setOverlay(OverlayKind ov) {
+  overlay_ = ov;
+  contextMenuOpen_ = false;
+  contextInputActive_ = false;
+  savingPresetInputActive_ = false;
+  settingsChangelogOpen_ = false;
+  editingMacroId_ = 0;
+  hoveredId_.clear();
+  hoveredTipTitle_.clear();
+  hoveredTipDetail_.clear();
+  hoverTimeSec_ = 0.0;
+  forceTooltipVisible_ = false;
+  dirty_ = true;
+}
+
+void UiApp::openDropdown(const RectF& anchor,
+                         const std::vector<DropdownOption>& options,
+                         const std::string& selectedValue,
+                         std::function<void(const std::string&)> onPick) {
+  dropdownAnchor_ = anchor;
+  dropdownOptions_ = options;
+  dropdownSelected_ = selectedValue;
+  dropdownScrollY_ = 0.0;
+  dropdownCallback_ = std::move(onPick);
+  overlay_ = OverlayKind::Dropdown;
+  contextMenuOpen_ = false;
+  contextInputActive_ = false;
+  hoveredId_.clear();
+  hoveredTipTitle_.clear();
+  hoveredTipDetail_.clear();
+  hoverTimeSec_ = 0.0;
+  forceTooltipVisible_ = false;
+  dirty_ = true;
+}
+
+void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
+                                         const std::string& selectedValue,
+                                         std::function<void(const std::string&)> onPick) {
+  const std::string& activeId = model_.activeInstrumentId();
+  auto list = model_.modulatableParamsAllGrouped(activeId);
+  std::vector<DropdownOption> opts;
+  opts.reserve(list.size() + 8);
+
+  std::string lastGroup;
+  auto groupFor = [&](const ParamInfo* p) -> std::string {
+    if (p->scope == "instrument") {
+      if (p->instrumentId == activeId) return "AKTYWNY SYNTH (" + shortInstrumentLabel(activeId) + ")";
+      return "INNE INSTRUMENTY";
+    }
+    if (p->scope == "channelFx") return "CHANNEL FX (" + shortInstrumentLabel(p->instrumentId) + ")";
+    if (p->scope == "globalFx") return "GLOBAL MASTER FX";
+    if (p->scope == "mixer") return "MIXER 14";
+    return "STUDIO";
+  };
+
+  for (const auto* p : list) {
+    const std::string g = groupFor(p);
+    if (g != lastGroup) {
+      opts.push_back({"", g, "", true});
+      lastGroup = g;
+    }
+    std::string disp = p->label;
+    if (p->scope == "instrument" && p->instrumentId != activeId) {
+      disp = "[" + shortInstrumentLabel(p->instrumentId) + "] " + p->label;
+    } else if (p->scope == "mixer") {
+      disp = "[" + shortInstrumentLabel(p->instrumentId) + "] " + p->key;
+    } else if (p->scope == "channelFx") {
+      disp = "CH FX · " + p->key;
+    }
+    opts.push_back({p->canonicalId, disp, p->canonicalId, false});
+  }
+  openDropdown(anchor, opts, selectedValue, std::move(onPick));
+}
+
+void UiApp::simulateHover(double logicalX, double logicalY) {
+  mouseX_ = logicalX;
+  mouseY_ = logicalY;
+  forceTooltipVisible_ = true;
+  if (const auto* hit = hitTest(logicalX, logicalY)) {
+    hoveredId_ = hit->id;
+    hoveredTipTitle_ = hit->tipTitle;
+    hoveredTipDetail_ = hit->tipDetail;
+  }
+  dirty_ = true;
+}
+
+std::string& UiApp::drumEditVoice(const std::string& instId) {
+  auto& s = drumEditVoices_[instId];
+  if (s.empty()) s = "bd";
+  return s;
+}
+
+bool& UiApp::drumEditAccent(const std::string& instId) {
+  return drumEditAccents_[instId];
+}
+
+bool UiApp::isMultiSelected(const std::string& cid) const {
+  return std::find(multiSelected_.begin(), multiSelected_.end(), cid) != multiSelected_.end();
+}
+
+int UiApp::getLiveSeqStep(const std::string& instId) const {
+  auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+  if (!tel) return -1;
+  int idx = model_.instrumentIndex(instId);
+  if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return -1;
+  return tel->seqStep[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
+}
+
+void UiApp::getLiveMeters(const std::string& instId, float& outL, float& outR) const {
+  outL = 0.0f;
+  outR = 0.0f;
+  auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+  if (!tel) return;
+  int idx = model_.instrumentIndex(instId);
+  if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return;
+  outL = tel->peakL[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
+  outR = tel->peakR[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
+}
+
+bool UiApp::isInstrumentPlayingNow(const std::string& instId) const {
+  if (!model_.channel(instId).dspEnabled) return false;
+  if (model_.isInstrumentSequencerRunning(instId)) return true;
+  auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+  if (!tel) return false;
+  int idx = model_.instrumentIndex(instId);
+  if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return false;
+  const size_t si = static_cast<size_t>(idx);
+  return tel->chActive[si].load(std::memory_order_relaxed) != 0 ||
+         tel->seqStep[si].load(std::memory_order_relaxed) >= 0 ||
+         tel->peakL[si].load(std::memory_order_relaxed) > 0.004f ||
+         tel->peakR[si].load(std::memory_order_relaxed) > 0.004f;
+}
+
+void UiApp::drawLiveMiniScope(BLContext& ctx, const ResolvedTheme& rt, const RectF& r, uint32_t accent) {
+  ctx.set_fill_style(col(rt.colors.lcdBg));
+  ctx.fill_round_rect(r.x, r.y, r.w, r.h, 4.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 110)));
+  ctx.set_stroke_width(0.9);
+  ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, 4.0);
+
+  ctx.set_stroke_style(col(0x18FFFFFFu));
+  ctx.set_stroke_width(0.75);
+  ctx.stroke_line(r.x + 3.0, r.cy(), r.right() - 3.0, r.cy());
+
+  const RectF plot{r.x + 4.0, r.y + 3.0, r.w - 8.0, r.h - 6.0};
+  BLPath wave;
+  auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+  constexpr int N = 96;
+  uint32_t wpos = tel ? tel->scopeWritePos.load(std::memory_order_acquire) : 0u;
+  for (int i = 0; i < N; ++i) {
+    float samp = 0.0f;
+    if (tel) {
+      uint32_t idx = (wpos - N + static_cast<uint32_t>(i)) & (Dsp::UiTelemetry::SCOPE_SIZE - 1u);
+      samp = std::clamp(tel->scopeRing[idx].load(std::memory_order_relaxed), -1.0f, 1.0f);
+    }
+    double px = plot.x + (plot.w * i) / (N - 1);
+    double py = plot.cy() - samp * (plot.h * 0.44);
+    if (i == 0) wave.move_to(px, py);
+    else wave.line_to(px, py);
+  }
+  ctx.set_stroke_style(col(rt.colors.lcdText));
+  ctx.set_stroke_width(1.4);
+  ctx.stroke_path(wave);
+}
+
+std::string UiApp::shortInstrumentLabel(const std::string& id) {
+  if (id == "modelv") return "MOOO";
+  if (id == "vp8000") return "VP8K";
+  if (id == "mvs20") return "MVS20";
+  if (id == "profit5") return "PRF5";
+  if (id == "vuno106") return "VUNO";
+  if (id == "ovxa") return "OVXa";
+  if (id == "shlol") return "SHLOL";
+  if (id == "xd7") return "XD7";
+  if (id == "carp2600") return "CARP";
+  if (id == "xpanda") return "XPND";
+  if (id == "d808") return "808";
+  if (id == "d909") return "909";
+  if (id == "leandrum") return "LEAN";
+  if (id == "vdsv") return "VDSV";
+  return id;
+}
+
+std::string UiApp::formatHzRange(double norm, double minHz, double maxHz) {
+  const double c = std::clamp(norm, 0.0, 1.0);
+  const double hz = minHz * std::pow(maxHz / std::max(0.01, minHz), c);
+  char buf[32]{};
+  if (hz >= 1000.0) std::snprintf(buf, sizeof(buf), "%.1fk", hz / 1000.0);
+  else if (hz >= 100.0) std::snprintf(buf, sizeof(buf), "%.0fHz", hz);
+  else if (hz >= 10.0) std::snprintf(buf, sizeof(buf), "%.1fHz", hz);
+  else std::snprintf(buf, sizeof(buf), "%.2fHz", hz);
+  return buf;
+}
+
+std::string UiApp::formatMsExp(double norm, double minSec, double maxSec, double expPow) {
+  const double c = std::clamp(norm, 0.0, 1.0);
+  const double sec = minSec + std::pow(c, expPow) * (maxSec - minSec);
+  char buf[32]{};
+  if (sec >= 1.0) std::snprintf(buf, sizeof(buf), "%.2fs", sec);
+  else std::snprintf(buf, sizeof(buf), "%.0fms", sec * 1000.0);
+  return buf;
+}
+
+std::string UiApp::formatBpmDivision(double norm) {
+  int idx = std::clamp(static_cast<int>(std::llround(std::clamp(norm, 0.0, 1.0) * 11.0)), 0, 11);
+  return kBpmDivLabels[idx];
+}
+
+bool UiApp::isTextInputActive() const noexcept {
+  return (overlay_ == OverlayKind::PresetBrowser && savingPresetInputActive_) ||
+         (contextMenuOpen_ && contextInputActive_) ||
+         (macroDrawerOpen_ && editingMacroId_ > 0);
+}
+
+void UiApp::armVdsVMidiLearn(const std::string& padId) {
+  if (vdsvMidiLearnPad_ == padId) {
+    vdsvMidiLearnPad_.clear();
+  } else {
+    vdsvMidiLearnPad_ = padId;
+    if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+      lastSeenMidiSeq_ = tel->lastMidiSeq.load(std::memory_order_acquire);
+    }
+  }
+  dirty_ = true;
+}
+
+void UiApp::triggerPreviewNoteOn(int midi) {
+  midi = std::clamp(midi, 12, 108);
+  heldPreviewKeys_.insert(midi);
+  if (model_.activeInstrumentId() == "vdsv" && !vdsvMidiLearnPad_.empty()) {
+    const std::string targetPad = vdsvMidiLearnPad_;
+    vdsvMidiLearnPad_.clear();
+    model_.setVdsVPadMidiNote(targetPad, midi);
+    model_.triggerDrumPad("vdsv", targetPad, 1.0);
+    if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+      lastSeenMidiSeq_ = tel->lastMidiSeq.load(std::memory_order_acquire);
+    }
+    dirty_ = true;
+    return;
+  }
+  model_.noteOn(midi, model_.velocityValue(), model_.activeInstrumentId());
+  // SH LOL Step REC: record played note directly into current step and advance!
+  if (model_.activeInstrumentId() == "shlol" && shlolRecActive_) {
+    model_.setShLolStepNote(shlolRecStep_, midi);
+    shlolRecStep_ = (shlolRecStep_ + 1) % 16;
+  }
+  dirty_ = true;
+}
+
+void UiApp::triggerPreviewNoteOff(int midi) {
+  model_.noteOff(midi, model_.activeInstrumentId());
+  heldPreviewKeys_.erase(midi);
+  dirty_ = true;
+}
+
+void UiApp::releaseHeldPreviewKeys() {
+  if (dragIsCustom_ && activeCustomUp_) {
+    auto up = std::move(activeCustomUp_);
+    activeCustomUp_ = nullptr;
+    activeCustomDrag_ = nullptr;
+    activeDragId_.clear();
+    dragIsCustom_ = false;
+    up();
+  }
+  activeDragId_.clear();
+  activeDragCanonical_.clear();
+  activeDragIsFader_ = false;
+  dragShiftFine_ = false;
+
+  if (activePreviewMidi_ >= 0) {
+    model_.noteOff(activePreviewMidi_, model_.activeInstrumentId());
+    heldPreviewKeys_.erase(activePreviewMidi_);
+    activePreviewMidi_ = -1;
+  }
+  for (int midi : heldPreviewKeys_) {
+    model_.noteOff(midi, model_.activeInstrumentId());
+  }
+  heldPreviewKeys_.clear();
+  heldQwertyNotes_.clear();
+  dirty_ = true;
+}
+
+bool UiApp::tick(double dtSec) {
+  bool needRepaint = dirty_;
+
+  // Hover tooltip dwell timer (calm 220ms delay so UI isn't twitchy/overstimulating)
+  if (!hoveredId_.empty() && (!hoveredTipTitle_.empty() || !hoveredTipDetail_.empty()) && activeDragId_.empty()) {
+    const double prev = hoverTimeSec_;
+    hoverTimeSec_ = std::min(1.0, hoverTimeSec_ + dtSec);
+    if (prev < 0.22 && hoverTimeSec_ >= 0.22) {
+      dirty_ = true;
+      needRepaint = true;
+    }
+  }
+
+  // Check if live audio telemetry is active (VU meters, playhead, oscilloscope, MIDI keys)
+  if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+    if (!vdsvMidiLearnPad_.empty()) {
+      const uint32_t seq = tel->lastMidiSeq.load(std::memory_order_acquire);
+      if (seq != lastSeenMidiSeq_) {
+        lastSeenMidiSeq_ = seq;
+        const int learnedNote = tel->lastMidiNote.load(std::memory_order_relaxed);
+        if (learnedNote >= 0 && learnedNote <= 127) {
+          const std::string targetPad = vdsvMidiLearnPad_;
+          vdsvMidiLearnPad_.clear();
+          model_.setVdsVPadMidiNote(targetPad, learnedNote);
+          model_.triggerDrumPad("vdsv", targetPad, 1.0);
+          dirty_ = true;
+          needRepaint = true;
+        }
+      }
+    }
+    bool liveAudio =
+        tel->masterPeakL.load(std::memory_order_relaxed) > 0.002f ||
+        tel->masterPeakR.load(std::memory_order_relaxed) > 0.002f ||
+        tel->heldNotesLo.load(std::memory_order_relaxed) != 0 ||
+        tel->heldNotesHi.load(std::memory_order_relaxed) != 0;
+    if (!liveAudio) {
+      for (int i = 0; i < Dsp::UiTelemetry::NUM_CHANNELS; ++i) {
+        if (tel->chActive[static_cast<size_t>(i)].load(std::memory_order_relaxed) != 0 ||
+            tel->seqStep[static_cast<size_t>(i)].load(std::memory_order_relaxed) >= 0 ||
+            tel->peakL[static_cast<size_t>(i)].load(std::memory_order_relaxed) > 0.002f) {
+          liveAudio = true;
+          break;
+        }
+      }
+    }
+    if (liveAudio) {
+      dirty_ = true;
+      needRepaint = true;
+    }
+  }
+  return needRepaint;
+}
+
+const UiApp::HitItem* UiApp::hitTest(double lx, double ly) const {
+  // Search in reverse draw order so overlays & top controls win
+  for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+    if (it->rect.contains(lx, ly)) return &(*it);
+  }
+  return nullptr;
+}
+
+void UiApp::applyScalePreset(float scale) {
+  themes_.setUiScale(scale);
+  persistUserConfig();
+  if (bridge_) {
+    int w = static_cast<int>(std::lround(kDesignW * scale));
+    int h = static_cast<int>(std::lround(kDesignH * scale));
+    bridge_->requestWindowResize(w, h);
+  }
+  dirty_ = true;
+}
+
+void UiApp::openParamContextMenu(double lx, double ly, const std::string& canonicalId) {
+  contextMenuOpen_ = true;
+  contextMenuCanonical_ = canonicalId;
+  contextInputActive_ = false;
+  const auto* p = model_.findParam(canonicalId);
+  const double norm = model_.getCanonicalNormalized(canonicalId);
+  const double raw = p ? StudioModel::denormalize(*p, norm).asNumber(0.0) : norm;
+  char buf[32]{};
+  if (p && p->kind == "int") std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(std::llround(raw)));
+  else if (p && p->min >= 0.0 && p->max <= 1.001) std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::llround(raw * 100.0)));
+  else std::snprintf(buf, sizeof(buf), "%.2f", raw);
+  contextInputBuf_ = buf;
+
+  // Estimate height based on existing routes targeting this parameter
+  int routeCnt = 0;
+  for (const auto& r : model_.modRoutes()) {
+    if (r.target == canonicalId) ++routeCnt;
+  }
+  const double estH = 152.0 + (routeCnt > 0 ? (18.0 + std::min(routeCnt, 4) * 26.0) : 0.0);
+  contextMenuX_ = std::clamp(lx, 8.0, kDesignW - 256.0);
+  contextMenuY_ = std::clamp(ly, 8.0, kDesignH - estH - 8.0);
+  dirty_ = true;
+}
+
+void UiApp::commitContextValueInput() {
+  const auto* p = model_.findParam(contextMenuCanonical_);
+  if (!p || contextInputBuf_.empty()) {
+    contextInputActive_ = false;
+    return;
+  }
+  std::string s = contextInputBuf_;
+  bool isPct = false;
+  if (!s.empty() && s.back() == '%') {
+    isPct = true;
+    s.pop_back();
+  }
+  for (char& ch : s) {
+    if (ch == ',') ch = '.';
+  }
+  try {
+    double v = std::stod(s);
+    double norm = 0.0;
+    if (isPct) {
+      norm = std::clamp(v / 100.0, 0.0, 1.0);
+    } else if (p->min >= 0.0 && p->max <= 1.001 && v > 1.01) {
+      // Allow typing "75" for a 0..1 percentage param without needing "%"
+      norm = std::clamp(v / 100.0, 0.0, 1.0);
+    } else {
+      const double span = p->max - p->min;
+      norm = (std::abs(span) > 1e-12) ? std::clamp((v - p->min) / span, 0.0, 1.0) : 0.0;
+    }
+    model_.setCanonicalNormalized(contextMenuCanonical_, norm);
+  } catch (...) {
+  }
+  contextInputActive_ = false;
+  dirty_ = true;
+}
+
+// ============================================================================
+// Input Events
+// ============================================================================
+
+void UiApp::onMouseMove(double physX, double physY, Modifiers mods) {
+  double lx = 0.0, ly = 0.0;
+  toLogical(physX, physY, lx, ly);
+  mouseX_ = lx;
+  mouseY_ = ly;
+  forceTooltipVisible_ = false;
+
+  if (!activeDragId_.empty()) {
+    if (dragIsCustom_) {
+      if (activeCustomDrag_) activeCustomDrag_(lx, ly);
+    } else if (!activeDragCanonical_.empty()) {
+      if (activeDragIsFader_) {
+        // Direct 1:1 cursor tracking on fader track; Shift smoothly engages relative fine-tune!
+        if (!mods.shift) {
+          dragShiftFine_ = false;
+          const double span = std::max(1.0, dragTrackEnd_ - dragTrackStart_);
+          const double nextNorm = dragVertical_
+                                      ? std::clamp((dragTrackEnd_ - ly) / span, 0.0, 1.0)
+                                      : std::clamp((lx - dragTrackStart_) / span, 0.0, 1.0);
+          model_.setCanonicalNormalized(activeDragCanonical_, nextNorm);
+          dragStartX_ = lx;
+          dragStartY_ = ly;
+          dragStartNorm_ = nextNorm;
+        } else {
+          if (!dragShiftFine_) {
+            dragShiftFine_ = true;
+            dragStartX_ = lx;
+            dragStartY_ = ly;
+            dragStartNorm_ = model_.getCanonicalNormalized(activeDragCanonical_);
+          }
+          const double delta = dragVertical_ ? (dragStartY_ - ly) / 420.0 : (lx - dragStartX_) / 420.0;
+          model_.setCanonicalNormalized(activeDragCanonical_, std::clamp(dragStartNorm_ + delta, 0.0, 1.0));
+        }
+      } else {
+        // Knobs: smooth relative drag with jump-free Shift fine-tune toggle
+        if (mods.shift != dragShiftFine_) {
+          dragShiftFine_ = mods.shift;
+          dragStartX_ = lx;
+          dragStartY_ = ly;
+          dragStartNorm_ = model_.getCanonicalNormalized(activeDragCanonical_);
+        }
+        const double sens = mods.shift ? 420.0 : 155.0;
+        const double delta = dragVertical_ ? (dragStartY_ - ly) / sens : (lx - dragStartX_) / sens;
+        model_.setCanonicalNormalized(activeDragCanonical_, std::clamp(dragStartNorm_ + delta, 0.0, 1.0));
+      }
+    }
+    dirty_ = true;
+    return;
+  }
+
+  const auto* hit = hitTest(lx, ly);
+  const std::string nextId = hit ? hit->id : "";
+  if (nextId != hoveredId_) {
+    hoveredId_ = nextId;
+    hoveredTipTitle_ = hit ? hit->tipTitle : "";
+    hoveredTipDetail_ = hit ? hit->tipDetail : "";
+    hoverTimeSec_ = 0.0;
+    dirty_ = true;
+  }
+}
+
+void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) {
+  double lx = 0.0, ly = 0.0;
+  toLogical(physX, physY, lx, ly);
+  mouseX_ = lx;
+  mouseY_ = ly;
+  forceTooltipVisible_ = false;
+  hoverTimeSec_ = 0.0;
+
+  const auto* hit = hitTest(lx, ly);
+
+  // Commit pending inline macro rename if clicking outside its title box
+  if (editingMacroId_ > 0 && (!hit || hit->id != ("mac.title." + std::to_string(editingMacroId_)))) {
+    model_.renameMacro(editingMacroId_, editingMacroBuf_);
+    editingMacroId_ = 0;
+    editingMacroBuf_.clear();
+    dirty_ = true;
+  }
+
+  // Clicking outside an active context menu or modal overlay dismisses it cleanly
+  if (contextMenuOpen_ && (!hit || !hit->isOverlay)) {
+    contextMenuOpen_ = false;
+    contextInputActive_ = false;
+    dirty_ = true;
+    if (!hit) return;
+  }
+  if (overlay_ != OverlayKind::None && (!hit || !hit->isOverlay)) {
+    overlay_ = OverlayKind::None;
+    savingPresetInputActive_ = false;
+    dirty_ = true;
+    return;
+  }
+
+  if (!hit) return;
+
+  // Right-click on any numeric param opens rich Value & Modulation Editor
+  if (button == 1 && hit->isNumericParam && !hit->canonicalId.empty()) {
+    openParamContextMenu(lx, ly, hit->canonicalId);
+    return;
+  }
+
+  // Middle-click OR Shift+(Ctrl|Alt)+LMB randomizes any numeric parameter immediately
+  if (hit->isNumericParam && !hit->canonicalId.empty() &&
+      (button == 2 || (button == 0 && mods.shift && (mods.ctrl || mods.alt)))) {
+    model_.randomizeCanonical(hit->canonicalId);
+    dirty_ = true;
+    return;
+  }
+
+  // Safe MULTI mode: clicking numeric controls toggles group membership (no accidental Ctrl+click!)
+  if (button == 0 && multiMode_ && hit->isNumericParam && !hit->canonicalId.empty() && !hit->isOverlay) {
+    auto it = std::find(multiSelected_.begin(), multiSelected_.end(), hit->canonicalId);
+    if (it != multiSelected_.end()) multiSelected_.erase(it);
+    else multiSelected_.push_back(hit->canonicalId);
+    dirty_ = true;
+    return;
+  }
+
+  if (hit->onDown) {
+    auto fn = hit->onDown;
+    auto dragFn = hit->onDrag;
+    auto upFn = hit->onUp;
+    const std::string hitId = hit->id;
+    const std::string cid = hit->canonicalId;
+    const bool isNum = hit->isNumericParam;
+    const bool vDrag = hit->verticalDrag;
+    const bool isFad = hit->isFader;
+    const double tStart = hit->trackStart;
+    const double tEnd = hit->trackEnd;
+
+    fn(lx, ly, button, mods);
+
+    if (button == 0) {
+      // CRITICAL: Capture activeCustomUp_ whenever dragFn OR upFn is present (fixes stuck keys & MVS20 TRIG SW!)
+      if (dragFn || upFn) {
+        activeDragId_ = hitId;
+        dragIsCustom_ = true;
+        activeDragIsFader_ = false;
+        activeCustomDrag_ = std::move(dragFn);
+        activeCustomUp_ = std::move(upFn);
+        dragStartX_ = lx;
+        dragStartY_ = ly;
+      } else if (isNum && !cid.empty()) {
+        activeDragId_ = hitId;
+        activeDragCanonical_ = cid;
+        dragIsCustom_ = false;
+        dragVertical_ = vDrag;
+        activeDragIsFader_ = isFad;
+        dragTrackStart_ = tStart;
+        dragTrackEnd_ = tEnd;
+        dragShiftFine_ = mods.shift;
+        dragStartX_ = lx;
+        dragStartY_ = ly;
+        if (isFad && !mods.shift) {
+          // Click-to-jump directly to cursor position along fader track!
+          const double span = std::max(1.0, tEnd - tStart);
+          const double jumped = vDrag
+                                    ? std::clamp((tEnd - ly) / span, 0.0, 1.0)
+                                    : std::clamp((lx - tStart) / span, 0.0, 1.0);
+          model_.setCanonicalNormalized(cid, jumped);
+          dragStartNorm_ = jumped;
+        } else {
+          dragStartNorm_ = model_.getCanonicalNormalized(cid);
+        }
+      }
+    }
+    dirty_ = true;
+  }
+}
+
+void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers /*mods*/) {
+  double lx = 0.0, ly = 0.0;
+  toLogical(physX, physY, lx, ly);
+  mouseX_ = lx;
+  mouseY_ = ly;
+
+  if (!activeDragId_.empty()) {
+    if (dragIsCustom_ && activeCustomUp_) {
+      auto up = std::move(activeCustomUp_);
+      activeCustomUp_ = nullptr;
+      activeCustomDrag_ = nullptr;
+      activeDragId_.clear();
+      dragIsCustom_ = false;
+      activeDragIsFader_ = false;
+      dragShiftFine_ = false;
+      up();
+    } else {
+      activeDragId_.clear();
+      activeDragCanonical_.clear();
+      dragIsCustom_ = false;
+      activeDragIsFader_ = false;
+      dragShiftFine_ = false;
+      activeCustomDrag_ = nullptr;
+      activeCustomUp_ = nullptr;
+    }
+    dirty_ = true;
+  }
+
+  // Extra safety net: guarantee no on-screen piano key ever stays stuck after LMB release
+  if (activePreviewMidi_ >= 0) {
+    triggerPreviewNoteOff(activePreviewMidi_);
+    activePreviewMidi_ = -1;
+  }
+}
+
+void UiApp::onMouseDoubleClick(double physX, double physY, int button, Modifiers mods) {
+  if (button != 0) return;
+  double lx = 0.0, ly = 0.0;
+  toLogical(physX, physY, lx, ly);
+  const auto* hit = hitTest(lx, ly);
+  if (!hit) return;
+  if (hit->onDoubleClick) {
+    auto fn = hit->onDoubleClick;
+    fn();
+    dirty_ = true;
+    return;
+  }
+  if (hit->isNumericParam && !hit->canonicalId.empty()) {
+    model_.resetParamToDefault(hit->canonicalId);
+    dirty_ = true;
+    return;
+  }
+  // CRITICAL: On Windows (CS_DBLCLKS), rapid clicks (<500 ms) arrive as WM_LBUTTONDBLCLK
+  // instead of WM_LBUTTONDOWN. Forward drum pads, piano keys, steps, switches, and buttons
+  // straight to onMouseDown so rapid-fire triggering has ZERO cooldown!
+  onMouseDown(physX, physY, button, mods);
+}
+
+void UiApp::onMouseWheel(double physX, double physY, double deltaX, double deltaY, Modifiers mods) {
+  double lx = 0.0, ly = 0.0;
+  toLogical(physX, physY, lx, ly);
+  const bool modalOpen = (overlay_ != OverlayKind::None || contextMenuOpen_);
+
+  // Bubble down through hits containing (lx, ly) so child items inside scrollable lists
+  // (Preset Browser, Dropdowns, MACROS drawer) cleanly delegate mouse-wheel events to their container!
+  for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+    if (!it->rect.contains(lx, ly)) continue;
+    if (modalOpen && !it->isOverlay) break;
+
+    if (it->onWheel) {
+      auto fn = it->onWheel;
+      fn(deltaX, deltaY);
+      dirty_ = true;
+      return;
+    }
+    if (it->isNumericParam && !it->canonicalId.empty()) {
+      const double step = mods.shift ? 0.01 : 0.04;
+      const double cur = model_.getCanonicalNormalized(it->canonicalId);
+      const double dir = (deltaY > 0.0) ? 1.0 : -1.0;
+      model_.setCanonicalNormalized(it->canonicalId, std::clamp(cur + dir * step, 0.0, 1.0));
+      dirty_ = true;
+      return;
+    }
+  }
+}
+
+void UiApp::onMouseLeave() {
+  if (!hoveredId_.empty() || !hoveredTipTitle_.empty() || forceTooltipVisible_) {
+    hoveredId_.clear();
+    hoveredTipTitle_.clear();
+    hoveredTipDetail_.clear();
+    hoverTimeSec_ = 0.0;
+    forceTooltipVisible_ = false;
+    dirty_ = true;
+  }
+}
+
+bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
+  // Escape closes inline inputs, overlays, context menus, MACROS drawer, VDS-V EXTENDED, or MULTI mode
+  if (keyCode == 27) {
+    if (editingMacroId_ > 0) { editingMacroId_ = 0; editingMacroBuf_.clear(); dirty_ = true; return true; }
+    if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
+    if (contextMenuOpen_) { contextMenuOpen_ = false; dirty_ = true; return true; }
+    if (overlay_ != OverlayKind::None) { overlay_ = OverlayKind::None; savingPresetInputActive_ = false; dirty_ = true; return true; }
+    if (macroDrawerOpen_) { macroDrawerOpen_ = false; dirty_ = true; return true; }
+    if (model_.activeInstrumentId() == "vdsv" && vdsvExtendedView_) { vdsvExtendedView_ = false; dirty_ = true; return true; }
+    if (multiMode_) { multiMode_ = false; multiSelected_.clear(); dirty_ = true; return true; }
+    return false;
+  }
+
+  // Press 'R' while actively dragging any numeric control to randomize it live!
+  if (!activeDragCanonical_.empty() &&
+      (keyCode == 'R' || keyCode == 'r' || utf32Char == 'r' || utf32Char == 'R')) {
+    model_.randomizeCanonical(activeDragCanonical_);
+    dragStartX_ = mouseX_;
+    dragStartY_ = mouseY_;
+    dragStartNorm_ = model_.getCanonicalNormalized(activeDragCanonical_);
+    dirty_ = true;
+    return true;
+  }
+
+  // XD7 algorithm picker left/right keyboard navigation
+  if (overlay_ == OverlayKind::Xd7AlgPicker && (keyCode == 37 || keyCode == 39)) {
+    int cur = static_cast<int>(std::llround(model_.getNum("xd7", "algorithm", 5.0)));
+    int next = (keyCode == 39) ? (cur >= 32 ? 1 : cur + 1) : (cur <= 1 ? 32 : cur - 1);
+    model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(next));
+    xd7AlgBank_ = (next > 16) ? 1 : 0;
+    dirty_ = true;
+    return true;
+  }
+
+  // 1. Inline Macro Rename input
+  if (macroDrawerOpen_ && editingMacroId_ > 0) {
+    if (keyCode == 8) {
+      if (!editingMacroBuf_.empty()) editingMacroBuf_.pop_back();
+      dirty_ = true;
+      return true;
+    }
+    if (keyCode == 13) {
+      model_.renameMacro(editingMacroId_, editingMacroBuf_);
+      editingMacroId_ = 0;
+      editingMacroBuf_.clear();
+      dirty_ = true;
+      return true;
+    }
+    if (utf32Char >= 32 && utf32Char < 127 && editingMacroBuf_.size() < 20) {
+      editingMacroBuf_.push_back(static_cast<char>(utf32Char));
+      dirty_ = true;
+      return true;
+    }
+    return false;
+  }
+
+  // 2. Rich PPM Value Editor numeric text input
+  if (contextMenuOpen_ && contextInputActive_) {
+    if (keyCode == 8) {
+      if (!contextInputBuf_.empty()) contextInputBuf_.pop_back();
+      dirty_ = true;
+      return true;
+    }
+    if (keyCode == 13) {
+      commitContextValueInput();
+      return true;
+    }
+    if (utf32Char >= 32 && utf32Char < 127 && contextInputBuf_.size() < 16) {
+      const char ch = static_cast<char>(utf32Char);
+      if ((ch >= '0' && ch <= '9') || ch == '.' || ch == ',' || ch == '-' || ch == '+' || ch == '%') {
+        contextInputBuf_.push_back(ch);
+        dirty_ = true;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // 3. Inline preset name input inside Preset Browser
+  if (overlay_ == OverlayKind::PresetBrowser && savingPresetInputActive_) {
+    if (keyCode == 8) {
+      if (!savePresetNameBuf_.empty()) savePresetNameBuf_.pop_back();
+      dirty_ = true;
+      return true;
+    }
+    if (keyCode == 13) {
+      if (!savePresetNameBuf_.empty()) {
+        model_.saveUserPreset(model_.activeInstrumentId(), savePresetNameBuf_, savePresetCategory_);
+        savePresetNameBuf_.clear();
+        savingPresetInputActive_ = false;
+        dirty_ = true;
+      }
+      return true;
+    }
+    if (utf32Char >= 32 && utf32Char < 127 && savePresetNameBuf_.size() < 36) {
+      savePresetNameBuf_.push_back(static_cast<char>(utf32Char));
+      dirty_ = true;
+      return true;
+    }
+    return false;
+  }
+
+  // 4. QWERTY Musical Keyboard Playing (Z–M lower octave, Q–P upper octave; works in all 3 dock modes!)
+  if (keyCode != 0 && !mods.ctrl && !mods.alt && overlay_ == OverlayKind::None && !contextMenuOpen_) {
+    const int semi = qwertyKeyToSemitone(keyCode);
+    if (semi >= 0) {
+      if (!heldQwertyNotes_.count(keyCode)) {
+        const int midi = std::clamp((kbdOctave_ + 1) * 12 + semi, 12, 108);
+        heldQwertyNotes_[keyCode] = midi;
+        triggerPreviewNoteOn(midi);
+      }
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool UiApp::onKeyUp(int keyCode, Modifiers /*mods*/) {
+  auto it = heldQwertyNotes_.find(keyCode);
+  if (it != heldQwertyNotes_.end()) {
+    const int midi = it->second;
+    heldQwertyNotes_.erase(it);
+    triggerPreviewNoteOff(midi);
+    return true;
+  }
+  return false;
+}
+
+// ============================================================================
+// Declarative Widget Registration Helpers
+// ============================================================================
+
+void UiApp::drawAndRegisterKnob(BLContext& ctx,
+                                const ResolvedTheme& rt,
+                                const RectF& r,
+                                const std::string& canonicalId,
+                                const std::string& label,
+                                const std::string& tooltipDetail,
+                                bool bipolar,
+                                uint32_t accentOverride,
+                                std::function<std::string(double)> customFmt) {
+  const auto* p = model_.findParam(canonicalId);
+  const double norm = model_.getCanonicalNormalized(canonicalId);
+  const double raw = p ? StudioModel::denormalize(*p, norm).asNumber(0.0) : norm;
+  const std::string valTxt = customFmt ? customFmt(raw) : model_.formatParamValue(canonicalId, raw);
+
+  KnobDrawSpec spec;
+  spec.rect = r;
+  spec.norm = norm;
+  spec.bipolar = bipolar;
+  spec.label = label;
+  spec.valueText = valTxt;
+  spec.accent = accentOverride;
+  spec.hovered = (hoveredId_ == canonicalId);
+  spec.dragging = (activeDragId_ == canonicalId);
+  spec.multiSelected = isMultiSelected(canonicalId);
+  spec.mod = model_.getModVisualFor(canonicalId);
+
+  drawKnob(ctx, themes_, rt, spec);
+
+  HitItem item;
+  item.rect = r;
+  item.id = canonicalId;
+  item.canonicalId = canonicalId;
+  item.tipTitle = label + "  (" + valTxt + ")";
+  item.tipDetail = tooltipDetail.empty() ? tr("Drag · Shift = fine · MMB/R = randomize · DblClick = reset · RMB = editor", "Przeciągnij · Shift = precyzja · ŚPM/R = losuj · Dwuklik = reset · PPM = edytor") : tooltipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.isNumericParam = true;
+  item.verticalDrag = true;
+  item.isFader = false;
+  item.onDown = [](double, double, int, Modifiers) {};
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::drawAndRegisterFader(BLContext& ctx,
+                                 const ResolvedTheme& rt,
+                                 const RectF& r,
+                                 const std::string& canonicalId,
+                                 const std::string& label,
+                                 const std::string& tooltipDetail,
+                                 bool vertical,
+                                 uint32_t accentOverride,
+                                 std::function<std::string(double)> customFmt) {
+  const auto* p = model_.findParam(canonicalId);
+  const double norm = model_.getCanonicalNormalized(canonicalId);
+  const double raw = p ? StudioModel::denormalize(*p, norm).asNumber(0.0) : norm;
+  const std::string valTxt = customFmt ? customFmt(raw) : model_.formatParamValue(canonicalId, raw);
+
+  FaderDrawSpec spec;
+  spec.rect = r;
+  spec.norm = norm;
+  spec.vertical = vertical;
+  spec.label = label;
+  spec.valueText = valTxt;
+  spec.accent = accentOverride;
+  spec.hovered = (hoveredId_ == canonicalId);
+  spec.dragging = (activeDragId_ == canonicalId);
+  spec.multiSelected = isMultiSelected(canonicalId);
+  spec.mod = model_.getModVisualFor(canonicalId);
+
+  drawFader(ctx, themes_, rt, spec);
+
+  // Compute exact track bounds matching Widgets.cpp::drawFader() pixel-for-pixel for 1:1 cursor tracking!
+  double tStart = 0.0;
+  double tEnd = 1.0;
+  if (vertical) {
+    const double valZoneH = spec.showValueAbove ? 13.0 : 0.0;
+    const double lblZoneH = (spec.showLabelBelow && !spec.label.empty()) ? 14.0 : 0.0;
+    const double capH = (rt.faderStyle == FaderStyle::MatteBlock) ? 10.0 : 8.0;
+    tStart = r.y + valZoneH + 3.0 + capH * 0.5;
+    tEnd = std::max(tStart + 12.0, r.bottom() - lblZoneH - 3.0 - capH * 0.5);
+  } else {
+    const double capW = 11.0;
+    tStart = r.x + capW * 0.5 + 1.0;
+    tEnd = std::max(tStart + 8.0, r.right() - capW * 0.5 - 1.0);
+  }
+
+  HitItem item;
+  item.rect = r;
+  item.id = canonicalId;
+  item.canonicalId = canonicalId;
+  item.tipTitle = label + "  (" + valTxt + ")";
+  item.tipDetail = tooltipDetail.empty() ? tr("Click or drag 1:1 · Shift = fine · MMB/R = randomize · RMB = editor", "Kliknij lub przeciągnij 1:1 · Shift = precyzja · ŚPM/R = losuj · PPM = edytor") : tooltipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.isNumericParam = true;
+  item.verticalDrag = vertical;
+  item.isFader = true;
+  item.trackStart = tStart;
+  item.trackEnd = tEnd;
+  item.onDown = [](double, double, int, Modifiers) {};
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::drawAndRegisterSwitch(BLContext& ctx,
+                                  const ResolvedTheme& rt,
+                                  const RectF& r,
+                                  const std::string& canonicalId,
+                                  const std::string& label,
+                                  const std::string& tooltipDetail,
+                                  uint32_t activeColor,
+                                  const std::string& onText,
+                                  const std::string& offText) {
+  const bool on = model_.getCanonicalNormalized(canonicalId) >= 0.5;
+  SwitchDrawSpec spec;
+  spec.rect = r;
+  spec.on = on;
+  spec.label = label;
+  spec.onText = onText;
+  spec.offText = offText;
+  spec.activeColor = activeColor;
+  spec.hovered = (hoveredId_ == canonicalId);
+
+  drawSwitch(ctx, themes_, rt, spec);
+
+  HitItem item;
+  item.rect = r;
+  item.id = canonicalId;
+  item.canonicalId = canonicalId;
+  item.tipTitle = label.empty() ? (on ? onText : offText) : (label + ": " + (on ? onText : offText));
+  item.tipDetail = tooltipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.onDown = [this, canonicalId, on](double, double, int btn, Modifiers) {
+    if (btn != 0) return;
+    model_.setCanonicalNormalized(canonicalId, on ? 0.0 : 1.0);
+  };
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::drawAndRegisterSelector(BLContext& ctx,
+                                    const ResolvedTheme& rt,
+                                    const RectF& r,
+                                    const std::string& canonicalId,
+                                    const std::string& label,
+                                    const std::vector<DropdownOption>& options,
+                                    bool vertical,
+                                    const std::string& tooltipDetail,
+                                    uint32_t accentOverride) {
+  if (options.empty()) return;
+  const auto* p = model_.findParam(canonicalId);
+  int selIdx = 0;
+  if (p) {
+    const double n = model_.getCanonicalNormalized(canonicalId);
+    const Dsp::ParamVal raw = StudioModel::denormalize(*p, n);
+    if (p->kind == "enum") {
+      const std::string s = raw.asString();
+      for (size_t i = 0; i < options.size(); ++i) {
+        if (options[i].value == s) { selIdx = static_cast<int>(i); break; }
+      }
+    } else {
+      const int v = static_cast<int>(std::llround(raw.asNumber(0.0)));
+      for (size_t i = 0; i < options.size(); ++i) {
+        try {
+          if (std::stoi(options[i].value) == v) { selIdx = static_cast<int>(i); break; }
+        } catch (...) {}
+      }
+    }
+  }
+
+  const double lblH = label.empty() ? 0.0 : 12.0;
+  RectF box{r.x + 1.0, r.y + lblH, r.w - 2.0, std::max(16.0, r.h - lblH)};
+  int hovIdx = -1;
+  if (box.contains(mouseX_, mouseY_)) {
+    if (vertical) hovIdx = std::clamp(static_cast<int>(((mouseY_ - box.y) / box.h) * options.size()), 0, static_cast<int>(options.size()) - 1);
+    else hovIdx = std::clamp(static_cast<int>(((mouseX_ - box.x) / box.w) * options.size()), 0, static_cast<int>(options.size()) - 1);
+  }
+
+  SelectorDrawSpec spec;
+  spec.rect = r;
+  spec.label = label;
+  spec.selectedIndex = selIdx;
+  spec.vertical = vertical;
+  spec.accent = accentOverride;
+  spec.hoveredIndex = hovIdx;
+  spec.options.reserve(options.size());
+  for (const auto& o : options) spec.options.push_back(o.label);
+
+  drawSelector(ctx, themes_, rt, spec);
+
+  HitItem item;
+  item.rect = box;
+  item.id = canonicalId;
+  item.canonicalId = canonicalId;
+  item.tipTitle = label.empty() ? options[static_cast<size_t>(selIdx)].label : (label + ": " + options[static_cast<size_t>(selIdx)].label);
+  item.tipDetail = tooltipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.onDown = [this, canonicalId, box, options, vertical](double lx, double ly, int btn, Modifiers) {
+    if (btn != 0) return;
+    int idx = 0;
+    if (vertical) idx = std::clamp(static_cast<int>(((ly - box.y) / box.h) * options.size()), 0, static_cast<int>(options.size()) - 1);
+    else idx = std::clamp(static_cast<int>(((lx - box.x) / box.w) * options.size()), 0, static_cast<int>(options.size()) - 1);
+    const auto* def = model_.findParam(canonicalId);
+    if (!def) return;
+    const std::string& val = options[static_cast<size_t>(idx)].value;
+    if (def->scope == "instrument") {
+      if (def->kind == "enum") model_.setInstrumentParam(def->instrumentId, def->key, Dsp::ParamVal::fromString(val));
+      else {
+        try { model_.setInstrumentParam(def->instrumentId, def->key, Dsp::ParamVal::fromNumber(std::stod(val))); } catch (...) {}
+      }
+    } else if (def->scope == "globalFx") {
+      model_.setFxParam("global", def->key, Dsp::ParamVal::fromString(val));
+    } else if (def->scope == "channelFx") {
+      model_.setFxParam(def->instrumentId, def->key, Dsp::ParamVal::fromString(val));
+    }
+  };
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::drawAndRegisterDropdown(BLContext& ctx,
+                                    const ResolvedTheme& rt,
+                                    const RectF& r,
+                                    const std::string& canonicalId,
+                                    const std::string& label,
+                                    const std::vector<DropdownOption>& options,
+                                    const std::string& tooltipDetail,
+                                    uint32_t accentOverride) {
+  const double lblH = label.empty() ? 0.0 : 12.0;
+  if (!label.empty()) {
+    drawText(ctx, themes_.makeSansFont(8.2f, true), label, r.x + 2.0, r.y + 5.5, r.w - 4.0, rt.colors.dim, TextAlign::Left);
+  }
+  const RectF box{r.x, r.y + lblH, r.w, std::max(18.0, r.h - lblH)};
+
+  const auto* def = model_.findParam(canonicalId);
+  std::string curVal = def ? StudioModel::denormalize(*def, model_.getCanonicalNormalized(canonicalId)).asString() : "";
+  std::string curLabel = curVal;
+  for (const auto& o : options) {
+    if (o.value == curVal) { curLabel = o.label; break; }
+  }
+  drawDropdownTrigger(ctx, themes_, rt, box, curLabel, false, hoveredId_ == canonicalId, accentOverride);
+
+  HitItem item;
+  item.rect = box;
+  item.id = canonicalId;
+  item.canonicalId = canonicalId;
+  item.tipTitle = label.empty() ? curLabel : (label + ": " + curLabel);
+  item.tipDetail = tooltipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.onDown = [this, box, options, curVal, canonicalId](double, double, int btn, Modifiers) {
+    if (btn != 0) return;
+    openDropdown(box, options, curVal, [this, canonicalId](const std::string& picked) {
+      const auto* p = model_.findParam(canonicalId);
+      if (!p) return;
+      if (p->scope == "instrument") {
+        if (p->kind == "enum") model_.setInstrumentParam(p->instrumentId, p->key, Dsp::ParamVal::fromString(picked));
+        else { try { model_.setInstrumentParam(p->instrumentId, p->key, Dsp::ParamVal::fromNumber(std::stod(picked))); } catch (...) {} }
+      } else if (p->scope == "globalFx") {
+        model_.setFxParam("global", p->key, Dsp::ParamVal::fromString(picked));
+      } else if (p->scope == "channelFx") {
+        model_.setFxParam(p->instrumentId, p->key, Dsp::ParamVal::fromString(picked));
+      }
+    });
+  };
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::drawAndRegisterActionButton(BLContext& ctx,
+                                        const ResolvedTheme& rt,
+                                        const RectF& r,
+                                        const std::string& id,
+                                        const std::string& text,
+                                        bool active,
+                                        uint32_t accent,
+                                        const std::string& tipTitle,
+                                        const std::string& tipDetail,
+                                        std::function<void()> onClick,
+                                        float fontSize,
+                                        bool mono) {
+  ButtonDrawSpec s;
+  s.rect = r;
+  s.text = text;
+  s.active = active;
+  s.hovered = (hoveredId_ == id);
+  s.accent = accent;
+  s.fontSize = fontSize;
+  s.mono = mono;
+  drawButton(ctx, themes_, rt, s);
+
+  HitItem item;
+  item.rect = r;
+  item.id = id;
+  item.tipTitle = tipTitle;
+  item.tipDetail = tipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.onDown = [cb = std::move(onClick)](double, double, int btn, Modifiers) {
+    if (btn == 0 && cb) cb();
+  };
+  hits_.push_back(std::move(item));
+}
+
+void UiApp::registerCustomHit(const RectF& r,
+                              const std::string& id,
+                              const std::string& tipTitle,
+                              const std::string& tipDetail,
+                              std::function<void(double, double, int, Modifiers)> onDown,
+                              std::function<void(double, double)> onDrag,
+                              std::function<void()> onUp,
+                              std::function<void()> onDoubleClick,
+                              std::function<void(double, double)> onWheel) {
+  HitItem item;
+  item.rect = r;
+  item.id = id;
+  item.tipTitle = tipTitle;
+  item.tipDetail = tipDetail;
+  item.isOverlay = registeringOverlay_;
+  item.onDown = std::move(onDown);
+  item.onDrag = std::move(onDrag);
+  item.onUp = std::move(onUp);
+  item.onDoubleClick = std::move(onDoubleClick);
+  item.onWheel = std::move(onWheel);
+  hits_.push_back(std::move(item));
+}
+
+// ============================================================================
+// Master Frame Render (Locked 1200x680 Aspect-Ratio Vector Scaling)
+// ============================================================================
+
+void UiApp::render(BLImage& target) {
+  viewportW_ = std::max(1, target.width());
+  viewportH_ = std::max(1, target.height());
+
+  BLContext ctx(target);
+  ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+
+  const double sx = static_cast<double>(viewportW_) / kDesignW;
+  const double sy = static_cast<double>(viewportH_) / kDesignH;
+  ctx.scale(sx, sy);
+
+  hits_.clear();
+  registeringOverlay_ = false;
+
+  const std::string& instId = model_.activeInstrumentId();
+  const ResolvedTheme rt = themes_.resolve(instId);
+
+  // Base background
+  ctx.set_fill_style(col(rt.colors.bg));
+  ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+
+  // Optional custom background image from User Theme Pack
+  if (rt.bgImage && !rt.bgImage->is_empty()) {
+    ctx.save();
+    ctx.set_global_alpha(0.32);
+    ctx.blit_image(BLRect(0.0, 0.0, kDesignW, kDesignH), *rt.bgImage);
+    ctx.restore();
+  }
+
+  // Vertical layout (adapts cleanly to FULL=58px / MINI=38px / HIDE=28px keyboard dock, ZERO scrollbars!):
+  //   0..36             (36px)  TopBar with live Active Instruments (Mute + DSP Power-Off)
+  //  36..68             (32px)  Compact Strip (Revision | Preset | Master % [⏻] [🔊] [■])
+  //  68..(680-dockH)            Main Stage (reclaims height in MINI/HIDE modes!)
+  // (680-dockH)..680            Bottom Dock (Wheels | OCT | PANIC | MULTI | Keys | MACROS | FULL/MINI/HIDE)
+  const double dockH = currentDockHeight();
+  const double stageBottom = kDesignH - dockH;
+  const RectF topBarRect{0.0, 0.0, kDesignW, 36.0};
+  const bool hasSide = (themes_.sidebarMode() == SidebarMode::SidePanel);
+  const double sideW = hasSide ? 156.0 : 0.0;
+
+  renderTopBar(ctx, rt, topBarRect);
+
+  if (hasSide) {
+    renderLeftSidebar(ctx, rt, {0.0, 36.0, sideW, stageBottom - 36.0});
+  }
+
+  const RectF stripRect{sideW, 36.0, kDesignW - sideW, 32.0};
+  const RectF stageRect{sideW, 68.0, kDesignW - sideW, stageBottom - 68.0};
+  const RectF kbdRect{0.0, stageBottom, kDesignW, dockH};
+
+  if (tab_ == WorkspaceTab::Synth) {
+    renderCompactStrip(ctx, rt, stripRect);
+    renderMainStage(ctx, rt, stageRect);
+  } else if (tab_ == WorkspaceTab::FxRack) {
+    renderFxRackView(ctx, rt, {sideW, 36.0, kDesignW - sideW, stageBottom - 36.0});
+  } else {
+    renderMixerView(ctx, rt, {sideW, 36.0, kDesignW - sideW, stageBottom - 36.0});
+  }
+
+  renderKeyboardDock(ctx, rt, kbdRect);
+
+  // Safe MULTI floating action strip
+  if (multiMode_ || !multiSelected_.empty()) {
+    renderMultiActionBar(ctx, rt);
+  }
+
+  // Compact foreground MACROS drawer (slides up directly above the bottom MACROS button!)
+  if (macroDrawerOpen_) {
+    renderMacroDrawer(ctx, rt);
+  }
+
+  // Foreground modal overlays (Picker, Preset Browser, Settings, XD7 4x4, Dropdown, Rich PPM Editor)
+  renderOverlays(ctx, rt);
+
+  // Hover tooltip ("dymek") rendered on top of everything — verified against current frame's hits
+  if ((hoverTimeSec_ >= 0.22 || forceTooltipVisible_) && activeDragId_.empty() && !hoveredId_.empty()) {
+    const auto* curHit = hitTest(mouseX_, mouseY_);
+    if (curHit && curHit->id == hoveredId_ && (!curHit->tipTitle.empty() || !curHit->tipDetail.empty())) {
+      drawTooltip(ctx, themes_, rt, mouseX_, mouseY_, curHit->tipTitle, curHit->tipDetail);
+    } else if (!forceTooltipVisible_) {
+      hoveredId_.clear();
+      hoveredTipTitle_.clear();
+      hoveredTipDetail_.clear();
+    }
+  }
+
+  ctx.end();
+}
+
+// ============================================================================
+// TopBar (36px — Active Playing Pills w/ Mute + DSP Power-Off, BPM Wheel, Settings)
+// ============================================================================
+
+void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(rt.colors.header));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 150)));
+  ctx.set_stroke_width(1.0);
+  ctx.stroke_line(r.x, r.bottom() - 0.5, r.right(), r.bottom() - 0.5);
+
+  double x = 10.0;
+
+  // Brand logo (or user pack custom logoImage)
+  if (rt.logoImage && !rt.logoImage->is_empty()) {
+    ctx.blit_image(BLRect(x, 6.0, 96.0, 24.0), *rt.logoImage);
+    x += 104.0;
+  } else {
+    const BLFont brandF = themes_.makeSansFont(13.5f, true);
+    drawText(ctx, brandF, "VIBEVOLT", x, r.cy(), 96.0, rt.colors.accent, TextAlign::Left);
+    ctx.set_fill_style(col(0xFF22C55Eu));
+    ctx.fill_circle(x + 76.0, r.cy(), 3.2);
+    x += 88.0;
+  }
+
+  // Instrument Picker Pill (when top-retractable) — hover shows full instrument description tooltip!
+  const auto* meta = model_.findInstrument(model_.activeInstrumentId());
+  if (themes_.sidebarMode() == SidebarMode::TopRetractable && meta) {
+    const auto& actCh = model_.channel(meta->id);
+    const RectF pickR{x, 5.0, 194.0, 26.0};
+    const bool open = (overlay_ == OverlayKind::InstrumentPicker);
+    const bool hov = (hoveredId_ == "top.picker");
+    ctx.set_fill_style(col(open ? 0xFF212736u : (hov ? 0xFF1B202Du : 0xFF131720u)));
+    ctx.fill_round_rect(pickR.x, pickR.y, pickR.w, pickR.h, 4.5);
+    ctx.set_stroke_style(col(!actCh.dspEnabled ? 0xAAEF4444u : (open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180))));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(pickR.x + 0.5, pickR.y + 0.5, pickR.w - 1.0, pickR.h - 1.0, 4.5);
+
+    ctx.set_fill_style(col(actCh.dspEnabled ? meta->accentColor : 0xFF64748Bu));
+    ctx.fill_circle(pickR.x + 11.0, pickR.cy(), 3.6);
+    drawText(ctx, themes_.makeSansFont(10.8f, true), meta->name, pickR.x + 21.0, pickR.cy(), pickR.w - 38.0,
+             actCh.dspEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
+    drawIcon(ctx, IconKind::ChevDown, pickR.right() - 11.0, pickR.cy(), 8.5, open ? rt.colors.accent : rt.colors.dim);
+
+    const std::string tipT = meta->name + " (" + std::to_string(meta->year) + ") · " + meta->subtitle;
+    registerCustomHit(pickR, "top.picker", tipT,
+                      meta->circuitTag + (actCh.dspEnabled ? tr(" · Click to switch instrument", " · Kliknij aby zmienić instrument") : tr(" · DSP MODULE POWERED OFF", " · MODUŁ DSP WYŁĄCZONY")),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setOverlay(overlay_ == OverlayKind::InstrumentPicker ? OverlayKind::None : OverlayKind::InstrumentPicker);
+                      });
+    x += pickR.w + 8.0;
+  }
+
+  // Workspace Tabs: SYNTH | FX RACK | MIXER 14
+  struct TabSpec { WorkspaceTab t; const char* lbl; const char* tip; double w; };
+  const TabSpec tabs[3] = {
+      {WorkspaceTab::Synth, "SYNTH", tr("Active instrument front panel", "Widok panelu wybranego instrumentu"), 56.0},
+      {WorkspaceTab::FxRack, "FX RACK", tr("Global & per-channel FX rack (Drive, Mod, Delay, Reverb, EQ, Comp)", "Globalny i per-kanałowy rack efektów (Drive, Mod, Delay, Reverb, EQ, Comp)"), 66.0},
+      {WorkspaceTab::Mixer, "MIXER 14", tr("14-channel mixer, stem outputs & DSP power switches", "14-kanałowy mikser, wyjścia stem oraz włączniki zasilania DSP"), 72.0},
+  };
+  for (int i = 0; i < 3; ++i) {
+    const RectF tr{x, 6.0, tabs[i].w, 24.0};
+    drawAndRegisterActionButton(ctx, rt, tr, std::string("top.tab.") + tabs[i].lbl, tabs[i].lbl,
+                                tab_ == tabs[i].t, rt.colors.accent, tabs[i].lbl, tabs[i].tip,
+                                [this, t = tabs[i].t]() { setTab(t); }, 9.2f, false);
+    x += tabs[i].w + 4.0;
+  }
+
+  // RIGHT CLUSTER (Settings, REAL ENV, BPM pill w/ mouse wheel, Sync-All)
+  double rx = r.right() - 10.0;
+
+  // 1. Settings button [⚙ A/B]
+  {
+    const RectF sr{rx - 48.0, 6.0, 48.0, 24.0};
+    const bool open = (overlay_ == OverlayKind::Settings);
+    const bool hov = (hoveredId_ == "top.settings");
+    ctx.set_fill_style(col(open ? rt.colors.accent : (hov ? 0xFF252B3Bu : 0xFF171C26u)));
+    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
+    ctx.set_stroke_style(col(open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
+    drawIcon(ctx, IconKind::Gear, sr.x + 15.0, sr.cy(), 12.0, open ? 0xFF090C11u : rt.colors.text);
+    const std::string code = (themes_.activeLayoutId().find("dualdeck") != std::string::npos) ? "B" : "A";
+    drawText(ctx, themes_.makeMonoFont(9.5f, true), code, sr.x + 34.0, sr.cy(), 16.0,
+             open ? 0xFF090C11u : rt.colors.accent, TextAlign::Center);
+    registerCustomHit(sr, "top.settings", std::string(tr("Settings (Theme ", "Ustawienia (Motyw ")) + code + ")",
+                      tr("Language ENG/PL, Themes A/B, theme packs, fonts, 1:1 scale, REAL ENV", "Motywy A/B, foldery themes/packs, czcionka, skala 1:1, REAL ENV"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setOverlay(overlay_ == OverlayKind::Settings ? OverlayKind::None : OverlayKind::Settings);
+                      });
+    rx -= 54.0;
+  }
+
+  // 2. REAL ENV icon indicator
+  {
+    const RectF er{rx - 26.0, 6.0, 26.0, 24.0};
+    const auto& env = model_.envImpact();
+    char tip[96]{};
+    std::snprintf(tip, sizeof(tip), tr("Analog circuit simulation: %.0f°C · %.0f%% RH (click: %s)", "Symulacja obwodów analogowych: %.0f°C · %.0f%% RH (kliknij: %s)"),
+                  env.tempC, env.humidityPct, env.enabled ? tr("OFF", "WYŁ") : tr("ON", "WŁ"));
+    drawIconButton(ctx, rt, er, IconKind::Env, env.enabled, hoveredId_ == "top.env",
+                   0xFF1E3A2Fu, env.enabled ? 0xFF4ADE80u : rt.colors.dim);
+    registerCustomHit(er, "top.env", env.enabled ? tr("REAL ENV: ACTIVE", "REAL ENV: AKTYWNE") : tr("REAL ENV: OFF", "REAL ENV: WYŁĄCZONE"), tip,
+                      [this, env](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setEnvImpact(!env.enabled, env.tempC, env.humidityPct);
+                      });
+    rx -= 32.0;
+  }
+
+  // 3. Compact DAW BPM pill [● 120] + mouse wheel edit (±1 / Shift ±5) when standalone/manual clock!
+  {
+    const int synced = model_.countDawSyncedInstruments();
+    char bpmBuf[24]{};
+    std::snprintf(bpmBuf, sizeof(bpmBuf), "%.0f", model_.hostBpm());
+    const RectF br{rx - 58.0, 6.0, 58.0, 24.0};
+    const bool hov = (hoveredId_ == "top.dawbpm");
+    ctx.set_fill_style(col(hov ? 0xFF222836u : 0xFF141822u));
+    ctx.fill_round_rect(br.x, br.y, br.w, br.h, 4.0);
+    ctx.set_stroke_style(col(synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : ThemeEngine::withAlpha(rt.colors.border, 175))));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(br.x + 0.5, br.y + 0.5, br.w - 1.0, br.h - 1.0, 4.0);
+    ctx.set_fill_style(col(synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : 0xFF475569u)));
+    ctx.fill_circle(br.x + 11.0, br.cy(), 3.2);
+    drawText(ctx, themes_.makeMonoFont(10.0f, true), bpmBuf, br.x + 18.0 + (br.w - 22.0) * 0.5, br.cy(), br.w - 22.0, rt.colors.text, TextAlign::Center);
+    const std::string bpmTip = model_.hasHostClock()
+                                   ? (std::string(tr("DAW Tempo (click: toggle DAW Sync · active: ", "Tempo DAW (kliknij: przełącz DAW Sync · aktywnych: ")) + std::to_string(synced) + "/5)")
+                                   : (std::string(tr("Click: toggle DAW Sync (", "Kliknij: przełącz DAW Sync (")) + std::to_string(synced) + std::string(tr("/5) · Mouse wheel: adjust BPM", "/5) · Kółko myszy: zmień BPM")));
+    registerCustomHit(br, "top.dawbpm", std::string(tr("Tempo: ", "Tempo: ")) + bpmBuf + " BPM", bpmTip,
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.toggleDawSyncAll();
+                      },
+                      nullptr, nullptr, nullptr,
+                      [this](double, double dy) {
+                        if (!model_.hasHostClock()) {
+                          const double step = (dy > 0.0) ? 1.0 : -1.0;
+                          model_.setManualBpm(model_.hostBpm() + step);
+                        }
+                      });
+    rx -= 64.0;
+  }
+
+  // 4. Compact Sync-All BPM icon [⇄]
+  {
+    const RectF syr{rx - 26.0, 6.0, 26.0, 24.0};
+    drawIconButton(ctx, rt, syr, IconKind::Sync, false, hoveredId_ == "top.syncall",
+                   rt.colors.accent, hoveredId_ == "top.syncall" ? rt.colors.accent : rt.colors.dim);
+    registerCustomHit(syr, "top.syncall", tr("Sync BPM (SYNC→CUR)", "Synchronizuj BPM (SYNC→CUR)"),
+                      tr("Align tempo & phase of all drum machines and mono sequencer to current", "Wyrównaj tempo i fazę wszystkich automatów perkusyjnych oraz sekwencera do bieżącego"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.syncAllBpmToActive();
+                      });
+    rx -= 34.0;
+  }
+
+  // MIDDLE ZONE: Active Playing Instruments Pills Bar (with instant Jump, Mute [🔊], and Full DSP Power-Off [⏻]!)
+  const double midStart = x + 6.0;
+  double midEnd = rx - 4.0;
+
+  // Count how many instruments are completely powered off in DSP so user always sees power status
+  int dspOffCount = 0;
+  for (const auto& ch : model_.channels()) {
+    if (!ch.id.empty() && !ch.dspEnabled) ++dspOffCount;
+  }
+  if (dspOffCount > 0 && midEnd - midStart >= 82.0) {
+    const RectF offBadge{midEnd - 76.0, 7.0, 76.0, 22.0};
+    const bool hov = (hoveredId_ == "top.dspoff");
+    ctx.set_fill_style(col(hov ? 0xFF3F1D24u : 0xFF28141Au));
+    ctx.fill_round_rect(offBadge.x, offBadge.y, offBadge.w, offBadge.h, 4.0);
+    ctx.set_stroke_style(col(0xAAEF4444u));
+    ctx.set_stroke_width(0.9);
+    ctx.stroke_round_rect(offBadge.x + 0.5, offBadge.y + 0.5, offBadge.w - 1.0, offBadge.h - 1.0, 4.0);
+    drawIcon(ctx, IconKind::Power, offBadge.x + 12.0, offBadge.cy(), 10.0, 0xFFF87171u);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), std::to_string(dspOffCount) + std::string(tr(" OFF", " WYŁ")),
+             offBadge.x + 22.0, offBadge.cy(), offBadge.w - 26.0, 0xFFFCA5A5u, TextAlign::Left);
+    registerCustomHit(offBadge, "top.dspoff", std::string(tr("Powered-off DSP modules (", "Wyłączone moduły DSP (")) + std::to_string(dspOffCount) + ")",
+                      tr("Click to open MIXER 14 and manage module DSP power (0% CPU / RAM)", "Kliknij aby przejść do MIXER 14 i zarządzać zasilaniem modułów (0% CPU / RAM)"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setTab(WorkspaceTab::Mixer);
+                      });
+    midEnd -= 82.0;
+  }
+
+  // Collect all currently active/playing instruments
+  std::vector<const InstrumentMeta*> playingInsts;
+  for (const auto& im : model_.instruments()) {
+    if (isInstrumentPlayingNow(im.id)) {
+      playingInsts.push_back(&im);
+    }
+  }
+
+  double px = midStart;
+  const double pillW = 98.0;
+  const double pillGap = 5.0;
+  size_t shown = 0;
+  for (const auto* im : playingInsts) {
+    if (px + pillW > midEnd) break;
+    const auto& ch = model_.channel(im->id);
+    const RectF pr{px, 6.0, pillW, 24.0};
+    const bool isCur = (im->id == model_.activeInstrumentId() && tab_ == WorkspaceTab::Synth);
+
+    ctx.set_fill_style(col(isCur ? ThemeEngine::withAlpha(im->accentColor, 48) : 0xFF151B27u));
+    ctx.fill_round_rect(pr.x, pr.y, pr.w, pr.h, 4.5);
+    ctx.set_stroke_style(col(ch.outputEnabled ? ThemeEngine::withAlpha(im->accentColor, 185) : 0x6664748Bu));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
+
+    // Live activity pulse dot + short label (click -> jump to instrument)
+    const RectF lblR{pr.x, pr.y, pr.w - 40.0, pr.h};
+    ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF64748Bu));
+    ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
+             lblR.w - 18.0, ch.outputEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
+    registerCustomHit(lblR, "top.play.go." + im->id, im->name + " (AKTYWNY)",
+                      tr("Click to switch view to this instrument", "Kliknij aby przełączyć widok na ten instrument"),
+                      [this, id = im->id](double, double, int btn, Modifiers) {
+                        if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
+                      });
+
+    // Quick Mute button [🔊/🔇]
+    const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, 20.0};
+    drawIconButton(ctx, rt, mutR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
+                   false, hoveredId_ == "top.play.mute." + im->id,
+                   0xFF0E4434u, ch.outputEnabled ? 0xFF34D399u : 0xFF64748Bu, 3.0f);
+    registerCustomHit(mutR, "top.play.mute." + im->id, im->name + (ch.outputEnabled ? " — Wycisz (MUTE)" : " — Odcisz (UNMUTE)"),
+                      tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez rozłączania modułu DSP"),
+                      [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setChannelOutput(id, !en);
+                      });
+
+    // Quick Full DSP Power-Off button [⏻]
+    const RectF pwrR{pr.right() - 20.0, pr.y + 2.0, 18.0, 20.0};
+    drawIconButton(ctx, rt, pwrR, IconKind::Power, false, hoveredId_ == "top.play.pwr." + im->id,
+                   0xFF7F1D1Du, hoveredId_ == "top.play.pwr." + im->id ? 0xFFFCA5A5u : 0xFFF87171u, 3.0f);
+    registerCustomHit(pwrR, "top.play.pwr." + im->id, std::string(tr("Power off DSP module: ", "Wyłącz moduł DSP: ")) + im->name,
+                      tr("Completely disconnects instrument from DSP and frees buffers (0% CPU)", "Całkowicie odłącza instrument od DSP i zwalnia pamięć (0% CPU)"),
+                      [this, id = im->id](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setChannelDspEnabled(id, false);
+                      });
+
+    px += pillW + pillGap;
+    ++shown;
+  }
+
+  if (playingInsts.size() > shown && px + 34.0 <= midEnd) {
+    const RectF moreR{px, 7.0, 34.0, 22.0};
+    drawAndRegisterActionButton(ctx, rt, moreR, "top.play.more",
+                                "+" + std::to_string(playingInsts.size() - shown), false, 0xFF4ADE80u,
+                                tr("More active instruments", "Więcej aktywnych instrumentów"), tr("Click to view all in MIXER 14", "Kliknij aby zobaczyć wszystkie w MIXER 14"),
+                                [this]() { setTab(WorkspaceTab::Mixer); }, 8.2f, true);
+  }
+}
+
+// ============================================================================
+// Optional Left Instrument Sidebar (when sidebarMode == SidePanel)
+// ============================================================================
+
+void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(0xFF0C0E14u));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 150)));
+  ctx.set_stroke_width(1.0);
+  ctx.stroke_line(r.right() - 0.5, r.y, r.right() - 0.5, r.bottom());
+
+  const auto& insts = model_.instruments();
+  const double rowH = (r.h - 12.0) / std::max<size_t>(1, insts.size());
+  for (size_t i = 0; i < insts.size(); ++i) {
+    const auto& im = insts[i];
+    const RectF rr{r.x + 5.0, r.y + 6.0 + i * rowH, r.w - 10.0, rowH - 3.0};
+    const bool active = (im.id == model_.activeInstrumentId());
+    const bool hov = (hoveredId_ == "side." + im.id);
+    const auto& ch = model_.channel(im.id);
+    const bool playing = isInstrumentPlayingNow(im.id);
+
+    ctx.set_fill_style(col(!ch.dspEnabled ? 0xFF0D0F16u
+                                          : (active ? ThemeEngine::withAlpha(im.accentColor, 46)
+                                                    : (hov ? 0xFF191E2Au : 0xFF11151Eu))));
+    ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 4.0);
+    ctx.set_stroke_style(col(!ch.dspEnabled ? 0x44EF4444u
+                                            : (active ? im.accentColor : ThemeEngine::withAlpha(rt.colors.border, 90))));
+    ctx.set_stroke_width(active ? 1.2 : 0.75);
+    ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 4.0);
+
+    // Accent / live activity indicator dot
+    ctx.set_fill_style(col(!ch.dspEnabled ? 0xFF475569u : (playing ? 0xFF4ADE80u : im.accentColor)));
+    ctx.fill_circle(rr.x + 9.0, rr.cy(), playing ? 3.4 : 2.8);
+
+    std::string shortName = im.name;
+    if (shortName == "Minimooo Model V") shortName = "Minimooo";
+    drawText(ctx, themes_.makeSansFont(9.4f, active), shortName, rr.x + 17.0, rr.cy(), rr.w - 58.0,
+             !ch.dspEnabled ? 0xFF64748Bu : (active ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Left);
+
+    // Compact Mute icon
+    const RectF mr{rr.right() - 39.0, rr.cy() - 9.0, 17.0, 18.0};
+    drawIcon(ctx, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff, mr.cx(), mr.cy(), 9.5,
+             !ch.dspEnabled ? 0xFF334155u : (ch.outputEnabled ? 0xFF22C55Eu : 0xFF64748Bu));
+
+    // Compact DSP Power icon
+    const RectF pr{rr.right() - 20.0, rr.cy() - 9.0, 17.0, 18.0};
+    drawIcon(ctx, IconKind::Power, pr.cx(), pr.cy(), 9.5,
+             ch.dspEnabled ? 0xFF34D399u : 0xFFEF4444u);
+
+    registerCustomHit(RectF{rr.x, rr.y, rr.w - 42.0, rr.h}, "side." + im.id,
+                      im.name + " (" + std::to_string(im.year) + ") · " + im.subtitle,
+                      ch.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
+                      [this, id = im.id](double, double, int btn, Modifiers) {
+                        if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
+                      });
+    registerCustomHit(mr, "side.mute." + im.id, im.name + (ch.outputEnabled ? tr(" — Output ON", " — Wyjście WŁ") : " — Wyciszony"),
+                      tr("Click to mute/unmute channel", "Kliknij aby włączyć/wyciszyć kanał"),
+                      [this, id = im.id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setChannelOutput(id, !en);
+                      });
+    registerCustomHit(pr, "side.pwr." + im.id, im.name + (ch.dspEnabled ? tr(" — DSP ACTIVE", " — DSP AKTYWNE") : tr(" — DSP OFF", " — DSP WYŁĄCZONE")),
+                      tr("Click to fully power on/off DSP circuit (0% CPU/RAM)", "Kliknij aby całkowicie włączyć/wyłączyć moduł z obwodu DSP (0% CPU/RAM)"),
+                      [this, id = im.id, en = ch.dspEnabled](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setChannelDspEnabled(id, !en);
+                      });
+  }
+}
+
+// ============================================================================
+// Ultra-Clean 32px Compact Strip (Revision | Preset | DSP Power | Master % [🔊] [■])
+// ============================================================================
+
+void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(0xFF10131Bu));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+
+  const std::string& instId = model_.activeInstrumentId();
+  const auto* meta = model_.findInstrument(instId);
+  if (!meta) return;
+  const auto& ch = model_.channel(instId);
+
+  // Signature instrument accent hairline separating strip from hardware faceplate
+  ctx.set_fill_style(col(ch.dspEnabled ? rt.colors.accent : 0xFFEF4444u));
+  ctx.fill_rect(r.x, r.bottom() - 2.0, r.w, 2.0);
+
+  double x = r.x + 10.0;
+  const double cy = r.cy() - 1.0;
+
+  // 1. Hardware Revision dropdown
+  if (!meta->revisions.empty()) {
+    const std::string curRev = model_.getStr(instId, "revision", meta->revisions[0].id);
+    std::string revLabel = meta->revisions[0].label;
+    std::string revNote = trDyn(meta->revisions[0].note);
+    std::vector<DropdownOption> opts;
+    for (const auto& rv : meta->revisions) {
+      opts.push_back({rv.id, rv.label, trDyn(rv.note), false});
+      if (rv.id == curRev) { revLabel = rv.label; revNote = trDyn(rv.note); }
+    }
+    const RectF rr{x, cy - 11.0, 180.0, 22.0};
+    drawDropdownTrigger(ctx, themes_, rt, rr, revLabel, false, hoveredId_ == "strip.rev", rt.colors.accent);
+    registerCustomHit(rr, "strip.rev", std::string(tr("Circuit revision: ", "Rewizja układu: ")) + revLabel, revNote,
+                      [this, rr, opts, curRev, instId](double, double, int btn, Modifiers) {
+                        if (btn != 0) return;
+                        openDropdown(rr, opts, curRev, [this, instId](const std::string& picked) {
+                          model_.setInstrumentParam(instId, "revision", Dsp::ParamVal::fromString(picked));
+                        });
+                      });
+    x += rr.w + 7.0;
+  }
+
+  // 2. Preset stepper [<] [Preset Name v] [>] + [Save]
+  const auto& presets = model_.presetsFor(instId);
+  const int curIdx = model_.activePresetIndex(instId);
+  const std::string pName = (curIdx >= 0 && curIdx < static_cast<int>(presets.size()))
+                                ? presets[static_cast<size_t>(curIdx)].name
+                                : "Init";
+
+  const RectF prevR{x, cy - 11.0, 22.0, 22.0};
+  drawIconButton(ctx, rt, prevR, IconKind::ChevLeft, false, hoveredId_ == "strip.prev", rt.colors.accent, rt.colors.text);
+  registerCustomHit(prevR, "strip.prev", tr("Previous preset", "Poprzedni preset"), "", [this, instId](double, double, int btn, Modifiers) {
+    if (btn == 0) model_.stepPreset(instId, -1);
+  });
+  x += 25.0;
+
+  const RectF nameR{x, cy - 11.0, 236.0, 22.0};
+  const bool pbOpen = (overlay_ == OverlayKind::PresetBrowser);
+  drawDropdownTrigger(ctx, themes_, rt, nameR, pName, pbOpen, hoveredId_ == "strip.preset", rt.colors.accent, true);
+  registerCustomHit(nameR, "strip.preset", "Preset: " + pName,
+                    std::string(tr("Click to browse (", "Kliknij aby przeglądać (")) + std::to_string(presets.size()) + std::string(tr(" presets), save or export .vgpreset", " presetów), zapisać lub eksportować .vgpreset")),
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) setOverlay(overlay_ == OverlayKind::PresetBrowser ? OverlayKind::None : OverlayKind::PresetBrowser);
+                    });
+  x += nameR.w + 3.0;
+
+  const RectF nextR{x, cy - 11.0, 22.0, 22.0};
+  drawIconButton(ctx, rt, nextR, IconKind::ChevRight, false, hoveredId_ == "strip.next", rt.colors.accent, rt.colors.text);
+  registerCustomHit(nextR, "strip.next", tr("Next preset", "Następny preset"), "", [this, instId](double, double, int btn, Modifiers) {
+    if (btn == 0) model_.stepPreset(instId, +1);
+  });
+  x += 27.0;
+
+  const std::string cntTxt = std::to_string(presets.size());
+  const RectF saveR{x, cy - 11.0, 26.0, 22.0};
+  drawIconButton(ctx, rt, saveR, IconKind::Save, false, hoveredId_ == "strip.save", rt.colors.accent,
+                 hoveredId_ == "strip.save" ? rt.colors.accent : rt.colors.dim);
+  registerCustomHit(saveR, "strip.save", tr("Save / Export preset (.vgpreset)", "Zapisz / Eksportuj preset (.vgpreset)"),
+                    std::string(tr("Open preset browser (", "Otwórz przeglądarkę (")) + cntTxt + std::string(tr(" presets) and save current patch", " presetów) i zapisz bieżące brzmienie")),
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) {
+                        setOverlay(OverlayKind::PresetBrowser);
+                        savingPresetInputActive_ = true;
+                        savePresetNameBuf_.clear();
+                      }
+                    });
+  x += 34.0;
+
+  // Clear DSP-OFF banner pill when current module is powered off (1 click restores it!)
+  if (!ch.dspEnabled) {
+    const RectF offR{x, cy - 10.0, 178.0, 20.0};
+    drawAndRegisterActionButton(ctx, rt, offR, "strip.dsp.resume", tr("DSP OFF · POWER ON", "DSP WYŁĄCZONY · WŁĄCZ"), true, 0xFFEF4444u,
+                                tr("Module powered off (0% CPU / 0 B buffers)", "Moduł odłączony od DSP (0% CPU / 0 B buforów)"),
+                                tr("Click to power module back on in DSP", "Kliknij aby ponownie uruchomić syntezator w obwodzie"),
+                                [this, instId]() { model_.setChannelDspEnabled(instId, true); }, 8.2f, true);
+  }
+
+  // 3. RIGHT SIDE: Compact Master Slider + % ONLY + [⏻] DSP Power + [🔊] OUT + [■] STOP
+  double rx = r.right() - 10.0;
+
+  // Icon-only [■] STOP
+  const RectF stopR{rx - 24.0, cy - 11.0, 24.0, 22.0};
+  drawIconButton(ctx, rt, stopR, IconKind::Stop, false, hoveredId_ == "strip.stop",
+                 0xFF7F1D1Du, hoveredId_ == "strip.stop" ? 0xFFFCA5A5u : 0xFFF87171u);
+  registerCustomHit(stopR, "strip.stop", "STOP (" + meta->name + ")",
+                    "Zatrzymaj wszystkie nuty i sekwencer tego instrumentu",
+                    [this, instId](double, double, int btn, Modifiers) {
+                      if (btn == 0) model_.stopInstrument(instId);
+                    });
+  rx -= 28.0;
+
+  // Icon-only [🔊] OUT (Mute/Unmute)
+  const RectF outR{rx - 26.0, cy - 11.0, 26.0, 22.0};
+  drawIconButton(ctx, rt, outR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
+                 ch.outputEnabled, hoveredId_ == "strip.out",
+                 0xFF0E4434u, ch.outputEnabled ? 0xFF34D399u : 0xFF64748Bu);
+  registerCustomHit(outR, "strip.out", ch.outputEnabled ? tr("Channel output: ON", "Wyjście kanału: WŁ") : tr("Channel output: OFF (MUTE)", "Wyjście kanału: WYŁ (MUTE)"),
+                    tr("Mute / unmute this instrument in main mix and stem output", "Włącz / wycisz audio tego instrumentu w miksie i na wyjściu stem"),
+                    [this, instId, en = ch.outputEnabled](double, double, int btn, Modifiers) {
+                      if (btn == 0) model_.setChannelOutput(instId, !en);
+                    });
+  rx -= 30.0;
+
+  // Icon-only [⏻] Full DSP Power Toggle (0% CPU & frees memory when OFF!)
+  const RectF pwrR{rx - 26.0, cy - 11.0, 26.0, 22.0};
+  drawIconButton(ctx, rt, pwrR, IconKind::Power, !ch.dspEnabled, hoveredId_ == "strip.pwr",
+                 0xFF7F1D1Du, ch.dspEnabled ? 0xFF34D399u : 0xFFFCA5A5u);
+  registerCustomHit(pwrR, "strip.pwr", ch.dspEnabled ? tr("DSP Power: ON", "Zasilanie DSP: WŁĄCZONE") : tr("DSP Power: OFF (0% CPU)", "Zasilanie DSP: WYŁĄCZONE (0% CPU)"),
+                    tr("Fully disconnects module from DSP and releases audio buffers", "Całkowicie wyłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
+                    [this, instId, en = ch.dspEnabled](double, double, int btn, Modifiers) {
+                      if (btn == 0) model_.setChannelDspEnabled(instId, !en);
+                    });
+  rx -= 34.0;
+
+  // Percentage readout ONLY ("100%") + compact horizontal Matte Block slider (direct 1:1 tracking!)
+  const std::string gainCid = "mixer." + instId + ".gain";
+  const double gainNorm = model_.getCanonicalNormalized(gainCid);
+  char pctBuf[16]{};
+  std::snprintf(pctBuf, sizeof(pctBuf), "%d%%", static_cast<int>(std::llround(ch.gain * 100.0)));
+  const RectF pctR{rx - 36.0, cy - 10.0, 36.0, 20.0};
+  drawText(ctx, themes_.makeMonoFont(9.8f, true), pctBuf, pctR.right(), cy, 36.0,
+           hoveredId_ == gainCid ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Right);
+  rx -= 40.0;
+
+  const RectF sliderR{rx - 90.0, cy - 9.0, 90.0, 18.0};
+  FaderDrawSpec fs;
+  fs.rect = sliderR;
+  fs.norm = gainNorm;
+  fs.vertical = false;
+  fs.accent = rt.colors.accent;
+  fs.hovered = (hoveredId_ == gainCid);
+  fs.dragging = (activeDragId_ == gainCid);
+  fs.showValueAbove = false;
+  fs.showLabelBelow = false;
+  drawFader(ctx, themes_, rt, fs);
+
+  HitItem gainHit;
+  gainHit.rect = {sliderR.x, cy - 11.0, sliderR.w + 40.0, 22.0};
+  gainHit.id = gainCid;
+  gainHit.canonicalId = gainCid;
+  gainHit.tipTitle = std::string(tr("Channel level: ", "Poziom kanału: ")) + pctBuf;
+  gainHit.tipDetail = tr("Click or drag 1:1 (0–150%) · Shift = fine · DblClick: 100%", "Kliknij lub przeciągnij 1:1 (0–150%) · Shift = precyzja · Dwuklik: 100%");
+  gainHit.isNumericParam = true;
+  gainHit.verticalDrag = false;
+  gainHit.isFader = true;
+  gainHit.trackStart = sliderR.x + 6.5;
+  gainHit.trackEnd = sliderR.right() - 6.5;
+  gainHit.onDown = [](double, double, int, Modifiers) {};
+  gainHit.onDoubleClick = [this, instId]() { model_.setChannelGain(instId, 1.0); };
+  hits_.push_back(std::move(gainHit));
+}
+
+// ============================================================================
+// Main Faceplate Stage (ZERO scrollbars, 100% visible)
+// ============================================================================
+
+void UiApp::renderMainStage(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(rt.colors.panel));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+
+  if (rt.panelImage && !rt.panelImage->is_empty()) {
+    ctx.save();
+    ctx.set_global_alpha(rt.panelOpacity);
+    ctx.blit_image(BLRect(r.x, r.y, r.w, r.h), *rt.panelImage);
+    ctx.restore();
+  }
+
+  RectF inner = r;
+
+  if (rt.showSideCheeks) {
+    const double cw = 9.0;
+    BLGradient cgL(BLLinearGradientValues(r.x, r.y, r.x + cw, r.y));
+    cgL.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.cheek, 0.72f)));
+    cgL.add_stop(0.5, col(rt.colors.cheek));
+    cgL.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.cheek, 0.60f)));
+    ctx.set_fill_style(cgL);
+    ctx.fill_rect(r.x, r.y, cw, r.h);
+    ctx.fill_rect(r.right() - cw, r.y, cw, r.h);
+    inner = {r.x + cw, r.y, r.w - 2.0 * cw, r.h};
+  }
+
+  if (rt.showTopVisualizers) {
+    const RectF vizR{inner.x + 8.0, inner.y + 6.0, inner.w - 16.0, 78.0};
+    renderDualDeckVisualizers(ctx, rt, vizR);
+    inner = {inner.x, inner.y + 86.0, inner.w, inner.h - 86.0};
+  }
+
+  const RectF stage = inner.inset(8.0, 7.0);
+  const std::string& id = model_.activeInstrumentId();
+
+  if (id == "modelv") renderModelVPanel(ctx, rt, stage);
+  else if (id == "vuno106") renderVuno106Panel(ctx, rt, stage);
+  else if (id == "carp2600") renderCcarp2600Panel(ctx, rt, stage);
+  else if (id == "profit5") renderProfit5Panel(ctx, rt, stage);
+  else if (id == "ovxa") renderOvXaPanel(ctx, rt, stage);
+  else if (id == "vp8000") renderVp8000Panel(ctx, rt, stage);
+  else if (id == "d808") renderD808Panel(ctx, rt, stage);
+  else if (id == "d909") renderD909Panel(ctx, rt, stage);
+  else if (id == "leandrum") renderLeanDrumPanel(ctx, rt, stage);
+  else if (id == "vdsv") renderVdsVPanel(ctx, rt, stage);
+  else if (id == "shlol") renderShLolPanel(ctx, rt, stage);
+  else if (id == "xd7") renderXd7Panel(ctx, rt, stage);
+  else if (id == "mvs20") renderMvs20Panel(ctx, rt, stage);
+  else if (id == "xpanda") renderXpandaPanel(ctx, rt, stage);
+}
+
+// ============================================================================
+// Bottom Performance & Keyboard Dock (FULL 58px | MINI 38px | HIDE 28px + Bottom MACROS!)
+// ============================================================================
+
+void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  ctx.set_fill_style(col(rt.colors.header));
+  ctx.fill_rect(r.x, r.y, r.w, r.h);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 165)));
+  ctx.set_stroke_width(1.0);
+  ctx.stroke_line(r.x, r.y + 0.5, r.right(), r.y + 0.5);
+
+  // RIGHT CLUSTER (always visible): [MACROS (N)] + [FULL | MINI | HIDE]
+  double rx = r.right() - 8.0;
+  const double btnH = (kbdMode_ == KeyboardMode::Hidden) ? 20.0 : 22.0;
+  const double btnY = r.cy() - btnH * 0.5;
+
+  // 3-state Keyboard Mode Switcher: FULL | MINI | HIDE
+  struct KbdModeBtn { KeyboardMode m; const char* lbl; const char* tip; };
+  const KbdModeBtn kModes[3] = {
+      {KeyboardMode::Hidden, "HIDE", tr("Hide keyboard (QWERTY [Z-M]/[Q-P] and MIDI still active!)", "Schowaj klawiaturę (QWERTY [Z-M]/[Q-P] i MIDI nadal działają!)")},
+      {KeyboardMode::Mini, "MINI", "Kompaktowy pasek klawiszy (zwalnia +20px dla panelu syntezatora)"},
+      {KeyboardMode::Full, "FULL", tr("Full 2.5-octave on-screen keyboard with glissando", "Pełna klawiatura ekranowa 2.5 oktawy z glissando")},
+  };
+  for (int i = 0; i < 3; ++i) {
+    const RectF mr{rx - 34.0, btnY, 34.0, btnH};
+    drawAndRegisterActionButton(ctx, rt, mr, std::string("kbd.mode.") + kModes[i].lbl, kModes[i].lbl,
+                                kbdMode_ == kModes[i].m, rt.colors.accent,
+                                std::string(tr("Keyboard: ", "Klawiatura: ")) + kModes[i].lbl, kModes[i].tip,
+                                [this, m = kModes[i].m]() { setKeyboardMode(m); }, 7.8f, true);
+    rx -= 36.0;
+  }
+  rx -= 6.0;
+
+  // Prominent MACROS toggle button positioned directly beneath where the MACROS drawer slides up!
+  {
+    const int rCnt = static_cast<int>(model_.modRoutes().size());
+    const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
+    const double mw = rCnt > 0 ? 94.0 : 78.0;
+    const RectF mr{rx - mw, btnY, mw, btnH};
+    const bool hov = (hoveredId_ == "dock.macros");
+    const uint32_t bg = macroDrawerOpen_ ? 0xFFF59E0Bu : (hov ? 0xFF232A3Au : 0xFF171D29u);
+    const uint32_t bd = macroDrawerOpen_ ? 0xFFFBBF24u : (rCnt > 0 ? 0xFF38BDF8u : 0x99F59E0Bu);
+    ctx.set_fill_style(col(bg));
+    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 4.0);
+    ctx.set_stroke_style(col(bd));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 4.0);
+    drawIcon(ctx, IconKind::Macro, mr.x + 11.0, mr.cy(), 10.0,
+             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF38BDF8u : 0xFFFBBF24u));
+    drawText(ctx, themes_.makeSansFont(9.0f, true), mLbl, mr.x + 21.0, mr.cy(), mr.w - 25.0,
+             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF7DD3FCu : 0xFFFDE68Au), TextAlign::Left);
+    registerCustomHit(mr, "dock.macros", "Panel Makr & Modulacji (MACROS)",
+                      tr("Open compact MOD WHEEL, VELOCITY & MACRO 1–8 drawer above this bar", "Wysuń kompaktowy panel MOD WHEEL, VELOCITY i MACRO 1–8 bezpośrednio nad tym paskiem"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setMacroDrawerOpen(!macroDrawerOpen_);
+                      });
+    rx -= (mw + 8.0);
+  }
+
+  auto shiftOct = [this](int delta) {
+    // Release ONLY manually held preview keys — never call global allNotesOff (keeps SH LOL running!)
+    for (int midi : heldPreviewKeys_) {
+      model_.noteOff(midi, model_.activeInstrumentId());
+    }
+    heldPreviewKeys_.clear();
+    heldQwertyNotes_.clear();
+    activePreviewMidi_ = -1;
+    kbdOctave_ = std::clamp(kbdOctave_ + delta, 1, 6);
+    dirty_ = true;
+  };
+
+  double x = 10.0;
+
+  if (kbdMode_ == KeyboardMode::Hidden) {
+    // Slim 28px single-row toolbar
+    const RectF octBox{x, btnY, 92.0, btnH};
+    ctx.set_fill_style(col(0xFF131722u));
+    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.5);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "OCT " + std::to_string(kbdOctave_), octBox.x + 24.0, octBox.cy(), 44.0,
+             rt.colors.dim, TextAlign::Center);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 48.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.dn", "-",
+                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), "Nie zatrzymuje SH LOL",
+                                [shiftOct]() { shiftOct(-1); }, 9.2f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 70.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.up", "+",
+                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), "Nie zatrzymuje SH LOL",
+                                [shiftOct]() { shiftOct(+1); }, 9.2f, true);
+    x += 98.0;
+
+    drawAndRegisterActionButton(ctx, rt, {x, btnY, 52.0, btnH}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
+                                "All Notes Off (PANIC)", "Natychmiast zatrzymaj wszystkie zawieszone nuty",
+                                [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 8.2f, true);
+    x += 56.0;
+
+    const int mCnt = static_cast<int>(multiSelected_.size());
+    drawAndRegisterActionButton(ctx, rt, {x, btnY, 58.0, btnH}, "kbd.multi",
+                                mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
+                                multiMode_ || mCnt > 0, 0xFF38BDF8u,
+                                tr("Safe MULTI mode", "Bezpieczny tryb MULTI"), tr("Select multiple controls to randomize or bind to a Macro", "Zaznacz wiele kontrolek, losuj lub przypisz do Makra"),
+                                [this]() {
+                                  multiMode_ = !multiMode_;
+                                  if (!multiMode_) multiSelected_.clear();
+                                  dirty_ = true;
+                                }, 8.2f, true);
+    x += 68.0;
+
+    drawIcon(ctx, IconKind::Keyboard, x + 8.0, r.cy(), 12.0, rt.colors.dim);
+    drawText(ctx, themes_.makeMonoFont(8.4f, false),
+             tr("PC keyboard [Z–M] / [Q–P] + MIDI active", "Klawiatura PC [Z–M] / [Q–P] + MIDI aktywne"), x + 22.0, r.cy(), std::max(40.0, rx - x - 26.0),
+             rt.colors.dim, TextAlign::Left);
+    return;
+  }
+
+  // Pitch Bend & Mod Wheel mini vertical sliders (Full & Mini)
+  const double wheelW = (kbdMode_ == KeyboardMode::Full) ? 25.0 : 21.0;
+  auto drawWheel = [&](const char* lbl, const char* id, double val01, bool springCenter,
+                       std::function<void(double)> onVal, std::function<void()> onRel, const char* tip) {
+    const RectF wr{x, r.y + 4.0, wheelW, r.h - 8.0};
+    const double slotH = wr.h - 10.0;
+    ctx.set_fill_style(col(0xFF0A0D13u));
+    ctx.fill_round_rect(wr.x, wr.y, wr.w, slotH, 3.0);
+    ctx.set_stroke_style(col(hoveredId_ == id ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(wr.x + 0.5, wr.y + 0.5, wr.w - 1.0, slotH - 1.0, 3.0);
+
+    const double travel = std::max(6.0, slotH - 8.0);
+    const double ty = wr.y + 4.0 + (1.0 - std::clamp(val01, 0.0, 1.0)) * travel;
+    ctx.set_fill_style(col(rt.colors.accent));
+    ctx.fill_round_rect(wr.x + 3.0, ty - 2.0, wr.w - 6.0, 4.0, 1.5);
+    drawText(ctx, themes_.makeMonoFont(7.2f, true), lbl, wr.cx(), wr.bottom() - 4.0, wr.w, rt.colors.dim, TextAlign::Center);
+
+    registerCustomHit(wr, id, lbl, tip,
+                      [wr, travel, onVal](double, double ly, int btn, Modifiers) {
+                        if (btn != 0) return;
+                        double v = 1.0 - std::clamp((ly - (wr.y + 4.0)) / travel, 0.0, 1.0);
+                        onVal(v);
+                      },
+                      [wr, travel, onVal](double, double ly) {
+                        double v = 1.0 - std::clamp((ly - (wr.y + 4.0)) / travel, 0.0, 1.0);
+                        onVal(v);
+                      },
+                      springCenter ? std::move(onRel) : nullptr);
+    x += wheelW + 4.0;
+  };
+
+  drawWheel("PB", "kbd.pb", pitchWheelVal_ * 0.5 + 0.5, true,
+            [this](double v) { pitchWheelVal_ = v * 2.0 - 1.0; model_.setPitchBend(pitchWheelVal_); },
+            [this]() { pitchWheelVal_ = 0.0; model_.setPitchBend(0.0); },
+            "Pitch Bend (wraca do zera po puszczeniu)");
+  drawWheel("MW", "kbd.mw", model_.modWheelValue(), false,
+            [this](double v) { model_.setModWheel(v); }, nullptr,
+            tr("Modulation Wheel (CC#1 · source in MACROS panel)", "Modulation Wheel (CC#1 · źródło w panelu MACROS)"));
+
+  x += 3.0;
+
+  if (kbdMode_ == KeyboardMode::Full) {
+    // Stacked OCT + PANIC/MULTI for 58px Full dock
+    const RectF octBox{x, r.y + 9.0, 70.0, 40.0};
+    ctx.set_fill_style(col(0xFF131722u));
+    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 4.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 4.0);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "OCT " + std::to_string(kbdOctave_), octBox.cx(), octBox.y + 9.5, 66.0,
+             rt.colors.dim, TextAlign::Center);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 4.0, octBox.y + 18.0, 29.0, 18.0}, "kbd.oct.dn", "-",
+                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
+                                [shiftOct]() { shiftOct(-1); }, 10.0f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 37.0, octBox.y + 18.0, 29.0, 18.0}, "kbd.oct.up", "+",
+                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
+                                [shiftOct]() { shiftOct(+1); }, 10.0f, true);
+    x += 75.0;
+
+    drawAndRegisterActionButton(ctx, rt, {x, r.y + 9.0, 54.0, 18.0}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
+                                "All Notes Off (PANIC)", "Natychmiast zatrzymaj wszystkie zawieszone nuty",
+                                [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 8.2f, true);
+    const int mCnt = static_cast<int>(multiSelected_.size());
+    drawAndRegisterActionButton(ctx, rt, {x, r.y + 31.0, 54.0, 18.0}, "kbd.multi",
+                                mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
+                                multiMode_ || mCnt > 0, 0xFF38BDF8u,
+                                tr("Safe MULTI mode", "Bezpieczny tryb MULTI"),
+                                tr("Enable and click params to select a group (randomize / bind to Macro)", "Włącz, klikaj parametry aby zaznaczyć grupę (losuj / przypisz do Makra)"),
+                                [this]() {
+                                  multiMode_ = !multiMode_;
+                                  if (!multiMode_) multiSelected_.clear();
+                                  dirty_ = true;
+                                }, 8.2f, true);
+    x += 60.0;
+  } else {
+    // Compact single-row OCT + PANIC + MULTI for 38px Mini dock
+    const RectF octBox{x, btnY, 80.0, btnH};
+    ctx.set_fill_style(col(0xFF131722u));
+    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.5);
+    drawText(ctx, themes_.makeMonoFont(8.0f, true), "O" + std::to_string(kbdOctave_), octBox.x + 18.0, octBox.cy(), 32.0,
+             rt.colors.dim, TextAlign::Center);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 36.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.dn", "-",
+                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), "", [shiftOct]() { shiftOct(-1); }, 9.2f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 58.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.up", "+",
+                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), "", [shiftOct]() { shiftOct(+1); }, 9.2f, true);
+    x += 84.0;
+
+    drawAndRegisterActionButton(ctx, rt, {x, btnY, 48.0, btnH}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
+                                "All Notes Off (PANIC)", "", [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 7.8f, true);
+    x += 52.0;
+
+    const int mCnt = static_cast<int>(multiSelected_.size());
+    drawAndRegisterActionButton(ctx, rt, {x, btnY, 50.0, btnH}, "kbd.multi",
+                                mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
+                                multiMode_ || mCnt > 0, 0xFF38BDF8u, tr("Safe MULTI mode", "Bezpieczny tryb MULTI"), "",
+                                [this]() {
+                                  multiMode_ = !multiMode_;
+                                  if (!multiMode_) multiSelected_.clear();
+                                  dirty_ = true;
+                                }, 7.8f, true);
+    x += 56.0;
+  }
+
+  // Playable Piano / Mini Strip (2.5 octaves: 32 semitones from C(kbdOctave_)) with smooth glissando!
+  const RectF pianoR{x, r.y + 4.0, std::max(120.0, rx - x), r.h - 8.0};
+  const int startMidi = (kbdOctave_ + 1) * 12;
+  const int numSemis = 32;
+
+  uint64_t liveLo = 0, liveHi = 0;
+  if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+    liveLo = tel->heldNotesLo.load(std::memory_order_relaxed);
+    liveHi = tel->heldNotesHi.load(std::memory_order_relaxed);
+  }
+  auto isNoteLit = [&](int midi) -> bool {
+    if (heldPreviewKeys_.count(midi)) return true;
+    if (midi >= 0 && midi < 64) return (liveLo & (1ULL << static_cast<unsigned>(midi))) != 0;
+    if (midi >= 64 && midi < 128) return (liveHi & (1ULL << static_cast<unsigned>(midi - 64))) != 0;
+    return false;
+  };
+
+  auto pressKey = [this](int midi) {
+    if (activePreviewMidi_ == midi) return;
+    if (activePreviewMidi_ >= 0) {
+      triggerPreviewNoteOff(activePreviewMidi_);
+    }
+    activePreviewMidi_ = midi;
+    triggerPreviewNoteOn(midi);
+  };
+  auto releaseKey = [this]() {
+    if (activePreviewMidi_ >= 0) {
+      triggerPreviewNoteOff(activePreviewMidi_);
+      activePreviewMidi_ = -1;
+    }
+  };
+
+  if (kbdMode_ == KeyboardMode::Mini) {
+    // MINI Mode: 32 compact chromatic rectangles with instant click & horizontal glissando!
+    const double cellW = pianoR.w / numSemis;
+    for (int i = 0; i < numSemis; ++i) {
+      const int midi = startMidi + i;
+      const bool isBlk = kIsBlackKey[midi % 12];
+      const bool lit = isNoteLit(midi);
+      const RectF kr{pianoR.x + i * cellW + 0.5, pianoR.y + (isBlk ? 1.0 : 4.0), cellW - 1.5, pianoR.h - (isBlk ? 8.0 : 5.0)};
+      ctx.set_fill_style(col(lit ? rt.colors.accent : (isBlk ? 0xFF151923u : 0xFFCBD5E1u)));
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : (isBlk ? 0xFF334155u : 0xFF1E293Bu)));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
+      if (midi % 12 == 0) {
+        drawText(ctx, themes_.makeMonoFont(7.2f, true), "C" + std::to_string((midi / 12) - 1),
+                 kr.cx(), kr.cy(), kr.w - 1.0, lit ? 0xFF090C11u : 0xFF0F172Au, TextAlign::Center);
+      }
+    }
+    auto midiFromMiniX = [pianoR, startMidi, numSemis](double lx) -> int {
+      int idx = std::clamp(static_cast<int>(((lx - pianoR.x) / std::max(1.0, pianoR.w)) * numSemis), 0, numSemis - 1);
+      return startMidi + idx;
+    };
+    registerCustomHit(pianoR, "kbd.mini.strip", "", "",
+                      [pressKey, midiFromMiniX](double lx, double, int btn, Modifiers) {
+                        if (btn == 0) pressKey(midiFromMiniX(lx));
+                      },
+                      [pressKey, midiFromMiniX](double lx, double) { pressKey(midiFromMiniX(lx)); },
+                      releaseKey);
+  } else {
+    // FULL Mode: Classic white + black piano keys with seamless black+white glissando!
+    int whiteCount = 0;
+    for (int i = 0; i < numSemis; ++i) {
+      if (!kIsBlackKey[(startMidi + i) % 12]) ++whiteCount;
+    }
+    const double whiteW = pianoR.w / std::max(1, whiteCount);
+
+    struct KeyBox { RectF r; int midi; };
+    std::vector<KeyBox> whiteBoxes;
+    std::vector<KeyBox> blackBoxes;
+    whiteBoxes.reserve(static_cast<size_t>(whiteCount));
+
+    int wi = 0;
+    for (int i = 0; i < numSemis; ++i) {
+      const int midi = startMidi + i;
+      if (kIsBlackKey[midi % 12]) continue;
+      const RectF kr{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.0, pianoR.h};
+      whiteBoxes.push_back({kr, midi});
+      const bool lit = isNoteLit(midi);
+      ctx.set_fill_style(col(lit ? rt.colors.accent : 0xFFE5E9F0u));
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
+      ctx.set_stroke_style(col(0xFF1F2430u));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
+      if (midi % 12 == 0) {
+        drawText(ctx, themes_.makeMonoFont(7.6f, true), "C" + std::to_string((midi / 12) - 1),
+                 kr.cx(), kr.bottom() - 7.5, kr.w, lit ? 0xFF090C11u : 0xFF475569u, TextAlign::Center);
+      }
+      ++wi;
+    }
+
+    wi = 0;
+    for (int i = 0; i < numSemis; ++i) {
+      const int midi = startMidi + i;
+      if (!kIsBlackKey[midi % 12]) { ++wi; continue; }
+      const double bw = whiteW * 0.64;
+      const RectF kr{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, pianoR.h * 0.62};
+      blackBoxes.push_back({kr, midi});
+      const bool lit = isNoteLit(midi);
+      ctx.set_fill_style(col(lit ? rt.colors.accent : 0xFF171B24u));
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
+      ctx.set_stroke_style(col(0xFF090B10u));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
+    }
+
+    auto midiFromFullPt = [blackBoxes, whiteBoxes](double lx, double ly) -> int {
+      for (const auto& kb : blackBoxes) {
+        if (kb.r.contains(lx, ly)) return kb.midi;
+      }
+      for (const auto& kb : whiteBoxes) {
+        if (kb.r.contains(lx, ly)) return kb.midi;
+      }
+      return -1;
+    };
+
+    registerCustomHit(pianoR, "kbd.full.piano", "", "",
+                      [pressKey, midiFromFullPt](double lx, double ly, int btn, Modifiers) {
+                        if (btn != 0) return;
+                        const int m = midiFromFullPt(lx, ly);
+                        if (m >= 0) pressKey(m);
+                      },
+                      [pressKey, midiFromFullPt](double lx, double ly) {
+                        const int m = midiFromFullPt(lx, ly);
+                        if (m >= 0) pressKey(m);
+                      },
+                      releaseKey);
+  }
+}
+
+// ============================================================================
+// Safe MULTI Action Strip (floats cleanly above KeyboardDock)
+// ============================================================================
+
+void UiApp::renderMultiActionBar(BLContext& ctx, const ResolvedTheme& rt) {
+  const double barY = kDesignH - currentDockHeight() - 38.0;
+  const RectF bar{340.0, barY, 520.0, 32.0};
+  ctx.set_fill_style(col(0xF20D121Cu));
+  ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, 6.0);
+  ctx.set_stroke_style(col(0xFF38BDF8u));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 6.0);
+
+  const std::string cnt = multiSelected_.empty()
+                              ? "TRYB MULTI — KLIKAJ PARAMETRY"
+                              : ("WYBRANO: " + std::to_string(multiSelected_.size()));
+  drawText(ctx, themes_.makeMonoFont(9.2f, true), cnt, bar.x + 12.0, bar.cy(), 175.0, 0xFF7DD3FCu, TextAlign::Left);
+
+  double bx = bar.x + 194.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 62.0, 22.0}, "multi.rnd", tr("RAND", "LOSUJ"), false, 0xFFF59E0Bu,
+                              tr("Randomize selected", "Losuj zaznaczone"), tr("Randomize values of selected controls", "Wylosuj wartości wybranych kontrolek"),
+                              [this]() {
+                                for (const auto& cid : multiSelected_) model_.randomizeCanonical(cid);
+                              }, 8.8f, true);
+  bx += 66.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 68.0, 22.0}, "multi.mac", "+ MACRO", false, 0xFFF59E0Bu,
+                              tr("Bind to Macro", "Przypisz do Makra"), tr("Create modulation routes from first available Macro", "Utwórz trasy modulacji z pierwszego wolnego Makra"),
+                              [this]() {
+                                int mid = 1;
+                                for (const auto& m : model_.macros()) { if (m.visible) { mid = m.id; break; } }
+                                if (!model_.macros()[static_cast<size_t>(mid - 1)].visible) mid = std::max(1, model_.addNextVisibleMacro());
+                                const std::string src = "macro" + std::to_string(mid);
+                                for (const auto& cid : multiSelected_) model_.addModRoute(src, cid);
+                                macroDrawerOpen_ = true;
+                              }, 8.8f, true);
+  bx += 72.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 52.0, 22.0}, "multi.vel", "+ VEL", false, 0xFF38BDF8u,
+                              "Przypisz do Velocity", "", [this]() {
+                                for (const auto& cid : multiSelected_) model_.addModRoute("velocity", cid);
+                                macroDrawerOpen_ = true;
+                              }, 8.8f, true);
+  bx += 56.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 52.0, 22.0}, "multi.mw", "+ MW", false, 0xFF38BDF8u,
+                              "Przypisz do ModWheel", "", [this]() {
+                                for (const auto& cid : multiSelected_) model_.addModRoute("modWheel", cid);
+                                macroDrawerOpen_ = true;
+                              }, 8.8f, true);
+  bx += 56.0;
+  drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 66.0, 22.0}, "multi.clr", tr("CLOSE", "ZAMKNIJ"), false, 0xFF64748Bu,
+                              tr("Exit MULTI mode", "Wyjdź z trybu MULTI"), "", [this]() {
+                                multiMode_ = false;
+                                multiSelected_.clear();
+                                dirty_ = true;
+                              }, 8.6f, true);
+}
+
+// ============================================================================
+// Compact Foreground MACROS Drawer (ONLY horizontal scrollbar in main UI!)
+// ============================================================================
+
+void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
+  const double drH = 224.0;
+  const double drY = kDesignH - currentDockHeight() - drH - 4.0;
+  const RectF dr{8.0, drY, kDesignW - 16.0, drH};
+
+  // Shadow & crisp dark panel (anchors right above the bottom MACROS button!)
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(dr.x + 2.0, dr.y + 4.0, dr.w, dr.h, 8.0);
+  ctx.set_fill_style(col(0xFA0C1018u));
+  ctx.fill_round_rect(dr.x, dr.y, dr.w, dr.h, 8.0);
+  ctx.set_stroke_style(col(0xAA38BDF8u));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(dr.x + 0.5, dr.y + 0.5, dr.w - 1.0, dr.h - 1.0, 8.0);
+
+  // Header bar
+  const RectF hdr{dr.x + 10.0, dr.y + 6.0, dr.w - 20.0, 24.0};
+  ctx.set_fill_style(col(0xFF38BDF8u));
+  ctx.fill_round_rect(hdr.x, hdr.y + 3.0, 62.0, 18.0, 3.0);
+  drawText(ctx, themes_.makeMonoFont(9.0f, true), "MACROS", hdr.x + 31.0, hdr.cy(), 58.0, 0xFF081018u, TextAlign::Center);
+  drawText(ctx, themes_.makeSansFont(10.0f, true),
+           std::string(tr("MODULATION  ·  ", "MODULACJA  ·  ")) + std::to_string(model_.modRoutes().size()) + std::string(tr(" routes  ·  Click Macro name to rename", " tras  ·  Kliknij nazwę Makra aby zmienić")),
+           hdr.x + 72.0, hdr.cy(), 520.0, rt.colors.text, TextAlign::Left);
+
+  // + ADD MACRO & Close buttons
+  drawAndRegisterActionButton(ctx, rt, {hdr.right() - 134.0, hdr.y + 2.0, 104.0, 20.0}, "macro.addslot",
+                              tr("+ ADD MACRO", "+ DODAJ MAKRO"), true, 0xFFF59E0Bu, tr("Add another Macro (1–8)", "Dodaj kolejne Makro (1–8)"),
+                              tr("Reveals next Macro slot (DAW automatable)", "Odsłania kolejny slot Makra (automatyzowalny w DAW)"),
+                              [this]() {
+                                int nid = model_.addNextVisibleMacro();
+                                if (nid > 0) macroScrollX_ = macroMaxScrollX_ + 320.0;
+                              }, 8.8f, true);
+  drawIconButton(ctx, rt, {hdr.right() - 22.0, hdr.y + 2.0, 22.0, 20.0}, IconKind::Close, false,
+                 hoveredId_ == "macro.close", 0xFF334155u, rt.colors.text);
+  registerCustomHit({hdr.right() - 22.0, hdr.y + 2.0, 22.0, 20.0}, "macro.close", tr("Close MACROS drawer", "Zamknij panel MACROS"), "",
+                    [this](double, double, int btn, Modifiers) { if (btn == 0) setMacroDrawerOpen(false); });
+
+  // Build ordered list of visible cards: MOD WHEEL, VELOCITY, visible MACRO 1..8
+  struct CardInfo {
+    std::string sourceId;
+    std::string title;
+    std::string dawId;
+    uint32_t accent;
+    double value;
+    bool enabled;
+    int macroId; // 0 for fixed MW/VEL
+  };
+  std::vector<CardInfo> cards;
+  cards.push_back({"modWheel", "MOD WHEEL", "studio.modWheel", 0xFF38BDF8u, model_.modWheelValue(),
+                   model_.isModSourceEnabled("modWheel"), 0});
+  cards.push_back({"velocity", "VELOCITY", "studio.velocity", 0xFF22D3EEu, model_.velocityValue(),
+                   model_.isModSourceEnabled("velocity"), 0});
+  for (const auto& m : model_.macros()) {
+    if (!m.visible) continue;
+    cards.push_back({"macro" + std::to_string(m.id), m.name, "studio.macro" + std::to_string(m.id),
+                     0xFFF59E0Bu, m.value, m.enabled, m.id});
+  }
+
+  const RectF vp{dr.x + 10.0, dr.y + 34.0, dr.w - 20.0, dr.h - 52.0};
+  const double cardW = 318.0;
+  const double cardGap = 8.0;
+  const double contentW = cards.size() * cardW + std::max<size_t>(0, cards.size() - 1) * cardGap;
+  macroMaxScrollX_ = std::max(0.0, contentW - vp.w);
+  macroScrollX_ = std::clamp(macroScrollX_, 0.0, macroMaxScrollX_);
+
+  // Wheel-scroll backdrop over entire drawer viewport (wheel bubbling reaches this from anywhere inside!)
+  registerCustomHit(vp, "macro.viewport", "", "",
+                    [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                    [this](double dx, double dy) {
+                      double step = (std::abs(dx) > 0.01 ? dx : -dy) * 52.0;
+                      macroScrollX_ = std::clamp(macroScrollX_ + step, 0.0, macroMaxScrollX_);
+                    });
+
+  // Clip cards horizontally cleanly
+  ctx.save();
+  ctx.clip_to_rect(BLRect(vp.x, vp.y, vp.w, vp.h));
+
+  for (size_t ci = 0; ci < cards.size(); ++ci) {
+    const auto& c = cards[ci];
+    const RectF cr{vp.x + ci * (cardW + cardGap) - macroScrollX_, vp.y, cardW, vp.h};
+    if (cr.right() < vp.x - 10.0 || cr.x > vp.right() + 10.0) continue;
+
+    ctx.set_fill_style(col(0xFF131823u));
+    ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 6.0);
+    ctx.set_stroke_style(col(c.enabled ? ThemeEngine::withAlpha(c.accent, 145) : 0x44475569u));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 6.0);
+
+    // Card header: inline-editable Macro title + ON/OFF bypass + [+ CEL] + [x]
+    const bool isRenaming = (c.macroId > 0 && editingMacroId_ == c.macroId);
+    const RectF titleR{cr.x + 6.0, cr.y + 4.0, 128.0, 17.0};
+    if (isRenaming) {
+      ctx.set_fill_style(col(0xFF090C12u));
+      ctx.fill_round_rect(titleR.x, titleR.y, titleR.w, titleR.h, 3.0);
+      ctx.set_stroke_style(col(c.accent));
+      ctx.stroke_round_rect(titleR.x + 0.5, titleR.y + 0.5, titleR.w - 1.0, titleR.h - 1.0, 3.0);
+      drawText(ctx, themes_.makeMonoFont(9.0f, true), editingMacroBuf_ + "|",
+               titleR.x + 5.0, titleR.cy(), titleR.w - 10.0, 0xFFFFFFFFu, TextAlign::Left);
+    } else {
+      if (c.macroId > 0 && hoveredId_ == ("mac.title." + std::to_string(c.macroId))) {
+        ctx.set_fill_style(col(0xFF1C2333u));
+        ctx.fill_round_rect(titleR.x, titleR.y, titleR.w, titleR.h, 3.0);
+      }
+      drawText(ctx, themes_.makeSansFont(9.6f, true), c.title, titleR.x + 4.0, titleR.cy(), titleR.w - 6.0,
+               c.enabled ? c.accent : rt.colors.dim, TextAlign::Left);
+    }
+    if (c.macroId > 0) {
+      registerCustomHit(titleR, "mac.title." + std::to_string(c.macroId),
+                        std::string(tr("Rename: ", "Zmień nazwę: ")) + c.title, tr("Click, type new name and press Enter", "Kliknij, wpisz nową nazwę i naciśnij Enter"),
+                        [this, mid = c.macroId, curName = c.title](double, double, int btn, Modifiers) {
+                          if (btn == 0) {
+                            editingMacroId_ = mid;
+                            editingMacroBuf_ = curName;
+                            dirty_ = true;
+                          }
+                        });
+    }
+
+    double hx = cr.right() - 6.0;
+    if (c.macroId > 0) {
+      const RectF delR{hx - 18.0, cr.y + 4.0, 18.0, 17.0};
+      drawIconButton(ctx, rt, delR, IconKind::Close, false, hoveredId_ == "mac.del." + c.sourceId, 0xFF7F1D1Du, rt.colors.dim, 3.0f);
+      registerCustomHit(delR, "mac.del." + c.sourceId, std::string(tr("Remove ", "Usuń ")) + c.title, "",
+                        [this, mid = c.macroId](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.removeMacroSlot(mid);
+                        });
+      hx -= 22.0;
+    }
+
+    const RectF addR{hx - 44.0, cr.y + 4.0, 44.0, 17.0};
+    drawAndRegisterActionButton(ctx, rt, addR, "mac.add." + c.sourceId, tr("+ DEST", "+ CEL"), false, c.accent,
+                                tr("Add modulation target", "Dodaj cel modulacji"), tr("Pick a parameter from current synth, FX, Mixer or other modules", "Wybierz parametr z bieżącego syntezatora, FX, Mixera lub innych modułów"),
+                                [this, addR, src = c.sourceId]() {
+                                  openGroupedModTargetDropdown(addR, "", [this, src](const std::string& tgt) {
+                                    model_.addModRoute(src, tgt);
+                                  });
+                                }, 8.2f, true);
+    hx -= 46.0;
+
+    // Individual source ON/OFF bypass button
+    const RectF bypR{hx - 34.0, cr.y + 4.0, 34.0, 17.0};
+    const std::string bypDetail = (c.sourceId == "velocity")
+                                      ? tr("Disables both matrix modulation and MIDI keyboard velocity sensitivity (fixed 100%)", "Wyłącza zarówno modulację matrycy, jak i czułość instrumentów na velocity klawiatury MIDI (stałe 100%)")
+                                      : (c.sourceId == "modWheel"
+                                             ? tr("Disables matrix modulation and built-in Mod Wheel (CC#1) vibrato/LFO", "Wyłącza modulację matrycy oraz wbudowane vibrato/LFO z kółka Mod Wheel (CC#1)")
+                                             : tr("Enable / disable modulation from this source", "Włącz / wyłącz modulację z tego źródła"));
+    drawAndRegisterActionButton(ctx, rt, bypR, "mac.byp." + c.sourceId, c.enabled ? "ON" : "OFF",
+                                c.enabled, c.enabled ? 0xFF22C55Eu : 0xFF475569u,
+                                c.title + (c.enabled ? tr(": ACTIVE", ": AKTYWNE") : tr(": OFF", ": WYŁĄCZONE")),
+                                bypDetail,
+                                [this, src = c.sourceId, en = c.enabled]() {
+                                  model_.setModSourceEnabled(src, !en);
+                                }, 8.2f, true);
+
+    // Rotary knob on left of card body + DAW VST3 ID badge below it!
+    const RectF kr{cr.x + 5.0, cr.y + 28.0, 64.0, 74.0};
+    drawAndRegisterKnob(ctx, rt, kr, c.dawId, "", c.title + " (" + c.dawId + ")", false, c.accent);
+    const auto* dawP = model_.findParam(c.dawId);
+    const std::string badgeTxt = (c.macroId > 0) ? ("M" + std::to_string(c.macroId) + " DAW") : (c.sourceId == "modWheel" ? "CC#1 DAW" : "VEL DAW");
+    ctx.set_fill_style(col(0xFF0A0D14u));
+    ctx.fill_round_rect(cr.x + 6.0, cr.y + 106.0, 62.0, 16.0, 3.0);
+    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.stroke_round_rect(cr.x + 6.5, cr.y + 106.5, 61.0, 15.0, 3.0);
+    drawText(ctx, themes_.makeMonoFont(7.2f, true), badgeTxt, cr.x + 37.0, cr.y + 114.0, 58.0, rt.colors.dim, TextAlign::Center);
+    if (dawP && dawP->vstId != 0) {
+      drawText(ctx, themes_.makeMonoFont(6.6f, false), c.dawId, cr.x + 37.0, cr.y + 130.0, 64.0, 0xFF64748Bu, TextAlign::Center);
+    }
+
+    // Routes list on right of card body (up to 3 rows, clickable target reassignment, numeric MIN/MAX/DEPTH values!)
+    std::vector<ModRouteUi> routes;
+    for (const auto& rtItem : model_.modRoutes()) {
+      if (rtItem.source == c.sourceId) routes.push_back(rtItem);
+    }
+    const double rx0 = cr.x + 73.0;
+    const double rw = cr.w - 79.0;
+    if (routes.empty()) {
+      drawText(ctx, themes_.makeSansFont(9.0f, false), tr("Click + DEST to modulate a parameter", "Kliknij + CEL aby zmodulować parametr"),
+               rx0 + rw * 0.5, cr.y + 88.0, rw, rt.colors.dim, TextAlign::Center);
+    } else {
+      const double rowH = 44.0;
+      const size_t maxShow = std::min<size_t>(3, routes.size());
+      for (size_t ri = 0; ri < maxShow; ++ri) {
+        const auto& route = routes[ri];
+        const RectF rr{rx0, cr.y + 27.0 + ri * (rowH + 3.0), rw, rowH};
+        ctx.set_fill_style(col(0xFF0B0F17u));
+        ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 4.0);
+        ctx.set_stroke_style(col(0x28FFFFFFu));
+        ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 4.0);
+
+        const auto* pDef = model_.findParam(route.target);
+        const std::string tLbl = pDef ? pDef->label : route.target;
+
+        // Clickable target name pill -> switches target via grouped all-instruments dropdown!
+        const RectF tgtR{rr.x + 3.0, rr.y + 2.0, rr.w - 42.0, 15.0};
+        const bool tgtHov = (hoveredId_ == "rt.tgt." + route.id);
+        if (tgtHov) {
+          ctx.set_fill_style(col(0xFF1A2233u));
+          ctx.fill_round_rect(tgtR.x, tgtR.y, tgtR.w, tgtR.h, 2.5);
+        }
+        drawText(ctx, themes_.makeMonoFont(8.2f, true), tLbl, tgtR.x + 3.0, tgtR.cy(), tgtR.w - 14.0,
+                 tgtHov ? 0xFFFFFFFFu : 0xFFE2E8F0u, TextAlign::Left);
+        drawIcon(ctx, IconKind::ChevDown, tgtR.right() - 6.0, tgtR.cy(), 6.5, tgtHov ? c.accent : rt.colors.dim);
+        registerCustomHit(tgtR, "rt.tgt." + route.id, "Cel modulacji: " + tLbl,
+                          route.target + std::string(tr(" · Click to change target (synth / FX / mixer / other)", " · Kliknij aby zmienić cel (synth / FX / mixer / inne)")),
+                          [this, tgtR, rid = route.id, curTgt = route.target](double, double, int btn, Modifiers) {
+                            if (btn != 0) return;
+                            openGroupedModTargetDropdown(tgtR, curTgt, [this, rid](const std::string& picked) {
+                              model_.setModRouteTarget(rid, picked);
+                            });
+                          });
+
+        // Bipolar toggle & delete
+        const RectF bpR{rr.right() - 36.0, rr.y + 3.0, 16.0, 13.0};
+        drawAndRegisterActionButton(ctx, rt, bpR, "rt.bp." + route.id, "±", route.bipolar, 0xFF38BDF8u,
+                                    tr("Bipolar mode (±)", "Tryb Bipolar (±)"), "",
+                                    [this, route]() { model_.updateModRoute(route.id, route.min, route.max, route.depth, !route.bipolar); },
+                                    8.4f, true);
+        const RectF rmR{rr.right() - 18.0, rr.y + 3.0, 15.0, 13.0};
+        drawAndRegisterActionButton(ctx, rt, rmR, "rt.rm." + route.id, "×", false, 0xFFEF4444u,
+                                    tr("Remove route", "Usuń trasę"), "", [this, rid = route.id]() { model_.removeModRoute(rid); }, 8.8f, true);
+
+        // High-contrast MIN / MAX / DEPTH bars with live numeric % readouts!
+        auto drawRouteSlider = [&](const std::string& tag, double sx, double sw, double norm01, uint32_t barCol,
+                                   const std::string& sid, std::function<void(double)> onSet) {
+          const RectF sr{sx, rr.y + 19.0, sw, 22.0};
+          drawText(ctx, themes_.makeMonoFont(6.9f, true), tag, sr.cx(), sr.y + 4.5, sw, 0xFFCBD5E1u, TextAlign::Center);
+          const RectF trackR{sr.x + 2.0, sr.y + 12.0, sr.w - 4.0, 6.5};
+          ctx.set_fill_style(col(0xFF1E293Bu));
+          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w, trackR.h, 2.5);
+          ctx.set_fill_style(col(barCol));
+          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w * std::clamp(norm01, 0.0, 1.0), trackR.h, 2.5);
+          ctx.set_stroke_style(col(0x66FFFFFFu));
+          ctx.set_stroke_width(0.75);
+          ctx.stroke_round_rect(trackR.x + 0.5, trackR.y + 0.5, trackR.w - 1.0, trackR.h - 1.0, 2.5);
+
+          auto applyX = [trackR, onSet](double lx) {
+            onSet(std::clamp((lx - trackR.x) / std::max(1.0, trackR.w), 0.0, 1.0));
+          };
+          registerCustomHit(sr, sid, tag + " (" + tLbl + ")", tr("Drag horizontally", "Przeciągnij w poziomie"),
+                            [applyX](double lx, double, int btn, Modifiers) { if (btn == 0) applyX(lx); },
+                            [applyX](double lx, double) { applyX(lx); });
+        };
+
+        char minBuf[24]{}, maxBuf[24]{}, depBuf[24]{};
+        std::snprintf(minBuf, sizeof(minBuf), "MIN %d%%", static_cast<int>(std::llround(route.min * 100.0)));
+        std::snprintf(maxBuf, sizeof(maxBuf), "MAX %d%%", static_cast<int>(std::llround(route.max * 100.0)));
+        std::snprintf(depBuf, sizeof(depBuf), tr("DP %+d%%", "GŁ %+d%%"), static_cast<int>(std::llround(route.depth * 100.0)));
+
+        const double bw = (rr.w - 12.0) / 3.0;
+        drawRouteSlider(minBuf, rr.x + 4.0, bw, route.min, 0xFF38BDF8u, "rt.min." + route.id,
+                        [this, route](double v) { model_.updateModRoute(route.id, v, std::max(v, route.max), route.depth, route.bipolar); });
+        drawRouteSlider(maxBuf, rr.x + 6.0 + bw, bw, route.max, 0xFF22D3EEu, "rt.max." + route.id,
+                        [this, route](double v) { model_.updateModRoute(route.id, std::min(v, route.min), v, route.depth, route.bipolar); });
+        drawRouteSlider(depBuf, rr.x + 8.0 + 2.0 * bw, bw, route.depth * 0.5 + 0.5, 0xFFF59E0Bu, "rt.dep." + route.id,
+                        [this, route](double v) { model_.updateModRoute(route.id, route.min, route.max, v * 2.0 - 1.0, route.bipolar); });
+      }
+    }
+  }
+  ctx.restore();
+
+  // Horizontal Scrollbar (left-right — the ONLY scrollbar in the main UI!)
+  const RectF sbTrack{dr.x + 12.0, dr.bottom() - 12.0, dr.w - 24.0, 7.0};
+  ctx.set_fill_style(col(0xFF0A0D14u));
+  ctx.fill_round_rect(sbTrack.x, sbTrack.y, sbTrack.w, sbTrack.h, 3.5);
+  const double visFrac = (contentW > 1.0) ? std::clamp(vp.w / contentW, 0.15, 1.0) : 1.0;
+  const double thumbW = sbTrack.w * visFrac;
+  const double scrollFrac = (macroMaxScrollX_ > 0.5) ? (macroScrollX_ / macroMaxScrollX_) : 0.0;
+  const double thumbX = sbTrack.x + scrollFrac * (sbTrack.w - thumbW);
+  ctx.set_fill_style(col(macroMaxScrollX_ > 0.5 ? 0xFF38BDF8u : 0xFF334155u));
+  ctx.fill_round_rect(thumbX, sbTrack.y, thumbW, sbTrack.h, 3.5);
+
+  if (macroMaxScrollX_ > 0.5) {
+    auto applyScroll = [this, sbTrack, thumbW](double lx) {
+      double f = std::clamp((lx - sbTrack.x - thumbW * 0.5) / std::max(1.0, sbTrack.w - thumbW), 0.0, 1.0);
+      macroScrollX_ = f * macroMaxScrollX_;
+    };
+    registerCustomHit({sbTrack.x, sbTrack.y - 4.0, sbTrack.w, sbTrack.h + 8.0}, "macro.hscroll",
+                      "Przewijanie poziome kart Makr", tr("Drag left / right", "Przeciągnij w lewo / prawo"),
+                      [applyScroll](double lx, double, int btn, Modifiers) { if (btn == 0) applyScroll(lx); },
+                      [applyScroll](double lx, double) { applyScroll(lx); });
+  }
+}
+
+// ============================================================================
+// Foreground Overlays (Picker, Preset Browser, Settings, Dropdown, Rich PPM Editor)
+// ============================================================================
+
+void UiApp::renderOverlays(BLContext& ctx, const ResolvedTheme& rt) {
+  registeringOverlay_ = true;
+  if (overlay_ == OverlayKind::InstrumentPicker) renderInstrumentPickerOverlay(ctx, rt);
+  else if (overlay_ == OverlayKind::PresetBrowser) renderPresetBrowserOverlay(ctx, rt);
+  else if (overlay_ == OverlayKind::Settings) renderSettingsOverlay(ctx, rt);
+  else if (overlay_ == OverlayKind::Dropdown) renderDropdownOverlay(ctx, rt);
+  else if (overlay_ == OverlayKind::Xd7AlgPicker) renderXd7AlgPickerOverlay(ctx, rt);
+
+  if (contextMenuOpen_) renderContextMenuOverlay(ctx, rt);
+  registeringOverlay_ = false;
+}
+
+void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  const RectF pop{94.0, 38.0, 620.0, 326.0};
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
+  ctx.set_fill_style(col(0xFA10141Eu));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 8.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 8.0);
+  registerCustomHit(pop, "ov.picker.bg", "", "", [](double, double, int, Modifiers) {});
+
+  auto drawGroup = [&](const char* hdr, const char* cat, double startY) {
+    drawText(ctx, themes_.makeMonoFont(9.0f, true), hdr, pop.x + 14.0, startY + 9.0, 320.0, rt.colors.dim, TextAlign::Left);
+    int idx = 0;
+    const int cols = 2;
+    const double cw = (pop.w - 36.0) / cols;
+    const double ch = 33.0;
+    for (const auto& im : model_.instruments()) {
+      if (im.category != cat) continue;
+      int colI = idx % cols;
+      int rowI = idx / cols;
+      const RectF cr{pop.x + 12.0 + colI * (cw + 12.0), startY + 22.0 + rowI * (ch + 5.0), cw, ch};
+      const bool active = (im.id == model_.activeInstrumentId());
+      const bool hov = (hoveredId_ == "pick." + im.id);
+      const auto& chState = model_.channel(im.id);
+      const bool playing = isInstrumentPlayingNow(im.id);
+
+      ctx.set_fill_style(col(!chState.dspEnabled ? 0xFF0E1017u
+                                                 : (active ? ThemeEngine::withAlpha(im.accentColor, 44)
+                                                           : (hov ? 0xFF1D2332u : 0xFF151924u))));
+      ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 5.0);
+      ctx.set_stroke_style(col(!chState.dspEnabled ? 0x55EF4444u
+                                                   : (active ? im.accentColor : (hov ? ThemeEngine::withAlpha(im.accentColor, 160) : 0x26FFFFFFu))));
+      ctx.set_stroke_width(active ? 1.2 : 0.8);
+      ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 5.0);
+
+      // Live activity dot (green when playing, gray when DSP OFF, accent otherwise)
+      ctx.set_fill_style(col(!chState.dspEnabled ? 0xFF475569u : (playing ? 0xFF4ADE80u : im.accentColor)));
+      ctx.fill_circle(cr.x + 11.0, cr.cy(), playing ? 4.0 : 3.5);
+      drawText(ctx, themes_.makeSansFont(10.5f, true), im.name, cr.x + 21.0, cr.cy(), cr.w - 108.0,
+               !chState.dspEnabled ? 0xFF64748Bu : (active ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Left);
+      drawText(ctx, themes_.makeMonoFont(8.0f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
+               rt.colors.dim, TextAlign::Right);
+
+      // Quick Mute [🔊/🔇] & Full DSP Power [⏻] right inside each picker card!
+      const RectF mutR{cr.right() - 44.0, cr.cy() - 10.0, 19.0, 20.0};
+      drawIconButton(ctx, rt, mutR, chState.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
+                     false, hoveredId_ == "pick.mute." + im.id,
+                     0xFF0E4434u, !chState.dspEnabled ? 0xFF334155u : (chState.outputEnabled ? 0xFF34D399u : 0xFF64748Bu), 3.0f);
+
+      const RectF pwrR{cr.right() - 23.0, cr.cy() - 10.0, 19.0, 20.0};
+      drawIconButton(ctx, rt, pwrR, IconKind::Power, !chState.dspEnabled, hoveredId_ == "pick.pwr." + im.id,
+                     0xFF7F1D1Du, chState.dspEnabled ? 0xFF34D399u : 0xFFFCA5A5u, 3.0f);
+
+      registerCustomHit({cr.x, cr.y, cr.w - 48.0, cr.h}, "pick." + im.id,
+                        im.name + " (" + std::to_string(im.year) + ") · " + im.subtitle,
+                        chState.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
+                        [this, id = im.id](double, double, int btn, Modifiers) {
+                          if (btn == 0) {
+                            model_.setActiveInstrument(id);
+                            setTab(WorkspaceTab::Synth);
+                            setOverlay(OverlayKind::None);
+                          }
+                        });
+      registerCustomHit(mutR, "pick.mute." + im.id, im.name + (chState.outputEnabled ? " — Wycisz" : " — Odcisz"),
+                        tr("Mute / unmute channel audio output", "Wycisz / włącz wyjście audio kanału"),
+                        [this, id = im.id, en = chState.outputEnabled](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.setChannelOutput(id, !en);
+                        });
+      registerCustomHit(pwrR, "pick.pwr." + im.id, im.name + (chState.dspEnabled ? tr(" — Power Off DSP", " — Wyłącz DSP") : tr(" — Power On DSP", " — Włącz DSP")),
+                        tr("Fully disconnects module from DSP and frees audio buffers", "Całkowicie odłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
+                        [this, id = im.id, en = chState.dspEnabled](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.setChannelDspEnabled(id, !en);
+                        });
+      ++idx;
+    }
+  };
+
+  drawGroup(tr("SYNTHESIZERS (10) · MUTE / DSP POWER", "SYNTEZATORY (10) · MUTE / DSP POWER"), "synth", pop.y + 10.0);
+  drawGroup(tr("DRUM MACHINES (4)", "AUTOMATY PERKUSYJNE (4)"), "drum", pop.y + 220.0);
+}
+
+void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  const std::string& instId = model_.activeInstrumentId();
+  const auto& presets = model_.presetsFor(instId);
+  const int curIdx = model_.activePresetIndex(instId);
+
+  const RectF pop{200.0, 70.0, 424.0, 444.0};
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
+  ctx.set_fill_style(col(0xFA10141Eu));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 8.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 8.0);
+  registerCustomHit(pop, "ov.pb.bg", "", "", [](double, double, int, Modifiers) {});
+
+  // Row 1: Save Preset name input + Category cycle pill + ZAPISZ button
+  const RectF hdr{pop.x + 10.0, pop.y + 8.0, pop.w - 20.0, 26.0};
+  const double catW = 66.0;
+  const double saveW = 64.0;
+  const RectF inpR{hdr.x, hdr.y + 1.0, hdr.w - catW - saveW - 10.0, 24.0};
+  ctx.set_fill_style(col(0xFF090C12u));
+  ctx.fill_round_rect(inpR.x, inpR.y, inpR.w, inpR.h, 4.0);
+  ctx.set_stroke_style(col(savingPresetInputActive_ ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180)));
+  ctx.stroke_round_rect(inpR.x + 0.5, inpR.y + 0.5, inpR.w - 1.0, inpR.h - 1.0, 4.0);
+  const std::string disp = savePresetNameBuf_.empty()
+                               ? (savingPresetInputActive_ ? tr("Type name & Enter...", "Wpisz nazwę i Enter...") : tr("New preset (.vgpreset)...", "Nowy preset (.vgpreset)..."))
+                               : (savePresetNameBuf_ + (savingPresetInputActive_ ? "|" : ""));
+  drawText(ctx, themes_.makeMonoFont(9.2f, false), disp, inpR.x + 8.0, inpR.cy(), inpR.w - 16.0,
+           savePresetNameBuf_.empty() ? rt.colors.dim : 0xFFFFFFFFu, TextAlign::Left);
+  registerCustomHit(inpR, "pb.input", tr("New preset name", "Nazwa nowego presetu"), tr("Click, type name and press Enter", "Kliknij, wpisz nazwę i naciśnij Enter"),
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) { savingPresetInputActive_ = true; dirty_ = true; }
+                    });
+
+  // Category selector pill (cycles User / Bass / Lead / Pad / Keys / Pluck / Acid / Drums / FX)
+  static const char* kCategories[] = {"User", "Bass", "Lead", "Pad", "Keys", "Pluck", "Acid", "Drums", "FX"};
+  const RectF catR{inpR.right() + 5.0, hdr.y + 1.0, catW, 24.0};
+  drawAndRegisterActionButton(ctx, rt, catR, "pb.cat", savePresetCategory_, false, 0xFF38BDF8u,
+                              std::string(tr("Preset category: ", "Kategoria presetu: ")) + savePresetCategory_, tr("Click to change category when saving", "Kliknij aby zmienić kategorię przy zapisie"),
+                              [this]() {
+                                constexpr size_t N = sizeof(kCategories) / sizeof(kCategories[0]);
+                                size_t cur = 0;
+                                for (size_t i = 0; i < N; ++i) {
+                                  if (savePresetCategory_ == kCategories[i]) { cur = i; break; }
+                                }
+                                savePresetCategory_ = kCategories[(cur + 1) % N];
+                                dirty_ = true;
+                              }, 8.4f, true);
+
+  drawAndRegisterActionButton(ctx, rt, {catR.right() + 5.0, hdr.y + 1.0, saveW, 24.0}, "pb.savebtn", tr("SAVE", "ZAPISZ"), true,
+                              rt.colors.accent, tr("Save as .vgpreset", "Zapisz jako .vgpreset"), "",
+                              [this, instId]() {
+                                std::string nm = savePresetNameBuf_.empty()
+                                                     ? ("User Patch " + std::to_string(model_.presetsFor(instId).size() + 1))
+                                                     : savePresetNameBuf_;
+                                model_.saveUserPreset(instId, nm, savePresetCategory_);
+                                savePresetNameBuf_.clear();
+                                savingPresetInputActive_ = false;
+                              }, 8.8f, true);
+
+  // Row 2: Export .vgpreset | Import .vgpreset | Folder
+  const double row2Y = hdr.bottom() + 5.0;
+  const double btn3W = (hdr.w - 10.0) / 3.0;
+  drawAndRegisterActionButton(ctx, rt, {hdr.x, row2Y, btn3W, 21.0}, "pb.export", tr("EXPORT .vgpreset", "EKSPORT .vgpreset"), false,
+                              rt.colors.accent, tr("Export current preset to file", "Eksportuj bieżący preset do pliku"),
+                              tr("Save .vgpreset file anywhere on disk", "Zapisz plik .vgpreset w dowolnym folderze na dysku"),
+                              [this, instId]() { model_.exportCurrentPresetToFile(instId); }, 8.0f, true);
+  drawAndRegisterActionButton(ctx, rt, {hdr.x + btn3W + 5.0, row2Y, btn3W, 21.0}, "pb.import", tr("IMPORT .vgpreset", "IMPORT .vgpreset"), false,
+                              0xFF38BDF8u, tr("Import preset from .vgpreset file", "Importuj preset z pliku .vgpreset"),
+                              tr("Load an external .vgpreset file from disk and add to library", "Wczytaj zewnętrzny plik .vgpreset z dysku i zapisz w bibliotece"),
+                              [this, instId]() {
+                                if (model_.importPresetFromFile(instId)) setOverlay(OverlayKind::None);
+                              }, 8.0f, true);
+  drawAndRegisterActionButton(ctx, rt, {hdr.x + 2.0 * (btn3W + 5.0), row2Y, btn3W, 21.0}, "pb.folder", tr("OPEN FOLDER", "OTWÓRZ FOLDER"), false,
+                              0xFF64748Bu, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
+                              [this, instId]() {
+                                if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(instId);
+                              }, 8.0f, true);
+
+  // Build category-grouped visual row list (USER first, then factory categories in stable order!)
+  struct PbRow {
+    bool isHeader = false;
+    std::string headerTitle;
+    int presetIdx = -1;
+  };
+  std::vector<PbRow> rows;
+  std::vector<int> userIndices;
+  std::vector<std::string> catOrder;
+  std::map<std::string, std::vector<int>> catBuckets;
+  for (int i = 0; i < static_cast<int>(presets.size()); ++i) {
+    const auto& p = presets[static_cast<size_t>(i)];
+    if (p.isUser) {
+      userIndices.push_back(i);
+    } else {
+      std::string cat = p.category.empty() ? "Factory" : p.category;
+      if (!catBuckets.count(cat)) catOrder.push_back(cat);
+      catBuckets[cat].push_back(i);
+    }
+  }
+  if (!userIndices.empty()) {
+    rows.push_back({true, "USER (.vgpreset) · " + std::to_string(userIndices.size()), -1});
+    for (int idx : userIndices) rows.push_back({false, "", idx});
+  }
+  for (const auto& cat : catOrder) {
+    const auto& vec = catBuckets[cat];
+    rows.push_back({true, cat + " · " + std::to_string(vec.size()), -1});
+    for (int idx : vec) rows.push_back({false, "", idx});
+  }
+
+  // Scrollable list area + visible draggable vertical scrollbar
+  const RectF listR{pop.x + 10.0, row2Y + 27.0, pop.w - 20.0, pop.bottom() - (row2Y + 27.0) - 10.0};
+  const double rowH = 25.0;
+  const double contentH = rows.size() * rowH;
+  const double maxScroll = std::max(0.0, contentH - listR.h);
+  presetScrollY_ = std::clamp(presetScrollY_, 0.0, maxScroll);
+  const bool needSb = (maxScroll > 0.5);
+  const double sbW = needSb ? 10.0 : 0.0;
+  const double itemW = listR.w - (needSb ? (sbW + 4.0) : 0.0);
+
+  registerCustomHit(listR, "pb.list", "", "", [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                    [this, maxScroll](double, double dy) {
+                      presetScrollY_ = std::clamp(presetScrollY_ - dy * 42.0, 0.0, maxScroll);
+                    });
+
+  ctx.save();
+  ctx.clip_to_rect(BLRect(listR.x, listR.y, itemW + 2.0, listR.h));
+  for (size_t ri = 0; ri < rows.size(); ++ri) {
+    const RectF rr{listR.x, listR.y + ri * rowH - presetScrollY_, itemW, rowH - 2.0};
+    if (rr.bottom() < listR.y || rr.y > listR.bottom()) continue;
+    const auto& row = rows[ri];
+    if (row.isHeader) {
+      ctx.set_fill_style(col(0xFF0C101Au));
+      ctx.fill_round_rect(rr.x, rr.y + 2.0, rr.w, rr.h - 4.0, 3.0);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), row.headerTitle, rr.x + 8.0, rr.cy(), rr.w - 16.0,
+               ThemeEngine::withAlpha(rt.colors.accent, 220), TextAlign::Left);
+      continue;
+    }
+
+    const int i = row.presetIdx;
+    const auto& p = presets[static_cast<size_t>(i)];
+    const bool sel = (i == curIdx);
+    const bool hov = (hoveredId_ == "pb.item." + std::to_string(i));
+    ctx.set_fill_style(col(sel ? ThemeEngine::withAlpha(rt.colors.accent, 52) : (hov ? 0xFF1B2130u : 0xFF131722u)));
+    ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 3.5);
+
+    char num[24]{};
+    std::snprintf(num, sizeof(num), "%02d", i + 1);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), num, rr.x + 8.0, rr.cy(), 22.0,
+             sel ? rt.colors.accent : rt.colors.dim, TextAlign::Left);
+    drawText(ctx, themes_.makeSansFont(9.8f, sel), p.name, rr.x + 30.0, rr.cy(), rr.w - 94.0,
+             sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(8.0f, false), p.isUser ? "USER" : p.category,
+             rr.right() - (p.isUser ? 26.0 : 8.0), rr.cy(), 58.0,
+             p.isUser ? 0xFF38BDF8u : rt.colors.dim, TextAlign::Right);
+
+    registerCustomHit({rr.x, rr.y, rr.w - (p.isUser ? 22.0 : 0.0), rr.h}, "pb.item." + std::to_string(i),
+                      p.name, p.isUser ? tr("User preset (.vgpreset)", "Preset użytkownika (.vgpreset)") : (std::string(tr("Category: ", "Kategoria: ")) + p.category),
+                      [this, instId, i](double, double, int btn, Modifiers) {
+                        if (btn == 0) { model_.loadPreset(instId, i); setOverlay(OverlayKind::None); }
+                      });
+    if (p.isUser) {
+      const RectF delR{rr.right() - 20.0, rr.y + 3.0, 18.0, rr.h - 6.0};
+      drawIconButton(ctx, rt, delR, IconKind::Trash, false, hoveredId_ == "pb.del." + std::to_string(i), 0xFF7F1D1Du, 0xFFF87171u, 3.0f);
+      registerCustomHit(delR, "pb.del." + std::to_string(i), tr("Delete user preset", "Usuń preset użytkownika"), "",
+                        [this, instId, i](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.deleteUserPreset(instId, i);
+                        });
+    }
+  }
+  ctx.restore();
+
+  // Visible, draggable vertical scrollbar whenever preset list overflows!
+  if (needSb) {
+    const RectF sbTrack{listR.right() - sbW, listR.y, sbW, listR.h};
+    ctx.set_fill_style(col(0xFF0A0D14u));
+    ctx.fill_round_rect(sbTrack.x + 1.0, sbTrack.y, sbTrack.w - 2.0, sbTrack.h, 4.0);
+    const double visFrac = std::clamp(listR.h / std::max(1.0, contentH), 0.12, 1.0);
+    const double thumbH = std::max(24.0, sbTrack.h * visFrac);
+    const double frac = presetScrollY_ / maxScroll;
+    const double thumbY = sbTrack.y + frac * (sbTrack.h - thumbH);
+    ctx.set_fill_style(col(hoveredId_ == "pb.vscroll" || activeDragId_ == "pb.vscroll" ? rt.colors.accent : 0xFF475569u));
+    ctx.fill_round_rect(sbTrack.x + 1.5, thumbY, sbTrack.w - 3.0, thumbH, 3.5);
+
+    auto applySb = [this, sbTrack, thumbH, maxScroll](double ly) {
+      const double f = std::clamp((ly - sbTrack.y - thumbH * 0.5) / std::max(1.0, sbTrack.h - thumbH), 0.0, 1.0);
+      presetScrollY_ = f * maxScroll;
+    };
+    registerCustomHit({sbTrack.x - 2.0, sbTrack.y, sbTrack.w + 4.0, sbTrack.h}, "pb.vscroll",
+                      tr("Scroll preset list", "Przewijanie listy presetów"), tr("Drag up / down or use mouse wheel", "Przeciągnij w górę / w dół lub użyj kółka myszy"),
+                      [applySb](double, double ly, int btn, Modifiers) { if (btn == 0) applySb(ly); },
+                      [applySb](double, double ly) { applySb(ly); });
+  }
+}
+
+void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  const RectF pop{kDesignW - 418.0, 40.0, 408.0, 526.0};
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
+  ctx.set_fill_style(col(0xFA10141Eu));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 8.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 8.0);
+  registerCustomHit(pop, "ov.settings.bg", "", "", [](double, double, int, Modifiers) {});
+
+  double y = pop.y + 12.0;
+  const double lx = pop.x + 14.0;
+  const double lw = pop.w - 28.0;
+
+  // Crisp close [X] button (always visible in Settings & Changelog view)
+  {
+    const RectF closeR{pop.right() - 32.0, pop.y + 8.0, 22.0, 20.0};
+    drawIconButton(ctx, rt, closeR, IconKind::Close, false, hoveredId_ == "set.close", 0xFF334155u, 0xFFE2E8F0u, 4.0f);
+    registerCustomHit(closeR, "set.close", tr("Close Settings", "Zamknij Ustawienia"), "Esc",
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setOverlay(OverlayKind::None);
+                      });
+  }
+
+  // Optional calm monochrome changelog sub-view inside Settings (non-ostentatious)
+  if (settingsChangelogOpen_) {
+    drawText(ctx, themes_.makeMonoFont(8.8f, true),
+             tr("VERSION HISTORY · VIBEVOLT", "HISTORIA WERSJI · VIBEVOLT"),
+             lx, y + 6.0, lw - 114.0, rt.colors.dim, TextAlign::Left);
+    drawAndRegisterActionButton(ctx, rt, {pop.right() - 114.0, pop.y + 8.5, 76.0, 19.0}, "set.chlog.back",
+                                tr("< BACK", "< POWRÓT"), false,
+                                0xFF64748Bu, tr("Back to Settings", "Wróć do ustawień"), "",
+                                [this]() { settingsChangelogOpen_ = false; dirty_ = true; }, 8.0f, true);
+    double cy = pop.y + 38.0;
+
+    struct ReleaseNote {
+      const char* ver;
+      const char* titleEn;
+      const char* titlePl;
+      const char* l1En;
+      const char* l1Pl;
+      const char* l2En;
+      const char* l2Pl;
+      const char* l3En;
+      const char* l3Pl;
+    };
+    static constexpr ReleaseNote kReleases[] = {
+        {"v33",
+         "ENG/PL i18n, Persistent userconfig & Public Rebrand",
+         "Język ENG/PL, userconfig & Publiczny Rebrand",
+         "• Persistent userconfig.json + ENG/PL language switcher (defaults to ENG).",
+         "• Plik userconfig.json + wybór języka ENG/PL (domyślny start: ENG).",
+         "• Brand-free instrument, FX Rack & preset names + clean open-source codebase.",
+         "• Własne nazwy 14 instrumentów, 32 FX Rack, presetów i czysty kod publiczny.",
+         "• Bilingual EN/PL README & DevDoc + versioned GitHub build artifacts (v33).",
+         "• Dwujęzyczne README i DevDoc (EN/PL) + wersjonowane artefakty GitHub (v33)."},
+        {"v32",
+         "Hex Drum EXTENDED: BASIC Column, [X] Close & B20 Cymbals",
+         "Hex Drum EXTENDED: Sekcja BASIC, [X] Close & Talerze B20",
+         "• EXTENDED view: full BASIC knob column + top-right [X] / Esc close.",
+         "• Widok EXTENDED: pełna kolumna gałek BASIC + przycisk [X] / Esc.",
+         "• 24-mode B20 Bronze / China / 6-Osc XOR cymbal engine (21 kHz range).",
+         "• 24-modalny silnik talerzy B20 Bronze / China / 6-Osc XOR (pasmo 21 kHz).",
+         "• Studio-tuned all 10 pad templates (Ride, Crash, China, Splash, OH, Clap).",
+         "• Doszlifowano wszystkie 10 szablonów padów (Ride, Crash, China, Splash, OH, Clap)."},
+        {"v31",
+         "Hex Drum 16 Pads + EXTENDED, LM-V & MIDI 1:1",
+         "Hex Drum 16 Padów + EXTENDED, LM-V & MIDI 1:1",
+         "• Up to 16 dynamic pads (+ clone/templates), MIDI Learn & 6-block EXTENDED.",
+         "• Do 16 dynamicznych padów (+ klon/szablony), MIDI Learn i 6-blokowy EXTENDED.",
+         "• Acoustic EPROM drum models, AM6070 ZOH, CEM3320 & 1:1 MIDI on 4 drums.",
+         "• Modele akustyczne EPROM, AM6070 ZOH, CEM3320 i MIDI 1:1 na 4 perkusjach.",
+         nullptr, nullptr},
+        {"v30",
+         "Velocity/MW Bypass, All-Channel Bitcrusher & Clean Presets",
+         "Bypass Velocity, Bitcrusher (All Ch.) & Czyste Presety",
+         "• VELOCITY/MOD WHEEL OFF cleanly bypasses MIDI response; 14-ch Bitcrusher.",
+         "• VELOCITY/MOD WHEEL OFF blokuje reakcję na MIDI; Bitcrusher na 14 kanałach.",
+         "• Full parameter and patchbay cable reset on preset load (zero bleed).",
+         "• Pełny reset parametrów i kabli patchbay przy zmianie presetu.",
+         nullptr, nullptr},
+        {"v29",
+         "Zero-Cooldown, 2x OS Drive + Bitcrusher & Step TIE/REST",
+         "Zero-Cooldown, Drive 2× OS + Bitcrusher & TIE/REST",
+         "• Zero cooldown (DBLCLK + sample-accurate MIDI) & mono sequencer TIE/REST.",
+         "• Brak cooldownu (DBLCLK + sample-accurate MIDI), sekwencer TIE/REST.",
+         "• Drive circuits (1N914 hard clip, dual SVF), Boost +24dB & Bitcrusher.",
+         "• Układy Drive (1N914, podwójny SVF), Boost +24dB i Bitcrusher.",
+         nullptr, nullptr},
+        {"v28",
+         "UI Parity + Physical DSP Power-Off",
+         "Parytetowość UI + Fizyczny DSP Power-Off",
+         "• Physical DSP Power-Off (0% CPU), active instrument pills & 1:1 faders.",
+         "• Fizyczny DSP Power-Off (0% CPU), pigułki aktywnych instrumentów, suwaki 1:1.",
+         "• RND/±ST/±OCT/REC sequencer tools, preset scroll & .vgpreset Export/Import.",
+         "• RND/±ST/±OCT/REC w sekwencerze, scroll presetów i Eksport/Import .vgpreset.",
+         nullptr, nullptr},
+        {"v27",
+         "Native C++20 + Blend2D UI & DSP Engine",
+         "Natywny UI C++20 + Blend2D & Silnik DSP",
+         "• Zero WebView2/QuickJS — 14 C++20 instruments + 60 FPS Blend2D renderer.",
+         "• Usunięto WebView2/QuickJS — 14 instrumentów C++20 + renderer Blend2D 60 FPS.",
+         "• Compact 1200×680 layout, Themes A/B, 1:1 scaling, 0.1–2.0% RT CPU.",
+         "• Kompaktowy układ 1200×680, motywy A/B, skalowanie 1:1, 0.1–2.0% RT CPU.",
+         nullptr, nullptr},
+    };
+
+    for (const auto& rn : kReleases) {
+      const double ch = rn.l3En ? 60.0 : 48.0;
+      if (cy + ch > pop.bottom() - 28.0) break;
+      const RectF card{lx, cy, lw, ch};
+      const bool isCur = (std::string(rn.ver) == "v33");
+      ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
+      ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
+      ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
+                                     : ThemeEngine::withAlpha(rt.colors.border, 100)));
+      ctx.stroke_round_rect(card.x + 0.5, card.y + 0.5, card.w - 1.0, card.h - 1.0, 5.0);
+
+      drawText(ctx, themes_.makeMonoFont(8.8f, true), rn.ver, card.x + 10.0, card.y + 11.0, 32.0,
+               isCur ? rt.colors.accent : rt.colors.dim, TextAlign::Left);
+      drawText(ctx, themes_.makeSansFont(8.6f, true), tr(rn.titleEn, rn.titlePl), card.x + 42.0, card.y + 11.0, card.w - 52.0,
+               isCur ? 0xFFE2E8F0u : rt.colors.text, TextAlign::Left);
+      drawText(ctx, themes_.makeSansFont(7.6f, false), tr(rn.l1En, rn.l1Pl), card.x + 10.0, card.y + 25.0, card.w - 20.0,
+               rt.colors.dim, TextAlign::Left);
+      drawText(ctx, themes_.makeSansFont(7.6f, false), tr(rn.l2En, rn.l2Pl), card.x + 10.0, card.y + 38.0, card.w - 20.0,
+               rt.colors.dim, TextAlign::Left);
+      if (rn.l3En) {
+        drawText(ctx, themes_.makeSansFont(7.6f, false), tr(rn.l3En, rn.l3Pl), card.x + 10.0, card.y + 51.0, card.w - 20.0,
+                 rt.colors.dim, TextAlign::Left);
+      }
+      cy += ch + 5.0;
+    }
+
+    const double fy = pop.bottom() - 22.0;
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v33 · VST3 64-bit · Zero WebView2 / QuickJS",
+             pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
+    return;
+  }
+
+  const double halfW = (lw - 6.0) * 0.5;
+
+  // Section 0: Language (ENG default | PL, persisted in userconfig.json)
+  drawText(ctx, themes_.makeMonoFont(8.8f, true),
+           tr("LANGUAGE (PERSISTENT USERCONFIG)", "JĘZYK INTERFEJSU (ZAPISYWANY W USERCONFIG)"),
+           lx, y + 6.0, lw - 30.0, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.lang.en", "ENGLISH (DEFAULT)",
+                              language() == Language::En, rt.colors.accent,
+                              tr("English interface", "Interfejs angielski"),
+                              tr("Saved to userconfig.json", "Zapisywane w userconfig.json"),
+                              [this]() { setLanguage(Language::En, true); }, 9.0f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.lang.pl", "POLSKI (PL)",
+                              language() == Language::Pl, rt.colors.accent,
+                              tr("Polish interface", "Interfejs polski"),
+                              tr("Saved to userconfig.json", "Zapisywane w userconfig.json"),
+                              [this]() { setLanguage(Language::Pl, true); }, 9.0f, true);
+  y += 32.0;
+
+  // Section 1: Layout Theme (A Tonal Matte / B Dual-Deck Ring)
+  drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("INTERFACE THEME", "MOTYW INTERFEJSU"),
+           lx, y + 6.0, lw - 30.0, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  for (const auto& lay : themes_.layouts()) {
+    const RectF cr{lx, y, lw, 42.0};
+    const bool active = (themes_.activeLayoutId() == lay.id);
+    const bool hov = (hoveredId_ == "set.lay." + lay.id);
+    const std::string layName = trDyn(lay.name);
+    const std::string layDesc = trDyn(lay.description);
+    ctx.set_fill_style(col(active ? ThemeEngine::withAlpha(rt.colors.accent, 44) : (hov ? 0xFF1C2230u : 0xFF141822u)));
+    ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 5.0);
+    ctx.set_stroke_style(col(active ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 5.0);
+    drawText(ctx, themes_.makeSansFont(10.5f, true), layName, cr.x + 10.0, cr.y + 13.0, cr.w - 20.0,
+             active ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+    drawText(ctx, themes_.makeSansFont(8.6f, false), layDesc, cr.x + 10.0, cr.y + 29.0, cr.w - 20.0,
+             rt.colors.dim, TextAlign::Left);
+    registerCustomHit(cr, "set.lay." + lay.id, layName, layDesc,
+                      [this, id = lay.id](double, double, int btn, Modifiers) {
+                        if (btn == 0) { themes_.setActiveLayout(id); persistUserConfig(); dirty_ = true; }
+                      });
+    y += 47.0;
+  }
+
+  // Section 2: Modular User Theme Packs (Documents/VibeVolt/themes/packs/)
+  y += 4.0;
+  drawText(ctx, themes_.makeMonoFont(8.8f, true),
+           tr("CUSTOM THEME PACKS (themes/packs/)", "WŁASNE FOLDERY THEME (themes/packs/)"),
+           lx, y + 6.0, lw - 90.0, rt.colors.dim, TextAlign::Left);
+  drawAndRegisterActionButton(ctx, rt, {lx + lw - 86.0, y - 2.0, 86.0, 18.0}, "set.reloadpacks",
+                              tr("REFRESH", "ODŚWIEŻ"), false,
+                              rt.colors.accent, tr("Reload themes from disk", "Odśwież motywy z dysku"),
+                              tr("Rescan Documents/VibeVolt/themes/packs/", "Ponownie skanuj Documents/VibeVolt/themes/packs/"),
+                              [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 8.2f, true);
+  y += 20.0;
+  double px = lx;
+  drawAndRegisterActionButton(ctx, rt, {px, y, 82.0, 22.0}, "set.pack.def", tr("DEFAULT", "DOMYŚLNY"),
+                              themes_.activePackId().empty(), rt.colors.accent, tr("Default palette", "Domyślna paleta"), "",
+                              [this]() { themes_.setActivePack(""); persistUserConfig(); dirty_ = true; }, 8.6f, true);
+  px += 87.0;
+  for (const auto& pk : themes_.userPacks()) {
+    const double pw = std::min(126.0, std::max(72.0, pk.name.size() * 7.0 + 16.0));
+    if (px + pw > lx + lw) break;
+    drawAndRegisterActionButton(ctx, rt, {px, y, pw, 22.0}, "set.pack." + pk.id, pk.name,
+                                themes_.activePackId() == pk.id, rt.colors.accent,
+                                pk.name + (pk.author.empty() ? "" : " · " + pk.author),
+                                std::string(tr("Theme folder: themes/packs/", "Folder motywu: themes/packs/")) + pk.id,
+                                [this, id = pk.id]() { themes_.setActivePack(id); persistUserConfig(); dirty_ = true; }, 8.6f, false);
+    px += pw + 5.0;
+  }
+  y += 32.0;
+
+  // Section 3: Font Mode (DEFAULT | SYSTEM UI)
+  drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("FONT MODE", "TRYB CZCIONKI"), lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.font.def", "DEFAULT (Space Grotesk)",
+                              themes_.fontMode() == FontMode::Default, rt.colors.accent, tr("Studio fonts", "Czcionki studyjne"),
+                              "Space Grotesk + JetBrains Mono",
+                              [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 9.0f);
+  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.font.sys", "SYSTEM UI",
+                              themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
+                              "Segoe UI / Consolas",
+                              [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 9.0f);
+  y += 34.0;
+
+  // Section 4: Instrument Selector Position
+  drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("INSTRUMENT SELECTOR", "SELEKTOR INSTRUMENTÓW"),
+           lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.sel.top", tr("TOP DROPDOWN", "LISTA Z GÓRY"),
+                              themes_.sidebarMode() == SidebarMode::TopRetractable, rt.colors.accent,
+                              tr("Retractable selector in the top bar", "Rozwijany wybierak w górnym pasku"), "",
+                              [this]() { themes_.setSidebarMode(SidebarMode::TopRetractable); persistUserConfig(); dirty_ = true; }, 9.0f);
+  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.sel.side", tr("SIDE PANEL", "PANEL BOCZNY"),
+                              themes_.sidebarMode() == SidebarMode::SidePanel, rt.colors.accent,
+                              tr("Pinned left bar with all 14 instruments", "Stały lewy pasek 14 instrumentów"), "",
+                              [this]() { themes_.setSidebarMode(SidebarMode::SidePanel); persistUserConfig(); dirty_ = true; }, 9.0f);
+  y += 34.0;
+
+  // Section 5: Fixed Aspect Ratio Window Scale 1:1
+  drawText(ctx, themes_.makeMonoFont(8.8f, true),
+           tr("WINDOW SCALE 1:1 (LOCKED ASPECT)", "SKALOWANIE OKNA 1:1 (STAŁA PROPORCJA)"),
+           lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  const float scales[5] = {0.75f, 0.85f, 1.0f, 1.25f, 1.50f};
+  const char* sLabels[5] = {"75%", "85%", "100%", "125%", "150%"};
+  const double sw = (lw - 16.0) / 5.0;
+  for (int i = 0; i < 5; ++i) {
+    const bool act = std::abs(themes_.uiScale() - scales[i]) < 0.03f;
+    drawAndRegisterActionButton(ctx, rt, {lx + i * (sw + 4.0), y, sw, 24.0}, std::string("set.sc.") + sLabels[i],
+                                sLabels[i], act, rt.colors.accent, std::string(tr("Scale ", "Skala ")) + sLabels[i],
+                                std::to_string(static_cast<int>(kDesignW * scales[i])) + "×" + std::to_string(static_cast<int>(kDesignH * scales[i])),
+                                [this, sc = scales[i]]() { applyScalePreset(sc); }, 9.2f, true);
+  }
+  y += 34.0;
+
+  // Section 6: REAL ENV (-15..55°C, 5..98% RH) + Quick Folders
+  drawText(ctx, themes_.makeMonoFont(8.8f, true),
+           tr("CIRCUIT SIMULATION (REAL ENV) & FOLDERS", "SYMULACJA OBWODÓW (REAL ENV) & FOLDERY"),
+           lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
+  y += 18.0;
+  const auto& env = model_.envImpact();
+  drawAndRegisterActionButton(ctx, rt, {lx, y, 118.0, 24.0}, "set.env.on",
+                              env.enabled ? "REAL ENV: ON" : "REAL ENV: OFF", env.enabled, 0xFF22C55Eu,
+                              tr("Analog circuit thermal drift", "Dryf termiczny obwodów"),
+                              tr("Affects analog VCO tuning and filter response", "Wpływa na strojenie VCO i filtrów analogowych"),
+                              [this, env]() { model_.setEnvImpact(!env.enabled, env.tempC, env.humidityPct); }, 8.8f, true);
+
+  char tBuf[24]{}, hBuf[24]{};
+  std::snprintf(tBuf, sizeof(tBuf), "%.0f°C", env.tempC);
+  std::snprintf(hBuf, sizeof(hBuf), "%.0f%% RH", env.humidityPct);
+  const RectF trR{lx + 126.0, y + 2.0, 116.0, 20.0};
+  const RectF hr{lx + 252.0, y + 2.0, 126.0, 20.0};
+  FaderDrawSpec tf{trR, (env.tempC + 15.0) / 70.0, false, "", "", 0xFFF59E0Bu, hoveredId_ == "set.env.t", false, false, false, false};
+  FaderDrawSpec hf{hr, (env.humidityPct - 5.0) / 93.0, false, "", "", 0xFF38BDF8u, hoveredId_ == "set.env.h", false, false, false, false};
+  drawFader(ctx, themes_, rt, tf);
+  drawFader(ctx, themes_, rt, hf);
+  drawText(ctx, themes_.makeMonoFont(8.2f, true), tBuf, trR.cx(), y + 27.0, trR.w, rt.colors.text, TextAlign::Center);
+  drawText(ctx, themes_.makeMonoFont(8.2f, true), hBuf, hr.cx(), y + 27.0, hr.w, rt.colors.text, TextAlign::Center);
+
+  auto setTemp = [this, trR](double mx) {
+    double n = std::clamp((mx - trR.x) / std::max(1.0, trR.w), 0.0, 1.0);
+    model_.setEnvImpact(model_.envImpact().enabled, -15.0 + n * 70.0, model_.envImpact().humidityPct);
+  };
+  auto setHum = [this, hr](double mx) {
+    double n = std::clamp((mx - hr.x) / std::max(1.0, hr.w), 0.0, 1.0);
+    model_.setEnvImpact(model_.envImpact().enabled, model_.envImpact().tempC, 5.0 + n * 93.0);
+  };
+  registerCustomHit(trR, "set.env.t", tr("Ambient temperature", "Temperatura otoczenia"), "-15°C – 55°C",
+                    [setTemp](double mx, double, int b, Modifiers) { if (b == 0) setTemp(mx); },
+                    [setTemp](double mx, double) { setTemp(mx); });
+  registerCustomHit(hr, "set.env.h", tr("Relative humidity", "Wilgotność powietrza"), "5% – 98% RH",
+                    [setHum](double mx, double, int b, Modifiers) { if (b == 0) setHum(mx); },
+                    [setHum](double mx, double) { setHum(mx); });
+
+  y += 42.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.dir.presets", tr("OPEN PRESETS", "OTWÓRZ PRESETY"), false,
+                              rt.colors.accent, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
+                              [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(model_.activeInstrumentId()); }, 8.8f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.dir.themes", tr("OPEN THEMES", "OTWÓRZ MOTYWY"), false,
+                              rt.colors.accent, tr("User themes folder", "Folder motywów użytkownika"), "Documents/VibeVolt/themes/",
+                              [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openThemesFolder(); }, 8.8f, true);
+
+  // Quiet, non-ostentatious version footer at bottom of Settings card
+  const double fy = pop.bottom() - 28.0;
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
+  ctx.set_stroke_width(1.0);
+  ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v33 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+           ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
+  const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
+  const bool verHov = (hoveredId_ == "set.ver.hist");
+  ctx.set_fill_style(col(verHov ? 0xFF1A202Eu : 0x00000000u));
+  ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
+  ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v33 · CHANGES", "v33 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+           verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v33", "Wersja VibeVolt v33"),
+                    tr("Click to view version history (v27–v33)", "Kliknij aby zobaczyć skróconą historię zmian (v27–v33)"),
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
+                    });
+}
+
+void UiApp::renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  if (dropdownOptions_.empty()) return;
+  const double rowH = 23.0;
+  const double popW = std::clamp(std::max(216.0, dropdownAnchor_.w), 216.0, 320.0);
+  const double contentH = dropdownOptions_.size() * rowH;
+  const double popH = std::min(320.0, contentH + 8.0);
+  double px = std::clamp(dropdownAnchor_.x, 6.0, kDesignW - popW - 6.0);
+  double py = dropdownAnchor_.bottom() + 3.0;
+  if (py + popH > kDesignH - 6.0) py = std::max(6.0, dropdownAnchor_.y - popH - 3.0);
+
+  const RectF pop{px, py, popW, popH};
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(pop.x + 2.0, pop.y + 4.0, pop.w, pop.h, 6.0);
+  ctx.set_fill_style(col(0xFA111622u));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 6.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 6.0);
+
+  const double listH = popH - 8.0;
+  const double maxScroll = std::max(0.0, contentH - listH);
+  dropdownScrollY_ = std::clamp(dropdownScrollY_, 0.0, maxScroll);
+  const bool needSb = (maxScroll > 0.5);
+  const double sbW = needSb ? 10.0 : 0.0;
+  const double itemW = pop.w - 8.0 - (needSb ? (sbW + 3.0) : 0.0);
+
+  registerCustomHit(pop, "ov.dd.bg", "", "", [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                    [this, maxScroll](double, double dy) { dropdownScrollY_ = std::clamp(dropdownScrollY_ - dy * 42.0, 0.0, maxScroll); });
+
+  ctx.save();
+  ctx.clip_to_rect(BLRect(pop.x + 3.0, pop.y + 4.0, itemW + 2.0, listH));
+  for (size_t i = 0; i < dropdownOptions_.size(); ++i) {
+    const auto& opt = dropdownOptions_[i];
+    const RectF rr{pop.x + 4.0, pop.y + 4.0 + i * rowH - dropdownScrollY_, itemW, rowH - 1.0};
+    if (rr.bottom() < pop.y || rr.y > pop.bottom()) continue;
+    if (opt.isHeader) {
+      ctx.set_fill_style(col(0xFF0A0D16u));
+      ctx.fill_round_rect(rr.x, rr.y + 2.0, rr.w, rr.h - 4.0, 2.5);
+      drawText(ctx, themes_.makeMonoFont(7.6f, true), opt.label, rr.x + 7.0, rr.cy(), rr.w - 14.0,
+               ThemeEngine::withAlpha(rt.colors.accent, 225), TextAlign::Left);
+      continue;
+    }
+    const bool sel = (opt.value == dropdownSelected_);
+    const bool hov = (hoveredId_ == "ov.dd." + std::to_string(i));
+    if (sel || hov) {
+      ctx.set_fill_style(col(sel ? ThemeEngine::withAlpha(rt.colors.accent, 55) : 0xFF1F2636u));
+      ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 3.0);
+    }
+    drawText(ctx, themes_.makeSansFont(9.5f, sel), opt.label, rr.x + 8.0, rr.cy(), rr.w - 16.0,
+             sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+    registerCustomHit(rr, "ov.dd." + std::to_string(i), opt.label, opt.note,
+                      [this, val = opt.value](double, double, int btn, Modifiers) {
+                        if (btn != 0) return;
+                        auto cb = dropdownCallback_;
+                        overlay_ = OverlayKind::None;
+                        if (cb) cb(val);
+                      });
+  }
+  ctx.restore();
+
+  // Visible, draggable vertical scrollbar whenever dropdown list overflows!
+  if (needSb) {
+    const RectF sbTrack{pop.right() - sbW - 4.0, pop.y + 4.0, sbW, listH};
+    ctx.set_fill_style(col(0xFF0A0D14u));
+    ctx.fill_round_rect(sbTrack.x + 1.0, sbTrack.y, sbTrack.w - 2.0, sbTrack.h, 4.0);
+    const double visFrac = std::clamp(listH / std::max(1.0, contentH), 0.12, 1.0);
+    const double thumbH = std::max(22.0, sbTrack.h * visFrac);
+    const double thumbY = sbTrack.y + (dropdownScrollY_ / maxScroll) * (sbTrack.h - thumbH);
+    ctx.set_fill_style(col(hoveredId_ == "ov.dd.vscroll" || activeDragId_ == "ov.dd.vscroll" ? rt.colors.accent : 0xFF475569u));
+    ctx.fill_round_rect(sbTrack.x + 1.5, thumbY, sbTrack.w - 3.0, thumbH, 3.5);
+
+    auto applySb = [this, sbTrack, thumbH, maxScroll](double ly) {
+      const double f = std::clamp((ly - sbTrack.y - thumbH * 0.5) / std::max(1.0, sbTrack.h - thumbH), 0.0, 1.0);
+      dropdownScrollY_ = f * maxScroll;
+    };
+    registerCustomHit({sbTrack.x - 2.0, sbTrack.y, sbTrack.w + 4.0, sbTrack.h}, "ov.dd.vscroll",
+                      "Przewijanie listy", tr("Drag up / down or use mouse wheel", "Przeciągnij w górę / w dół lub użyj kółka myszy"),
+                      [applySb](double, double ly, int btn, Modifiers) { if (btn == 0) applySb(ly); },
+                      [applySb](double, double ly) { applySb(ly); });
+  }
+}
+
+void UiApp::renderContextMenuOverlay(BLContext& ctx, const ResolvedTheme& rt) {
+  const auto* p = model_.findParam(contextMenuCanonical_);
+  const std::string title = p ? p->label : contextMenuCanonical_;
+
+  std::vector<ModRouteUi> paramRoutes;
+  for (const auto& r : model_.modRoutes()) {
+    if (r.target == contextMenuCanonical_) paramRoutes.push_back(r);
+  }
+  const size_t showRoutes = std::min<size_t>(4, paramRoutes.size());
+
+  const double popW = 248.0;
+  const double popH = 148.0 + (showRoutes > 0 ? (18.0 + showRoutes * 26.0) : 0.0);
+  const double px = std::clamp(contextMenuX_, 6.0, kDesignW - popW - 6.0);
+  const double py = std::clamp(contextMenuY_, 6.0, kDesignH - popH - 6.0);
+  const RectF pop{px, py, popW, popH};
+
+  ctx.set_fill_style(col(0x99000000u));
+  ctx.fill_round_rect(pop.x + 2.0, pop.y + 4.0, pop.w, pop.h, 7.0);
+  ctx.set_fill_style(col(0xFA0E121Cu));
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 7.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 205)));
+  ctx.set_stroke_width(1.2);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 7.0);
+  registerCustomHit(pop, "ctx.bg", "", "", [](double, double, int, Modifiers) {});
+
+  double y = pop.y + 8.0;
+  const double lx = pop.x + 10.0;
+  const double lw = pop.w - 20.0;
+
+  // Header: Param label + DAW canonical ID / VST3 ID badge
+  drawText(ctx, themes_.makeSansFont(10.0f, true), title, lx, y + 6.0, lw - 20.0, rt.colors.accent, TextAlign::Left);
+  drawIconButton(ctx, rt, {pop.right() - 24.0, pop.y + 6.0, 18.0, 16.0}, IconKind::Close, false,
+                 hoveredId_ == "ctx.close", 0xFF334155u, rt.colors.dim, 3.0f);
+  registerCustomHit({pop.right() - 24.0, pop.y + 6.0, 18.0, 16.0}, "ctx.close", tr("Close", "Zamknij"), "Esc",
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) { contextMenuOpen_ = false; contextInputActive_ = false; }
+                    });
+  y += 16.0;
+
+  std::string dawBadge = "DAW: " + contextMenuCanonical_;
+  if (p && p->vstId != 0) dawBadge += " · #" + std::to_string(p->vstId);
+  drawText(ctx, themes_.makeMonoFont(7.2f, false), dawBadge, lx, y + 4.0, lw, 0xFF64748Bu, TextAlign::Left);
+  y += 14.0;
+
+  // Row 1: Editable exact numeric value input box + [OK]
+  const RectF inpR{lx, y, lw - 42.0, 24.0};
+  ctx.set_fill_style(col(0xFF070A10u));
+  ctx.fill_round_rect(inpR.x, inpR.y, inpR.w, inpR.h, 4.0);
+  ctx.set_stroke_style(col(contextInputActive_ ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 185)));
+  ctx.stroke_round_rect(inpR.x + 0.5, inpR.y + 0.5, inpR.w - 1.0, inpR.h - 1.0, 4.0);
+  const std::string dispVal = contextInputBuf_ + (contextInputActive_ ? "|" : "");
+  drawText(ctx, themes_.makeMonoFont(9.8f, true), dispVal, inpR.x + 8.0, inpR.cy(), inpR.w - 16.0,
+           contextInputActive_ ? 0xFFFFFFFFu : 0xFFE2E8F0u, TextAlign::Left);
+  registerCustomHit(inpR, "ctx.val.inp", tr("Enter exact value", "Wpisz dokładną wartość"), tr("Click, enter a number (or %) and press Enter", "Kliknij, wpisz liczbę (lub %) i naciśnij Enter"),
+                    [this](double, double, int btn, Modifiers) {
+                      if (btn == 0) { contextInputActive_ = true; dirty_ = true; }
+                    });
+  drawAndRegisterActionButton(ctx, rt, {inpR.right() + 4.0, y, 38.0, 24.0}, "ctx.val.ok", "OK", true,
+                              rt.colors.accent, tr("Apply value", "Zastosuj wartość"), "",
+                              [this]() { commitContextValueInput(); contextMenuOpen_ = false; }, 8.6f, true);
+  y += 30.0;
+
+  // Row 2: [LOSUJ] [RESET] [MATRIX]
+  const double bw3 = (lw - 8.0) / 3.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, bw3, 22.0}, "ctx.rnd", tr("RAND", "LOSUJ"), false, 0xFFF59E0Bu,
+                              tr("Randomize parameter value", "Losuj wartość parametru"), tr("Shortcut: MMB or press R while dragging", "Skrót: ŚPM lub klawisz R podczas przeciągania"),
+                              [this]() {
+                                model_.randomizeCanonical(contextMenuCanonical_);
+                                openParamContextMenu(contextMenuX_, contextMenuY_, contextMenuCanonical_);
+                              }, 8.4f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + bw3 + 4.0, y, bw3, 22.0}, "ctx.rst", "RESET", false, 0xFF64748Bu,
+                              tr("Reset to default value", "Przywróć wartość domyślną"), tr("Shortcut: LMB Double-Click", "Skrót: Dwuklik LPM"),
+                              [this]() {
+                                model_.resetParamToDefault(contextMenuCanonical_);
+                                contextMenuOpen_ = false;
+                                contextInputActive_ = false;
+                              }, 8.4f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + 2.0 * (bw3 + 4.0), y, bw3, 22.0}, "ctx.mat", "MATRIX", false, 0xFF38BDF8u,
+                              tr("Open MACROS drawer", "Otwórz panel MACROS"), tr("Show modulation matrix and macros", "Pokaż matrycę modulacji i makra"),
+                              [this]() { contextMenuOpen_ = false; contextInputActive_ = false; macroDrawerOpen_ = true; },
+                              8.4f, true);
+  y += 28.0;
+
+  // Row 3: Quick modulation bindings [+ MW] [+ VEL] [+ MAKRO]
+  drawText(ctx, themes_.makeMonoFont(7.4f, true), "SZYBKIE PRZYPISANIE MODULACJI", lx, y + 4.0, lw, rt.colors.dim, TextAlign::Left);
+  y += 12.0;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, bw3, 22.0}, "ctx.mw", "+ MW", false, 0xFF38BDF8u,
+                              "Przypisz do Mod Wheel", "",
+                              [this]() { model_.addModRoute("modWheel", contextMenuCanonical_); macroDrawerOpen_ = true; },
+                              8.4f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + bw3 + 4.0, y, bw3, 22.0}, "ctx.vel", "+ VEL", false, 0xFF22D3EEu,
+                              "Przypisz do Velocity", "",
+                              [this]() { model_.addModRoute("velocity", contextMenuCanonical_); macroDrawerOpen_ = true; },
+                              8.4f, true);
+  drawAndRegisterActionButton(ctx, rt, {lx + 2.0 * (bw3 + 4.0), y, bw3, 22.0}, "ctx.mac", "+ MAKRO", false, 0xFFF59E0Bu,
+                              tr("Bind to Macro", "Przypisz do Makra"), tr("Uses first active Macro (or opens MACRO 1)", "Używa pierwszego aktywnego Makra (lub otwiera MACRO 1)"),
+                              [this]() {
+                                int mid = 1;
+                                bool foundVis = false;
+                                for (const auto& m : model_.macros()) {
+                                  if (m.visible) { mid = m.id; foundVis = true; break; }
+                                }
+                                if (!foundVis) mid = std::max(1, model_.addNextVisibleMacro());
+                                model_.addModRoute("macro" + std::to_string(mid), contextMenuCanonical_);
+                                macroDrawerOpen_ = true;
+                              }, 8.4f, true);
+  y += 28.0;
+
+  // Row 4: Inline active modulation routes for this parameter (draggable depth bar + delete!)
+  if (showRoutes > 0) {
+    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.stroke_line(lx, y, lx + lw, y);
+    y += 5.0;
+    drawText(ctx, themes_.makeMonoFont(7.4f, true), std::string(tr("ACTIVE ROUTES (", "AKTYWNE TRASY (")) + std::to_string(paramRoutes.size()) + ")",
+             lx, y + 4.0, lw, 0xFF38BDF8u, TextAlign::Left);
+    y += 13.0;
+
+    for (size_t i = 0; i < showRoutes; ++i) {
+      const auto& r = paramRoutes[i];
+      const RectF rr{lx, y, lw, 22.0};
+      ctx.set_fill_style(col(0xFF141925u));
+      ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 3.5);
+
+      std::string srcTag = r.source;
+      if (srcTag == "modWheel") srcTag = "MW";
+      else if (srcTag == "velocity") srcTag = "VEL";
+      else if (srcTag.rfind("macro", 0) == 0 && srcTag.size() == 6) srcTag = "M" + srcTag.substr(5);
+      drawText(ctx, themes_.makeMonoFont(8.0f, true), srcTag, rr.x + 6.0, rr.cy(), 34.0, 0xFF7DD3FCu, TextAlign::Left);
+
+      // Draggable inline GŁĘB depth bar (-100%..+100%)
+      const RectF barR{rr.x + 42.0, rr.y + 4.0, rr.w - 104.0, rr.h - 8.0};
+      ctx.set_fill_style(col(0xFF0A0D14u));
+      ctx.fill_round_rect(barR.x, barR.y, barR.w, barR.h, 2.5);
+      const double cx0 = barR.x + barR.w * 0.5;
+      const double fillW = std::abs(r.depth) * (barR.w * 0.5);
+      const double fillX = (r.depth >= 0.0) ? cx0 : (cx0 - fillW);
+      ctx.set_fill_style(col(0xFFF59E0Bu));
+      ctx.fill_round_rect(fillX, barR.y + 1.0, std::max(1.5, fillW), barR.h - 2.0, 2.0);
+      ctx.set_stroke_style(col(0x44FFFFFFu));
+      ctx.stroke_line(cx0, barR.y, cx0, barR.bottom());
+
+      char dBuf[16]{};
+      std::snprintf(dBuf, sizeof(dBuf), "%+d%%", static_cast<int>(std::llround(r.depth * 100.0)));
+      drawText(ctx, themes_.makeMonoFont(7.6f, true), dBuf, barR.right() + 4.0, rr.cy(), 36.0, rt.colors.text, TextAlign::Left);
+
+      auto applyDep = [this, barR, r](double mx) {
+        const double n = std::clamp((mx - barR.x) / std::max(1.0, barR.w), 0.0, 1.0);
+        model_.updateModRoute(r.id, r.min, r.max, n * 2.0 - 1.0, r.bipolar);
+      };
+      registerCustomHit(barR, "ctx.rdep." + r.id, std::string(tr("Modulation depth (", "Głębokość modulacji (")) + srcTag + ")", tr("Drag horizontally (-100% .. +100%)", "Przeciągnij w poziomie (-100% .. +100%)"),
+                        [applyDep](double mx, double, int b, Modifiers) { if (b == 0) applyDep(mx); },
+                        [applyDep](double mx, double) { applyDep(mx); });
+
+      const RectF delR{rr.right() - 18.0, rr.y + 3.0, 16.0, 16.0};
+      drawAndRegisterActionButton(ctx, rt, delR, "ctx.rdel." + r.id, "×", false, 0xFFEF4444u,
+                                  tr("Remove route", "Usuń trasę"), "", [this, rid = r.id]() { model_.removeModRoute(rid); }, 8.8f, true);
+      y += 26.0;
+    }
+  }
+}
+
+} // namespace VibeVolt::Ui

@@ -1,0 +1,30 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Wide Stereo OV Strings",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "05_wide_stereo_ov_strings.vgpreset",
+  "params": {
+    "revision": "ovxa_12",
+    "osc1Saw": true,
+    "osc1Pulse": true,
+    "osc2Saw": true,
+    "osc2Detune": 0.2,
+    "pw": 0.4,
+    "lfoPwmAmt": 0.38,
+    "cutoff": 0.58,
+    "resonance": 0.18,
+    "fltEnvAmt": 0.32,
+    "panSpread": 0.95,
+    "fltAttack": 0.36,
+    "fltDecay": 0.65,
+    "fltSustain": 0.72,
+    "fltRelease": 0.62,
+    "ampAttack": 0.3,
+    "ampDecay": 0.5,
+    "ampSustain": 0.88,
+    "ampRelease": 0.62
+  }
+}

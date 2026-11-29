@@ -1,0 +1,37 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Italo Midnight Arpeggio",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "15_italo_midnight_arpeggio.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.56,
+    "pwmMode": "man",
+    "pwmAmt": 0.28,
+    "hpfMode": 1,
+    "cutoff": 0.28,
+    "resonance": 0.44,
+    "envAmt": 0.72,
+    "kbdTrack": 0.6,
+    "attack": 0,
+    "decay": 0.2,
+    "sustain": 0.12,
+    "release": 0.16,
+    "chorusMode": 1
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.cutoff",
+      "min": 0.12,
+      "max": 0.88,
+      "depth": 0.38
+    }
+  ]
+}

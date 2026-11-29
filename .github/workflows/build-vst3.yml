@@ -1,0 +1,136 @@
+name: Build VibeVolt App Folder & VST3 Host Binary
+
+env:
+  VIBEVOLT_VERSION: v33
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_macos:
+        description: 'Build macOS Universal VST3 too'
+        required: false
+        default: false
+        type: boolean
+      build_app:
+        description: 'Also build External Runtime Folder (app/) from src/'
+        required: false
+        default: false
+        type: boolean
+  push:
+    paths:
+      - 'vst3/**'
+      - '.github/workflows/build-vst3.yml'
+
+jobs:
+  build-app-folder:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_app }}
+    name: External Runtime Folder (Documents/VibeVolt/app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: |
+          npm ci
+          npm run build:vst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-App-Folder
+          path: dist-vst/VibeVolt/app
+
+  build-windows-vst3:
+    name: Windows x64 Native C++20 VST3 (DSP + Blend2D UI)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify C++ generated headers & embedded assets
+        shell: pwsh
+        run: |
+          $req = @(
+            'vst3/generated/vibevolt_config.h',
+            'vst3/generated/vibevolt_defaults.h',
+            'vst3/generated/vibevolt_assets.h',
+            'vst3/generated/vibevolt_assets.cpp'
+          )
+          foreach ($f in $req) {
+            if (-not (Test-Path $f)) { throw "Missing $f! Run 'node --experimental-strip-types scripts/generate-native-assets.mjs' first." }
+          }
+          Get-Content vst3/generated/vibevolt_config.h
+
+      - name: Configure & Build VibeVolt.vst3 Native Binary
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          $vsVer  = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1
+          if (-not $vsPath) { throw "No Visual Studio C++ installation found via vswhere." }
+          Write-Host "Found Visual Studio $vsVer at $vsPath"
+
+          $major = [int]($vsVer.Split('.')[0])
+          $cmakeHelp = (cmake --help | Out-String)
+          $gen = $null
+          if ($major -eq 17 -and $cmakeHelp -match 'Visual Studio 17 2022') {
+            $gen = 'Visual Studio 17 2022'
+          } elseif ($major -eq 18 -and $cmakeHelp -match 'Visual Studio 18 2026') {
+            $gen = 'Visual Studio 18 2026'
+          }
+
+          if ($gen) {
+            cmake -S vst3 -B vst3/build -G $gen -A x64 -DVIBEVOLT_BUILD_SNAPSHOT_TOOL=OFF
+          } else {
+            $vsDevCmd = Join-Path $vsPath 'Common7\Tools\VsDevCmd.bat'
+            $ninjaDir = Join-Path $vsPath 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja'
+            if (Test-Path $ninjaDir) { $env:Path = "$ninjaDir;$env:Path" }
+            $envOut = cmd /c "`"$vsDevCmd`" -arch=amd64 -host_arch=amd64 -no_logo && set"
+            foreach ($line in $envOut) {
+              if ($line -match '^([^=]+)=(.*)$') {
+                [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+              }
+            }
+            cmake -S vst3 -B vst3/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVIBEVOLT_BUILD_SNAPSHOT_TOOL=OFF
+          }
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+          cmake --build vst3/build --config Release --target VibeVolt -j
+          if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
+
+      - name: Stage VibeVolt.vst3 Artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release/win64 | Out-Null
+          $vstFile = Get-ChildItem -Path vst3/build -Recurse -Filter "VibeVolt.vst3" | Select-Object -First 1
+          if (-not $vstFile) { throw "VibeVolt.vst3 output not found!" }
+          Copy-Item -Path $vstFile.FullName -Destination dist-release/win64/VibeVolt.vst3 -Recurse
+          if (Test-Path 'vst3/install-vst3.bat') {
+            Copy-Item -Path 'vst3/install-vst3.bat' -Destination dist-release/win64/install-vst3.bat
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-Windows-x64-VST3-Host
+          path: dist-release/win64
+
+  build-macos-vst3:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
+    name: macOS Universal Native VST3 (VibeVolt.vst3)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify C++ config header (vst3/generated/vibevolt_config.h)
+        run: |
+          test -f vst3/generated/vibevolt_config.h
+          cat vst3/generated/vibevolt_config.h
+
+      - name: Configure & Build VibeVolt.vst3 Native Binary
+        run: |
+          cmake -S vst3 -B vst3/build-mac -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build vst3/build-mac --config Release --target VibeVolt -j
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-macOS-Universal-VST3-Host
+          path: vst3/build-mac/VST3/Release/VibeVolt.vst3

@@ -1,0 +1,54 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "modelv",
+  "name": "Warm Tape Mono Brass",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "18_warm_tape_mono_brass.vgpreset",
+  "params": {
+    "revision": "rev1_discrete",
+    "osc1Range": "8",
+    "osc1Wave": 2,
+    "osc1On": true,
+    "osc1Vol": 0.88,
+    "osc2Range": "8",
+    "osc2Detune": 0.14,
+    "osc2Wave": 2,
+    "osc2On": true,
+    "osc2Vol": 0.86,
+    "osc3Range": "16",
+    "osc3Detune": -0.1,
+    "osc3Wave": 1,
+    "osc3On": true,
+    "osc3Vol": 0.72,
+    "cutoff": 0.36,
+    "emphasis": 0.28,
+    "contourAmt": 0.64,
+    "glide": 0.08,
+    "glideOn": true,
+    "fltAttack": 0.055,
+    "fltDecay": 0.42,
+    "fltSustain": 0.48,
+    "ampAttack": 0.035,
+    "ampDecay": 0.4,
+    "ampSustain": 0.84,
+    "decaySwitch": true
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "modelv.cutoff",
+      "min": 0.16,
+      "max": 0.9,
+      "depth": 0.34
+    },
+    {
+      "source": "velocity",
+      "target": "modelv.contourAmt",
+      "min": 0.25,
+      "max": 0.95,
+      "depth": 0.26
+    }
+  ]
+}

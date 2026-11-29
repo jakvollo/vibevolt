@@ -1,0 +1,30 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Vump! 1984 OV Brass",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "01_vump_1984_ov_brass.vgpreset",
+  "params": {
+    "revision": "ovxa_12",
+    "osc1Saw": true,
+    "osc1Pulse": false,
+    "osc2Saw": true,
+    "osc2Pulse": false,
+    "osc2Detune": 0.16,
+    "cutoff": 0.52,
+    "resonance": 0.22,
+    "fltEnvAmt": 0.48,
+    "panSpread": 0.75,
+    "fltAttack": 0.015,
+    "fltDecay": 0.38,
+    "fltSustain": 0.6,
+    "fltRelease": 0.32,
+    "ampAttack": 0.008,
+    "ampDecay": 0.3,
+    "ampSustain": 0.85,
+    "ampRelease": 0.32,
+    "unison": false
+  }
+}

@@ -1,0 +1,87 @@
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+
+namespace VibeVolt::Dsp {
+
+// Lock-free audio-to-UI telemetry snapshot (zero heap allocations, zero mutexes on audio thread)
+struct UiTelemetry {
+  static constexpr int NUM_CHANNELS = 14;
+  static constexpr uint32_t SCOPE_SIZE = 256; // must remain power of 2
+
+  std::array<std::atomic<float>, NUM_CHANNELS> peakL{};
+  std::array<std::atomic<float>, NUM_CHANNELS> peakR{};
+  std::array<std::atomic<int32_t>, NUM_CHANNELS> seqStep{};
+  std::array<std::atomic<uint8_t>, NUM_CHANNELS> chActive{};
+  std::array<std::atomic<uint8_t>, NUM_CHANNELS> chDspEnabled{};
+
+  std::atomic<float> masterPeakL{0.0f};
+  std::atomic<float> masterPeakR{0.0f};
+  std::atomic<uint64_t> heldNotesLo{0}; // MIDI notes 0..63
+  std::atomic<uint64_t> heldNotesHi{0}; // MIDI notes 64..127
+  std::atomic<int32_t> lastMidiNote{-1};
+  std::atomic<uint32_t> lastMidiSeq{0};
+
+  std::array<std::atomic<float>, SCOPE_SIZE> scopeRing{};
+  std::atomic<uint32_t> scopeWritePos{0};
+
+  UiTelemetry() {
+    for (int i = 0; i < NUM_CHANNELS; ++i) {
+      peakL[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
+      peakR[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
+      seqStep[static_cast<size_t>(i)].store(-1, std::memory_order_relaxed);
+      chActive[static_cast<size_t>(i)].store(0, std::memory_order_relaxed);
+      chDspEnabled[static_cast<size_t>(i)].store(1, std::memory_order_relaxed);
+    }
+    for (uint32_t i = 0; i < SCOPE_SIZE; ++i) {
+      scopeRing[i].store(0.0f, std::memory_order_relaxed);
+    }
+  }
+};
+
+// Safe in-process registry linking Processor <-> Controller via numeric token in VST3 IMessage.
+// Returns nullptr cleanly if Processor and Controller ever run out-of-process.
+class TelemetryRegistry {
+public:
+  static uint64_t registerInstance(const std::shared_ptr<UiTelemetry>& tel) {
+    std::lock_guard<std::mutex> lock(mutex());
+    const uint64_t id = ++nextId();
+    table()[id] = tel;
+    return id;
+  }
+
+  static void unregisterInstance(uint64_t id) {
+    if (id == 0) return;
+    std::lock_guard<std::mutex> lock(mutex());
+    table().erase(id);
+  }
+
+  static std::shared_ptr<UiTelemetry> lookup(uint64_t id) {
+    if (id == 0) return {};
+    std::lock_guard<std::mutex> lock(mutex());
+    auto it = table().find(id);
+    if (it == table().end()) return {};
+    return it->second.lock();
+  }
+
+private:
+  static std::mutex& mutex() {
+    static std::mutex m;
+    return m;
+  }
+  static uint64_t& nextId() {
+    static uint64_t n = 0;
+    return n;
+  }
+  static std::unordered_map<uint64_t, std::weak_ptr<UiTelemetry>>& table() {
+    static std::unordered_map<uint64_t, std::weak_ptr<UiTelemetry>> t;
+    return t;
+  }
+};
+
+} // namespace VibeVolt::Dsp

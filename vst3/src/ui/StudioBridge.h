@@ -1,0 +1,318 @@
+#pragma once
+
+#include "../dsp/DspCommon.h"
+#include "../dsp/UiTelemetry.h"
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace VibeVolt {
+class PresetManager;
+}
+
+namespace VibeVolt::Ui {
+
+struct ParamInfo {
+  uint32_t vstId = 0;
+  std::string canonicalId;
+  std::string scope;        // "instrument" | "globalFx" | "channelFx" | "mixer" | "studio"
+  std::string instrumentId; // optional
+  std::string key;
+  std::string label;
+  std::string kind;         // "float" | "int" | "bool" | "enum"
+  double min = 0.0;
+  double max = 1.0;
+  double step = 0.0;
+  double defaultNormalized = 0.0;
+  Dsp::ParamVal defaultValue;
+  std::vector<std::string> options;
+};
+
+struct RevisionMeta {
+  std::string id;
+  std::string label;
+  std::string note;
+};
+
+struct InstrumentMeta {
+  std::string id;
+  std::string name;
+  std::string subtitle;
+  std::string circuitTag;
+  std::string category; // "synth" | "drum"
+  int year = 1980;
+  uint32_t accentColor = 0xFFE08B38u; // ARGB32
+  bool supportsEnvImpact = true;
+  std::vector<RevisionMeta> revisions;
+};
+
+struct ModRouteUi {
+  std::string id;
+  std::string source; // "modWheel" | "velocity" | "macro1".."macro8"
+  std::string target; // canonical param ID
+  double min = 0.0;
+  double max = 1.0;
+  double depth = 0.0;
+  bool bipolar = false;
+};
+
+struct MacroSlotUi {
+  int id = 1;
+  std::string name = "MACRO 1";
+  double value = 0.0;
+  bool visible = false;
+  bool enabled = true;
+};
+
+struct ChannelUiState {
+  std::string id;
+  bool dspEnabled = true;
+  bool outputEnabled = true;
+  bool solo = false;
+  double gain = 1.0;
+  double pan = 0.0;
+};
+
+struct PresetEntry {
+  std::string name;
+  std::string category;
+  std::string author;
+  std::string filename; // non-empty for user .vgpreset files
+  bool isUser = false;
+  std::string rawJson;  // JSON payload of preset object
+};
+
+// Host abstraction so UI works identically in VST3, CLAP, Standalone, and Headless PNG Tester
+class IHostBridge {
+public:
+  virtual ~IHostBridge() = default;
+
+  virtual void sendDspMessage(const std::string& msgJson) = 0;
+  virtual void sendParamEdit(uint32_t vstId, double normalizedValue) = 0;
+  virtual void syncStateToHost(const std::string& stateJson) = 0;
+  virtual void requestWindowResize(int logicalWidth, int logicalHeight) = 0;
+
+  virtual std::shared_ptr<Dsp::UiTelemetry> getTelemetry() const { return nullptr; }
+  virtual PresetManager* getPresetManager() const { return nullptr; }
+};
+
+class StudioModel {
+public:
+  static constexpr int NUM_CHANNELS = 14;
+
+  explicit StudioModel(IHostBridge* bridge = nullptr);
+
+  void setHostBridge(IHostBridge* bridge);
+  IHostBridge* bridge() const noexcept { return bridge_; }
+
+  // Metadata queries
+  const std::vector<InstrumentMeta>& instruments() const noexcept { return instruments_; }
+  const InstrumentMeta* findInstrument(const std::string& id) const;
+  int instrumentIndex(const std::string& id) const;
+  const ParamInfo* findParam(const std::string& canonicalId) const;
+  const ParamInfo* findParamByVstId(uint32_t vstId) const;
+  const std::vector<ParamInfo>& allParams() const noexcept { return params_; }
+  std::vector<const ParamInfo*> modulatableParamsFor(const std::string& instId) const;
+  std::vector<const ParamInfo*> modulatableParamsAllGrouped(const std::string& activeInstId) const;
+
+  // Presets (242 factory + Documents/VibeVolt/presets/<id>/*.vgpreset)
+  void refreshUserPresets(const std::string& instId);
+  void refreshAllUserPresets();
+  const std::vector<PresetEntry>& presetsFor(const std::string& instId) const;
+  int activePresetIndex(const std::string& instId) const;
+  bool loadPreset(const std::string& instId, int presetIndex);
+  bool loadPresetFromJson(const std::string& instId, const std::string& rawJson, int presetIndexToSet = -1);
+  bool stepPreset(const std::string& instId, int delta);
+  std::string serializePresetJson(const std::string& instId,
+                                  const std::string& presetName,
+                                  const std::string& category = "User") const;
+  bool saveUserPreset(const std::string& instId,
+                      const std::string& presetName,
+                      const std::string& category = "User");
+  bool deleteUserPreset(const std::string& instId, int presetIndex);
+  bool exportCurrentPresetToFile(const std::string& instId) const;
+  bool importPresetFromFile(const std::string& instId);
+
+  // Full studio state JSON import/export (compatible 1:1 with vibevolt-studio-state v1)
+  void resetToFactoryDefaults();
+  bool importStateJson(const std::string& json);
+  std::string exportStateJson() const;
+
+  // Incoming updates from DAW host (NEVER echo back to host!)
+  void applyHostParamNormalized(uint32_t vstId, double normVal);
+  void applyHostTransport(double bpm, bool playing, bool valid);
+
+  // Active instrument & workspace state
+  const std::string& activeInstrumentId() const noexcept { return activeId_; }
+  void setActiveInstrument(const std::string& id);
+
+  // Instrument params
+  double getNum(const std::string& instId, const std::string& key, double fallback = 0.0) const;
+  bool getBool(const std::string& instId, const std::string& key, bool fallback = false) const;
+  std::string getStr(const std::string& instId, const std::string& key, const std::string& fallback = {}) const;
+  void setInstrumentParam(const std::string& instId, const std::string& key, const Dsp::ParamVal& val);
+  void resetParamToDefault(const std::string& canonicalId);
+
+  // Global & Channel FX params
+  double getFxNum(const std::string& scopeId, const std::string& key, double fallback = 0.0) const;
+  bool getFxBool(const std::string& scopeId, const std::string& key, bool fallback = false) const;
+  std::string getFxStr(const std::string& scopeId, const std::string& key, const std::string& fallback = {}) const;
+  void setFxParam(const std::string& scopeId, const std::string& key, const Dsp::ParamVal& val); // scopeId = "global" or instId
+  void resetFxScope(const std::string& scopeId);
+
+  // Channels & Mixer (with true per-module DSP Power-Off / Memory Release!)
+  const std::array<ChannelUiState, NUM_CHANNELS>& channels() const noexcept { return channels_; }
+  const ChannelUiState& channel(const std::string& instId) const;
+  void setChannelDspEnabled(const std::string& instId, bool enabled);
+  void setChannelOutput(const std::string& instId, bool enabled);
+  void setChannelSolo(const std::string& instId, bool solo);
+  void setChannelGain(const std::string& instId, double gain);
+  void setChannelPan(const std::string& instId, double pan);
+  void unmuteAllChannels();
+  bool isInstrumentSequencerRunning(const std::string& instId) const;
+
+  // Transport, BPM & REAL ENV
+  double hostBpm() const noexcept { return hostBpm_; }
+  bool hostPlaying() const noexcept { return hostPlaying_; }
+  bool hasHostClock() const noexcept { return hasHostClock_; }
+  void setManualBpm(double bpm);
+  void syncAllBpmToActive();
+  void toggleDawSyncAll();
+  int countDawSyncedInstruments() const;
+
+  const Dsp::EnvironmentState& envImpact() const noexcept { return envImpact_; }
+  void setEnvImpact(bool enabled, double tempC, double humidityPct);
+
+  // Notes, Wheels, Sequencers, Patchbay
+  void noteOn(int midi, double velocity, const std::string& targetId = {});
+  void noteOff(int midi, const std::string& targetId = {});
+  void panicAllNotesOff();
+  void stopInstrument(const std::string& instId);
+  void setPitchBend(double norm);
+  void setModWheel(double norm);
+  void setVelocity(double norm);
+  void setModSourceEnabled(const std::string& source, bool enabled);
+  bool isModSourceEnabled(const std::string& source) const;
+  double modWheelValue() const noexcept { return modWheelVal_; }
+  double velocityValue() const noexcept { return velocityVal_; }
+
+  // Drum & SH LOL & MVS20 specialized state
+  void triggerDrumPad(const std::string& instId, const std::string& voice, double vel = 1.0);
+  bool getDrumStep(const std::string& instId, const std::string& voice, int step) const;
+  void setDrumStep(const std::string& instId, const std::string& voice, int step, bool on);
+  bool getDrumAccent(const std::string& instId, int step) const;
+  void setDrumAccent(const std::string& instId, int step, bool on);
+  void clearDrumVoicePattern(const std::string& instId, const std::string& voice, bool accent);
+  void applyVdsVTomFill();
+
+  struct VdsVPadUiInfo {
+    std::string id;
+    std::string name;
+    uint32_t color = 0xFFFFBE0Bu;
+    bool active = true;
+    bool isMetal = false;
+    int midiNote = 36;
+    bool extOn = false;
+    std::string choke = "off";
+  };
+  std::vector<VdsVPadUiInfo> vdsvActivePads() const;
+  VdsVPadUiInfo vdsvPadInfo(const std::string& padId) const;
+  std::string addVdsVPadClone(const std::string& sourcePadId);
+  std::string addVdsVPadFromTemplate(const std::string& tmplId);
+  bool removeVdsVPad(const std::string& padId);
+  void setVdsVPadMidiNote(const std::string& padId, int midiNote);
+  void setVdsVPadMeta(const std::string& padId, const std::string* name, const uint32_t* color, const bool* isMetal);
+  void resetVdsVPadExtended(const std::string& padId);
+
+  const std::array<int, 16>& shlolNotes() const noexcept { return shlolNotes_; }
+  void setShLolStepNote(int step, int midi);
+  void setShLolNotes(const std::array<int, 16>& notes);
+
+  const std::vector<Dsp::Mvs20PatchCable>& mvs20Cables() const noexcept { return mvs20Cables_; }
+  void setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables);
+
+  // Macros & Mod Routes
+  const std::array<MacroSlotUi, 8>& macros() const noexcept { return macros_; }
+  const std::vector<ModRouteUi>& modRoutes() const noexcept { return modRoutes_; }
+  void setMacroValue(int macroId, double norm);
+  void setMacroEnabled(int macroId, bool enabled);
+  void renameMacro(int macroId, const std::string& name);
+  int addNextVisibleMacro();
+  void removeMacroSlot(int macroId);
+  void addModRoute(const std::string& source, const std::string& targetCanonicalId);
+  void updateModRoute(const std::string& routeId, double minV, double maxV, double depth, bool bipolar);
+  void setModRouteTarget(const std::string& routeId, const std::string& newTarget);
+  void removeModRoute(const std::string& routeId);
+
+  struct ModVisualRange {
+    bool active = false;
+    double baseNorm = 0.0;
+    double minNorm = 0.0;
+    double maxNorm = 0.0;
+    double currentNorm = 0.0;
+  };
+  ModVisualRange getModVisualFor(const std::string& canonicalId) const;
+
+  // Normalization & formatting helpers
+  static double normalize(const ParamInfo& p, const Dsp::ParamVal& raw);
+  static Dsp::ParamVal denormalize(const ParamInfo& p, double norm);
+  std::string formatParamValue(const std::string& canonicalId, double rawVal) const;
+  double getCanonicalNormalized(const std::string& canonicalId) const;
+  void setCanonicalNormalized(const std::string& canonicalId, double norm);
+  void randomizeCanonical(const std::string& canonicalId);
+
+  // Sync callback when state changes (triggers UI repaint)
+  void setOnStateChanged(std::function<void()> cb) { onStateChanged_ = std::move(cb); }
+
+private:
+  void loadEmbeddedCatalog();
+  void pushModRoutesToDsp();
+  void emitVstParamEditIfMapped(const std::string& canonicalId, const Dsp::ParamVal& rawVal);
+  void notifyChanged();
+  void syncStateToHostNow();
+
+  IHostBridge* bridge_ = nullptr;
+  std::function<void()> onStateChanged_;
+
+  std::vector<InstrumentMeta> instruments_;
+  std::unordered_map<std::string, int> instIndexById_;
+
+  std::vector<ParamInfo> params_;
+  std::unordered_map<std::string, size_t> paramIdxByCanonical_;
+  std::unordered_map<uint32_t, size_t> paramIdxByVstId_;
+
+  std::unordered_map<std::string, std::vector<PresetEntry>> factoryPresets_;
+  std::unordered_map<std::string, std::vector<PresetEntry>> combinedPresets_;
+  std::unordered_map<std::string, int> activePresetIdx_;
+
+  std::string activeId_ = "vuno106";
+  double hostBpm_ = 120.0;
+  bool hostPlaying_ = false;
+  bool hasHostClock_ = false;
+  Dsp::EnvironmentState envImpact_{};
+
+  std::unordered_map<std::string, Dsp::ParamMap> instParams_;
+  Dsp::ParamMap globalFx_;
+  std::unordered_map<std::string, Dsp::ParamMap> channelFx_;
+  std::array<ChannelUiState, NUM_CHANNELS> channels_;
+
+  std::vector<Dsp::Mvs20PatchCable> mvs20Cables_;
+  std::array<int, 16> shlolNotes_{36, 48, 36, 43, 48, 39, 43, 48, 36, 48, 46, 43, 39, 43, 41, 39};
+  std::unordered_map<std::string, std::unordered_map<std::string, std::array<bool, 16>>> drumPatterns_;
+  std::unordered_map<std::string, std::array<bool, 16>> drumAccents_;
+
+  double modWheelVal_ = 0.0;
+  bool modWheelEnabled_ = true;
+  double velocityVal_ = 0.88;
+  bool velocityEnabled_ = true;
+  std::array<MacroSlotUi, 8> macros_;
+  std::vector<ModRouteUi> modRoutes_;
+  uint64_t nextRouteSeq_ = 1;
+};
+
+} // namespace VibeVolt::Ui

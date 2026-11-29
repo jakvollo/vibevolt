@@ -1,0 +1,29 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "CEM3320 Dark Cinematic Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "08_cem3320_dark_cinematic_pad.vgpreset",
+  "params": {
+    "revision": "ovxa_24",
+    "osc1Pitch": -12,
+    "osc2Pitch": 0,
+    "osc1Saw": true,
+    "osc2Saw": true,
+    "osc2Detune": 0.18,
+    "cutoff": 0.28,
+    "resonance": 0.3,
+    "fltEnvAmt": 0.42,
+    "panSpread": 0.92,
+    "fltAttack": 0.48,
+    "fltDecay": 0.75,
+    "fltSustain": 0.5,
+    "fltRelease": 0.75,
+    "ampAttack": 0.42,
+    "ampDecay": 0.6,
+    "ampSustain": 0.85,
+    "ampRelease": 0.75
+  }
+}

@@ -1,0 +1,529 @@
+#include "ThemeEngine.h"
+#include "../PresetManager.h"
+#include "../../generated/vibevolt_assets.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <fstream>
+#include <sstream>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+using json = nlohmann::json;
+namespace fs = std::filesystem;
+
+std::string trim(std::string s) {
+  auto notSpace = [](unsigned char c) { return !std::isspace(c); };
+  s.erase(s.begin(), std::find_if(s.begin(), s.end(), notSpace));
+  s.erase(std::find_if(s.rbegin(), s.rend(), notSpace).base(), s.end());
+  return s;
+}
+
+std::string lowerStr(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return s;
+}
+
+std::string stripQuotes(std::string s) {
+  s = trim(std::move(s));
+  if (s.size() >= 2 && ((s.front() == '"' && s.back() == '"') || (s.front() == '\'' && s.back() == '\''))) {
+    s = s.substr(1, s.size() - 2);
+  }
+  return s;
+}
+
+bool parseBoolStr(const std::string& raw, bool fallback) {
+  const std::string l = lowerStr(trim(raw));
+  if (l == "true" || l == "1" || l == "yes" || l == "on") return true;
+  if (l == "false" || l == "0" || l == "no" || l == "off") return false;
+  return fallback;
+}
+
+bool loadFaceFromMemory(BLFontFace& face, const uint8_t* bytes, size_t size) {
+  BLFontData data;
+  if (data.create_from_data(bytes, size) != BL_SUCCESS) return false;
+  return face.create_from_data(data, 0) == BL_SUCCESS;
+}
+
+bool loadFaceFromPath(BLFontFace& face, const fs::path& p) {
+  std::error_code ec;
+  if (p.empty() || !fs::is_regular_file(p, ec)) return false;
+  return face.create_from_file(p.string().c_str()) == BL_SUCCESS;
+}
+
+} // namespace
+
+uint32_t ThemeEngine::parseColor(const std::string& raw, uint32_t fallback) {
+  std::string s = stripQuotes(raw);
+  if (s.size() < 4 || s[0] != '#') return fallback;
+  std::string hex = s.substr(1);
+  if (hex.size() == 3) {
+    hex = {hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]};
+  }
+  try {
+    if (hex.size() == 6) {
+      return 0xFF000000u | static_cast<uint32_t>(std::stoul(hex, nullptr, 16));
+    }
+    if (hex.size() == 8) {
+      uint32_t rgba = static_cast<uint32_t>(std::stoul(hex, nullptr, 16));
+      return ((rgba & 0xFFu) << 24) | (rgba >> 8);
+    }
+  } catch (...) {
+  }
+  return fallback;
+}
+
+uint32_t ThemeEngine::withAlpha(uint32_t argb, uint8_t alpha) {
+  return (static_cast<uint32_t>(alpha) << 24) | (argb & 0x00FFFFFFu);
+}
+
+uint32_t ThemeEngine::blendColor(uint32_t a, uint32_t b, float t) {
+  t = std::clamp(t, 0.0f, 1.0f);
+  auto lerpCh = [&](int shift) -> uint32_t {
+    float ca = static_cast<float>((a >> shift) & 0xFFu);
+    float cb = static_cast<float>((b >> shift) & 0xFFu);
+    int v = static_cast<int>(std::lround(ca + (cb - ca) * t));
+    return static_cast<uint32_t>(std::clamp(v, 0, 255)) << shift;
+  };
+  return lerpCh(24) | lerpCh(16) | lerpCh(8) | lerpCh(0);
+}
+
+uint32_t ThemeEngine::brighten(uint32_t argb, float factor) {
+  auto scaleCh = [&](int shift) -> uint32_t {
+    float c = static_cast<float>((argb >> shift) & 0xFFu) * factor;
+    return static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(c)), 0, 255)) << shift;
+  };
+  return (argb & 0xFF000000u) | scaleCh(16) | scaleCh(8) | scaleCh(0);
+}
+
+ThemeEngine::ThemeEngine() {
+  loadEmbeddedFonts();
+  loadSystemFonts();
+  loadEmbeddedThemes();
+}
+
+void ThemeEngine::attachPresetManager(PresetManager* pm) {
+  presetManager_ = pm;
+  reloadUserPacks();
+  loadSettingsFromDisk();
+  loadActivePackResources();
+}
+
+void ThemeEngine::loadEmbeddedFonts() {
+  loadFaceFromMemory(sansRegular_, Assets::FONT_SPACE_GROTESK_REGULAR_BYTES, Assets::FONT_SPACE_GROTESK_REGULAR_SIZE);
+  loadFaceFromMemory(sansMedium_, Assets::FONT_SPACE_GROTESK_MEDIUM_BYTES, Assets::FONT_SPACE_GROTESK_MEDIUM_SIZE);
+  loadFaceFromMemory(sansBold_, Assets::FONT_SPACE_GROTESK_BOLD_BYTES, Assets::FONT_SPACE_GROTESK_BOLD_SIZE);
+  loadFaceFromMemory(monoRegular_, Assets::FONT_JETBRAINS_MONO_REGULAR_BYTES, Assets::FONT_JETBRAINS_MONO_REGULAR_SIZE);
+  loadFaceFromMemory(monoBold_, Assets::FONT_JETBRAINS_MONO_BOLD_BYTES, Assets::FONT_JETBRAINS_MONO_BOLD_SIZE);
+}
+
+void ThemeEngine::loadSystemFonts() {
+#ifdef _WIN32
+  const fs::path winFonts = "C:\\Windows\\Fonts";
+  loadFaceFromPath(sysSansRegular_, winFonts / "segoeui.ttf");
+  loadFaceFromPath(sysSansBold_, winFonts / "segoeuib.ttf");
+  loadFaceFromPath(sysMonoRegular_, winFonts / "consola.ttf");
+  loadFaceFromPath(sysMonoBold_, winFonts / "consolab.ttf");
+#elif defined(__APPLE__)
+  loadFaceFromPath(sysSansRegular_, "/System/Library/Fonts/Supplemental/Arial.ttf");
+  loadFaceFromPath(sysSansBold_, "/System/Library/Fonts/Supplemental/Arial Bold.ttf");
+  loadFaceFromPath(sysMonoRegular_, "/System/Library/Fonts/Menlo.ttc");
+  loadFaceFromPath(sysMonoBold_, "/System/Library/Fonts/Menlo.ttc");
+#else
+  loadFaceFromPath(sysSansRegular_, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+  loadFaceFromPath(sysSansBold_, "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
+  loadFaceFromPath(sysMonoRegular_, "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf");
+  loadFaceFromPath(sysMonoBold_, "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf");
+#endif
+}
+
+void ThemeEngine::loadEmbeddedThemes() {
+  layouts_.clear();
+  colorThemes_.clear();
+  try {
+    auto doc = json::parse(Assets::asStringView(Assets::BUILTIN_THEMES_JSON_BYTES, Assets::BUILTIN_THEMES_JSON_SIZE));
+    if (doc.contains("layouts") && doc["layouts"].is_array()) {
+      for (const auto& l : doc["layouts"]) {
+        LayoutSpec spec;
+        spec.id = l.value("id", "theme-a-hardware");
+        spec.code = l.value("code", spec.id.find("dualdeck") != std::string::npos ? "B" : "A");
+        spec.name = l.value("name", spec.id);
+        spec.description = l.value("description", "");
+        if (l.contains("layout") && l["layout"].is_object()) {
+          spec.showTopVisualizers = l["layout"].value("showTopVisualizers", false);
+          spec.showSideCheeks = l["layout"].value("showSideCheeks", true);
+        }
+        if (l.contains("knob") && l["knob"].is_object()) {
+          spec.knobStyle = (l["knob"].value("geometry", "skirted-cap-3d") == "flat-vector-ring")
+                               ? KnobStyle::DualDeckRing
+                               : KnobStyle::TonalMatte;
+        }
+        if (l.contains("controls") && l["controls"].is_object()) {
+          spec.faderStyle = (l["controls"].value("faderStyle", "sculpted-cap") == "led-bar")
+                                ? FaderStyle::LedBar
+                                : FaderStyle::MatteBlock;
+        }
+        layouts_.push_back(std::move(spec));
+      }
+    }
+    if (doc.contains("colorthemes") && doc["colorthemes"].is_object()) {
+      for (auto it = doc["colorthemes"].begin(); it != doc["colorthemes"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        Palette p;
+        const auto& c = it.value();
+        p.bg = parseColor(c.value("bg", ""), p.bg);
+        p.panel = parseColor(c.value("panel", ""), p.panel);
+        p.sectionBg = parseColor(c.value("sectionBg", ""), p.sectionBg);
+        p.header = parseColor(c.value("header", ""), p.header);
+        p.border = parseColor(c.value("border", ""), p.border);
+        p.cheek = parseColor(c.value("cheek", ""), p.cheek);
+        p.accent = parseColor(c.value("accent", ""), p.accent);
+        p.accent2 = parseColor(c.value("accent2", ""), p.accent2);
+        p.text = parseColor(c.value("text", ""), p.text);
+        p.dim = parseColor(c.value("dim", ""), p.dim);
+        p.lcdBg = parseColor(c.value("lcdBg", ""), p.lcdBg);
+        p.lcdText = parseColor(c.value("lcdText", ""), p.lcdText);
+        colorThemes_[it.key()] = p;
+      }
+    }
+  } catch (...) {
+  }
+  if (layouts_.empty()) {
+    layouts_.push_back(LayoutSpec{"theme-a-hardware", "A", "Theme A: Tonal Matte Studio", "", KnobStyle::TonalMatte, FaderStyle::MatteBlock, false, true});
+    layouts_.push_back(LayoutSpec{"theme-c-dualdeck", "B", "Theme B: Dual-Deck Ring", "", KnobStyle::DualDeckRing, FaderStyle::LedBar, true, false});
+  }
+}
+
+bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& configFile, UserThemePack& out) {
+  std::ifstream ifs(configFile);
+  if (!ifs) return false;
+  std::ostringstream ss;
+  ss << ifs.rdbuf();
+  const std::string text = ss.str();
+
+  out = UserThemePack{};
+  out.folderPath = folder;
+  out.id = folder.filename().string();
+  out.name = out.id;
+
+  auto applyKV = [&](const std::string& kRaw, const std::string& vRaw) {
+    const std::string k = lowerStr(trim(kRaw));
+    const std::string v = stripQuotes(vRaw);
+    if (v.empty()) return;
+
+    auto setCol = [&](std::optional<uint32_t>& dst) {
+      uint32_t parsed = parseColor(v, 0u);
+      if (parsed != 0u) dst = parsed;
+    };
+
+    if (k == "name") out.name = v;
+    else if (k == "author") out.author = v;
+    else if (k == "baselayout") out.baseLayout = v;
+    else if (k == "bg") setCol(out.bg);
+    else if (k == "panel") setCol(out.panel);
+    else if (k == "sectionbg") setCol(out.sectionBg);
+    else if (k == "header") setCol(out.header);
+    else if (k == "border") setCol(out.border);
+    else if (k == "cheek") setCol(out.cheek);
+    else if (k == "accent") setCol(out.accent);
+    else if (k == "accent2") setCol(out.accent2);
+    else if (k == "text") setCol(out.text);
+    else if (k == "dim") setCol(out.dim);
+    else if (k == "lcdbg") setCol(out.lcdBg);
+    else if (k == "lcdtext") setCol(out.lcdText);
+    else if (k == "font") out.fontPath = folder / v;
+    else if (k == "monofont") out.monoFontPath = folder / v;
+    else if (k == "backgroundimage") out.backgroundImagePath = folder / v;
+    else if (k == "panelimage") out.panelImagePath = folder / v;
+    else if (k == "logoimage") out.logoImagePath = folder / v;
+    else if (k == "panelopacity") {
+      try { out.panelOpacity = std::clamp(std::stof(v), 0.0f, 1.0f); } catch (...) {}
+    } else if (k == "uiscale") {
+      try { out.uiScale = std::clamp(std::stof(v), 0.75f, 1.50f); } catch (...) {}
+    } else if (k == "fontscale") {
+      try { out.fontScale = std::clamp(std::stof(v), 0.85f, 1.15f); } catch (...) {}
+    } else if (k == "sidebarmode") {
+      out.sidebarMode = (lowerStr(v) == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
+    } else if (k == "knobstyle") {
+      out.knobStyle = (lowerStr(v).find("ring") != std::string::npos || lowerStr(v).find("dual") != std::string::npos)
+                          ? KnobStyle::DualDeckRing
+                          : KnobStyle::TonalMatte;
+    } else if (k == "faderstyle") {
+      out.faderStyle = (lowerStr(v).find("led") != std::string::npos) ? FaderStyle::LedBar : FaderStyle::MatteBlock;
+    } else if (k == "faderrimwidth") {
+      try { out.faderRimWidth = std::clamp(std::stof(v), 0.5f, 3.0f); } catch (...) {}
+    } else if (k == "borderradius") {
+      try { out.borderRadius = std::clamp(std::stof(v), 0.0f, 14.0f); } catch (...) {}
+    } else if (k == "panelgap") {
+      try { out.panelGap = std::clamp(std::stof(v), 2.0f, 14.0f); } catch (...) {}
+    } else if (k == "showsidecheeks") {
+      out.showSideCheeks = parseBoolStr(v, true);
+    } else if (k == "showtopvisualizers") {
+      out.showTopVisualizers = parseBoolStr(v, false);
+    }
+  };
+
+  if (lowerStr(configFile.extension().string()) == ".json") {
+    try {
+      auto j = json::parse(text);
+      if (!j.is_object()) return false;
+      for (auto it = j.begin(); it != j.end(); ++it) {
+        if (it.value().is_string()) applyKV(it.key(), it.value().get<std::string>());
+        else if (it.value().is_boolean()) applyKV(it.key(), it.value().get<bool>() ? "true" : "false");
+        else if (it.value().is_number()) applyKV(it.key(), std::to_string(it.value().get<double>()));
+        else if (it.key() == "colors" && it.value().is_object()) {
+          for (auto cit = it.value().begin(); cit != it.value().end(); ++cit) {
+            if (cit.value().is_string()) applyKV(cit.key(), cit.value().get<std::string>());
+          }
+        }
+      }
+      return true;
+    } catch (...) {
+      return false;
+    }
+  }
+
+  std::istringstream lines(text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    std::string t = trim(line);
+    if (t.empty() || t[0] == '#' || t[0] == ';' || t.rfind("//", 0) == 0) continue;
+    auto eq = t.find('=');
+    if (eq == std::string::npos) eq = t.find(':');
+    if (eq == std::string::npos) continue;
+    applyKV(t.substr(0, eq), t.substr(eq + 1));
+  }
+  return true;
+}
+
+void ThemeEngine::reloadUserPacks() {
+  userPacks_.clear();
+  if (!presetManager_) return;
+  std::error_code ec;
+  const fs::path packsDir = presetManager_->getThemesDir() / "packs";
+  if (!fs::is_directory(packsDir, ec)) return;
+
+  for (const auto& entry : fs::directory_iterator(packsDir, ec)) {
+    if (!entry.is_directory(ec)) continue;
+    const fs::path dir = entry.path();
+    fs::path cfg = dir / "theme.json";
+    if (!fs::is_regular_file(cfg, ec)) cfg = dir / "theme.txt";
+    if (!fs::is_regular_file(cfg, ec)) continue;
+    UserThemePack pack;
+    if (parsePackConfig(dir, cfg, pack)) {
+      userPacks_.push_back(std::move(pack));
+    }
+  }
+  std::sort(userPacks_.begin(), userPacks_.end(), [](const UserThemePack& a, const UserThemePack& b) {
+    return a.name < b.name;
+  });
+  loadActivePackResources();
+}
+
+void ThemeEngine::loadActivePackResources() {
+  hasPackSans_ = false;
+  hasPackMono_ = false;
+  hasPackBg_ = false;
+  hasPackPanel_ = false;
+  hasPackLogo_ = false;
+  if (activePackId_.empty()) return;
+
+  for (const auto& p : userPacks_) {
+    if (p.id != activePackId_) continue;
+    hasPackSans_ = loadFaceFromPath(packSans_, p.fontPath);
+    hasPackMono_ = loadFaceFromPath(packMono_, p.monoFontPath);
+    std::error_code ec;
+    if (!p.backgroundImagePath.empty() && fs::is_regular_file(p.backgroundImagePath, ec)) {
+      hasPackBg_ = (packBgImg_.read_from_file(p.backgroundImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    if (!p.panelImagePath.empty() && fs::is_regular_file(p.panelImagePath, ec)) {
+      hasPackPanel_ = (packPanelImg_.read_from_file(p.panelImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    if (!p.logoImagePath.empty() && fs::is_regular_file(p.logoImagePath, ec)) {
+      hasPackLogo_ = (packLogoImg_.read_from_file(p.logoImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    break;
+  }
+}
+
+void ThemeEngine::setActiveLayout(const std::string& id) {
+  activeLayoutId_ = id;
+  saveSettingsToDisk();
+}
+
+void ThemeEngine::setActivePack(const std::string& packId) {
+  activePackId_ = packId;
+  loadActivePackResources();
+  for (const auto& p : userPacks_) {
+    if (p.id == activePackId_) {
+      if (p.uiScale.has_value()) uiScale_ = *p.uiScale;
+      if (p.sidebarMode.has_value()) sidebarMode_ = *p.sidebarMode;
+      break;
+    }
+  }
+  saveSettingsToDisk();
+}
+
+void ThemeEngine::setFontMode(FontMode mode) {
+  fontMode_ = mode;
+  saveSettingsToDisk();
+}
+
+void ThemeEngine::setSidebarMode(SidebarMode mode) {
+  sidebarMode_ = mode;
+  saveSettingsToDisk();
+}
+
+void ThemeEngine::setUiScale(float scale) {
+  uiScale_ = std::clamp(scale, 0.75f, 1.50f);
+  saveSettingsToDisk();
+}
+
+Palette ThemeEngine::basePaletteFor(const std::string& instrumentId) const {
+  if (auto it = colorThemes_.find(instrumentId); it != colorThemes_.end()) return it->second;
+  if (auto it = colorThemes_.find("modelv"); it != colorThemes_.end()) return it->second;
+  return Palette{};
+}
+
+ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
+  ResolvedTheme out;
+  out.colors = basePaletteFor(instrumentId);
+
+  const LayoutSpec* lay = &layouts_.front();
+  for (const auto& l : layouts_) {
+    if (l.id == activeLayoutId_) {
+      lay = &l;
+      break;
+    }
+  }
+  out.knobStyle = lay->knobStyle;
+  out.faderStyle = lay->faderStyle;
+  out.showTopVisualizers = lay->showTopVisualizers;
+  out.showSideCheeks = lay->showSideCheeks;
+  out.borderRadius = lay->borderRadius;
+  out.panelGap = lay->panelGap;
+  out.faderRimWidth = lay->faderRimWidth;
+
+  if (!activePackId_.empty()) {
+    for (const auto& p : userPacks_) {
+      if (p.id != activePackId_) continue;
+      if (p.bg) out.colors.bg = *p.bg;
+      if (p.panel) out.colors.panel = *p.panel;
+      if (p.sectionBg) out.colors.sectionBg = *p.sectionBg;
+      if (p.header) out.colors.header = *p.header;
+      if (p.border) out.colors.border = *p.border;
+      if (p.cheek) out.colors.cheek = *p.cheek;
+      if (p.accent) out.colors.accent = *p.accent;
+      if (p.accent2) out.colors.accent2 = *p.accent2;
+      if (p.text) out.colors.text = *p.text;
+      if (p.dim) out.colors.dim = *p.dim;
+      if (p.lcdBg) out.colors.lcdBg = *p.lcdBg;
+      if (p.lcdText) out.colors.lcdText = *p.lcdText;
+      if (p.knobStyle) out.knobStyle = *p.knobStyle;
+      if (p.faderStyle) out.faderStyle = *p.faderStyle;
+      if (p.faderRimWidth) out.faderRimWidth = *p.faderRimWidth;
+      if (p.borderRadius) out.borderRadius = *p.borderRadius;
+      if (p.panelGap) out.panelGap = *p.panelGap;
+      if (p.showSideCheeks) out.showSideCheeks = *p.showSideCheeks;
+      if (p.showTopVisualizers) out.showTopVisualizers = *p.showTopVisualizers;
+      if (p.fontScale) out.fontScale = *p.fontScale;
+      out.panelOpacity = p.panelOpacity;
+      if (hasPackBg_) out.bgImage = &packBgImg_;
+      if (hasPackPanel_) out.panelImage = &packPanelImg_;
+      if (hasPackLogo_) out.logoImage = &packLogoImg_;
+      break;
+    }
+  }
+  return out;
+}
+
+BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) const {
+  float scale = 1.0f;
+  if (!activePackId_.empty()) {
+    for (const auto& p : userPacks_) {
+      if (p.id == activePackId_ && p.fontScale) {
+        scale = *p.fontScale;
+        break;
+      }
+    }
+  }
+  const float sz = std::max(6.0f, logicalSize * scale);
+  BLFont f;
+  if (hasPackSans_) {
+    f.create_from_face(packSans_, sz);
+    return f;
+  }
+  if (fontMode_ == FontMode::SystemUi) {
+    const BLFontFace& face = bold ? (sysSansBold_.is_valid() ? sysSansBold_ : sansBold_)
+                                  : (sysSansRegular_.is_valid() ? sysSansRegular_ : sansRegular_);
+    f.create_from_face(face, sz);
+    return f;
+  }
+  const BLFontFace& face = bold ? sansBold_ : (medium ? sansMedium_ : sansRegular_);
+  f.create_from_face(face, sz);
+  return f;
+}
+
+BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
+  float scale = 1.0f;
+  if (!activePackId_.empty()) {
+    for (const auto& p : userPacks_) {
+      if (p.id == activePackId_ && p.fontScale) {
+        scale = *p.fontScale;
+        break;
+      }
+    }
+  }
+  const float sz = std::max(6.0f, logicalSize * scale);
+  BLFont f;
+  if (hasPackMono_) {
+    f.create_from_face(packMono_, sz);
+    return f;
+  }
+  if (fontMode_ == FontMode::SystemUi) {
+    const BLFontFace& face = bold ? (sysMonoBold_.is_valid() ? sysMonoBold_ : monoBold_)
+                                  : (sysMonoRegular_.is_valid() ? sysMonoRegular_ : monoRegular_);
+    f.create_from_face(face, sz);
+    return f;
+  }
+  f.create_from_face(bold ? monoBold_ : monoRegular_, sz);
+  return f;
+}
+
+void ThemeEngine::loadSettingsFromDisk() {
+  if (!presetManager_) return;
+  const fs::path p = presetManager_->getBaseDir() / "ui-settings.json";
+  std::ifstream ifs(p);
+  if (!ifs) return;
+  try {
+    json j = json::parse(ifs);
+    activeLayoutId_ = j.value("layout", activeLayoutId_);
+    activePackId_ = j.value("pack", activePackId_);
+    fontMode_ = (j.value("fontMode", "default") == "system-ui") ? FontMode::SystemUi : FontMode::Default;
+    sidebarMode_ = (j.value("sidebarMode", "top-retractable") == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
+    uiScale_ = std::clamp(j.value("uiScale", 1.0f), 0.75f, 1.50f);
+  } catch (...) {
+  }
+}
+
+void ThemeEngine::saveSettingsToDisk() const {
+  if (!presetManager_) return;
+  const fs::path p = presetManager_->getBaseDir() / "ui-settings.json";
+  std::ofstream ofs(p, std::ios::binary | std::ios::trunc);
+  if (!ofs) return;
+  json j = {
+      {"layout", activeLayoutId_},
+      {"pack", activePackId_},
+      {"fontMode", fontMode_ == FontMode::SystemUi ? "system-ui" : "default"},
+      {"sidebarMode", sidebarMode_ == SidebarMode::SidePanel ? "side-panel" : "top-retractable"},
+      {"uiScale", uiScale_},
+  };
+  ofs << j.dump(2);
+}
+
+} // namespace VibeVolt::Ui

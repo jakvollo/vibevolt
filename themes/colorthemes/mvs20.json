@@ -1,0 +1,17 @@
+{
+  "id": "mvs20",
+  "name": "MVS20 Industrial Laboratory",
+  "instrumentId": "mvs20",
+  "bg": "#111214",
+  "panel": "#181a1d",
+  "sectionBg": "#131518",
+  "header": "#0c0d0f",
+  "border": "#32363e",
+  "cheek": "#22252a",
+  "accent": "#e2b640",
+  "accent2": "#4cc9f0",
+  "text": "#f1f3f5",
+  "dim": "#8c939e",
+  "lcdBg": "#08090b",
+  "lcdText": "#e2b640"
+}

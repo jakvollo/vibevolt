@@ -1,0 +1,17 @@
+{
+  "id": "vp8000",
+  "name": "VP-8000 Metallic Cobalt",
+  "instrumentId": "vp8000",
+  "bg": "#0d1322",
+  "panel": "#141d30",
+  "sectionBg": "#101726",
+  "header": "#0a0e18",
+  "border": "#2b3c60",
+  "cheek": "#1e293b",
+  "accent": "#3b9eff",
+  "accent2": "#fb923c",
+  "text": "#e2e8f0",
+  "dim": "#8194b8",
+  "lcdBg": "#080c14",
+  "lcdText": "#fb923c"
+}

@@ -1,0 +1,28 @@
+{
+  "id": "theme-c-dualdeck",
+  "code": "B",
+  "name": "Theme B: Dual-Deck Ring",
+  "description": "Dual-deck layout with 3 live displays (Scope, Filter, ADSR Envelopes) on top and flat ring knobs with centered readouts.",
+  "layout": {
+    "showTopVisualizers": true,
+    "showSideCheeks": false,
+    "pixelArtFrame": false
+  },
+  "knob": {
+    "geometry": "flat-vector-ring",
+    "tickStyle": "arc-glow",
+    "valueDisplay": "center-inside",
+    "capFinish": "recessed-lcd"
+  },
+  "controls": {
+    "switchStyle": "vector-pill",
+    "faderStyle": "led-bar"
+  },
+  "typography": {
+    "style": "crisp-studio-sans",
+    "pixelGrid": false,
+    "scaleX": 1.0,
+    "scaleY": 1.0,
+    "spacingPx": 0.5
+  }
+}

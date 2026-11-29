@@ -1,0 +1,1861 @@
+#include "NativeDspHost.h"
+#include "LegacyAliases.h"
+#include "../../generated/vibevolt_defaults.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace VibeVolt::Dsp {
+
+namespace {
+
+using json = nlohmann::json;
+
+constexpr std::array<const char*, 14> kChannelOrder = {
+    "modelv", "vp8000", "mvs20",    "profit5", "vuno106",  "ovxa",    "shlol",
+    "xd7",      "carp2600", "d808",  "d909",    "leandrum", "xpanda", "vdsv",
+};
+
+constexpr std::array<const char*, 5> kBpmInstrumentIds = {
+    "shlol", "d808", "d909", "leandrum", "vdsv",
+};
+
+// 1-to-1 GM MIDI note mapping (GM drum map style — NO octave wrap-around!)
+// Returns empty string_view when a note is unmapped.
+std::string_view drumPadForMidiStatic(const std::string& drumId, int midi) noexcept {
+  if (drumId == "d808") {
+    switch (midi) {
+      case 36: return "bd";
+      case 37: return "rs";
+      case 38: return "sd";
+      case 39: return "cp";
+      case 42: return "ch";
+      case 43: return "lt";
+      case 45: return "mt";
+      case 46: return "oh";
+      case 48: return "ht";
+      case 49: return "cy";
+      case 56: return "cb";
+      default: return {};
+    }
+  }
+  if (drumId == "d909") {
+    switch (midi) {
+      case 36: return "bd";
+      case 37: return "rs";
+      case 38: return "sd";
+      case 39: return "cp";
+      case 42: return "ch";
+      case 43: return "lt";
+      case 45: return "mt";
+      case 46: return "oh";
+      case 48: return "ht";
+      case 49: return "cr";
+      case 51: return "rd";
+      default: return {};
+    }
+  }
+  if (drumId == "leandrum") {
+    switch (midi) {
+      case 36: return "bd";
+      case 37: return "ss";
+      case 38: return "sd";
+      case 39: return "cp";
+      case 42: return "ch";
+      case 43: return "lt";
+      case 45: return "mt";
+      case 46: return "oh";
+      case 48: return "ht";
+      case 49: return "cr";
+      case 51: return "rd";
+      case 54: return "tam";
+      case 56: return "cb";
+      case 63: return "cga";
+      case 69: return "cab";
+      default: return {};
+    }
+  }
+  return {};
+}
+
+ParamVal jsonToParamVal(const json& v) {
+  if (v.is_boolean()) return ParamVal::fromBool(v.get<bool>());
+  if (v.is_number()) return ParamVal::fromNumber(v.get<double>());
+  if (v.is_string()) return ParamVal::fromString(v.get<std::string>());
+  return ParamVal::fromNumber(0.0);
+}
+
+json paramValToJson(const ParamVal& v) {
+  switch (v.kind) {
+    case ParamVal::Kind::Bool: return json(v.boolean);
+    case ParamVal::Kind::String: return json(v.str);
+    case ParamVal::Kind::Number:
+    default:
+      return json(std::isfinite(v.num) ? v.num : 0.0);
+  }
+}
+
+} // namespace
+
+NativeDspHost::NativeDspHost()
+    : modelv_(std::make_unique<ModelVSynth>()),
+      vp8000_(std::make_unique<Vp8000Synth>()),
+      mvs20_(std::make_unique<Mvs20Synth>()),
+      profit5_(std::make_unique<Profit5Synth>()),
+      vuno106_(std::make_unique<Vuno106Synth>()),
+      ovxa_(std::make_unique<OvXaSynth>()),
+      shlol_(std::make_unique<ShLolSynth>()),
+      xd7_(std::make_unique<Xd7Synth>()),
+      carp2600_(std::make_unique<Carp2600Synth>()),
+      xpanda_(std::make_unique<XpandaSynth>()),
+      d808_(std::make_unique<D808DrumMachine>()),
+      d909_(std::make_unique<D909DrumMachine>()),
+      leandrum_(std::make_unique<LeanDrumMachine>()),
+      vdsv_(std::make_unique<VdsVDrumMachine>()),
+      globalFxMirror_(createDefaultFxState()),
+      mixL_(4096, 0.0f),
+      mixR_(4096, 0.0f),
+      chL_(4096, 0.0f),
+      chR_(4096, 0.0f),
+      telemetry_(std::make_shared<UiTelemetry>()) {
+  for (int i = 0; i < 8; ++i) {
+    macroStates_[static_cast<size_t>(i)] = MacroSlotState{
+        i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true};
+    macroValues_[static_cast<size_t>(i)] = 0.0;
+  }
+
+  for (int i = 0; i < NUM_CHANNELS; ++i) {
+    auto& ch = channels_[static_cast<size_t>(i)];
+    ch.id = kChannelOrder[static_cast<size_t>(i)];
+    ch.busIndex = i + 1;
+    ch.outputEnabled = true;
+    ch.solo = false;
+    ch.gain = 1.0;
+    ch.pan = 0.0;
+    ch.baseGain = 1.0;
+    ch.basePan = 0.0;
+    ch.channelFxMirror = createDefaultFxState();
+    channelIndexById_[ch.id] = i;
+  }
+
+  channels_[channelIndexById_["modelv"]].synth = modelv_.get();
+  channels_[channelIndexById_["vp8000"]].synth = vp8000_.get();
+  channels_[channelIndexById_["mvs20"]].synth = mvs20_.get();
+  channels_[channelIndexById_["profit5"]].synth = profit5_.get();
+  channels_[channelIndexById_["vuno106"]].synth = vuno106_.get();
+  channels_[channelIndexById_["ovxa"]].synth = ovxa_.get();
+  channels_[channelIndexById_["shlol"]].synth = shlol_.get();
+  channels_[channelIndexById_["xd7"]].synth = xd7_.get();
+  channels_[channelIndexById_["carp2600"]].synth = carp2600_.get();
+  channels_[channelIndexById_["xpanda"]].synth = xpanda_.get();
+
+  channels_[channelIndexById_["d808"]].drum = d808_.get();
+  channels_[channelIndexById_["d909"]].drum = d909_.get();
+  channels_[channelIndexById_["leandrum"]].drum = leandrum_.get();
+  channels_[channelIndexById_["vdsv"]].drum = vdsv_.get();
+
+  propagateSyncBpm(hostBpm_);
+}
+
+bool NativeDspHost::isClockInstrument(const std::string& id) noexcept {
+  for (const char* cid : kBpmInstrumentIds) {
+    if (id == cid) return true;
+  }
+  return false;
+}
+
+int NativeDspHost::getSourceCacheIdx(const std::string& source) noexcept {
+  if (source == "modWheel") return 0;
+  if (source == "velocity") return 9;
+  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
+    const int m = source[5] - '0';
+    if (m >= 1 && m <= 8) return m;
+  }
+  return -1;
+}
+
+double NativeDspHost::normalizeParamValue(const ParamDef& def, const ParamVal& raw) {
+  if (def.kind == "bool") {
+    return raw.asBool() ? 1.0 : 0.0;
+  }
+  if (def.kind == "enum" && def.options.size() > 1) {
+    const std::string s = raw.asString();
+    int idx = 0;
+    for (size_t i = 0; i < def.options.size(); ++i) {
+      if (def.options[i] == s) {
+        idx = static_cast<int>(i);
+        break;
+      }
+    }
+    return static_cast<double>(idx) / static_cast<double>(def.options.size() - 1);
+  }
+  const double span = (def.max - def.min) != 0.0 ? (def.max - def.min) : 1.0;
+  return clamp((raw.asNumber(def.min) - def.min) / span, 0.0, 1.0);
+}
+
+ParamVal NativeDspHost::denormalizeParamValue(const ParamDef& def, double norm) {
+  const double n = clamp(std::isfinite(norm) ? norm : 0.0, 0.0, 1.0);
+  if (def.kind == "bool") {
+    return ParamVal::fromBool(n >= 0.5);
+  }
+  if (def.kind == "enum" && !def.options.empty()) {
+    const int maxIdx = static_cast<int>(def.options.size()) - 1;
+    const int idx = std::clamp(static_cast<int>(std::llround(n * maxIdx)), 0, maxIdx);
+    return ParamVal::fromString(def.options[static_cast<size_t>(idx)]);
+  }
+  double val = def.min + n * (def.max - def.min);
+  if (def.kind == "int" || def.step == 1.0) {
+    val = std::round(val);
+  } else if (def.step > 0.0) {
+    val = std::round(val / def.step) * def.step;
+  }
+  return ParamVal::fromNumber(val);
+}
+
+void NativeDspHost::loadParamMapJson(const std::string& rawJson) {
+  if (rawJson.empty()) return;
+  try {
+    const auto doc = json::parse(rawJson);
+    if (!doc.contains("params") || !doc["params"].is_array()) return;
+
+    paramByVstId_.clear();
+    vstIdByCanonical_.clear();
+    normalizedCache_.clear();
+
+    for (const auto& item : doc["params"]) {
+      ParamDef def;
+      def.vstId = item.at("vstId").get<uint32_t>();
+      def.canonicalId = item.value("canonicalId", "");
+      def.scope = item.value("scope", "");
+      def.instrumentId = item.value("instrumentId", "");
+      def.key = item.value("key", "");
+      def.kind = item.value("kind", "float");
+      def.min = item.value("min", 0.0);
+      def.max = item.value("max", 1.0);
+      def.step = item.value("step", 0.0);
+      def.defaultNormalized = item.value("defaultNormalized", 0.0);
+      if (item.contains("options") && item["options"].is_array()) {
+        for (const auto& opt : item["options"]) {
+          def.options.push_back(opt.get<std::string>());
+        }
+      }
+      def.defaultValue = denormalizeParamValue(def, def.defaultNormalized);
+      vstIdByCanonical_[def.canonicalId] = def.vstId;
+      normalizedCache_[def.vstId] = def.defaultNormalized;
+      paramByVstId_.emplace(def.vstId, std::move(def));
+    }
+  } catch (...) {
+    // Keep plugin functional even if param-map.json is malformed
+  }
+}
+
+void NativeDspHost::initDefaultPresets() {
+  const std::string defaultJson(
+      reinterpret_cast<const char*>(VibeVolt::Config::DEFAULT_STUDIO_STATE_JSON_BYTES),
+      VibeVolt::Config::DEFAULT_STUDIO_STATE_JSON_SIZE);
+  importStateJson(defaultJson);
+}
+
+NativeDspHost::ChannelSlot* NativeDspHost::findChannel(const std::string& id) {
+  auto it = channelIndexById_.find(id);
+  if (it == channelIndexById_.end()) return nullptr;
+  return &channels_[static_cast<size_t>(it->second)];
+}
+
+const NativeDspHost::ChannelSlot* NativeDspHost::findChannel(const std::string& id) const {
+  auto it = channelIndexById_.find(id);
+  if (it == channelIndexById_.end()) return nullptr;
+  return &channels_[static_cast<size_t>(it->second)];
+}
+
+bool NativeDspHost::isModSourceEnabled(const std::string& source) const noexcept {
+  if (source == "modWheel") return modWheelEnabled_;
+  if (source == "velocity") return velocityEnabled_;
+  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
+    const int idx = source[5] - '1';
+    if (idx >= 0 && idx < 8) return macroStates_[static_cast<size_t>(idx)].enabled;
+  }
+  return true;
+}
+
+double NativeDspHost::getModSourceValue(const std::string& source) const noexcept {
+  if (source == "modWheel") return modWheelVal_;
+  if (source == "velocity") return velocityVal_;
+  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
+    const int idx = source[5] - '1';
+    if (idx >= 0 && idx < 8) return macroValues_[static_cast<size_t>(idx)];
+  }
+  return 0.0;
+}
+
+double NativeDspHost::computeModulatedNumericValue(
+    double baseVal,
+    double pMin,
+    double pMax,
+    double step,
+    const std::string& targetId) const noexcept {
+  const double fullSpan = pMax - pMin;
+  if (fullSpan <= 0.0 || modRoutes_.empty()) return baseVal;
+
+  double delta = 0.0;
+  double boundLo = baseVal;
+  double boundHi = baseVal;
+  bool matched = false;
+
+  for (const auto& rt : modRoutes_) {
+    if (rt.target != targetId) continue;
+    if (!isModSourceEnabled(rt.source)) continue;
+    matched = true;
+    const double srcVal = getModSourceValue(rt.source);
+    const double rMin = std::min(rt.min, rt.max);
+    const double rMax = std::max(rt.min, rt.max);
+    const double winLo = pMin + rMin * fullSpan;
+    const double winHi = pMin + rMax * fullSpan;
+    const double span = winHi - winLo;
+    if (winLo < boundLo) boundLo = winLo;
+    if (winHi > boundHi) boundHi = winHi;
+
+    const double u = rt.bipolar ? srcVal * 2.0 - 1.0 : srcVal;
+    delta += u * rt.depth * span * (rt.bipolar ? 0.5 : 1.0);
+  }
+
+  if (!matched) return baseVal;
+  double out = baseVal + delta;
+  const double effLo = std::max(pMin, boundLo);
+  const double effHi = std::min(pMax, boundHi);
+  if (out < effLo) out = effLo;
+  if (out > effHi) out = effHi;
+  if (step >= 1.0) {
+    out = std::round(out / step) * step;
+  }
+  return out;
+}
+
+void NativeDspHost::clearDrumMachinePattern(ChannelSlot& ch) {
+  drumPatternsMirror_[ch.id].clear();
+  drumAccentsMirror_[ch.id].fill(false);
+  if (!ch.drum) return;
+  auto clearVoices = [&](const auto& voiceList) {
+    for (const auto sv : voiceList) {
+      const std::string vid(sv);
+      for (int s = 0; s < 16; ++s) {
+        ch.drum->setPatternStep(s, vid, false, 0);
+      }
+    }
+  };
+  if (ch.id == "d808") clearVoices(D808_VOICES);
+  else if (ch.id == "d909") clearVoices(D909_VOICES);
+  else if (ch.id == "leandrum") clearVoices(LEAN_VOICES);
+  else if (ch.id == "vdsv") clearVoices(VDSV_VOICES);
+}
+
+void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
+  if (ch.dspEnabled == enabled) return;
+  ch.dspEnabled = enabled;
+
+  const int ci = channelIndexById_.count(ch.id) ? channelIndexById_[ch.id] : -1;
+
+  if (!enabled) {
+    // Completely disconnect module from DSP circuit and free instrument & Channel FX heap memory
+    ch.heldNotes.clear();
+    ch.seqActive = false;
+    ch.awakeFrames = 0;
+    ch.peakL = 0.0;
+    ch.peakR = 0.0;
+    ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
+    ch.fx.releaseMemory();
+
+    ch.synth = nullptr;
+    ch.drum = nullptr;
+    if (ch.id == "modelv") modelv_.reset();
+    else if (ch.id == "vp8000") vp8000_.reset();
+    else if (ch.id == "mvs20") mvs20_.reset();
+    else if (ch.id == "profit5") profit5_.reset();
+    else if (ch.id == "vuno106") vuno106_.reset();
+    else if (ch.id == "ovxa") ovxa_.reset();
+    else if (ch.id == "shlol") shlol_.reset();
+    else if (ch.id == "xd7") xd7_.reset();
+    else if (ch.id == "carp2600") carp2600_.reset();
+    else if (ch.id == "xpanda") xpanda_.reset();
+    else if (ch.id == "d808") d808_.reset();
+    else if (ch.id == "d909") d909_.reset();
+    else if (ch.id == "leandrum") leandrum_.reset();
+    else if (ch.id == "vdsv") vdsv_.reset();
+
+    syncHeldNotesTelemetry();
+    if (telemetry_ && ci >= 0 && ci < NUM_CHANNELS) {
+      telemetry_->peakL[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
+      telemetry_->peakR[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
+      telemetry_->chActive[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+      telemetry_->seqStep[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
+      telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+    }
+    return;
+  }
+
+  // Power back ON: recreate instrument instance & re-hydrate all mirrored params/patterns/cables/FX
+  if (ch.id == "modelv") { modelv_ = std::make_unique<ModelVSynth>(); ch.synth = modelv_.get(); }
+  else if (ch.id == "vp8000") { vp8000_ = std::make_unique<Vp8000Synth>(); ch.synth = vp8000_.get(); }
+  else if (ch.id == "mvs20") { mvs20_ = std::make_unique<Mvs20Synth>(); ch.synth = mvs20_.get(); }
+  else if (ch.id == "profit5") { profit5_ = std::make_unique<Profit5Synth>(); ch.synth = profit5_.get(); }
+  else if (ch.id == "vuno106") { vuno106_ = std::make_unique<Vuno106Synth>(); ch.synth = vuno106_.get(); }
+  else if (ch.id == "ovxa") { ovxa_ = std::make_unique<OvXaSynth>(); ch.synth = ovxa_.get(); }
+  else if (ch.id == "shlol") { shlol_ = std::make_unique<ShLolSynth>(); ch.synth = shlol_.get(); }
+  else if (ch.id == "xd7") { xd7_ = std::make_unique<Xd7Synth>(); ch.synth = xd7_.get(); }
+  else if (ch.id == "carp2600") { carp2600_ = std::make_unique<Carp2600Synth>(); ch.synth = carp2600_.get(); }
+  else if (ch.id == "xpanda") { xpanda_ = std::make_unique<XpandaSynth>(); ch.synth = xpanda_.get(); }
+  else if (ch.id == "d808") { d808_ = std::make_unique<D808DrumMachine>(); ch.drum = d808_.get(); }
+  else if (ch.id == "d909") { d909_ = std::make_unique<D909DrumMachine>(); ch.drum = d909_.get(); }
+  else if (ch.id == "leandrum") { leandrum_ = std::make_unique<LeanDrumMachine>(); ch.drum = leandrum_.get(); }
+  else if (ch.id == "vdsv") { vdsv_ = std::make_unique<VdsVDrumMachine>(); ch.drum = vdsv_.get(); }
+
+  if (ch.synth) {
+    ch.synth->setEnvironment(envImpact_);
+    ch.synth->setParam("syncBpm", ParamVal::fromNumber(clamp(hostBpm_, 20.0, 300.0)));
+    ch.synth->setParams(ch.paramMirror);
+  }
+  if (ch.drum) {
+    ch.drum->setEnvironment(envImpact_);
+    ch.drum->setParams(ch.paramMirror);
+    if (auto it = drumPatternsMirror_.find(ch.id); it != drumPatternsMirror_.end()) {
+      const auto& acc = drumAccentsMirror_[ch.id];
+      for (const auto& [vid, arr] : it->second) {
+        for (int s = 0; s < 16; ++s) {
+          ch.drum->setPatternStep(s, vid, arr[static_cast<size_t>(s)], acc[static_cast<size_t>(s)] ? 1 : 0);
+        }
+      }
+    }
+  }
+  if (ch.id == "mvs20" && mvs20_) {
+    mvs20_->setPatchCables(mvs20CablesMirror_);
+  }
+  if (ch.id == "shlol" && shlol_) {
+    for (size_t i = 0; i < 16; ++i) shlol_->seqNotes[i] = shlolNotesMirror_[i];
+  }
+  ch.fx.setParam("syncBpm", ParamVal::fromNumber(clamp(hostBpm_, 20.0, 300.0)));
+  ch.fx.setParams(ch.channelFxMirror);
+
+  if (telemetry_ && ci >= 0 && ci < NUM_CHANNELS) {
+    telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(1, std::memory_order_relaxed);
+  }
+}
+
+void NativeDspHost::wakeChannel(ChannelSlot& ch, int frames) {
+  if (!ch.dspEnabled) return;
+  if (frames > ch.awakeFrames) ch.awakeFrames = frames;
+}
+
+bool NativeDspHost::checkContinuousDrone(const ChannelSlot& ch) const noexcept {
+  if (!ch.dspEnabled) return false;
+  auto getBool = [&](const char* key) -> bool {
+    auto it = ch.paramMirror.find(key);
+    return it != ch.paramMirror.end() && it->second.asBool();
+  };
+  auto getNum = [&](const char* key) -> double {
+    auto it = ch.paramMirror.find(key);
+    return it != ch.paramMirror.end() ? it->second.asNumber(0.0) : 0.0;
+  };
+  if (ch.id == "modelv" && getBool("a440On")) return true;
+  if (ch.id == "shlol" && (getBool("seqPlaying") || getBool("holdOn"))) return true;
+  if (ch.id == "carp2600" && getNum("vcaInitialGain") > 0.005) return true;
+  if ((ch.id == "profit5" || ch.id == "ovxa") && getBool("hold")) return true;
+  return false;
+}
+
+void NativeDspHost::propagateEnvironment() {
+  for (auto& ch : channels_) {
+    if (ch.synth) ch.synth->setEnvironment(envImpact_);
+    if (ch.drum) ch.drum->setEnvironment(envImpact_);
+  }
+}
+
+void NativeDspHost::propagateSyncBpm(double bpm) {
+  const double safeBpm = clamp(bpm, 20.0, 300.0);
+  const ParamVal v = ParamVal::fromNumber(safeBpm);
+  for (auto& ch : channels_) {
+    if (ch.synth) ch.synth->setParam("syncBpm", v);
+    ch.fx.setParam("syncBpm", v);
+  }
+  globalFx_.setParam("syncBpm", v);
+}
+
+void NativeDspHost::setInstrumentBpmDirect(ChannelSlot& ch, double bpm) {
+  const double safeBpm = clamp(bpm, 40.0, 240.0);
+  const ParamVal v = ParamVal::fromNumber(safeBpm);
+  ch.paramMirror["bpm"] = v;
+  if (ch.synth) ch.synth->setParam("bpm", v);
+  if (ch.drum) ch.drum->setParam("bpm", v);
+}
+
+double NativeDspHost::circularStepDistance(int aStep, double aFrac, int bStep, double bFrac) noexcept {
+  const double aPos = std::fmod(std::fmod(static_cast<double>(aStep & 15) + (1.0 - clamp(aFrac, 0.0, 1.0)), 16.0) + 16.0, 16.0);
+  const double bPos = std::fmod(std::fmod(static_cast<double>(bStep & 15) + (1.0 - clamp(bFrac, 0.0, 1.0)), 16.0) + 16.0, 16.0);
+  double diff = std::abs(aPos - bPos);
+  if (diff > 8.0) diff = 16.0 - diff;
+  return diff;
+}
+
+bool NativeDspHost::getClockPos(const ChannelSlot& ch, double sr, SequencerClockPosition& out) const {
+  if (ch.synth) return ch.synth->getClockPosition(sr, out);
+  if (ch.drum) return ch.drum->getClockPosition(sr, out);
+  return false;
+}
+
+void NativeDspHost::alignClockPos(ChannelSlot& ch, int step, double frac, double sr) {
+  if (ch.synth) ch.synth->alignClockPosition(step, frac, sr);
+  if (ch.drum) ch.drum->alignClockPosition(step, frac, sr);
+}
+
+void NativeDspHost::alignSyncedToReference(ChannelSlot& ch, const std::string& refId) {
+  if (hasHostClock_ && hostPlaying_ && std::isfinite(lastHostPpq_)) {
+    const double total16ths = std::max(0.0, lastHostPpq_ * 4.0);
+    const int step = static_cast<int>(std::floor(total16ths)) & 15;
+    const double elapsed = total16ths - std::floor(total16ths);
+    alignClockPos(ch, step, clamp(1.0 - elapsed, 0.0, 1.0), lastSampleRate_);
+    return;
+  }
+  std::vector<std::string> candidates;
+  if (!refId.empty()) candidates.push_back(refId);
+  for (const char* cid : kBpmInstrumentIds) candidates.emplace_back(cid);
+  for (const auto& cid : candidates) {
+    if (cid == ch.id) continue;
+    if (const auto* other = findChannel(cid)) {
+      SequencerClockPosition pos{};
+      if (getClockPos(*other, lastSampleRate_, pos) && pos.playing) {
+        alignClockPos(ch, pos.step, pos.frac, lastSampleRate_);
+        return;
+      }
+    }
+  }
+}
+
+void NativeDspHost::applyDawBpmToSynced(double bpm, bool hasPpq, double ppq, bool playing) {
+  const double targetBpm = clamp(bpm, 40.0, 240.0);
+  const bool validPpq = hasPpq && std::isfinite(ppq) && playing;
+  const double total16ths = validPpq ? std::max(0.0, ppq * 4.0) : 0.0;
+  const int targetStep = static_cast<int>(std::floor(total16ths)) & 15;
+  const double targetFrac = clamp(1.0 - (total16ths - std::floor(total16ths)), 0.0, 1.0);
+
+  for (const char* cid : kBpmInstrumentIds) {
+    auto* ch = findChannel(cid);
+    if (!ch) continue;
+    auto it = ch->paramMirror.find("dawSync");
+    if (it == ch->paramMirror.end() || !it->second.asBool()) continue;
+    setInstrumentBpmDirect(*ch, targetBpm);
+    if (validPpq) {
+      SequencerClockPosition pos{};
+      if (getClockPos(*ch, lastSampleRate_, pos) && pos.playing) {
+        if (circularStepDistance(pos.step, pos.frac, targetStep, targetFrac) > 0.25) {
+          alignClockPos(*ch, targetStep, targetFrac, lastSampleRate_);
+        }
+      }
+    }
+  }
+}
+
+void NativeDspHost::setHostTransport(double bpm, bool playing, bool hasPpq, double ppq, bool hasHostClock) {
+  const double prevHostBpm = hostBpm_;
+  hostBpm_ = clamp(bpm, 40.0, 240.0);
+  hasHostClock_ = hasHostClock;
+  hostPlaying_ = playing;
+  if (hasPpq && std::isfinite(ppq)) lastHostPpq_ = ppq;
+  if (std::abs(hostBpm_ - prevHostBpm) > 0.001) {
+    propagateSyncBpm(hostBpm_);
+    auto it = vstIdByCanonical_.find("studio.hostBpm");
+    if (it != vstIdByCanonical_.end()) {
+      auto defIt = paramByVstId_.find(it->second);
+      if (defIt != paramByVstId_.end()) {
+        normalizedCache_[it->second] = normalizeParamValue(defIt->second, ParamVal::fromNumber(hostBpm_));
+      }
+    }
+  }
+  applyDawBpmToSynced(hostBpm_, hasPpq, ppq, hostPlaying_);
+}
+
+void NativeDspHost::applyVelocityForNoteOn(double velocity) {
+  if (!velocityEnabled_) return;
+  velocityVal_ = clamp(velocity, 0.0, 1.0);
+  for (const auto& t : sourceTargetCache_[9]) {
+    applyEffectiveValueForTarget(t);
+  }
+}
+
+void NativeDspHost::syncHeldNotesTelemetry() noexcept {
+  if (!telemetry_) return;
+  uint64_t lo = 0;
+  uint64_t hi = 0;
+  for (const auto& ch : channels_) {
+    for (int midi : ch.heldNotes) {
+      if (midi >= 0 && midi < 64) lo |= (1ULL << static_cast<unsigned>(midi));
+      else if (midi >= 64 && midi < 128) hi |= (1ULL << static_cast<unsigned>(midi - 64));
+    }
+  }
+  telemetry_->heldNotesLo.store(lo, std::memory_order_relaxed);
+  telemetry_->heldNotesHi.store(hi, std::memory_order_relaxed);
+}
+
+void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetId) {
+  if (telemetry_) {
+    telemetry_->lastMidiNote.store(midi, std::memory_order_relaxed);
+    telemetry_->lastMidiSeq.fetch_add(1u, std::memory_order_release);
+  }
+  const std::string& id = targetId.empty() ? activeId_ : targetId;
+  auto* ch = findChannel(id);
+  if (!ch || !ch->dspEnabled) return;
+  ch->heldNotes.insert(midi);
+  syncHeldNotesTelemetry();
+  wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+  const double effVel = velocityEnabled_ ? clamp(velocity, 0.0, 1.0) : 1.0;
+  applyVelocityForNoteOn(velocity);
+  if (ch->synth) {
+    ch->synth->noteOn(midi, effVel);
+  } else if (ch->drum) {
+    std::string_view padId;
+    if (ch->id == "vdsv" && vdsv_) {
+      padId = vdsv_->padIdForMidi(midi);
+    } else {
+      padId = drumPadForMidiStatic(ch->id, midi);
+    }
+    if (!padId.empty()) {
+      ch->drum->triggerPad(std::string(padId), effVel);
+    }
+  }
+}
+
+void NativeDspHost::noteOff(int midi, const std::string& targetId) {
+  const std::string& id = targetId.empty() ? activeId_ : targetId;
+  auto* ch = findChannel(id);
+  if (!ch) return;
+  ch->heldNotes.erase(midi);
+  syncHeldNotesTelemetry();
+  if (!ch->dspEnabled) return;
+  wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
+  if (ch->synth) ch->synth->noteOff(midi);
+}
+
+void NativeDspHost::allNotesOff(const std::string& targetId) {
+  if (!targetId.empty()) {
+    if (auto* ch = findChannel(targetId)) {
+      ch->heldNotes.clear();
+      if (ch->dspEnabled) wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.08)));
+      if (ch->synth) ch->synth->allNotesOff();
+      if (ch->id == "shlol") {
+        ch->seqActive = false;
+        ch->paramMirror["seqPlaying"] = ParamVal::fromBool(false);
+      }
+    }
+    syncHeldNotesTelemetry();
+    return;
+  }
+  for (auto& ch : channels_) {
+    ch.heldNotes.clear();
+    if (ch.synth) ch.synth->allNotesOff();
+    if (ch.id == "shlol") {
+      ch.seqActive = false;
+      ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
+    }
+  }
+  syncHeldNotesTelemetry();
+}
+
+void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
+  const std::string& id = targetId.empty() ? activeId_ : targetId;
+  if (auto* ch = findChannel(id); ch && ch->dspEnabled) {
+    if (ch->synth) ch->synth->setPitchBend(norm);
+  }
+}
+
+void NativeDspHost::modWheel(double norm, const std::string& targetId) {
+  modWheelVal_ = clamp(norm, 0.0, 1.0);
+  const double effMw = modWheelEnabled_ ? modWheelVal_ : 0.0;
+  const std::string& id = targetId.empty() ? activeId_ : targetId;
+  if (auto* ch = findChannel(id); ch && ch->dspEnabled) {
+    if (ch->synth) ch->synth->setModWheel(effMw);
+  }
+  if (!modWheelEnabled_) return;
+  for (const auto& t : sourceTargetCache_[0]) {
+    applyEffectiveValueForTarget(t);
+  }
+}
+
+void NativeDspHost::setVelocity(double value) {
+  velocityVal_ = clamp(value, 0.0, 1.0);
+  if (!velocityEnabled_) return;
+  for (const auto& t : sourceTargetCache_[9]) {
+    applyEffectiveValueForTarget(t);
+  }
+}
+
+void NativeDspHost::setMacro(int index, double value, const std::string* name,
+                             const bool* visible, const bool* enabled) {
+  if (index < 1 || index > 8) return;
+  const size_t slot = static_cast<size_t>(index - 1);
+  const double v = clamp(value, 0.0, 1.0);
+  macroValues_[slot] = v;
+  auto& st = macroStates_[slot];
+  st.value = v;
+  if (name) st.name = *name;
+  if (visible) st.visible = *visible;
+  if (enabled) st.enabled = *enabled;
+  for (const auto& t : sourceTargetCache_[static_cast<size_t>(index)]) {
+    applyEffectiveValueForTarget(t);
+  }
+}
+
+void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled) {
+  if (source == "modWheel") {
+    modWheelEnabled_ = enabled;
+    const double effMw = enabled ? modWheelVal_ : 0.0;
+    for (auto& ch : channels_) {
+      if (ch.dspEnabled && ch.synth) ch.synth->setModWheel(effMw);
+    }
+  } else if (source == "velocity") {
+    velocityEnabled_ = enabled;
+  } else if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
+    const int slot = source[5] - '1';
+    if (slot >= 0 && slot < 8) {
+      macroStates_[static_cast<size_t>(slot)].enabled = enabled;
+    }
+  }
+  const int cacheIdx = getSourceCacheIdx(source);
+  if (cacheIdx >= 0 && cacheIdx < 10) {
+    for (const auto& t : sourceTargetCache_[static_cast<size_t>(cacheIdx)]) {
+      applyEffectiveValueForTarget(t);
+    }
+  }
+}
+
+void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prevTargets) {
+  modulatedTargets_.clear();
+  for (auto& vec : sourceTargetCache_) vec.clear();
+  std::array<std::unordered_set<std::string>, 10> perSourceSets;
+
+  for (const auto& r : modRoutes_) {
+    if (r.target.empty()) continue;
+    modulatedTargets_.insert(r.target);
+    const int srcIdx = getSourceCacheIdx(r.source);
+    if (srcIdx >= 0 && srcIdx <= 9) {
+      perSourceSets[static_cast<size_t>(srcIdx)].insert(r.target);
+    }
+  }
+  for (size_t s = 0; s < 10; ++s) {
+    sourceTargetCache_[s].assign(perSourceSets[s].begin(), perSourceSets[s].end());
+  }
+  for (const auto& oldT : prevTargets) {
+    if (modulatedTargets_.find(oldT) == modulatedTargets_.end()) {
+      applyEffectiveValueForTarget(oldT);
+    }
+  }
+  for (const auto& curT : modulatedTargets_) {
+    applyEffectiveValueForTarget(curT);
+  }
+}
+
+void NativeDspHost::applyEffectiveValueForTarget(const std::string& targetId) {
+  const ParamDef* def = nullptr;
+  auto vit = vstIdByCanonical_.find(targetId);
+  if (vit != vstIdByCanonical_.end()) {
+    auto dit = paramByVstId_.find(vit->second);
+    if (dit != paramByVstId_.end()) def = &dit->second;
+  }
+  const bool isMod = modulatedTargets_.find(targetId) != modulatedTargets_.end();
+
+  if (targetId.compare(0, 10, "fx.global.") == 0) {
+    const std::string key = targetId.substr(10);
+    auto it = globalFxMirror_.find(key);
+    const ParamVal* basePtr = it != globalFxMirror_.end() ? &it->second : (def ? &def->defaultValue : nullptr);
+    if (!basePtr) return;
+    ParamVal eff = *basePtr;
+    if (isMod && basePtr->kind == ParamVal::Kind::Number && def && def->kind != "bool" && def->kind != "enum") {
+      eff = ParamVal::fromNumber(computeModulatedNumericValue(basePtr->num, def->min, def->max, def->step, targetId));
+    }
+    globalFx_.setParam(key, eff);
+    return;
+  }
+
+  if (targetId.compare(0, 3, "fx.") == 0) {
+    const size_t dot2 = targetId.find('.', 3);
+    if (dot2 == std::string::npos || dot2 <= 3) return;
+    const std::string chId = targetId.substr(3, dot2 - 3);
+    const std::string key = targetId.substr(dot2 + 1);
+    auto* ch = findChannel(chId);
+    if (!ch) return;
+    auto it = ch->channelFxMirror.find(key);
+    const ParamVal* basePtr = it != ch->channelFxMirror.end() ? &it->second : (def ? &def->defaultValue : nullptr);
+    if (!basePtr) return;
+    ParamVal eff = *basePtr;
+    if (isMod && basePtr->kind == ParamVal::Kind::Number && def && def->kind != "bool" && def->kind != "enum") {
+      eff = ParamVal::fromNumber(computeModulatedNumericValue(basePtr->num, def->min, def->max, def->step, targetId));
+    }
+    ch->fx.setParam(key, eff);
+    return;
+  }
+
+  if (targetId.compare(0, 6, "mixer.") == 0) {
+    const size_t dot2 = targetId.find('.', 6);
+    if (dot2 == std::string::npos || dot2 <= 6) return;
+    const std::string chId = targetId.substr(6, dot2 - 6);
+    const std::string key = targetId.substr(dot2 + 1);
+    auto* ch = findChannel(chId);
+    if (!ch) return;
+    if (key == "gain") {
+      const double base = ch->baseGain;
+      ch->gain = clamp(isMod && def ? computeModulatedNumericValue(base, def->min, def->max, 0.0, targetId) : base, 0.0, 1.5);
+    } else if (key == "pan") {
+      const double base = ch->basePan;
+      ch->pan = clamp(isMod && def ? computeModulatedNumericValue(base, def->min, def->max, 0.0, targetId) : base, -1.0, 1.0);
+    }
+    return;
+  }
+
+  const size_t dot = targetId.find('.');
+  if (dot == std::string::npos || dot == 0) return;
+  const std::string instId = targetId.substr(0, dot);
+  const std::string key = targetId.substr(dot + 1);
+  auto* ch = findChannel(instId);
+  if (!ch) return;
+
+  if (instId == "shlol" && key.compare(0, 7, "seqNote") == 0) {
+    const int step = std::atoi(key.c_str() + 7);
+    if (step >= 0 && step < 16) {
+      const double base = static_cast<double>(shlolNotesMirror_[static_cast<size_t>(step)]);
+      const double eff = isMod && def ? computeModulatedNumericValue(base, def->min, def->max, 1.0, targetId) : base;
+      if (shlol_) shlol_->seqNotes[static_cast<size_t>(step)] = static_cast<int>(std::llround(eff));
+    }
+    return;
+  }
+
+  auto it = ch->paramMirror.find(key);
+  const ParamVal* basePtr = it != ch->paramMirror.end() ? &it->second : (def ? &def->defaultValue : nullptr);
+  if (!basePtr) return;
+  ParamVal eff = *basePtr;
+  if (isMod && basePtr->kind == ParamVal::Kind::Number && def && def->kind != "bool" && def->kind != "enum") {
+    eff = ParamVal::fromNumber(computeModulatedNumericValue(basePtr->num, def->min, def->max, def->step, targetId));
+  }
+  if (ch->synth) ch->synth->setParam(key, eff);
+  if (ch->drum) ch->drum->setParam(key, eff);
+}
+
+void NativeDspHost::setInstrumentParamInternal(ChannelSlot& ch, const std::string& key, const ParamVal& value) {
+  if (ch.id == "shlol" && key.compare(0, 7, "seqNote") == 0) {
+    const int step = std::atoi(key.c_str() + 7);
+    if (step >= 0 && step < 16) {
+      const double rawN = std::round(value.asNumber(48.0));
+      const int note = (rawN <= 0.0) ? (rawN < -0.5 ? -1 : 0) : static_cast<int>(clamp(rawN, 24.0, 96.0));
+      shlolNotesMirror_[static_cast<size_t>(step)] = note;
+      ch.paramMirror[key] = ParamVal::fromNumber(static_cast<double>(note));
+      const std::string cid = "shlol." + key;
+      if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+        applyEffectiveValueForTarget(cid);
+      } else if (shlol_) {
+        shlol_->seqNotes[static_cast<size_t>(step)] = note;
+      }
+    }
+    return;
+  }
+  if (ch.drum && key == "seqPlaying") {
+    const bool playing = ch.dspEnabled && value.asBool();
+    const double curBpm = ch.paramMirror.count("bpm") ? ch.paramMirror["bpm"].asNumber(120.0) : 120.0;
+    ch.seqActive = playing;
+    if (playing) wakeChannel(ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+    const bool synced = ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool();
+    const double effBpm = synced ? hostBpm_ : clamp(curBpm, 40.0, 240.0);
+    ch.paramMirror["bpm"] = ParamVal::fromNumber(effBpm);
+    ch.paramMirror["seqPlaying"] = ParamVal::fromBool(playing);
+    ch.drum->setSequencerState(playing, effBpm);
+    if (playing && synced) alignSyncedToReference(ch);
+    return;
+  }
+  if (isClockInstrument(ch.id) && key == "dawSync") {
+    const bool synced = value.asBool();
+    ch.paramMirror["dawSync"] = ParamVal::fromBool(synced);
+    if (ch.synth) ch.synth->setParam(key, ParamVal::fromBool(synced));
+    if (ch.drum) ch.drum->setParam(key, ParamVal::fromBool(synced));
+    if (synced) {
+      setInstrumentBpmDirect(ch, hostBpm_);
+      alignSyncedToReference(ch);
+    }
+  } else if (isClockInstrument(ch.id) && key == "bpm" &&
+             ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool()) {
+    setInstrumentBpmDirect(ch, hostBpm_);
+  } else {
+    ch.paramMirror[key] = value;
+    const std::string cid = ch.id + "." + key;
+    if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+      applyEffectiveValueForTarget(cid);
+    } else {
+      if (ch.synth) ch.synth->setParam(key, value);
+      if (ch.drum) ch.drum->setParam(key, value);
+    }
+  }
+  if (ch.id == "shlol" && key == "seqPlaying") {
+    const bool playing = value.asBool();
+    ch.seqActive = playing;
+    if (playing && ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool()) {
+      alignSyncedToReference(ch);
+    }
+  }
+  if (checkContinuousDrone(ch)) {
+    wakeChannel(ch, static_cast<int>(std::llround(lastSampleRate_ * 0.1)));
+  }
+}
+
+bool NativeDspHost::setParamByVstId(uint32_t vstId, double normValue) {
+  auto it = paramByVstId_.find(vstId);
+  if (it == paramByVstId_.end()) return false;
+  const ParamDef& def = it->second;
+  const double clampedNorm = clamp(std::isfinite(normValue) ? normValue : 0.0, 0.0, 1.0);
+  normalizedCache_[vstId] = clampedNorm;
+  const ParamVal raw = denormalizeParamValue(def, clampedNorm);
+
+  if (def.scope == "instrument") {
+    if (auto* ch = findChannel(def.instrumentId)) {
+      setInstrumentParamInternal(*ch, def.key, raw);
+    }
+    return true;
+  }
+  if (def.scope == "globalFx") {
+    globalFxMirror_[def.key] = raw;
+    const std::string cid = "fx.global." + def.key;
+    if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+      applyEffectiveValueForTarget(cid);
+    } else {
+      globalFx_.setParam(def.key, raw);
+    }
+    return true;
+  }
+  if (def.scope == "channelFx") {
+    if (auto* ch = findChannel(def.instrumentId)) {
+      ch->channelFxMirror[def.key] = raw;
+      const std::string cid = "fx." + ch->id + "." + def.key;
+      if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+        applyEffectiveValueForTarget(cid);
+      } else {
+        ch->fx.setParam(def.key, raw);
+      }
+    }
+    return true;
+  }
+  if (def.scope == "mixer") {
+    if (auto* ch = findChannel(def.instrumentId)) {
+      if (def.key == "gain") {
+        ch->baseGain = clamp(raw.asNumber(1.0), 0.0, 1.5);
+        const std::string cid = "mixer." + ch->id + ".gain";
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          ch->gain = ch->baseGain;
+        }
+      } else if (def.key == "pan") {
+        ch->basePan = clamp(raw.asNumber(0.0), -1.0, 1.0);
+        const std::string cid = "mixer." + ch->id + ".pan";
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          ch->pan = ch->basePan;
+        }
+      } else if (def.key == "outputEnabled") {
+        ch->outputEnabled = raw.asBool();
+      } else if (def.key == "solo") {
+        ch->solo = raw.asBool();
+      }
+    }
+    return true;
+  }
+  if (def.scope == "studio") {
+    if (def.key == "activeInstrument" && raw.kind == ParamVal::Kind::String) {
+      activeId_ = raw.str;
+    } else if (def.key == "hostBpm") {
+      setHostTransport(raw.asNumber(120.0), hostPlaying_, false, 0.0, hasHostClock_);
+    } else if (def.key == "modWheel") {
+      modWheel(raw.asNumber(0.0));
+    } else if (def.key == "velocity") {
+      setVelocity(raw.asNumber(0.88));
+    } else if (def.key.compare(0, 5, "macro") == 0 && def.key.size() == 6) {
+      const int mIdx = def.key[5] - '0';
+      if (mIdx >= 1 && mIdx <= 8) setMacro(mIdx, raw.asNumber(0.0));
+    } else if (def.key == "enabled") {
+      envImpact_.enabled = raw.asBool();
+      propagateEnvironment();
+    } else if (def.key == "tempC") {
+      envImpact_.tempC = clamp(raw.asNumber(22.0), -15.0, 55.0);
+      propagateEnvironment();
+    } else if (def.key == "humidityPct") {
+      envImpact_.humidityPct = clamp(raw.asNumber(45.0), 5.0, 98.0);
+      propagateEnvironment();
+    }
+    return true;
+  }
+  return false;
+}
+
+void NativeDspHost::handleMessageJson(const std::string& rawJson) {
+  if (rawJson.empty()) return;
+  try {
+    const auto msg = json::parse(rawJson);
+    if (!msg.is_object()) return;
+    const std::string type = msg.value("type", "");
+
+    auto updateNormCache = [&](const std::string& canonicalId, const ParamVal& v) {
+      auto vit = vstIdByCanonical_.find(canonicalId);
+      if (vit != vstIdByCanonical_.end()) {
+        auto dit = paramByVstId_.find(vit->second);
+        if (dit != paramByVstId_.end()) {
+          normalizedCache_[vit->second] = normalizeParamValue(dit->second, v);
+        }
+      }
+    };
+
+    if (type == "setActiveInstrument") {
+      activeId_ = msg.value("id", activeId_);
+      updateNormCache("studio.activeInstrument", ParamVal::fromString(activeId_));
+    } else if (type == "noteOn") {
+      noteOn(msg.value("midi", 60), msg.value("velocity", 0.88), msg.value("id", ""));
+    } else if (type == "noteOff") {
+      noteOff(msg.value("midi", 60), msg.value("id", ""));
+    } else if (type == "allNotesOff") {
+      allNotesOff(msg.value("id", ""));
+    } else if (type == "stopInstrument") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->heldNotes.clear();
+        ch->seqActive = false;
+        ch->awakeFrames = 0;
+        if (ch->synth) ch->synth->allNotesOff();
+        if (ch->drum) {
+          const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+          const double keepBpm = synced ? hostBpm_
+                                        : (ch->paramMirror.count("bpm") ? ch->paramMirror["bpm"].asNumber(120.0) : 120.0);
+          ch->drum->setSequencerState(false, keepBpm);
+        }
+      }
+    } else if (type == "pitchBend") {
+      const double norm = msg.contains("norm") ? msg["norm"].get<double>() : msg.value("value", 0.0);
+      pitchBend(norm, msg.value("id", ""));
+    } else if (type == "modWheel") {
+      const double norm = msg.contains("norm") ? msg["norm"].get<double>() : msg.value("value", 0.0);
+      modWheel(norm, msg.value("id", ""));
+      updateNormCache("studio.modWheel", ParamVal::fromNumber(norm));
+    } else if (type == "setVelocity") {
+      const double val = msg.value("value", 0.88);
+      setVelocity(val);
+      updateNormCache("studio.velocity", ParamVal::fromNumber(val));
+    } else if (type == "setModSourceEnabled") {
+      setModSourceEnabled(msg.value("source", ""), msg.value("enabled", true));
+    } else if (type == "setParam") {
+      const std::string id = msg.value("id", "");
+      const std::string key = msg.value("key", "");
+      if (auto* ch = findChannel(id); ch && msg.contains("value")) {
+        const ParamVal val = jsonToParamVal(msg["value"]);
+        setInstrumentParamInternal(*ch, key, val);
+        updateNormCache(id + "." + key, val);
+        if (key == "dawSync" && val.asBool()) {
+          updateNormCache(id + ".bpm", ParamVal::fromNumber(hostBpm_));
+        }
+      }
+    } else if (type == "setParams") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id); ch && msg.contains("params") && msg["params"].is_object()) {
+        ParamMap effective;
+        for (auto it = msg["params"].begin(); it != msg["params"].end(); ++it) {
+          effective[it.key()] = jsonToParamVal(it.value());
+        }
+        if (isClockInstrument(id)) {
+          const bool nextDawSync = effective.count("dawSync")
+                                       ? effective["dawSync"].asBool()
+                                       : (ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool());
+          if (nextDawSync) effective["bpm"] = ParamVal::fromNumber(hostBpm_);
+        }
+        for (const auto& [k, v] : effective) {
+          ch->paramMirror[k] = v;
+          updateNormCache(id + "." + k, v);
+        }
+        if (ch->synth) ch->synth->setParams(effective);
+        if (ch->drum) ch->drum->setParams(effective);
+        for (const auto& [k, _] : effective) {
+          const std::string cid = id + "." + k;
+          if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+            applyEffectiveValueForTarget(cid);
+          }
+        }
+        if (id == "shlol" && effective.count("seqPlaying")) {
+          ch->seqActive = ch->dspEnabled && effective["seqPlaying"].asBool();
+        }
+        if (checkContinuousDrone(*ch)) {
+          wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.1)));
+        }
+      }
+    } else if (type == "mvs20Cables") {
+      if (msg.contains("cables") && msg["cables"].is_array()) {
+        mvs20CablesMirror_.clear();
+        for (const auto& c : msg["cables"]) {
+          mvs20CablesMirror_.push_back(Mvs20PatchCable{
+              c.value("from", ""), c.value("to", ""), c.value("color", "")});
+        }
+        if (mvs20_) mvs20_->setPatchCables(mvs20CablesMirror_);
+      }
+    } else if (type == "shlolSeqNotes") {
+      if (msg.contains("notes") && msg["notes"].is_array()) {
+        for (size_t i = 0; i < 16 && i < msg["notes"].size(); ++i) {
+          const int note = msg["notes"][i].get<int>();
+          shlolNotesMirror_[i] = note;
+          if (shlol_) shlol_->seqNotes[i] = note;
+        }
+      }
+    } else if (type == "drumPad") {
+      if (auto* ch = findChannel(msg.value("id", "")); ch && ch->dspEnabled && ch->drum) {
+        wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+        const double vel = msg.value("velocity", 0.9);
+        const double effVel = velocityEnabled_ ? clamp(vel, 0.0, 1.0) : 1.0;
+        applyVelocityForNoteOn(vel);
+        const std::string padId = msg.contains("padId") ? msg["padId"].get<std::string>() : msg.value("voice", "bd");
+        ch->drum->triggerPad(padId, effVel);
+      }
+    } else if (type == "drumStep") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id)) {
+        const int step = std::clamp(msg.value("step", 0), 0, 15);
+        const bool accentOnly = msg.value("accentOnly", false) ||
+                                (msg.contains("voice") && msg["voice"].is_string() && msg["voice"].get<std::string>() == "accent");
+        if (accentOnly) {
+          const bool acc = msg.contains("accent") ? msg["accent"].get<bool>() : msg.value("on", false);
+          drumAccentsMirror_[id][static_cast<size_t>(step)] = acc;
+          if (ch->drum) {
+            const bool bdActive = drumPatternsMirror_[id]["bd"][static_cast<size_t>(step)];
+            ch->drum->setPatternStep(step, "bd", bdActive, acc ? 1 : 0);
+          }
+        } else {
+          const std::string voiceId = msg.contains("voiceId") ? msg["voiceId"].get<std::string>() : msg.value("voice", "bd");
+          const bool active = msg.contains("active") ? msg["active"].get<bool>() : msg.value("on", false);
+          auto& patArr = drumPatternsMirror_[id][voiceId];
+          patArr[static_cast<size_t>(step)] = active;
+          int accTri = -1;
+          if (msg.contains("accent") && msg["accent"].is_boolean()) {
+            const bool acc = msg["accent"].get<bool>();
+            drumAccentsMirror_[id][static_cast<size_t>(step)] = acc;
+            accTri = acc ? 1 : 0;
+          }
+          if (ch->drum) ch->drum->setPatternStep(step, voiceId, active, accTri);
+        }
+      }
+    } else if (type == "drumPattern") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id); ch && msg.contains("pattern") && msg["pattern"].is_object()) {
+        // CRITICAL: Clear ALL voices & accents from previous preset before applying new preset pattern!
+        clearDrumMachinePattern(*ch);
+        const bool hasAcc = msg.contains("accents") && msg["accents"].is_array();
+        if (hasAcc) {
+          for (size_t s = 0; s < 16; ++s) {
+            drumAccentsMirror_[id][s] = s < msg["accents"].size() ? msg["accents"][s].get<bool>() : false;
+          }
+        }
+        for (auto it = msg["pattern"].begin(); it != msg["pattern"].end(); ++it) {
+          if (!it.value().is_array()) continue;
+          auto& arr = drumPatternsMirror_[id][it.key()];
+          for (size_t s = 0; s < 16; ++s) {
+            const bool act = s < it.value().size() ? it.value()[s].get<bool>() : false;
+            arr[s] = act;
+            const int accTri = hasAcc ? (drumAccentsMirror_[id][s] ? 1 : 0) : -1;
+            if (ch->drum) ch->drum->setPatternStep(static_cast<int>(s), it.key(), act, accTri);
+          }
+        }
+      }
+    } else if (type == "drumSeq") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id); ch && ch->dspEnabled && ch->drum) {
+        const bool playing = msg.value("playing", false);
+        ch->seqActive = playing;
+        if (playing) wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+        const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+        const double effBpm = synced ? hostBpm_ : clamp(msg.value("bpm", 120.0), 40.0, 240.0);
+        ch->paramMirror["bpm"] = ParamVal::fromNumber(effBpm);
+        ch->drum->setSequencerState(playing, effBpm);
+        if (playing && synced) alignSyncedToReference(*ch);
+      }
+    } else if (type == "setHostTransport") {
+      const double bpm = msg.value("bpm", hostBpm_);
+      const bool hasClock = msg.contains("hasHostClock") ? msg["hasHostClock"].get<bool>() : hasHostClock_;
+      const bool playing = msg.contains("playing") ? msg["playing"].get<bool>() : hostPlaying_;
+      const bool hasPpq = msg.contains("ppq") && msg["ppq"].is_number();
+      const double ppq = hasPpq ? msg["ppq"].get<double>() : lastHostPpq_;
+      setHostTransport(bpm, playing, hasPpq, ppq, hasClock);
+    } else if (type == "syncAllBpm") {
+      const double targetBpm = clamp(msg.value("bpm", 120.0), 40.0, 240.0);
+      const bool hasDawSyncAll = msg.contains("dawSyncAll") && msg["dawSyncAll"].is_boolean();
+      const bool dawSyncAll = hasDawSyncAll ? msg["dawSyncAll"].get<bool>() : false;
+      const bool alignPhase = msg.value("alignPhase", true);
+      const std::string sourceId = msg.value("sourceId", "");
+      bool hasRef = false;
+      SequencerClockPosition refPos{};
+      std::string refId;
+      if (alignPhase) {
+        if (dawSyncAll && hasHostClock_ && hostPlaying_ && std::isfinite(lastHostPpq_)) {
+          const double total16ths = std::max(0.0, lastHostPpq_ * 4.0);
+          refPos.playing = true;
+          refPos.step = static_cast<int>(std::floor(total16ths)) & 15;
+          refPos.frac = clamp(1.0 - (total16ths - std::floor(total16ths)), 0.0, 1.0);
+          hasRef = true;
+        } else {
+          std::vector<std::string> candidates;
+          if (!sourceId.empty()) candidates.push_back(sourceId);
+          for (const char* cid : kBpmInstrumentIds) candidates.emplace_back(cid);
+          for (const auto& cid : candidates) {
+            if (const auto* other = findChannel(cid)) {
+              SequencerClockPosition p{};
+              if (getClockPos(*other, lastSampleRate_, p) && p.playing) {
+                refPos = p;
+                refId = cid;
+                hasRef = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      for (const char* cid : kBpmInstrumentIds) {
+        auto* ch = findChannel(cid);
+        if (!ch) continue;
+        if (hasDawSyncAll) {
+          ch->paramMirror["dawSync"] = ParamVal::fromBool(dawSyncAll);
+          updateNormCache(ch->id + ".dawSync", ParamVal::fromBool(dawSyncAll));
+        }
+        const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+        const double finalBpm = synced ? hostBpm_ : targetBpm;
+        setInstrumentBpmDirect(*ch, finalBpm);
+        updateNormCache(ch->id + ".bpm", ParamVal::fromNumber(finalBpm));
+        if (hasRef && ch->id != refId) {
+          alignClockPos(*ch, refPos.step, refPos.frac, lastSampleRate_);
+        }
+      }
+    } else if (type == "fxParam") {
+      const std::string key = msg.value("key", "");
+      if (msg.contains("value")) {
+        const ParamVal v = jsonToParamVal(msg["value"]);
+        globalFxMirror_[key] = v;
+        const std::string cid = "fx.global." + key;
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          globalFx_.setParam(key, v);
+        }
+        updateNormCache(cid, v);
+      }
+    } else if (type == "fxParams") {
+      if (msg.contains("params") && msg["params"].is_object()) {
+        ParamMap batch;
+        for (auto it = msg["params"].begin(); it != msg["params"].end(); ++it) {
+          const ParamVal v = jsonToParamVal(it.value());
+          batch[it.key()] = v;
+          globalFxMirror_[it.key()] = v;
+          updateNormCache("fx.global." + it.key(), v);
+        }
+        globalFx_.setParams(batch);
+        for (const auto& [k, _] : batch) {
+          const std::string cid = "fx.global." + k;
+          if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+            applyEffectiveValueForTarget(cid);
+          }
+        }
+      }
+    } else if (type == "channelFxParam") {
+      const std::string id = msg.value("id", "");
+      const std::string key = msg.value("key", "");
+      if (auto* ch = findChannel(id); ch && msg.contains("value")) {
+        const ParamVal v = jsonToParamVal(msg["value"]);
+        ch->channelFxMirror[key] = v;
+        const std::string cid = "fx." + id + "." + key;
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          ch->fx.setParam(key, v);
+        }
+        updateNormCache(cid, v);
+      }
+    } else if (type == "channelFxParams") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id); ch && msg.contains("params") && msg["params"].is_object()) {
+        ParamMap batch;
+        for (auto it = msg["params"].begin(); it != msg["params"].end(); ++it) {
+          const ParamVal v = jsonToParamVal(it.value());
+          batch[it.key()] = v;
+          ch->channelFxMirror[it.key()] = v;
+          updateNormCache("fx." + id + "." + it.key(), v);
+        }
+        ch->fx.setParams(batch);
+        for (const auto& [k, _] : batch) {
+          const std::string cid = "fx." + id + "." + k;
+          if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+            applyEffectiveValueForTarget(cid);
+          }
+        }
+      }
+    } else if (type == "setChannelOutput") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->outputEnabled = msg.value("enabled", true);
+        updateNormCache("mixer." + ch->id + ".outputEnabled", ParamVal::fromBool(ch->outputEnabled));
+      }
+    } else if (type == "setChannelDspEnabled") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        setChannelDspEnabled(*ch, msg.value("enabled", true));
+      }
+    } else if (type == "setChannelSolo") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->solo = msg.value("solo", false);
+        updateNormCache("mixer." + ch->id + ".solo", ParamVal::fromBool(ch->solo));
+      }
+    } else if (type == "setChannelGain") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->baseGain = clamp(msg.value("gain", 1.0), 0.0, 1.5);
+        const std::string cid = "mixer." + ch->id + ".gain";
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          ch->gain = ch->baseGain;
+        }
+        updateNormCache(cid, ParamVal::fromNumber(ch->baseGain));
+      }
+    } else if (type == "setChannelPan") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->basePan = clamp(msg.value("pan", 0.0), -1.0, 1.0);
+        const std::string cid = "mixer." + ch->id + ".pan";
+        if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
+          applyEffectiveValueForTarget(cid);
+        } else {
+          ch->pan = ch->basePan;
+        }
+        updateNormCache(cid, ParamVal::fromNumber(ch->basePan));
+      }
+    } else if (type == "setEnvImpact") {
+      const json& e = (msg.contains("env") && msg["env"].is_object()) ? msg["env"] : msg;
+      envImpact_.enabled = e.value("enabled", envImpact_.enabled);
+      envImpact_.tempC = clamp(e.value("tempC", envImpact_.tempC), -15.0, 55.0);
+      envImpact_.humidityPct = clamp(e.value("humidityPct", envImpact_.humidityPct), 5.0, 98.0);
+      propagateEnvironment();
+      updateNormCache("env.enabled", ParamVal::fromBool(envImpact_.enabled));
+      updateNormCache("env.tempC", ParamVal::fromNumber(envImpact_.tempC));
+      updateNormCache("env.humidityPct", ParamVal::fromNumber(envImpact_.humidityPct));
+    } else if (type == "setMacro") {
+      const int idx = msg.value("index", 0);
+      const double val = msg.value("value", 0.0);
+      std::string nameVal;
+      const std::string* namePtr = nullptr;
+      if (msg.contains("name") && msg["name"].is_string()) {
+        nameVal = msg["name"].get<std::string>();
+        namePtr = &nameVal;
+      }
+      bool visVal = false;
+      const bool* visPtr = nullptr;
+      if (msg.contains("visible") && msg["visible"].is_boolean()) {
+        visVal = msg["visible"].get<bool>();
+        visPtr = &visVal;
+      }
+      bool enVal = true;
+      const bool* enPtr = nullptr;
+      if (msg.contains("enabled") && msg["enabled"].is_boolean()) {
+        enVal = msg["enabled"].get<bool>();
+        enPtr = &enVal;
+      }
+      setMacro(idx, val, namePtr, visPtr, enPtr);
+      updateNormCache("studio.macro" + std::to_string(idx), ParamVal::fromNumber(val));
+    } else if (type == "setModRoutes") {
+      const auto prevTargets = modulatedTargets_;
+      modRoutes_.clear();
+      if (msg.contains("routes") && msg["routes"].is_array()) {
+        for (const auto& r : msg["routes"]) {
+          ModRoute rt;
+          rt.id = r.value("id", "");
+          rt.source = r.value("source", "modWheel");
+          rt.target = r.value("target", "");
+          rt.min = r.value("min", 0.0);
+          rt.max = r.value("max", 1.0);
+          rt.depth = r.value("depth", 0.0);
+          rt.bipolar = r.value("bipolar", false);
+          modRoutes_.push_back(std::move(rt));
+        }
+      }
+      if (msg.contains("modWheelEnabled") && msg["modWheelEnabled"].is_boolean()) {
+        modWheelEnabled_ = msg["modWheelEnabled"].get<bool>();
+        const double effMw = modWheelEnabled_ ? modWheelVal_ : 0.0;
+        for (auto& ch : channels_) {
+          if (ch.dspEnabled && ch.synth) ch.synth->setModWheel(effMw);
+        }
+      }
+      if (msg.contains("velocityEnabled") && msg["velocityEnabled"].is_boolean()) {
+        velocityEnabled_ = msg["velocityEnabled"].get<bool>();
+      }
+      if (msg.contains("macroStates") && msg["macroStates"].is_array()) {
+        for (size_t i = 0; i < 8 && i < msg["macroStates"].size(); ++i) {
+          const auto& st = msg["macroStates"][i];
+          if (!st.is_object()) continue;
+          macroStates_[i].id = st.value("id", static_cast<int>(i + 1));
+          macroStates_[i].name = st.value("name", "MACRO " + std::to_string(i + 1));
+          macroStates_[i].value = clamp(st.value("value", 0.0), 0.0, 1.0);
+          macroStates_[i].visible = st.value("visible", false);
+          macroStates_[i].enabled = st.value("enabled", true);
+          macroValues_[i] = macroStates_[i].value;
+          updateNormCache("studio.macro" + std::to_string(macroStates_[i].id),
+                          ParamVal::fromNumber(macroStates_[i].value));
+        }
+      }
+      rebuildModCaches(prevTargets);
+    }
+  } catch (...) {
+    // Ignore malformed UI message JSON
+  }
+}
+
+std::string NativeDspHost::exportStateJson() const {
+  json j;
+  j["format"] = "vibevolt-studio-state";
+  j["version"] = 1;
+  j["activeId"] = activeId_;
+  j["hostBpm"] = hostBpm_;
+  j["envImpact"] = {
+      {"enabled", envImpact_.enabled},
+      {"tempC", envImpact_.tempC},
+      {"humidityPct", envImpact_.humidityPct},
+  };
+
+  json instObj = json::object();
+  json chFxObj = json::object();
+  json chObj = json::object();
+  for (const auto& ch : channels_) {
+    json pObj = json::object();
+    for (const auto& [k, v] : ch.paramMirror) pObj[k] = paramValToJson(v);
+    instObj[ch.id] = std::move(pObj);
+
+    json fxObj = json::object();
+    for (const auto& [k, v] : ch.channelFxMirror) fxObj[k] = paramValToJson(v);
+    chFxObj[ch.id] = std::move(fxObj);
+
+    chObj[ch.id] = {
+        {"dspEnabled", ch.dspEnabled},
+        {"outputEnabled", ch.outputEnabled},
+        {"solo", ch.solo},
+        {"gain", ch.gain},
+        {"pan", ch.pan},
+    };
+  }
+  j["instruments"] = std::move(instObj);
+  j["channelFx"] = std::move(chFxObj);
+  j["channels"] = std::move(chObj);
+
+  json cablesArr = json::array();
+  for (const auto& c : mvs20CablesMirror_) {
+    cablesArr.push_back({{"from", c.from}, {"to", c.to}, {"color", c.color}});
+  }
+  j["mvs20Cables"] = std::move(cablesArr);
+
+  json shNotes = json::array();
+  for (int n : shlolNotesMirror_) shNotes.push_back(n);
+  j["shlolNotes"] = std::move(shNotes);
+
+  json dPats = json::object();
+  for (const auto& [id, voices] : drumPatternsMirror_) {
+    json vObj = json::object();
+    for (const auto& [vid, arr] : voices) {
+      json stepArr = json::array();
+      for (bool b : arr) stepArr.push_back(b);
+      vObj[vid] = std::move(stepArr);
+    }
+    dPats[id] = std::move(vObj);
+  }
+  j["drumPatterns"] = std::move(dPats);
+
+  json dAccs = json::object();
+  for (const auto& [id, arr] : drumAccentsMirror_) {
+    json accArr = json::array();
+    for (bool b : arr) accArr.push_back(b);
+    dAccs[id] = std::move(accArr);
+  }
+  j["drumAccents"] = std::move(dAccs);
+
+  json gFx = json::object();
+  for (const auto& [k, v] : globalFxMirror_) gFx[k] = paramValToJson(v);
+  j["globalFx"] = std::move(gFx);
+
+  j["modWheelValue"] = modWheelVal_;
+  j["modWheelEnabled"] = modWheelEnabled_;
+  j["velocityValue"] = velocityVal_;
+  j["velocityEnabled"] = velocityEnabled_;
+
+  json macArr = json::array();
+  for (const auto& m : macroStates_) {
+    macArr.push_back({
+        {"id", m.id},
+        {"name", m.name},
+        {"value", m.value},
+        {"visible", m.visible},
+        {"enabled", m.enabled},
+    });
+  }
+  j["macros"] = std::move(macArr);
+
+  json rtArr = json::array();
+  for (const auto& r : modRoutes_) {
+    rtArr.push_back({
+        {"id", r.id},
+        {"source", r.source},
+        {"target", r.target},
+        {"min", r.min},
+        {"max", r.max},
+        {"depth", r.depth},
+        {"bipolar", r.bipolar},
+    });
+  }
+  j["modRoutes"] = std::move(rtArr);
+  return j.dump();
+}
+
+bool NativeDspHost::importStateJson(const std::string& rawJson) {
+  if (rawJson.empty()) return false;
+  try {
+    auto st = json::parse(rawJson);
+    if (!st.is_object()) return false;
+    Aliases::normalizeStudioStateJson(st);
+    if (st.contains("format") && st["format"].is_string() && st["format"] != "vibevolt-studio-state") {
+      return false;
+    }
+    if (!st.contains("activeId") || !st["activeId"].is_string() ||
+        !st.contains("instruments") || !st["instruments"].is_object()) {
+      return false;
+    }
+
+    if (st.contains("hostBpm") && st["hostBpm"].is_number()) {
+      hostBpm_ = clamp(st["hostBpm"].get<double>(), 40.0, 240.0);
+    }
+    propagateSyncBpm(hostBpm_);
+
+    activeId_ = st["activeId"].get<std::string>();
+
+    if (st.contains("envImpact") && st["envImpact"].is_object()) {
+      json msg = {{"type", "setEnvImpact"}, {"env", st["envImpact"]}};
+      handleMessageJson(msg.dump());
+    }
+
+    for (auto it = st["instruments"].begin(); it != st["instruments"].end(); ++it) {
+      if (it.value().is_object()) {
+        json msg = {{"type", "setParams"}, {"id", it.key()}, {"params", it.value()}};
+        handleMessageJson(msg.dump());
+      }
+    }
+
+    if (st.contains("mvs20Cables") && st["mvs20Cables"].is_array()) {
+      json msg = {{"type", "mvs20Cables"}, {"cables", st["mvs20Cables"]}};
+      handleMessageJson(msg.dump());
+    }
+    if (st.contains("shlolNotes") && st["shlolNotes"].is_array()) {
+      json msg = {{"type", "shlolSeqNotes"}, {"notes", st["shlolNotes"]}};
+      handleMessageJson(msg.dump());
+    }
+    if (st.contains("drumPatterns") && st["drumPatterns"].is_object()) {
+      for (auto it = st["drumPatterns"].begin(); it != st["drumPatterns"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        json msg = {{"type", "drumPattern"}, {"id", it.key()}, {"pattern", it.value()}};
+        if (st.contains("drumAccents") && st["drumAccents"].is_object() && st["drumAccents"].contains(it.key())) {
+          msg["accents"] = st["drumAccents"][it.key()];
+        }
+        handleMessageJson(msg.dump());
+      }
+    }
+    if (st.contains("globalFx") && st["globalFx"].is_object()) {
+      json msg = {{"type", "fxParams"}, {"params", st["globalFx"]}};
+      handleMessageJson(msg.dump());
+    }
+    if (st.contains("channelFx") && st["channelFx"].is_object()) {
+      for (auto it = st["channelFx"].begin(); it != st["channelFx"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        json msg = {{"type", "channelFxParams"}, {"id", it.key()}, {"params", it.value()}};
+        handleMessageJson(msg.dump());
+      }
+    }
+    if (st.contains("channels") && st["channels"].is_object()) {
+      for (auto it = st["channels"].begin(); it != st["channels"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        const auto& c = it.value();
+        if (c.contains("dspEnabled")) {
+          handleMessageJson(json({{"type", "setChannelDspEnabled"}, {"id", it.key()}, {"enabled", c["dspEnabled"]}}).dump());
+        }
+        if (c.contains("outputEnabled")) {
+          handleMessageJson(json({{"type", "setChannelOutput"}, {"id", it.key()}, {"enabled", c["outputEnabled"]}}).dump());
+        }
+        if (c.contains("solo")) {
+          handleMessageJson(json({{"type", "setChannelSolo"}, {"id", it.key()}, {"solo", c["solo"]}}).dump());
+        }
+        if (c.contains("gain")) {
+          handleMessageJson(json({{"type", "setChannelGain"}, {"id", it.key()}, {"gain", c["gain"]}}).dump());
+        }
+        if (c.contains("pan")) {
+          handleMessageJson(json({{"type", "setChannelPan"}, {"id", it.key()}, {"pan", c["pan"]}}).dump());
+        }
+      }
+    }
+
+    modWheelEnabled_ = st.value("modWheelEnabled", true);
+    velocityEnabled_ = st.value("velocityEnabled", true);
+    if (st.contains("velocityValue") && st["velocityValue"].is_number()) {
+      velocityVal_ = clamp(st["velocityValue"].get<double>(), 0.0, 1.0);
+    }
+    if (st.contains("modWheelValue") && st["modWheelValue"].is_number()) {
+      modWheel(st["modWheelValue"].get<double>());
+    }
+
+    json modMsg = {
+        {"type", "setModRoutes"},
+        {"routes", st.contains("modRoutes") && st["modRoutes"].is_array() ? st["modRoutes"] : json::array()},
+        {"modWheelEnabled", modWheelEnabled_},
+        {"velocityEnabled", velocityEnabled_},
+    };
+    if (st.contains("macros") && st["macros"].is_array()) {
+      modMsg["macroStates"] = st["macros"];
+    }
+    handleMessageJson(modMsg.dump());
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+uint32_t NativeDspHost::processMultiBus(
+    float* const* busL,
+    float* const* busR,
+    int numBuses,
+    int numSamples,
+    double sampleRate) {
+  if (numSamples <= 0) return 0u;
+  const double fs = (std::isfinite(sampleRate) && sampleRate > 0.0) ? sampleRate : 48000.0;
+  lastSampleRate_ = fs;
+
+  const size_t n = static_cast<size_t>(numSamples);
+  if (mixL_.size() < n) {
+    mixL_.assign(n, 0.0f);
+    mixR_.assign(n, 0.0f);
+    chL_.assign(n, 0.0f);
+    chR_.assign(n, 0.0f);
+  }
+  std::memset(mixL_.data(), 0, n * sizeof(float));
+  std::memset(mixR_.data(), 0, n * sizeof(float));
+
+  bool anySolo = false;
+  for (const auto& ch : channels_) {
+    if (ch.solo) {
+      anySolo = true;
+      break;
+    }
+  }
+
+  const double decayMult = std::exp(-static_cast<double>(numSamples) / (fs * 0.14));
+  uint32_t activeBusMask = 0u;
+  bool anyMixContributed = false;
+
+  for (int ci = 0; ci < NUM_CHANNELS; ++ci) {
+    auto& ch = channels_[static_cast<size_t>(ci)];
+    float* stemL = (ch.busIndex < numBuses && busL) ? busL[ch.busIndex] : nullptr;
+    float* stemR = (ch.busIndex < numBuses && busR) ? (busR[ch.busIndex] ? busR[ch.busIndex] : stemL) : nullptr;
+
+    if (!ch.dspEnabled || (!ch.synth && !ch.drum)) {
+      ch.peakL = 0.0;
+      ch.peakR = 0.0;
+      if (telemetry_) {
+        telemetry_->peakL[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
+        telemetry_->peakR[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
+        telemetry_->chActive[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+        telemetry_->seqStep[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
+        telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+      }
+      if ((stemDirtyMask_ & (1u << ch.busIndex)) != 0u) {
+        if (stemL) std::memset(stemL, 0, n * sizeof(float));
+        if (stemR && stemR != stemL) std::memset(stemR, 0, n * sizeof(float));
+        stemDirtyMask_ &= ~(1u << ch.busIndex);
+      }
+      continue;
+    }
+
+    const bool instActiveNow = ch.synth ? ch.synth->hasActiveAudio() : (ch.drum ? ch.drum->hasActiveAudio() : false);
+    const bool isPlaying =
+        !ch.heldNotes.empty() ||
+        ch.seqActive ||
+        checkContinuousDrone(ch) ||
+        ch.awakeFrames > 0 ||
+        instActiveNow ||
+        ch.fx.hasTailActivity();
+
+    if (!isPlaying) {
+      ch.peakL *= decayMult;
+      ch.peakR *= decayMult;
+      if (ch.peakL < 1e-6) ch.peakL = 0.0;
+      if (ch.peakR < 1e-6) ch.peakR = 0.0;
+      if (telemetry_) {
+        telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
+        telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
+        telemetry_->chActive[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+        telemetry_->seqStep[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
+      }
+      if ((stemDirtyMask_ & (1u << ch.busIndex)) != 0u) {
+        if (stemL) std::memset(stemL, 0, n * sizeof(float));
+        if (stemR && stemR != stemL) std::memset(stemR, 0, n * sizeof(float));
+        stemDirtyMask_ &= ~(1u << ch.busIndex);
+      }
+      continue;
+    }
+
+    std::memset(chL_.data(), 0, n * sizeof(float));
+    std::memset(chR_.data(), 0, n * sizeof(float));
+
+    if (ch.synth) ch.synth->process(chL_.data(), chR_.data(), numSamples, fs);
+    else if (ch.drum) ch.drum->process(chL_.data(), chR_.data(), numSamples, fs);
+
+    ch.fx.process(chL_.data(), chR_.data(), numSamples, fs);
+
+    const double panAngle = ((ch.pan + 1.0) * 0.5) * (PI * 0.5);
+    const double gainL = std::cos(panAngle) * SQRT2 * ch.gain;
+    const double gainR = std::sin(panAngle) * SQRT2 * ch.gain;
+
+    const bool mixActive = ch.outputEnabled && (!anySolo || ch.solo);
+    const bool stemActive = ch.outputEnabled;
+
+    double pL = std::isfinite(ch.peakL) ? ch.peakL * decayMult : 0.0;
+    double pR = std::isfinite(ch.peakR) ? ch.peakR * decayMult : 0.0;
+    double blockPeak = 0.0;
+    bool chNonFinite = false;
+
+    for (size_t i = 0; i < n; ++i) {
+      const double rawL = static_cast<double>(chL_[i]);
+      const double rawR = static_cast<double>(chR_[i]);
+      double sl = 0.0;
+      double sr = 0.0;
+      if (std::isfinite(rawL)) sl = softLimit(rawL * gainL);
+      else chNonFinite = true;
+      if (std::isfinite(rawR)) sr = softLimit(rawR * gainR);
+      else chNonFinite = true;
+
+      const double al = std::abs(sl);
+      const double ar = std::abs(sr);
+      if (al > pL) pL = al;
+      if (ar > pR) pR = ar;
+      if (al > blockPeak) blockPeak = al;
+      if (ar > blockPeak) blockPeak = ar;
+
+      if (mixActive) {
+        mixL_[i] += static_cast<float>(sl);
+        mixR_[i] += static_cast<float>(sr);
+      }
+      if (stemL) stemL[i] = stemActive ? static_cast<float>(sl) : 0.0f;
+      if (stemR && stemR != stemL) stemR[i] = stemActive ? static_cast<float>(sr) : 0.0f;
+    }
+
+    if (chNonFinite) {
+      if (ch.synth) ch.synth->allNotesOff();
+      ch.fx.reset();
+    }
+
+    if (mixActive && blockPeak > 1e-8) {
+      anyMixContributed = true;
+    }
+    if (stemActive && blockPeak > 1e-8) {
+      activeBusMask |= (1u << ch.busIndex);
+      stemDirtyMask_ |= (1u << ch.busIndex);
+    } else if ((stemDirtyMask_ & (1u << ch.busIndex)) != 0u) {
+      if (stemL) std::memset(stemL, 0, n * sizeof(float));
+      if (stemR && stemR != stemL) std::memset(stemR, 0, n * sizeof(float));
+      stemDirtyMask_ &= ~(1u << ch.busIndex);
+    }
+
+    ch.peakL = pL;
+    ch.peakR = pR;
+
+    const bool instStillActive = ch.synth ? ch.synth->hasActiveAudio() : (ch.drum ? ch.drum->hasActiveAudio() : (blockPeak > 1e-5));
+    const bool fxStillActive = ch.fx.hasTailActivity();
+    if (!ch.heldNotes.empty() || ch.seqActive || checkContinuousDrone(ch) || instStillActive || fxStillActive) {
+      ch.awakeFrames = static_cast<int>(std::llround(fs * 0.03));
+    } else if (blockPeak > 1e-6) {
+      ch.awakeFrames = std::max(ch.awakeFrames, static_cast<int>(std::llround(fs * 0.1)));
+    } else {
+      ch.awakeFrames = std::max(0, ch.awakeFrames - numSamples);
+    }
+
+    if (telemetry_) {
+      telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
+      telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
+      telemetry_->chActive[static_cast<size_t>(ci)].store(
+          (ch.seqActive || !ch.heldNotes.empty() || blockPeak > 1e-4) ? 1u : 0u, std::memory_order_relaxed);
+      int32_t stepOut = -1;
+      if (ch.seqActive) {
+        SequencerClockPosition pos{};
+        if (getClockPos(ch, fs, pos) && pos.playing) {
+          stepOut = pos.step & 15;
+        }
+      }
+      telemetry_->seqStep[static_cast<size_t>(ci)].store(stepOut, std::memory_order_relaxed);
+    }
+  }
+
+  float* masterL = (numBuses > 0 && busL) ? busL[0] : nullptr;
+  float* masterR = (numBuses > 0 && busR) ? (busR[0] ? busR[0] : masterL) : nullptr;
+  const bool runMasterFx = anyMixContributed || globalFx_.hasTailActivity();
+
+  double mPeakL = masterPeakL_ * decayMult;
+  double mPeakR = masterPeakR_ * decayMult;
+
+  if (runMasterFx) {
+    globalFx_.process(mixL_.data(), mixR_.data(), numSamples, fs);
+    double mixPeak = 0.0;
+    bool masterNonFinite = false;
+    uint32_t wpos = telemetry_ ? telemetry_->scopeWritePos.load(std::memory_order_relaxed) : 0u;
+    for (size_t i = 0; i < n; ++i) {
+      double vl = static_cast<double>(mixL_[i]);
+      double vr = static_cast<double>(mixR_[i]);
+      if (!std::isfinite(vl)) { vl = 0.0; masterNonFinite = true; }
+      if (!std::isfinite(vr)) { vr = 0.0; masterNonFinite = true; }
+      if (masterL) masterL[i] = static_cast<float>(vl);
+      if (masterR && masterR != masterL) masterR[i] = static_cast<float>(vr);
+      const double al = std::abs(vl);
+      const double ar = std::abs(vr);
+      if (al > mPeakL) mPeakL = al;
+      if (ar > mPeakR) mPeakR = ar;
+      if (al > mixPeak) mixPeak = al;
+      if (ar > mixPeak) mixPeak = ar;
+      if (telemetry_ && ((scopeDecimCounter_++ & 3u) == 0u)) {
+        telemetry_->scopeRing[wpos & (UiTelemetry::SCOPE_SIZE - 1u)].store(
+            static_cast<float>(0.5 * (vl + vr)), std::memory_order_relaxed);
+        ++wpos;
+      }
+    }
+    if (telemetry_) {
+      telemetry_->scopeWritePos.store(wpos, std::memory_order_release);
+    }
+    if (masterNonFinite) globalFx_.reset();
+    if (mixPeak > 1e-8 || anyMixContributed || globalFx_.hasTailActivity()) {
+      activeBusMask |= 1u;
+      stemDirtyMask_ |= 1u;
+    }
+  } else {
+    if ((stemDirtyMask_ & 1u) != 0u) {
+      if (masterL) std::memset(masterL, 0, n * sizeof(float));
+      if (masterR && masterR != masterL) std::memset(masterR, 0, n * sizeof(float));
+      stemDirtyMask_ &= ~1u;
+    }
+    if (telemetry_ && (mPeakL > 1e-5 || mPeakR > 1e-5)) {
+      uint32_t wpos = telemetry_->scopeWritePos.load(std::memory_order_relaxed);
+      const size_t zeroes = std::min<size_t>(n / 4, UiTelemetry::SCOPE_SIZE);
+      for (size_t i = 0; i < zeroes; ++i) {
+        telemetry_->scopeRing[wpos & (UiTelemetry::SCOPE_SIZE - 1u)].store(0.0f, std::memory_order_relaxed);
+        ++wpos;
+      }
+      telemetry_->scopeWritePos.store(wpos, std::memory_order_release);
+    }
+  }
+
+  masterPeakL_ = mPeakL < 1e-6 ? 0.0 : mPeakL;
+  masterPeakR_ = mPeakR < 1e-6 ? 0.0 : mPeakR;
+  if (telemetry_) {
+    telemetry_->masterPeakL.store(static_cast<float>(masterPeakL_), std::memory_order_relaxed);
+    telemetry_->masterPeakR.store(static_cast<float>(masterPeakR_), std::memory_order_relaxed);
+  }
+
+  return activeBusMask;
+}
+
+} // namespace VibeVolt::Dsp

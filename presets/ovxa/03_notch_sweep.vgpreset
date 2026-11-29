@@ -1,0 +1,31 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Notch Sweep",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "03_notch_sweep.vgpreset",
+  "params": {
+    "revision": "svf_12",
+    "svfMorph": 0.5,
+    "svfBandpass": false,
+    "osc1Saw": true,
+    "osc2Saw": true,
+    "osc2Detune": 0.14,
+    "cutoff": 0.48,
+    "resonance": 0.68,
+    "fltEnvAmt": 0.45,
+    "lfoFltAmt": 0.35,
+    "lfoRate": 0.28,
+    "panSpread": 0.8,
+    "fltAttack": 0.15,
+    "fltDecay": 0.6,
+    "fltSustain": 0.45,
+    "fltRelease": 0.5,
+    "ampAttack": 0.12,
+    "ampDecay": 0.5,
+    "ampSustain": 0.8,
+    "ampRelease": 0.5
+  }
+}

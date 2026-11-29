@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Vuno-106 Deep House Sub",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "05_vuno_106_deep_house_sub.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "16",
+    "sawOn": false,
+    "pulseOn": true,
+    "subLevel": 0.9,
+    "pwmMode": "man",
+    "pwmAmt": 0.5,
+    "hpfMode": 0,
+    "cutoff": 0.18,
+    "resonance": 0.22,
+    "envAmt": 0.58,
+    "attack": 0,
+    "decay": 0.25,
+    "sustain": 0.25,
+    "release": 0.22,
+    "chorusMode": 0
+  }
+}

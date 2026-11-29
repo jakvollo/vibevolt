@@ -1,0 +1,17 @@
+{
+  "id": "d909",
+  "name": "909 Silver-Gray & Orange",
+  "instrumentId": "d909",
+  "bg": "#15171b",
+  "panel": "#1f2228",
+  "sectionBg": "#191c22",
+  "header": "#101216",
+  "border": "#383e4a",
+  "cheek": "#2b303a",
+  "accent": "#ff6b35",
+  "accent2": "#fbbf24",
+  "text": "#f1f5f9",
+  "dim": "#94a3b8",
+  "lcdBg": "#0c0908",
+  "lcdText": "#ff6b35"
+}
