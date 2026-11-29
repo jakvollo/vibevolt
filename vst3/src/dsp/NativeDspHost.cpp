@@ -558,6 +558,7 @@ void NativeDspHost::applyDawBpmToSynced(double bpm, bool hasPpq, double ppq, boo
 
 void NativeDspHost::setHostTransport(double bpm, bool playing, bool hasPpq, double ppq, bool hasHostClock) {
   const double prevHostBpm = hostBpm_;
+  const bool wasHostPlaying = hostPlaying_;
   hostBpm_ = clamp(bpm, 40.0, 240.0);
   hasHostClock_ = hasHostClock;
   hostPlaying_ = playing;
@@ -571,6 +572,33 @@ void NativeDspHost::setHostTransport(double bpm, bool playing, bool hasPpq, doub
         normalizedCache_[it->second] = normalizeParamValue(defIt->second, ParamVal::fromNumber(hostBpm_));
       }
     }
+  }
+  // B7: Host Stop = Panic — triggers strictly on DAW play -> stop transition so standalone jamming is never blocked.
+  // FX racks (reverb/delay) are NOT reset so wet tails decay naturally.
+  if (wasHostPlaying && !playing && hostStopPanic_) {
+    for (int idx = 0; idx < NUM_CHANNELS; ++idx) {
+      auto& ch = channels_[static_cast<size_t>(idx)];
+      ch.heldNotes.clear();
+      if (ch.synth) {
+        ch.synth->allNotesOff();
+      }
+      const bool synced = ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool();
+      if (synced && isClockInstrument(ch.id)) {
+        ch.seqActive = false;
+        ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
+        if (ch.drum) {
+          ch.drum->setSequencerState(false, hostBpm_);
+          ch.drum->setStepRepeat(false, 2);
+        } else if (ch.id == "shlol" && shlol_) {
+          shlol_->setParam("seqPlaying", ParamVal::fromBool(false));
+          shlol_->setStepRepeat(false, 2);
+        }
+        if (telemetry_) {
+          telemetry_->seqStep[static_cast<size_t>(idx)].store(-1, std::memory_order_relaxed);
+        }
+      }
+    }
+    syncHeldNotesTelemetry();
   }
   applyDawBpmToSynced(hostBpm_, hasPpq, ppq, hostPlaying_);
 }
@@ -1229,6 +1257,92 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
           alignClockPos(*ch, refPos.step, refPos.frac, lastSampleRate_);
         }
       }
+    } else if (type == "setHostStopPanic") {
+      hostStopPanic_ = msg.value("enabled", true);
+    } else if (type == "playAllSeq") {
+      const bool playing = msg.value("playing", false);
+      const double targetBpm = clamp(msg.value("bpm", hostBpm_), 40.0, 240.0);
+      std::unordered_set<std::string> filterIds;
+      if (msg.contains("ids") && msg["ids"].is_array()) {
+        for (const auto& item : msg["ids"]) {
+          if (item.is_string()) filterIds.insert(item.get<std::string>());
+        }
+      }
+      if (!playing) {
+        for (const char* cid : kBpmInstrumentIds) {
+          if (!filterIds.empty() && !filterIds.count(cid)) continue;
+          auto* ch = findChannel(cid);
+          if (!ch) continue;
+          ch->seqActive = false;
+          ch->paramMirror["seqPlaying"] = ParamVal::fromBool(false);
+          if (ch->drum) {
+            const double curBpm = ch->paramMirror.count("bpm") ? ch->paramMirror["bpm"].asNumber(targetBpm) : targetBpm;
+            ch->drum->setSequencerState(false, curBpm);
+            ch->drum->setStepRepeat(false, 2);
+          } else if (ch->id == "shlol" && shlol_) {
+            shlol_->setParam("seqPlaying", ParamVal::fromBool(false));
+            shlol_->setStepRepeat(false, 2);
+          }
+        }
+      } else {
+        // Find shared phase reference (DAW PPQ if playing, else already-playing sequencer, else step 0 phase 0)
+        int refStep = 0;
+        double refFrac = 0.0;
+        bool hasRef = false;
+        if (hasHostClock_ && hostPlaying_ && std::isfinite(lastHostPpq_)) {
+          const double total16ths = std::max(0.0, lastHostPpq_ * 4.0);
+          refStep = static_cast<int>(std::floor(total16ths)) & 15;
+          refFrac = clamp(1.0 - (total16ths - std::floor(total16ths)), 0.0, 1.0);
+          hasRef = true;
+        } else {
+          for (const char* cid : kBpmInstrumentIds) {
+            if (const auto* other = findChannel(cid)) {
+              SequencerClockPosition p{};
+              if (getClockPos(*other, lastSampleRate_, p) && p.playing) {
+                refStep = p.step;
+                refFrac = p.frac;
+                hasRef = true;
+                break;
+              }
+            }
+          }
+        }
+        for (const char* cid : kBpmInstrumentIds) {
+          if (!filterIds.empty() && !filterIds.count(cid)) continue;
+          auto* ch = findChannel(cid);
+          if (!ch || !ch->dspEnabled) continue;
+          const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+          const double effBpm = synced ? hostBpm_ : targetBpm;
+          ch->paramMirror["bpm"] = ParamVal::fromNumber(effBpm);
+          ch->paramMirror["seqPlaying"] = ParamVal::fromBool(true);
+          ch->seqActive = true;
+          wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.2)));
+          if (ch->drum) {
+            ch->drum->setSequencerState(true, effBpm);
+          } else if (ch->id == "shlol" && shlol_) {
+            shlol_->setParam("bpm", ParamVal::fromNumber(effBpm));
+            shlol_->setParam("seqPlaying", ParamVal::fromBool(true));
+          }
+          if (hasRef) {
+            alignClockPos(*ch, refStep, refFrac, lastSampleRate_);
+          }
+        }
+      }
+    } else if (type == "seqRepeat") {
+      const std::string id = msg.contains("id") ? msg.value("id", "") : msg.value("instId", "");
+      const bool active = msg.value("active", false);
+      const int length = msg.value("length", 2);
+      if (id.empty() || id == "all") {
+        for (const char* cid : kBpmInstrumentIds) {
+          if (auto* ch = findChannel(cid)) {
+            if (ch->drum) ch->drum->setStepRepeat(active, length);
+            else if (ch->synth) ch->synth->setStepRepeat(active, length);
+          }
+        }
+      } else if (auto* ch = findChannel(id)) {
+        if (ch->drum) ch->drum->setStepRepeat(active, length);
+        else if (ch->synth) ch->synth->setStepRepeat(active, length);
+      }
     } else if (type == "fxParam") {
       const std::string key = msg.value("key", "");
       if (msg.contains("value")) {
@@ -1783,9 +1897,15 @@ uint32_t NativeDspHost::processMultiBus(
           (ch.seqActive || !ch.heldNotes.empty() || blockPeak > 1e-4) ? 1u : 0u, std::memory_order_relaxed);
       int32_t stepOut = -1;
       if (ch.seqActive) {
-        SequencerClockPosition pos{};
-        if (getClockPos(ch, fs, pos) && pos.playing) {
-          stepOut = pos.step & 15;
+        if (ch.drum) {
+          stepOut = ch.drum->getCurrentStep();
+        } else if (ch.id == "shlol" && shlol_) {
+          stepOut = shlol_->getCurrentStep();
+        } else {
+          SequencerClockPosition pos{};
+          if (getClockPos(ch, fs, pos) && pos.playing) {
+            stepOut = pos.step & 15;
+          }
         }
       }
       telemetry_->seqStep[static_cast<size_t>(ci)].store(stepOut, std::memory_order_relaxed);

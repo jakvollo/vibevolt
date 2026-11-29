@@ -432,7 +432,7 @@ void UiApp::renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     const double ry2 = in.y + 114.0;
     const double cw4 = in.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {in.x, ry2, cw4, 86.0}, id + ".delayTime", "DLY TIME", tr("Built-in delay time", "Czas wbudowanego delaya"), false, vpBlue,
-                        [ds](double v) { return ds ? formatBpmDivision(v) : formatMsExp(v, 0.015, 0.9, 1.5); });
+                        [ds](double v) { return ds ? formatDelayDivision(v) : formatMsExp(v, 0.015, 0.9, 1.5); });
     drawAndRegisterKnob(ctx, rt, {in.x + cw4, ry2, cw4, 86.0}, id + ".delayFeedback", "FDBK", tr("Delay feedback", "Sprzężenie delaya"), false, vpBlue);
     drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ry2, cw4, 86.0}, id + ".delayMix", "DLY MIX", tr("Delay mix level", "Poziom delaya"), false, vpBlue);
     drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ry2, cw4, 86.0}, id + ".masterVol", "VOLUME", tr("Master output level", "Poziom wyjściowy"), false, vpAmber);

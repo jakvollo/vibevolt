@@ -91,17 +91,23 @@ int main(int argc, char** argv) {
   if (renderPng(app, 1200, 680, outDir / "view_xd7_4x4_picker.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // Settings overlay (with v34 version footer & 2-row theme pack picker) + expandable Changelog view
+  // Settings overlay (with v35 version footer, HOST STOP = PANIC, & compact unlimited theme dropdown) + Changelog view
   app.model().setActiveInstrument("modelv");
   app.setOverlay(VibeVolt::Ui::OverlayKind::Settings);
   if (renderPng(app, 1200, 680, outDir / "view_settings.png")) ++saved;
-  // Click "v34 · CHANGES" button at bottom-right of Settings popover (pop: x=782..1190, y=40..596)
-  app.onMouseDown(1131.0, 577.0, 0, {});
-  app.onMouseUp(1131.0, 577.0, 0, {});
+  // Click "v35 · CHANGES" button at bottom-right of Settings popover (pop: x=782..1190, y=38..626, verBtn y=600..618)
+  app.onMouseDown(1131.0, 609.0, 0, {});
+  app.onMouseUp(1131.0, 609.0, 0, {});
   if (renderPng(app, 1200, 680, outDir / "view_settings_changelog.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // v34: D808 Choke Group badges (G1 on CH/OH, G2 on CY)
+  // v35: Brand · Model hover tooltip over TopBar picker
+  app.model().setActiveInstrument("carp2600");
+  app.simulateHover(190.0, 18.0);
+  if (renderPng(app, 1200, 680, outDir / "view_top_brand_tooltip.png")) ++saved;
+  app.onMouseLeave();
+
+  // v34/v35: D808 Choke Group badges + A–D sequence slots + Pattern Chain + Repeat
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.model().setActiveInstrument("d808");
   app.model().setInstrumentParam("d808", "chChoke", VibeVolt::Dsp::ParamVal::fromString("g1"));
@@ -109,7 +115,21 @@ int main(int argc, char** argv) {
   app.model().setInstrumentParam("d808", "cyChoke", VibeVolt::Dsp::ParamVal::fromString("g2"));
   if (renderPng(app, 1200, 680, outDir / "view_d808_choke.png")) ++saved;
 
-  // v31/v34: Lemons VDS-V 12-pad honeycomb hex kit, 16-pad 4x4 kit, EXTENDED Deck, and Workshop: 16x China
+  app.model().saveSequenceSlot("d808", 0);
+  app.model().saveSequenceSlot("d808", 1);
+  app.model().setPatternChainSlotBars("d808", 0, 2);
+  app.model().setPatternChainSlotBars("d808", 1, 1);
+  app.model().setPatternChainEnabled("d808", true);
+  if (renderPng(app, 1200, 680, outDir / "view_d808_seq_chain.png")) ++saved;
+
+  // v35: MULTI-mode rectangular marquee selection box on MiniMooo
+  app.model().setActiveInstrument("modelv");
+  app.simulateMarquee(240.0, 145.0, 680.0, 365.0);
+  if (renderPng(app, 1200, 680, outDir / "view_multi_marquee.png")) ++saved;
+  app.onMouseUp(680.0, 365.0, 0, {}); // commit marquee
+  app.clearMultiMode();               // leave MULTI mode clean for subsequent snapshots
+
+  // v31/v34/v35: Lemons VDS-V 12-pad honeycomb hex kit, 16-pad 4x4 kit, EXTENDED Deck, and Workshop: 16x China
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.model().setActiveInstrument("vdsv");
   app.model().addVdsVPadFromTemplate("oh");
@@ -130,7 +150,7 @@ int main(int argc, char** argv) {
   app.model().addVdsVPadFromTemplate("kick");
   if (renderPng(app, 1200, 680, outDir / "view_vdsv_16pads.png")) ++saved;
 
-  // Load Workshop: 16x China preset (C4)
+  // Load Workshop: 16x China preset (C4/C6)
   {
     const auto& plist = app.model().presetsFor("vdsv");
     for (int i = 0; i < static_cast<int>(plist.size()); ++i) {
@@ -177,14 +197,14 @@ int main(int argc, char** argv) {
   app.setTab(VibeVolt::Ui::WorkspaceTab::Mixer);
   if (renderPng(app, 1200, 680, outDir / "view_mixer14.png")) ++saved;
 
-  // Dual-Deck Ring Theme B + Side Panel mode (showing Mute + DSP Power in sidebar!)
+  // Dual-Deck Ring Theme B + Side Panel mode (showing Mute + [X] DSP toggle in sidebar!)
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.model().setActiveInstrument("modelv");
   app.themes().setActiveLayout("theme-c-dualdeck");
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::SidePanel);
   if (renderPng(app, 1200, 680, outDir / "view_dualdeck_sidebar.png")) ++saved;
 
-  // v34: 4 built-in example theme packs
+  // v34/v35: Built-in theme packs (including 4 new hardware knob/fader themes!)
   app.themes().setActiveLayout("theme-a-hardware");
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::TopRetractable);
   app.model().setActiveInstrument("vuno106");
@@ -196,6 +216,20 @@ int main(int argc, char** argv) {
   if (renderPng(app, 1200, 680, outDir / "view_theme_crt.png")) ++saved;
   app.themes().setActivePack("builtin-synthwave-dusk");
   if (renderPng(app, 1200, 680, outDir / "view_theme_dusk.png")) ++saved;
+
+  // v35 Bonus Hardware Themes (custom vector knobs & faders)
+  app.model().setActiveInstrument("modelv");
+  app.themes().setActivePack("builtin-bakelite-1974");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_bakelite.png")) ++saved;
+  app.model().setActiveInstrument("profit5");
+  app.themes().setActivePack("builtin-tweed-valve");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_tweed.png")) ++saved;
+  app.model().setActiveInstrument("ovxa");
+  app.themes().setActivePack("builtin-silver-hifi");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_silver.png")) ++saved;
+  app.model().setActiveInstrument("carp2600");
+  app.themes().setActivePack("builtin-cyber-matrix");
+  if (renderPng(app, 1200, 680, outDir / "view_theme_cyber.png")) ++saved;
   app.themes().setActivePack("");
 
   // Scale verification: 75% (900x510) and 150% (1800x1020)

@@ -1,0 +1,33 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Hard-Bite 4012 Sync Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "08_hard_bite_4012_sync_lead.vgpreset",
+  "params": {
+    "revision": "rev2_4072",
+    "vco1Coarse": 0,
+    "vco1Wave": 0,
+    "vco2Coarse": 7,
+    "vco2Wave": 0,
+    "vco2Sync": true,
+    "vco2FmAmt": 0.52,
+    "vco1Level": 0.45,
+    "vco2Level": 0.92,
+    "vco3Level": 0,
+    "cutoff": 0.72,
+    "resonance": 0.35,
+    "vcfAdsrAmt": 0.45,
+    "kbdTrack": 0.9,
+    "adsrAttack": 0.005,
+    "adsrDecay": 0.42,
+    "adsrSustain": 0.58,
+    "adsrRelease": 0.26,
+    "vcaSource": "adsr",
+    "portamento": 0.1,
+    "springMix": 0.26,
+    "masterVol": 0.82
+  }
+}

@@ -86,6 +86,7 @@ void StudioModel::loadEmbeddedCatalog() {
       for (const auto& item : arr) {
         InstrumentMeta m;
         m.id = item.value("id", "");
+        m.brand = item.value("brand", "");
         m.name = item.value("parodyName", m.id);
         m.subtitle = item.value("subtitle", "");
         m.circuitTag = item.value("circuitTag", "");
@@ -726,6 +727,23 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         if (!mr.target.empty()) modRoutes_.push_back(std::move(mr));
       }
     }
+    if (doc.contains("macros") && doc["macros"].is_array()) {
+      for (const auto& mc : doc["macros"]) {
+        const int mid = mc.value("id", 0);
+        if (mid >= 1 && mid <= 8) {
+          auto& slot = macros_[static_cast<size_t>(mid - 1)];
+          if (mc.contains("name") && mc["name"].is_string()) slot.name = mc["name"].get<std::string>();
+          if (mc.contains("value") && mc["value"].is_number()) slot.value = std::clamp(mc["value"].get<double>(), 0.0, 1.0);
+          slot.visible = mc.value("visible", true);
+          slot.enabled = mc.value("enabled", true);
+          if (bridge_) {
+            json msg = {{"type", "setMacro"}, {"index", mid}, {"value", slot.value},
+                        {"name", slot.name}, {"visible", slot.visible}, {"enabled", slot.enabled}};
+            bridge_->sendDspMessage(msg.dump());
+          }
+        }
+      }
+    }
     pushModRoutesToDsp();
     syncStateToHostNow();
     notifyChanged();
@@ -1018,6 +1036,70 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
         if (!r.target.empty()) modRoutes_.push_back(std::move(r));
       }
     }
+    if (doc.contains("sequenceSlots") && doc["sequenceSlots"].is_object()) {
+      for (auto it = doc["sequenceSlots"].begin(); it != doc["sequenceSlots"].end(); ++it) {
+        if (!it.value().is_array()) continue;
+        auto& slots = sequenceSlots_[it.key()];
+        for (size_t s = 0; s < 4 && s < it.value().size(); ++s) {
+          const auto& sj = it.value()[s];
+          if (!sj.is_object()) continue;
+          auto& dst = slots[s];
+          dst.version = sj.value("version", 1);
+          dst.populated = sj.value("populated", false);
+          dst.label = sj.value("label", "");
+          dst.drumPattern.clear();
+          if (sj.contains("drumPattern") && sj["drumPattern"].is_object()) {
+            for (auto vit = sj["drumPattern"].begin(); vit != sj["drumPattern"].end(); ++vit) {
+              if (!vit.value().is_array()) continue;
+              std::array<bool, 16> st{};
+              for (size_t k = 0; k < 16 && k < vit.value().size(); ++k) {
+                st[k] = vit.value()[k].is_boolean() ? vit.value()[k].get<bool>() : (vit.value()[k].get<int>() != 0);
+              }
+              dst.drumPattern[vit.key()] = st;
+            }
+          }
+          dst.drumAccents.fill(false);
+          if (sj.contains("drumAccents") && sj["drumAccents"].is_array()) {
+            for (size_t k = 0; k < 16 && k < sj["drumAccents"].size(); ++k) {
+              dst.drumAccents[k] = sj["drumAccents"][k].is_boolean() ? sj["drumAccents"][k].get<bool>() : (sj["drumAccents"][k].get<int>() != 0);
+            }
+          }
+          dst.shlolNotes.fill(0);
+          if (sj.contains("shlolNotes") && sj["shlolNotes"].is_array()) {
+            for (size_t k = 0; k < 16 && k < sj["shlolNotes"].size(); ++k) {
+              dst.shlolNotes[k] = sj["shlolNotes"][k].get<int>();
+            }
+          }
+          dst.vdsvPadCards.clear();
+          if (sj.contains("vdsvPadCards") && sj["vdsvPadCards"].is_array()) {
+            for (const auto& pc : sj["vdsvPadCards"]) {
+              if (!pc.is_object()) continue;
+              SequencePadCard card;
+              card.padId = pc.value("padId", "");
+              card.name = pc.value("name", "");
+              card.midiNote = pc.value("midiNote", 36);
+              card.isMetal = pc.value("isMetal", false);
+              if (!card.padId.empty()) dst.vdsvPadCards.push_back(std::move(card));
+            }
+          }
+        }
+      }
+    }
+    if (doc.contains("patternChains") && doc["patternChains"].is_object()) {
+      for (auto it = doc["patternChains"].begin(); it != doc["patternChains"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        auto& ch = patternChains_[it.key()];
+        ch.enabled = it.value().value("enabled", false);
+        ch.activeSlot = std::clamp(it.value().value("activeSlot", 0), 0, 3);
+        ch.barsPlayedInSlot = 0;
+        ch.lastObservedStep = -1;
+        if (it.value().contains("repeatCounts") && it.value()["repeatCounts"].is_array()) {
+          for (size_t s = 0; s < 4 && s < it.value()["repeatCounts"].size(); ++s) {
+            ch.repeatCounts[s] = std::clamp(it.value()["repeatCounts"][s].get<int>(), 0, 8);
+          }
+        }
+      }
+    }
     notifyChanged();
     return true;
   } catch (...) {
@@ -1087,6 +1169,43 @@ std::string StudioModel::exportStateJson() const {
   for (const auto& [id, acc] : drumAccents_) daObj[id] = acc;
   doc["drumAccents"] = std::move(daObj);
   doc["vdsvPadOrder"] = vdsvPadOrder_;
+
+  if (!sequenceSlots_.empty()) {
+    json ssObj = json::object();
+    for (const auto& [id, slots] : sequenceSlots_) {
+      json arr = json::array();
+      for (const auto& sl : slots) {
+        json dp = json::object();
+        for (const auto& [vk, st] : sl.drumPattern) dp[vk] = st;
+        json cards = json::array();
+        for (const auto& c : sl.vdsvPadCards) {
+          cards.push_back({{"padId", c.padId}, {"name", c.name}, {"midiNote", c.midiNote}, {"isMetal", c.isMetal}});
+        }
+        arr.push_back({
+            {"version", sl.version},
+            {"populated", sl.populated},
+            {"label", sl.label},
+            {"drumPattern", std::move(dp)},
+            {"drumAccents", sl.drumAccents},
+            {"shlolNotes", sl.shlolNotes},
+            {"vdsvPadCards", std::move(cards)},
+        });
+      }
+      ssObj[id] = std::move(arr);
+    }
+    doc["sequenceSlots"] = std::move(ssObj);
+  }
+  if (!patternChains_.empty()) {
+    json pcObj = json::object();
+    for (const auto& [id, ch] : patternChains_) {
+      pcObj[id] = {
+          {"enabled", ch.enabled},
+          {"activeSlot", ch.activeSlot},
+          {"repeatCounts", ch.repeatCounts},
+      };
+    }
+    doc["patternChains"] = std::move(pcObj);
+  }
 
   doc["modWheelValue"] = modWheelVal_;
   doc["modWheelEnabled"] = modWheelEnabled_;
@@ -1554,6 +1673,47 @@ void StudioModel::stopInstrument(const std::string& instId) {
   notifyChanged();
 }
 
+void StudioModel::setHostStopPanic(bool enabled) {
+  if (bridge_) {
+    json msg = {{"type", "setHostStopPanic"}, {"enabled", enabled}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+}
+
+bool StudioModel::isAnySequencerPlaying() const {
+  for (const char* cid : {"d808", "d909", "leandrum", "vdsv", "shlol"}) {
+    if (getBool(cid, "seqPlaying", false)) return true;
+  }
+  return false;
+}
+
+void StudioModel::playAllSequencers(bool playing) {
+  const double effBpm = hasHostClock_ ? hostBpm_ : getNum(activeId_, "bpm", hostBpm_);
+  for (const char* cid : {"d808", "d909", "leandrum", "vdsv", "shlol"}) {
+    const bool dspOn = channel(cid).dspEnabled;
+    if (!playing) {
+      instParams_[cid]["seqPlaying"] = Dsp::ParamVal::fromBool(false);
+    } else if (dspOn) {
+      instParams_[cid]["seqPlaying"] = Dsp::ParamVal::fromBool(true);
+      if (!getBool(cid, "dawSync", false)) {
+        instParams_[cid]["bpm"] = Dsp::ParamVal::fromNumber(std::clamp(effBpm, 40.0, 240.0));
+      }
+    }
+  }
+  if (bridge_) {
+    json msg = {{"type", "playAllSeq"}, {"playing", playing}, {"bpm", std::clamp(effBpm, 40.0, 240.0)}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  notifyChanged();
+}
+
+void StudioModel::setSequencerRepeat(const std::string& instId, bool active, int lengthSteps) {
+  if (bridge_) {
+    json msg = {{"type", "seqRepeat"}, {"id", instId}, {"active", active}, {"length", lengthSteps}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+}
+
 void StudioModel::setPitchBend(double norm) {
   if (!bridge_) return;
   json msg = {{"type", "pitchBend"}, {"norm", std::clamp(norm, -1.0, 1.0)}};
@@ -1651,6 +1811,174 @@ void StudioModel::clearDrumVoicePattern(const std::string& instId, const std::st
   for (int s = 0; s < 16; ++s) {
     if (accent) setDrumAccent(instId, s, false);
     else setDrumStep(instId, voice, s, false);
+  }
+}
+
+void StudioModel::clearDrumAllPatterns(const std::string& instId) {
+  auto& pat = drumPatterns_[instId];
+  json patJson = json::object();
+  for (auto& [vk, arr] : pat) {
+    arr.fill(false);
+    patJson[vk] = arr;
+  }
+  std::array<bool, 16> zeroAcc{};
+  zeroAcc.fill(false);
+  drumAccents_[instId] = zeroAcc;
+  if (bridge_) {
+    json msg = {{"type", "drumPattern"}, {"id", instId}, {"pattern", patJson}, {"accents", zeroAcc}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+const std::array<StudioModel::SavedSequenceSlot, 4>& StudioModel::sequenceSlots(const std::string& instId) const {
+  static const std::array<SavedSequenceSlot, 4> kEmpty{};
+  if (auto it = sequenceSlots_.find(instId); it != sequenceSlots_.end()) return it->second;
+  return kEmpty;
+}
+
+const StudioModel::PatternChainState& StudioModel::patternChain(const std::string& instId) const {
+  static const PatternChainState kEmpty{};
+  if (auto it = patternChains_.find(instId); it != patternChains_.end()) return it->second;
+  return kEmpty;
+}
+
+void StudioModel::saveSequenceSlot(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& slot = sequenceSlots_[instId][static_cast<size_t>(slotIdx)];
+  slot.version = 1;
+  slot.populated = true;
+  slot.label = std::string(1, static_cast<char>('A' + slotIdx));
+  if (instId == "shlol") {
+    slot.shlolNotes = shlolNotes_;
+  } else {
+    slot.drumPattern = drumPatterns_[instId];
+    slot.drumAccents = drumAccents_[instId];
+    slot.vdsvPadCards.clear();
+    if (instId == "vdsv") {
+      for (const auto& p : vdsvActivePads()) {
+        slot.vdsvPadCards.push_back(SequencePadCard{p.id, p.name, p.midiNote, p.isMetal});
+      }
+    }
+  }
+  auto& chain = patternChains_[instId];
+  chain.activeSlot = slotIdx;
+  if (chain.repeatCounts[static_cast<size_t>(slotIdx)] <= 0) {
+    chain.repeatCounts[static_cast<size_t>(slotIdx)] = 1;
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+bool StudioModel::loadSequenceSlot(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return false;
+  auto it = sequenceSlots_.find(instId);
+  if (it == sequenceSlots_.end()) return false;
+  const auto& slot = it->second[static_cast<size_t>(slotIdx)];
+  if (!slot.populated) return false;
+
+  if (instId == "shlol") {
+    setShLolNotes(slot.shlolNotes);
+  } else {
+    // Missing-pad safety for VDS-V: re-activate any pad referenced by this saved sequence using its saved card
+    if (instId == "vdsv" && !slot.vdsvPadCards.empty()) {
+      json batch = json::object();
+      auto& pmap = instParams_["vdsv"];
+      for (const auto& card : slot.vdsvPadCards) {
+        if (!getBool("vdsv", card.padId + "Active", false)) {
+          pmap[card.padId + "Active"] = Dsp::ParamVal::fromBool(true);
+          pmap[card.padId + "Name"] = Dsp::ParamVal::fromString(card.name);
+          pmap[card.padId + "MidiNote"] = Dsp::ParamVal::fromNumber(static_cast<double>(card.midiNote));
+          pmap[card.padId + "IsMetal"] = Dsp::ParamVal::fromBool(card.isMetal);
+          batch[card.padId + "Active"] = true;
+          batch[card.padId + "Name"] = card.name;
+          batch[card.padId + "MidiNote"] = card.midiNote;
+          batch[card.padId + "IsMetal"] = card.isMetal;
+        }
+      }
+      if (!batch.empty() && bridge_) {
+        json msg = {{"type", "setParams"}, {"id", "vdsv"}, {"params", batch}};
+        bridge_->sendDspMessage(msg.dump());
+      }
+    }
+    drumPatterns_[instId] = slot.drumPattern;
+    drumAccents_[instId] = slot.drumAccents;
+    json patJson = json::object();
+    for (const auto& [vk, st] : slot.drumPattern) patJson[vk] = st;
+    if (bridge_) {
+      json msg = {{"type", "drumPattern"}, {"id", instId}, {"pattern", patJson}, {"accents", slot.drumAccents}};
+      bridge_->sendDspMessage(msg.dump());
+    }
+  }
+  patternChains_[instId].activeSlot = slotIdx;
+  syncStateToHostNow();
+  notifyChanged();
+  return true;
+}
+
+void StudioModel::clearSequenceSlot(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& slot = sequenceSlots_[instId][static_cast<size_t>(slotIdx)];
+  slot = SavedSequenceSlot{};
+  auto& chain = patternChains_[instId];
+  chain.repeatCounts[static_cast<size_t>(slotIdx)] = 0;
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::setPatternChainEnabled(const std::string& instId, bool enabled) {
+  auto& chain = patternChains_[instId];
+  chain.enabled = enabled;
+  chain.barsPlayedInSlot = 0;
+  chain.lastObservedStep = -1;
+  if (enabled) {
+    // Auto-snapshot slot A if no slots are populated yet so chain works immediately
+    auto& slots = sequenceSlots_[instId];
+    bool anyPop = false;
+    for (const auto& sl : slots) if (sl.populated) anyPop = true;
+    if (!anyPop) saveSequenceSlot(instId, 0);
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::setPatternChainSlotBars(const std::string& instId, int slotIdx, int bars) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& chain = patternChains_[instId];
+  chain.repeatCounts[static_cast<size_t>(slotIdx)] = std::clamp(bars, 0, 8);
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::advancePatternChainFromStep(const std::string& instId, int liveStep) {
+  auto it = patternChains_.find(instId);
+  if (it == patternChains_.end() || !it->second.enabled) return;
+  auto& chain = it->second;
+  if (liveStep < 0) {
+    chain.lastObservedStep = -1;
+    chain.barsPlayedInSlot = 0;
+    return;
+  }
+  const bool wrappedBar = (chain.lastObservedStep >= 12 && liveStep <= 3);
+  chain.lastObservedStep = liveStep;
+  if (!wrappedBar) return;
+
+  const auto& slots = sequenceSlots(instId);
+  const int curBarsTarget = std::max(1, chain.repeatCounts[static_cast<size_t>(chain.activeSlot)]);
+  chain.barsPlayedInSlot++;
+  if (chain.barsPlayedInSlot < curBarsTarget) return;
+
+  chain.barsPlayedInSlot = 0;
+  // Find next populated slot with repeatCounts > 0
+  for (int offset = 1; offset <= 4; ++offset) {
+    const int cand = (chain.activeSlot + offset) & 3;
+    if (slots[static_cast<size_t>(cand)].populated && chain.repeatCounts[static_cast<size_t>(cand)] > 0) {
+      if (cand != chain.activeSlot) {
+        loadSequenceSlot(instId, cand);
+      }
+      return;
+    }
   }
 }
 
@@ -1886,61 +2214,61 @@ std::string StudioModel::addVdsVPadFromTemplate(const std::string& tmplId) {
   setNum("ExtWidth", 0.0); setNum("ExtAttack", 0.0); setStr("ExtFltMode", "lpf");
   setStr("ExtChoke", "off"); setStr("ExtDecCurve", "exp"); setStr("ExtRoll", "off");
 
-  // Studio-tuned VDS-V EXTENDED Pad Presets (v34 retuned Ride/Splash + rebuilt Oriental China)
+  // Studio-tuned VDS-V EXTENDED Pad Presets (v35 C6: Allpass-Dispersed Bronze Wash, Ride Bell & Conical China)
   if (tmplId == "ride") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(51)));
     setStr("Name", "RIDE"); setStr("Color", "#EAB308");
-    setNum("Pitch", 0.62); setNum("Bend", -0.01); setNum("Decay", 0.64); setNum("Tone", 0.86);
-    setNum("Balance", 0.28); setNum("Click", 0.58); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.34));
-    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.32); setNum("ExtShimmer", 0.22);
-    setNum("ExtFmDepth", 0.06); setNum("ExtFmRatio", 0.28); setNum("ExtFmDecay", 0.14);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.56); setNum("ExtNoiseHpf", 0.72); setNum("ExtNoiseLpf", 0.92);
-    setStr("ExtTransMode", "bell"); setNum("ExtTransTone", 0.68); setNum("ExtTransDecay", 0.34);
-    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.16); setNum("ExtFltDecay", 0.28);
-    setNum("ExtHighEq", 0.18); setNum("ExtWidth", 0.38); setNum("ExtVelTimbre", 0.48); setNum("ExtHuman", 0.20);
+    setNum("Pitch", 0.58); setNum("Bend", -0.01); setNum("Decay", 0.68); setNum("Tone", 0.88);
+    setNum("Balance", 0.24); setNum("Click", 0.62); setNum("Level", 0.86); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.34));
+    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.36); setNum("ExtShimmer", 0.22);
+    setNum("ExtFmDepth", 0.44); setNum("ExtFmRatio", 0.36); setNum("ExtFmDecay", 0.16);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.54); setNum("ExtNoiseHpf", 0.74); setNum("ExtNoiseLpf", 0.94);
+    setStr("ExtTransMode", "bell"); setNum("ExtTransTone", 0.72); setNum("ExtTransDecay", 0.32);
+    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.18); setNum("ExtFltDecay", 0.30);
+    setNum("ExtHighEq", 0.16); setNum("ExtWidth", 0.40); setNum("ExtVelTimbre", 0.48); setNum("ExtHuman", 0.20);
   } else if (tmplId == "crash") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(57)));
     setStr("Name", "CRASH"); setStr("Color", "#A855F7");
-    setNum("Pitch", 0.44); setNum("Bend", -0.03); setNum("Decay", 0.82); setNum("Tone", 0.90);
-    setNum("Balance", 0.38); setNum("Click", 0.54); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.34));
-    setB("ExtOn", true); setNum("ExtWave", 0.70); setNum("ExtHarm", 0.54); setNum("ExtShimmer", 0.44);
-    setNum("ExtFmDepth", 0.20); setNum("ExtFmRatio", 0.29); setNum("ExtFmDecay", 0.22);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.76); setNum("ExtNoiseHpf", 0.64); setNum("ExtNoiseLpf", 0.96);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.72); setNum("ExtTransDecay", 0.24);
-    setNum("ExtRes", 0.09); setNum("ExtFltEnv", 0.24); setNum("ExtFltDecay", 0.44);
-    setNum("ExtHighEq", 0.20); setNum("ExtDrive", 0.06); setNum("ExtWidth", 0.74); setNum("ExtVelTimbre", 0.50); setNum("ExtHuman", 0.24);
+    setNum("Pitch", 0.48); setNum("Bend", -0.02); setNum("Decay", 0.84); setNum("Tone", 0.90);
+    setNum("Balance", 0.34); setNum("Click", 0.52); setNum("Level", 0.86); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.34));
+    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.56); setNum("ExtShimmer", 0.54);
+    setNum("ExtFmDepth", 0.06); setNum("ExtFmRatio", 0.30); setNum("ExtFmDecay", 0.18);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.78); setNum("ExtNoiseHpf", 0.68); setNum("ExtNoiseLpf", 0.97);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.74); setNum("ExtTransDecay", 0.22);
+    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.26); setNum("ExtFltDecay", 0.48);
+    setNum("ExtHighEq", 0.22); setNum("ExtDrive", 0.04); setNum("ExtWidth", 0.72); setNum("ExtVelTimbre", 0.50); setNum("ExtHuman", 0.24);
   } else if (tmplId == "china") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(52)));
     setStr("Name", "CHINA"); setStr("Color", "#F43F5E");
-    setNum("Pitch", 0.38); setNum("Bend", -0.05); setNum("Decay", 0.44); setNum("Tone", 0.84);
-    setNum("Balance", 0.46); setNum("Click", 0.60); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.44));
-    setB("ExtOn", true); setNum("ExtWave", 0.98); setNum("ExtHarm", 0.58); setNum("ExtShimmer", 0.34);
-    setNum("ExtFmDepth", 0.16); setNum("ExtFmRatio", 0.24); setNum("ExtFmDecay", 0.18);
-    setStr("ExtNoiseType", "banded"); setNum("ExtNoiseDecay", 0.42); setNum("ExtNoiseHpf", 0.50); setNum("ExtNoiseLpf", 0.86);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.64); setNum("ExtTransDecay", 0.20);
-    setNum("ExtRes", 0.16); setNum("ExtFltEnv", 0.28); setNum("ExtFltDecay", 0.26);
-    setNum("ExtLowEq", -0.10); setNum("ExtHighEq", 0.14); setNum("ExtDrive", 0.10); setNum("ExtBias", 0.08);
+    setNum("Pitch", 0.42); setNum("Bend", -0.04); setNum("Decay", 0.42); setNum("Tone", 0.86);
+    setNum("Balance", 0.38); setNum("Click", 0.58); setNum("Level", 0.86); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.44));
+    setB("ExtOn", true); setNum("ExtWave", 1.00); setNum("ExtHarm", 0.54); setNum("ExtShimmer", 0.28);
+    setNum("ExtFmDepth", 0.08); setNum("ExtFmRatio", 0.24); setNum("ExtFmDecay", 0.14);
+    setStr("ExtNoiseType", "banded"); setNum("ExtNoiseDecay", 0.40); setNum("ExtNoiseHpf", 0.52); setNum("ExtNoiseLpf", 0.88);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.66); setNum("ExtTransDecay", 0.18);
+    setNum("ExtRes", 0.14); setNum("ExtFltEnv", 0.30); setNum("ExtFltDecay", 0.24);
+    setNum("ExtLowEq", -0.08); setNum("ExtHighEq", 0.12); setNum("ExtDrive", 0.12); setNum("ExtBias", 0.06);
     setNum("ExtPunch", 0.28); setStr("ExtDecCurve", "punch"); setNum("ExtWidth", 0.64); setNum("ExtHuman", 0.20);
   } else if (tmplId == "splash") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(55)));
     setStr("Name", "SPLASH"); setStr("Color", "#38BDF8");
-    setNum("Pitch", 0.84); setNum("Bend", -0.02); setNum("Decay", 0.22); setNum("Tone", 0.94);
-    setNum("Balance", 0.48); setNum("Click", 0.52); setNum("Level", 0.82); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.24));
-    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.44); setNum("ExtShimmer", 0.28);
-    setNum("ExtFmDepth", 0.14); setNum("ExtFmRatio", 0.34); setNum("ExtFmDecay", 0.10);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.22); setNum("ExtNoiseHpf", 0.78); setNum("ExtNoiseLpf", 0.98);
+    setNum("Pitch", 0.84); setNum("Bend", -0.01); setNum("Decay", 0.24); setNum("Tone", 0.94);
+    setNum("Balance", 0.36); setNum("Click", 0.54); setNum("Level", 0.84); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(0.24));
+    setB("ExtOn", true); setNum("ExtWave", 0.67); setNum("ExtHarm", 0.48); setNum("ExtShimmer", 0.32);
+    setNum("ExtFmDepth", 0.12); setNum("ExtFmRatio", 0.38); setNum("ExtFmDecay", 0.10);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.24); setNum("ExtNoiseHpf", 0.78); setNum("ExtNoiseLpf", 0.98);
     setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.82); setNum("ExtTransDecay", 0.14);
-    setNum("ExtRes", 0.06); setNum("ExtFltEnv", 0.22); setNum("ExtFltDecay", 0.16);
-    setNum("ExtHighEq", 0.30); setNum("ExtPunch", 0.18); setNum("ExtWidth", 0.52); setNum("ExtHuman", 0.20);
+    setNum("ExtRes", 0.05); setNum("ExtFltEnv", 0.24); setNum("ExtFltDecay", 0.16);
+    setNum("ExtHighEq", 0.28); setNum("ExtPunch", 0.16); setNum("ExtWidth", 0.54); setNum("ExtHuman", 0.20);
   } else if (tmplId == "oh") {
     setB("IsMetal", true); setVal(dstId + "MidiNote", Dsp::ParamVal::fromNumber(pickMidi(46)));
     setStr("Name", "OPEN HH"); setStr("Color", "#CBD5E1");
-    setNum("Pitch", 0.60); setNum("Bend", 0.02); setNum("Decay", 0.62); setNum("Tone", 0.88);
-    setNum("Balance", 0.40); setNum("Click", 0.48); setNum("Level", 0.80); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.26));
-    setB("ExtOn", true); setNum("ExtWave", 0.42); setNum("ExtHarm", 0.36); setNum("ExtShimmer", 0.26);
-    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.58); setNum("ExtNoiseHpf", 0.78); setNum("ExtNoiseLpf", 0.96);
-    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.76); setNum("ExtTransDecay", 0.16);
-    setNum("ExtRes", 0.10); setNum("ExtHighEq", 0.16); setNum("ExtWidth", 0.34);
+    setNum("Pitch", 0.62); setNum("Bend", 0.01); setNum("Decay", 0.58); setNum("Tone", 0.90);
+    setNum("Balance", 0.38); setNum("Click", 0.48); setNum("Level", 0.82); setVal("pan_" + dstId, Dsp::ParamVal::fromNumber(-0.26));
+    setB("ExtOn", true); setNum("ExtWave", 0.46); setNum("ExtHarm", 0.38); setNum("ExtShimmer", 0.24);
+    setStr("ExtNoiseType", "white"); setNum("ExtNoiseDecay", 0.56); setNum("ExtNoiseHpf", 0.80); setNum("ExtNoiseLpf", 0.96);
+    setStr("ExtTransMode", "stick"); setNum("ExtTransTone", 0.76); setNum("ExtTransDecay", 0.15);
+    setNum("ExtRes", 0.08); setNum("ExtHighEq", 0.18); setNum("ExtWidth", 0.34);
     setStr("ExtChoke", "g1"); setNum("ExtHuman", 0.20);
     // Also place stock Closed HH into Choke Group G1 so Closed Hat chokes Open Hat immediately!
     setVal("hhExtChoke", Dsp::ParamVal::fromString("g1"));
@@ -2103,6 +2431,12 @@ void StudioModel::setShLolNotes(const std::array<int, 16>& notes) {
     bridge_->sendDspMessage(msg.dump());
   }
   notifyChanged();
+}
+
+void StudioModel::clearShLolSequence() {
+  std::array<int, 16> rests{};
+  rests.fill(0);
+  setShLolNotes(rests);
 }
 
 void StudioModel::setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables) {
@@ -2423,6 +2757,67 @@ void StudioModel::randomizeCanonical(const std::string& canonicalId) {
   static thread_local std::mt19937 rng(0x56494245u);
   std::uniform_real_distribution<double> dist(0.08, 0.92);
   setCanonicalNormalized(canonicalId, dist(rng));
+}
+
+void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
+  static thread_local std::mt19937 rng(0x56494235u);
+  std::uniform_real_distribution<double> distFloat(0.12, 0.88);
+  std::uniform_real_distribution<double> dist01(0.0, 1.0);
+
+  auto isExcludedKey = [&](const std::string& k) -> bool {
+    if (k == "masterVol" || k == "vcaLevel" || k == "bpm" || k == "dawSync" ||
+        k == "seqPlaying" || k == "revision" || k == "holdOn" || k == "arpMode") {
+      return true;
+    }
+    if (k.rfind("seqNote", 0) == 0) return true;
+    if (k.rfind("lvl_", 0) == 0 || k.rfind("pan_", 0) == 0) return true;
+    auto endsWith = [&](const char* suf) {
+      const size_t sl = std::strlen(suf);
+      return k.size() >= sl && k.compare(k.size() - sl, sl, suf) == 0;
+    };
+    if (endsWith("Level") || endsWith("Active") || endsWith("MidiNote") ||
+        endsWith("Name") || endsWith("Color") || endsWith("IsMetal") || endsWith("ExtChoke")) {
+      return true;
+    }
+    return false;
+  };
+
+  auto& pmap = instParams_[instId];
+  json batch = json::object();
+  for (const auto& def : params_) {
+    if (def.scope != "instrument" || def.instrumentId != instId) continue;
+    if (isExcludedKey(def.key)) continue;
+
+    Dsp::ParamVal val = def.defaultValue;
+    if (def.kind == "float") {
+      double n = distFloat(rng);
+      // Keep resonance, noise, and feedback in musical non-clipping zones
+      if (def.key.find("res") != std::string::npos || def.key.find("Res") != std::string::npos ||
+          def.key.find("noise") != std::string::npos || def.key.find("Noise") != std::string::npos ||
+          def.key.find("feedback") != std::string::npos || def.key.find("Feedback") != std::string::npos) {
+        n *= 0.65;
+      }
+      val = denormalize(def, n);
+    } else if (def.kind == "int") {
+      val = denormalize(def, dist01(rng));
+    } else if (def.kind == "bool") {
+      // Keep at least one oscillator waveform enabled when randomizing bools
+      const double prob = (def.key.find("Saw") != std::string::npos || def.key.find("Pulse") != std::string::npos) ? 0.65 : 0.40;
+      val = Dsp::ParamVal::fromBool(dist01(rng) < prob);
+    } else if (def.kind == "enum" && !def.options.empty()) {
+      const size_t pick = static_cast<size_t>(std::floor(dist01(rng) * static_cast<double>(def.options.size()))) % def.options.size();
+      val = Dsp::ParamVal::fromString(def.options[pick]);
+    }
+    pmap[def.key] = val;
+    batch[def.key] = paramValToJson(val);
+    emitVstParamEditIfMapped(def.canonicalId, val);
+  }
+  if (!batch.empty() && bridge_) {
+    json msg = {{"type", "setParams"}, {"id", instId}, {"params", batch}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
 }
 
 std::string StudioModel::formatParamValue(const std::string& canonicalId, double rawVal) const {

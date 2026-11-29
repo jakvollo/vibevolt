@@ -41,6 +41,7 @@ struct RevisionMeta {
 
 struct InstrumentMeta {
   std::string id;
+  std::string brand;
   std::string name;
   std::string subtitle;
   std::string circuitTag;
@@ -49,6 +50,10 @@ struct InstrumentMeta {
   uint32_t accentColor = 0xFFE08B38u; // ARGB32
   bool supportsEnvImpact = true;
   std::vector<RevisionMeta> revisions;
+
+  std::string fullBrandModel() const {
+    return brand.empty() ? name : (brand + " · " + name);
+  }
 };
 
 struct ModRouteUi {
@@ -193,6 +198,10 @@ public:
   void noteOff(int midi, const std::string& targetId = {});
   void panicAllNotesOff();
   void stopInstrument(const std::string& instId);
+  void setHostStopPanic(bool enabled);
+  void playAllSequencers(bool playing);
+  bool isAnySequencerPlaying() const;
+  void setSequencerRepeat(const std::string& instId, bool active, int lengthSteps);
   void setPitchBend(double norm);
   void setModWheel(double norm);
   void setVelocity(double norm);
@@ -208,7 +217,40 @@ public:
   bool getDrumAccent(const std::string& instId, int step) const;
   void setDrumAccent(const std::string& instId, int step, bool on);
   void clearDrumVoicePattern(const std::string& instId, const std::string& voice, bool accent);
+  void clearDrumAllPatterns(const std::string& instId);
   void applyVdsVTomFill();
+
+  // B5 + B6: Saved Sequence Snapshots (A/B/C/D) & Minimal Pattern Chain
+  struct SequencePadCard {
+    std::string padId;
+    std::string name;
+    int midiNote = 36;
+    bool isMetal = false;
+  };
+  struct SavedSequenceSlot {
+    int version = 1;
+    bool populated = false;
+    std::string label;
+    std::unordered_map<std::string, std::array<bool, 16>> drumPattern;
+    std::array<bool, 16> drumAccents{};
+    std::array<int, 16> shlolNotes{};
+    std::vector<SequencePadCard> vdsvPadCards;
+  };
+  struct PatternChainState {
+    bool enabled = false;
+    std::array<int, 4> repeatCounts = {1, 1, 0, 0}; // 0=skip, 1..8 bars per slot A..D
+    int activeSlot = 0;                             // 0..3 (A..D)
+    int barsPlayedInSlot = 0;
+    int lastObservedStep = -1;
+  };
+  const std::array<SavedSequenceSlot, 4>& sequenceSlots(const std::string& instId) const;
+  const PatternChainState& patternChain(const std::string& instId) const;
+  void saveSequenceSlot(const std::string& instId, int slotIdx);
+  bool loadSequenceSlot(const std::string& instId, int slotIdx);
+  void clearSequenceSlot(const std::string& instId, int slotIdx);
+  void setPatternChainEnabled(const std::string& instId, bool enabled);
+  void setPatternChainSlotBars(const std::string& instId, int slotIdx, int bars);
+  void advancePatternChainFromStep(const std::string& instId, int liveStep);
 
   struct VdsVPadUiInfo {
     std::string id;
@@ -234,6 +276,7 @@ public:
   const std::array<int, 16>& shlolNotes() const noexcept { return shlolNotes_; }
   void setShLolStepNote(int step, int midi);
   void setShLolNotes(const std::array<int, 16>& notes);
+  void clearShLolSequence();
 
   const std::vector<Dsp::Mvs20PatchCable>& mvs20Cables() const noexcept { return mvs20Cables_; }
   void setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables);
@@ -267,6 +310,7 @@ public:
   double getCanonicalNormalized(const std::string& canonicalId) const;
   void setCanonicalNormalized(const std::string& canonicalId, double norm);
   void randomizeCanonical(const std::string& canonicalId);
+  void randomizeInstrumentSafe(const std::string& instId);
 
   // Sync callback when state changes (triggers UI repaint)
   void setOnStateChanged(std::function<void()> cb) { onStateChanged_ = std::move(cb); }
@@ -307,6 +351,8 @@ private:
   std::array<int, 16> shlolNotes_{36, 48, 36, 43, 48, 39, 43, 48, 36, 48, 46, 43, 39, 43, 41, 39};
   std::unordered_map<std::string, std::unordered_map<std::string, std::array<bool, 16>>> drumPatterns_;
   std::unordered_map<std::string, std::array<bool, 16>> drumAccents_;
+  std::unordered_map<std::string, std::array<SavedSequenceSlot, 4>> sequenceSlots_;
+  std::unordered_map<std::string, PatternChainState> patternChains_;
   std::vector<std::string> vdsvPadOrder_{
       "bd", "sd", "lt", "mt", "ht", "hh", "cy",
       "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"};

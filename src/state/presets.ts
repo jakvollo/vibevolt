@@ -22,6 +22,14 @@ export interface PresetModRouteSpec {
   bipolar?: boolean;
 }
 
+export interface PresetMacroSpec {
+  id: number;
+  name: string;
+  value: number;
+  visible?: boolean;
+  enabled?: boolean;
+}
+
 export interface SynthPreset {
   name: string;
   category: PresetCategory;
@@ -34,6 +42,7 @@ export interface SynthPreset {
   drumAccents?: boolean[];
   channelFx?: Record<string, number | string | boolean>;
   masterLevel?: number;
+  macros?: PresetMacroSpec[];
   modRoutes?: PresetModRouteSpec[];
   modWheelEnabled?: boolean;
   velocityEnabled?: boolean;
@@ -201,7 +210,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   // =========================================================================
   modelv: [
     {
-      name: 'Lucky Lead (EVP)',
+      name: 'Prog Glide Saw Lead',
       category: 'Lead',
       params: {
         revision: 'rev1_discrete', osc1Range: '8', osc1Wave: 2, osc1On: true, osc1Vol: 0.9,
@@ -210,6 +219,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         noiseOn: false, cutoff: 0.62, emphasis: 0.25, contourAmt: 0.45, glide: 0.22, glideOn: true,
         fltAttack: 0.02, fltDecay: 0.45, fltSustain: 0.55, ampAttack: 0.01, ampDecay: 0.4, ampSustain: 0.85,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'modelv.cutoff', min: 0.35, max: 0.90, depth: 0.32, bipolar: true },
+        { source: 'macro1', target: 'modelv.emphasis', min: 0.10, max: 0.52, depth: 0.22, bipolar: true },
+      ],
     },
     {
       name: 'Funky Rubber Bass',
@@ -221,6 +235,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         noiseOn: false, cutoff: 0.24, emphasis: 0.62, contourAmt: 0.85, glide: 0.04, glideOn: false,
         fltAttack: 0.0, fltDecay: 0.28, fltSustain: 0.12, ampAttack: 0.0, ampDecay: 0.34, ampSustain: 0.6,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'modelv.cutoff', min: 0.18, max: 0.68, depth: 0.34, bipolar: true },
+        { source: 'macro1', target: 'modelv.contourAmt', min: 0.35, max: 0.95, depth: 0.28, bipolar: true },
+      ],
     },
     {
       name: 'Sub-Earth Mooo Bass',
@@ -245,7 +264,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Stevie Vonder Boogie Bass',
+      name: 'Funky Octave Ladder Bass',
       category: 'Bass',
       params: {
         revision: 'rev1_discrete', osc1Range: '16', osc1Wave: 4, osc1On: true, osc1Vol: 0.92,
@@ -268,7 +287,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Shine Von Brass Solo',
+      name: 'Singing Dual-Saw Brass Solo',
       category: 'Brass & Poly',
       params: {
         revision: 'rev1_discrete', osc1Range: '8', osc1Wave: 2, osc1On: true, osc1Vol: 0.88,
@@ -279,7 +298,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Chick Vorea Fusion Lead',
+      name: 'Fusion Saw/Pulse Solo Lead',
       category: 'Lead',
       params: {
         revision: 'rev2_ua726', osc1Range: '8', osc1Wave: 4, osc1On: true, osc1Vol: 0.88,
@@ -313,7 +332,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'VP3 Overdrive Acid',
+      name: 'Ladder Overdrive Acid Bass',
       category: 'Bass',
       params: {
         revision: 'rev1_discrete', osc1Range: '16', osc1Wave: 2, osc1On: true, osc1Vol: 1.0,
@@ -430,6 +449,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         unison: true, unisonMode: 'poly', unisonDetune: 0.34,
         toneBass: 0.54, toneTreble: 0.62, chorusMix: 0.32, delayTime: 0.36, delayFeedback: 0.36, delayMix: 0.24, masterVol: 0.84,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'vp8000.cutoff', min: 0.42, max: 0.95, depth: 0.34, bipolar: true },
+        { source: 'macro1', target: 'vp8000.osc1Ctrl1', min: 0.32, max: 0.92, depth: 0.30, bipolar: true },
+      ],
     },
     {
       name: 'Ibiza Euphoria SuperPad',
@@ -458,7 +482,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vandstorm Sharp Pluck',
+      name: 'HyperSaw Sharp Trance Pluck',
       category: 'Lead',
       params: {
         revision: 'vp8000_1997', osc1Wave: 'hypersaw', osc1Ctrl1: 0.48, osc1Ctrl2: 0.64,
@@ -645,7 +669,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       modRoutes: [{ source: 'velocity', target: 'vp8000.cutoff', min: 0.1, max: 0.82, depth: 0.32 }],
     },
     {
-      name: 'Digital Crystal Vhodes',
+      name: 'Digital Crystal Tine Keys',
       category: 'Keys & Bells',
       params: {
         revision: 'vp8080_1998', osc1Wave: 'tri', osc1Ctrl1: 0.5, osc1Ctrl2: 0.5,
@@ -675,10 +699,15 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         lpfCutoff: 0.48, lpfPeak: 0.78, mgRate: 0.35, mgPitchAmt: 0.0, mgFilterAmt: 0.06, eg1PitchAmt: 0.0,
         eg2FilterAmt: 0.65, modAmt: 1.0, eg2Attack: 0.01, eg2Decay: 0.35, eg2Sustain: 0.5, eg2Release: 0.25, portamento: 0.12,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'mvs20.lpfCutoff', min: 0.32, max: 0.92, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'mvs20.lpfPeak', min: 0.30, max: 0.84, depth: 0.28, bipolar: true },
+      ],
       mvs20Cables: [{ from: 'mg_tri', to: 'lpf_cut' }],
     },
     {
-      name: 'Da Vunk Dirty Bass',
+      name: 'Dirty Sallen-Key Electro Bass',
       category: 'Bass',
       params: {
         revision: 'rev1_v35', vco1Wave: 1, vco1Scale: '16', vco2Wave: 1, vco2Scale: '16', vco2Pitch: 0.0,
@@ -711,7 +740,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       mvs20Cables: [],
     },
     {
-      name: 'Mr. Vizo Flat Beat Bass',
+      name: 'Grit Resonant Beat Bass',
       category: 'Bass',
       params: {
         revision: 'rev1_v35', vco1Wave: 2, vco1Scale: '16', vco1Pw: 0.48, vco2Wave: 1, vco2Scale: '16', vco2Pitch: 0.0,
@@ -889,9 +918,14 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         fltAttack: 0.06, fltDecay: 0.45, fltSustain: 0.45, fltRelease: 0.35,
         ampAttack: 0.03, ampDecay: 0.4, ampSustain: 0.8, ampRelease: 0.35, unison: false,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'profit5.cutoff', min: 0.34, max: 0.86, depth: 0.34, bipolar: true },
+        { source: 'macro1', target: 'profit5.fltEnvAmt', min: 0.30, max: 0.85, depth: 0.25, bipolar: true },
+      ],
     },
     {
-      name: 'The Vars Sync Lead (Rev3)',
+      name: 'Rev3 Hard Sync Lead',
       category: 'Lead',
       params: {
         revision: 'rev3_cem3320', oscAFreq: 7, oscASaw: true, oscAPulse: true, oscASync: true,
@@ -900,9 +934,14 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         cutoff: 0.75, resonance: 0.22, fltEnvAmt: 0.35, unison: false,
         fltAttack: 0.01, fltDecay: 0.38, fltSustain: 0.3, ampAttack: 0.004, ampDecay: 0.3, ampSustain: 0.85, ampRelease: 0.25,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'profit5.polyFltEnvAmt', min: 0.20, max: 0.95, depth: 0.42, bipolar: true },
+        { source: 'macro1', target: 'profit5.cutoff', min: 0.42, max: 0.92, depth: 0.28, bipolar: true },
+      ],
     },
     {
-      name: 'Vlade Runner Warm Pad',
+      name: 'Cinematic Warm SSM Pad',
       category: 'Pad',
       params: {
         revision: 'rev2_ssm2040', oscAFreq: 0, oscASaw: true, oscAPulse: true, oscAPw: 0.35, oscASync: false,
@@ -925,7 +964,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'In V Air Warm Pad',
+      name: 'Dark Moody Swell Pad',
       category: 'Pad',
       params: {
         revision: 'rev2_ssm2040', oscAFreq: 0, oscASaw: true, oscAPulse: true, oscAPw: 0.5,
@@ -1103,6 +1142,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         hpfMode: 0, cutoff: 0.42, resonance: 0.24, envAmt: 0.45, kbdTrack: 0.65,
         attack: 0.35, decay: 0.58, sustain: 0.65, release: 0.55, chorusMode: 3,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.24, max: 0.82, depth: 0.35, bipolar: true },
+        { source: 'macro1', target: 'vuno106.pwmAmt', min: 0.18, max: 0.85, depth: 0.30, bipolar: true },
+      ],
     },
     {
       name: 'Synthwave Pluck Bass',
@@ -1159,7 +1203,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vaft Punk Organ',
+      name: 'BBD Chorus Funk Organ',
       category: 'Keys & Bells',
       params: {
         revision: 'vuno106', range: '8', sawOn: false, pulseOn: true, subLevel: 0.75, pwmMode: 'man', pwmAmt: 0.48,
@@ -1264,11 +1308,20 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       name: 'Vump! 1984 OV Brass',
       category: 'Brass & Poly',
       params: {
-        revision: 'ovxa_12', osc1Saw: true, osc1Pulse: false, osc2Saw: true, osc2Pulse: false, osc2Detune: 0.16,
-        cutoff: 0.52, resonance: 0.22, fltEnvAmt: 0.48, panSpread: 0.75,
-        fltAttack: 0.015, fltDecay: 0.38, fltSustain: 0.6, fltRelease: 0.32,
-        ampAttack: 0.008, ampDecay: 0.3, ampSustain: 0.85, ampRelease: 0.32, unison: false,
+        revision: 'ovxa_12', osc1Pitch: 0, osc1Saw: true, osc1Pulse: false,
+        osc2Pitch: 0, osc2Saw: true, osc2Pulse: false, osc2Detune: 0.21,
+        cutoff: 0.74, resonance: 0.08, fltEnvAmt: 0.26, kbdTrack: true,
+        panSpread: 0.88, lfoRate: 0.32, lfoOscAmt: 0.012,
+        fltAttack: 0.004, fltDecay: 0.22, fltSustain: 0.78, fltRelease: 0.20,
+        ampAttack: 0.003, ampDecay: 0.18, ampSustain: 0.92, ampRelease: 0.16,
+        unison: false, masterVol: 0.86,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'ovxa.cutoff', min: 0.56, max: 0.92, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'ovxa.osc2Detune', min: 0.12, max: 0.34, depth: 0.22, bipolar: true },
+        { source: 'macro1', target: 'ovxa.panSpread', min: 0.65, max: 1.0, depth: 0.24, bipolar: true },
+      ],
     },
     {
       name: '24dB Fat Analog Pad',
@@ -1312,7 +1365,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vovo Africa Analog Brass',
+      name: 'Warm 80s Poly Synth Brass',
       category: 'Brass & Poly',
       params: {
         revision: 'ovxa_12', osc1Saw: true, osc2Saw: true, osc2Detune: 0.12,
@@ -1322,7 +1375,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vrince 1999 Funk Stab',
+      name: 'Funky 12dB Detuned Stab',
       category: 'Brass & Poly',
       params: {
         revision: 'ovxa_24', osc1Saw: true, osc1Pulse: true, osc2Saw: true, osc2Detune: 0.15, pw: 0.3,
@@ -1362,7 +1415,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vush Subvisions Unison Lead',
+      name: 'Unison Saw Arena Lead',
       category: 'Lead',
       params: {
         revision: 'ovxa_24', osc1Saw: true, osc2Saw: true, osc2Detune: 0.22, osc2Sync: true,
@@ -1414,7 +1467,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       modRoutes: [{ source: 'velocity', target: 'ovxa.cutoff', min: 0.2, max: 0.94, depth: 0.32 }],
     },
     {
-      name: 'Van Haven Power Stabs',
+      name: 'Wide Stereo Power Chords',
       category: 'Brass & Poly',
       params: {
         revision: 'ovxa_12', osc1Saw: true, osc1Pulse: false, osc2Saw: true, osc2Detune: 0.18,
@@ -1462,10 +1515,15 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         revision: 'stock_gray', range: '16', sawLevel: 0.85, pulseLevel: 0.5, subLevel: 0.78, subMode: '1oct',
         cutoff: 0.28, resonance: 0.48, envAmt: 0.74, attack: 0.0, decay: 0.28, sustain: 0.2, release: 0.18,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'shlol.cutoff', min: 0.22, max: 0.78, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'shlol.resonance', min: 0.18, max: 0.72, depth: 0.28, bipolar: true },
+      ],
       shlolNotes: [36,48,36,43,48,39,43,48,36,48,46,43,39,43,41,39],
     },
     {
-      name: 'Voards Lead (PWM)',
+      name: 'Warm PWM Tape Lead',
       category: 'Lead',
       params: {
         revision: 'stock_gray', range: '8', sawLevel: 0.35, pulseLevel: 0.9, subLevel: 0.45, subMode: '2oct_pulse',
@@ -1507,7 +1565,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Orvital Acid 101 Lead',
+      name: 'Resonant Acid 101 Lead',
       category: 'Lead',
       params: {
         revision: 'stock_gray', range: '8', sawLevel: 0.88, pulseLevel: 0.55, subLevel: 0.65, subMode: '1oct',
@@ -1515,7 +1573,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vepeche 80s Pop Hook',
+      name: '80s Synth-Pop Sequence Hook',
       category: 'Arp & Seq',
       params: {
         revision: 'stock_gray', range: '8', sawLevel: 0.72, pulseLevel: 0.75, subLevel: 0.6, subMode: '1oct',
@@ -1561,7 +1619,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Aphecs Analog Acid Squelch',
+      name: 'IR3109 Acid Squelch Bass',
       category: 'Bass',
       params: {
         revision: 'nova_mod', range: '16', sawLevel: 0.85, pulseLevel: 0.85, subLevel: 0.75, subMode: '2oct_pulse',
@@ -1591,7 +1649,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       ],
     },
     {
-      name: 'Acid Squelch V0V-Style',
+      name: 'Acid Filter Squelch Seq',
       category: 'Arp & Seq',
       params: {
         revision: 'stock_gray', range: '16', sawLevel: 1.0, pulseLevel: 0.0, subLevel: 0.0, noiseLevel: 0.0,
@@ -1604,7 +1662,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       ],
     },
     {
-      name: 'Voards of Analog Pluck',
+      name: 'Lo-Fi Analog Pluck Keys',
       category: 'Keys & Bells',
       params: {
         revision: 'stock_gray', range: '8', sawLevel: 0.25, pulseLevel: 0.85, subLevel: 0.42, subMode: '2oct_pulse',
@@ -1656,7 +1714,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         { source: 'velocity', target: 'xd7.op2.level', min: 0.4, max: 0.95, depth: 0.34 },
       ],
     },
-    xdPreset('BASS 1 (Vately / Solid Bass)', 'Bass', 'mk1_12bit', 16, 7, { speed: 28, pmd: 0, amd: 0 }, [
+    xdPreset('SOLID FM BASS 1 (House)', 'Bass', 'mk1_12bit', 16, 7, { speed: 28, pmd: 0, amd: 0 }, [
       { ratio: 1, level: 99, r: [99, 45, 35, 75], l: [99, 82, 60, 0] },
       { ratio: 1, level: 84, r: [99, 58, 38, 70], l: [99, 65, 20, 0] },
       { ratio: 2, level: 78, r: [99, 62, 40, 70], l: [99, 50, 10, 0] },
@@ -1701,7 +1759,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { ratio: 2, level: 76, r: [99, 62, 45, 65], l: [99, 35, 0, 0] },
       { ratio: 1, level: 55, r: [99, 78, 55, 70], l: [99, 20, 0, 0] },
     ]),
-    xdPreset('CLAVI 1 (Stevie Vonder FM)', 'Keys & Bells', 'mk1_12bit', 1, 7, { speed: 25, pmd: 0, amd: 0 }, [
+    xdPreset('FUNK FM CLAVI 1', 'Keys & Bells', 'mk1_12bit', 1, 7, { speed: 25, pmd: 0, amd: 0 }, [
       { ratio: 1, level: 99, r: [99, 48, 36, 76], l: [99, 72, 22, 0] },
       { ratio: 2, level: 86, r: [99, 56, 40, 72], l: [99, 55, 10, 0] },
       { ratio: 1, level: 94, r: [99, 46, 34, 74], l: [99, 70, 20, 0] },
@@ -1804,7 +1862,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   // =========================================================================
   carp2600: [
     {
-      name: 'Edgar Vinter Lead (4012)',
+      name: 'Screaming 4012 Duo-VCO Lead',
       category: 'Lead',
       params: {
         revision: 'rev1_4012', vco1Coarse: 0, vco1Fine: 0, vco1Wave: 0, vco1LfMode: false,
@@ -1815,9 +1873,14 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         adsrAttack: 0.01, adsrDecay: 0.35, adsrSustain: 0.62, adsrRelease: 0.28,
         arAttack: 0.008, arRelease: 0.32, vcaSource: 'adsr', portamento: 0.14, springMix: 0.24, masterVol: 0.82,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'carp2600.vcfCutoff', min: 0.30, max: 0.88, depth: 0.35, bipolar: true },
+        { source: 'macro1', target: 'carp2600.vcfRes', min: 0.15, max: 0.70, depth: 0.25, bipolar: true },
+      ],
     },
     {
-      name: 'R2-V2 Spring S&H',
+      name: 'Spring S&H Droid Bleeps',
       category: 'SFX & Perc',
       params: {
         revision: 'rev1_4012', vco1Coarse: 12, vco1Fine: 0, vco1Wave: 2, vco1LfMode: false,
@@ -1858,7 +1921,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Stevie Vonder Funk Solo',
+      name: 'Funky Pitch-Mod Mono Solo',
       category: 'Lead',
       params: {
         revision: 'rev1_4012', vco1Coarse: 0, vco1Fine: 0.0, vco1Wave: 2,
@@ -1896,7 +1959,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'The Vho Sync Scream Lead',
+      name: 'Hard-Bite 4012 Sync Lead',
       category: 'Lead',
       params: {
         revision: 'rev2_4072', vco1Coarse: 0, vco1Wave: 0,
@@ -1983,7 +2046,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Star Vars Droid Chirps',
+      name: 'Sci-Fi Modular Droid Chirps',
       category: 'SFX & Perc',
       params: {
         revision: 'rev2_4072', vco1Coarse: 12, vco1Wave: 1, vco1LfMode: false,
@@ -2047,7 +2110,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   // =========================================================================
   d808: [
     {
-      name: 'Planned Rock Electro',
+      name: 'Electro-Funk 808 Classic',
       category: 'Drum Kits',
       params: { revision: 'stock_1980', bpm: 126, swing: 0, bdDecay: 0.65, bdTone: 0.45, sdSnappy: 0.72 },
       drumPattern: {
@@ -2092,7 +2155,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Marvin Vexual Healing',
+      name: 'Slow Groove 808 Soul',
       category: 'Drum Kits',
       params: { revision: 'stock_1980', bpm: 96, swing: 0.08, bdDecay: 0.44, bdTone: 0.35, sdSnappy: 0.55, rsClaves: true },
       drumPattern: {
@@ -2348,7 +2411,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   // =========================================================================
   leandrum: [
     {
-      name: 'Purple Vain 80s Pop',
+      name: '80s Minneapolis Pop Groove',
       category: 'Drum Kits',
       params: { revision: 'lmv_35khz', bpm: 114, shuffle: 0.14, tuneBass: 0.0, tuneSnare: -0.05 },
       drumPattern: {
@@ -2376,7 +2439,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Miami Vibe Synthwave',
+      name: '80s Neon Synthwave Kit',
       category: 'Drum Kits',
       params: { revision: 'lmv_35khz', bpm: 116, shuffle: 0.0, tuneBass: -0.08, tuneSnare: -0.18 },
       drumPattern: {
@@ -2385,7 +2448,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vriller Dance Funk',
+      name: '80s Tight Studio Dance Funk',
       category: 'Drum Kits',
       params: { revision: 'lmv1_28khz', bpm: 118, shuffle: 0.08, tuneBass: 0.05, tuneSnare: 0.05 },
       drumPattern: {
@@ -2458,7 +2521,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Peter Vledge Pop 100',
+      name: 'Punchy 100 BPM Pop Groove',
       category: 'Drum Kits',
       params: { revision: 'lmv_35khz', bpm: 100, shuffle: 0.08, tuneBass: -0.06, tuneSnare: -0.14, hiHatDecay: 0.52 },
       drumPattern: {
@@ -2504,6 +2567,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         mod4Src: 'vel', mod4Dst: 'cutoff', mod4Amt: 0.35,
         masterVol: 0.84,
       },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'xpanda.cutoff', min: 0.30, max: 0.88, depth: 0.34, bipolar: true },
+        { source: 'macro1', target: 'xpanda.resonance', min: 0.12, max: 0.62, depth: 0.24, bipolar: true },
+      ],
     },
     {
       name: 'CEM3372 Phaser Vocal Choir',
@@ -2709,7 +2777,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       modRoutes: [{ source: 'velocity', target: 'xpanda.cutoff', min: 0.15, max: 0.92, depth: 0.38 }],
     },
     {
-      name: 'LP2 Warm Tape Vhodes',
+      name: 'LP2 Warm Analog E-Piano',
       category: 'Keys & Bells',
       params: {
         revision: 'xpanda_1984', polyMode: 'poly', panSpread: 0.58,
@@ -2766,7 +2834,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Phil Vollins Night Tom Fill',
+      name: 'Gated Arena Tom Fill',
       category: 'Drum Kits',
       params: {
         revision: 'vds7_mod', bpm: 96, shuffle: 0.0, masterVol: 0.92,
@@ -2801,7 +2869,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vowie 80s Arena Dance',
+      name: '80s Arena Dance Hex Kit',
       category: 'Drum Kits',
       params: {
         revision: 'vds7_mod', bpm: 114, shuffle: 0.06, masterVol: 0.9,
@@ -2917,7 +2985,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vevo New Wave Hex Kit',
+      name: 'New Wave Electro Hex Kit',
       category: 'Drum Kits',
       params: {
         revision: 'vdsv_1981', bpm: 128, shuffle: 0.0, masterVol: 0.9,
@@ -2932,7 +3000,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Vissage Blitz Synth-Pop',
+      name: '80s Blitz Synth-Pop Kit',
       category: 'Drum Kits',
       params: {
         revision: 'vdsv_1981', bpm: 116, shuffle: 0.05, masterVol: 0.9,
@@ -2962,7 +3030,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Voroder 128 Hex Disco',
+      name: '128 BPM Hex Disco Pulse',
       category: 'Drum Kits',
       params: {
         revision: 'vdsv_1981', bpm: 128, shuffle: 0.0, masterVol: 0.9,
@@ -3022,7 +3090,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '13 BRIGHT', color: '#FEF08A', Pitch: 0.78, Decay: 0.60, Tone: 0.94, Balance: 0.26, Click: 0.64, ExtWave: 0.74, ExtHarm: 0.38, ExtShimmer: 0.30, ExtFmDepth: 0.06, ExtNoiseHpf: 0.80, ExtTransMode: 'bell',  ExtTransTone: 0.84, ExtTransDecay: 0.28, ExtHighEq: 0.34, ExtWidth: 0.42 },
       { name: '14 LOFI',   color: '#A16207', Pitch: 0.58, Decay: 0.54, Tone: 0.76, Balance: 0.30, Click: 0.56, ExtWave: 0.66, ExtHarm: 0.32, ExtShimmer: 0.18, ExtFmDepth: 0.05, ExtTransMode: 'bell',  ExtTransTone: 0.64, ExtBitClk: 0.38, ExtDrive: 0.10, ExtHighEq: -0.10, ExtWidth: 0.22 },
       { name: '15 TRASH',  color: '#D97706', Pitch: 0.44, Decay: 0.58, Tone: 0.80, Balance: 0.42, Click: 0.56, ExtWave: 0.86, ExtHarm: 0.52, ExtShimmer: 0.32, ExtFmDepth: 0.14, ExtNoiseType: 'banded', ExtNoiseHpf: 0.58, ExtTransMode: 'stick', ExtDrive: 0.10, ExtWidth: 0.56 },
-      { name: '16 STUDIO', color: '#FDE047', Pitch: 0.62, Decay: 0.64, Tone: 0.86, Balance: 0.28, Click: 0.58, ExtWave: 0.67, ExtHarm: 0.32, ExtShimmer: 0.22, ExtFmDepth: 0.06, ExtFmDecay: 0.14, ExtNoiseDecay: 0.56, ExtNoiseHpf: 0.72, ExtNoiseLpf: 0.92, ExtTransMode: 'bell', ExtTransTone: 0.68, ExtTransDecay: 0.34, ExtRes: 0.06, ExtFltEnv: 0.16, ExtHighEq: 0.18, ExtWidth: 0.38 },
+      { name: '16 STUDIO', color: '#FDE047', Pitch: 0.58, Decay: 0.68, Tone: 0.88, Balance: 0.24, Click: 0.62, ExtWave: 0.67, ExtHarm: 0.36, ExtShimmer: 0.22, ExtFmDepth: 0.44, ExtFmRatio: 0.36, ExtFmDecay: 0.16, ExtNoiseDecay: 0.54, ExtNoiseHpf: 0.74, ExtNoiseLpf: 0.94, ExtTransMode: 'bell', ExtTransTone: 0.72, ExtTransDecay: 0.32, ExtRes: 0.06, ExtFltEnv: 0.18, ExtHighEq: 0.16, ExtWidth: 0.40 },
     ]),
     vdsvWorkshopPreset('Workshop: 16x Splash', [
       { name: '01 TINY 6"',color: '#7DD3FC', Pitch: 0.94, Decay: 0.14, Tone: 0.96, Balance: 0.44, Click: 0.58, ExtWave: 0.68, ExtHarm: 0.40, ExtShimmer: 0.26, ExtFmDepth: 0.12, ExtNoiseHpf: 0.84, ExtNoiseDecay: 0.14, ExtTransTone: 0.88, ExtTransDecay: 0.10, ExtHighEq: 0.34, ExtPunch: 0.22, ExtWidth: 0.44 },
@@ -3034,13 +3102,13 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '07 DARK',   color: '#075985', Pitch: 0.62, Decay: 0.24, Tone: 0.78, Balance: 0.42, Click: 0.46, ExtWave: 0.64, ExtHarm: 0.44, ExtShimmer: 0.24, ExtFmDepth: 0.12, ExtNoiseHpf: 0.64, ExtNoiseDecay: 0.24, ExtTransTone: 0.62, ExtLowEq: 0.12, ExtHighEq: 0.04, ExtWidth: 0.48 },
       { name: '08 TRASH',  color: '#06B6D4', Pitch: 0.74, Decay: 0.22, Tone: 0.88, Balance: 0.54, Click: 0.58, ExtWave: 0.94, ExtHarm: 0.56, ExtShimmer: 0.30, ExtFmDepth: 0.18, ExtNoiseType: 'banded', ExtNoiseHpf: 0.62, ExtNoiseDecay: 0.22, ExtDrive: 0.12, ExtPunch: 0.24, ExtWidth: 0.58 },
       { name: '09 CHOKED', color: '#22D3EE', Pitch: 0.82, Decay: 0.13, Tone: 0.92, Balance: 0.50, Click: 0.64, ExtWave: 0.68, ExtHarm: 0.42, ExtShimmer: 0.20, ExtFmDepth: 0.12, ExtNoiseHpf: 0.78, ExtNoiseDecay: 0.12, ExtDecCurve: 'gated', ExtPunch: 0.36, ExtWidth: 0.42 },
-      { name: '10 BELL',   color: '#38BDF8', Pitch: 0.88, Decay: 0.28, Tone: 0.92, Balance: 0.26, Click: 0.74, ExtWave: 0.68, ExtHarm: 0.34, ExtShimmer: 0.22, ExtFmDepth: 0.10, ExtTransMode: 'bell', ExtTransTone: 0.86, ExtTransDecay: 0.28, ExtHighEq: 0.26, ExtWidth: 0.38 },
+      { name: '10 BELL',   color: '#38BDF8', Pitch: 0.88, Decay: 0.28, Tone: 0.92, Balance: 0.26, Click: 0.74, ExtWave: 0.68, ExtHarm: 0.34, ExtShimmer: 0.22, ExtFmDepth: 0.34, ExtTransMode: 'bell', ExtTransTone: 0.86, ExtTransDecay: 0.28, ExtHighEq: 0.26, ExtWidth: 0.38 },
       { name: '11 AIRY',   color: '#67E8F9', Pitch: 0.84, Decay: 0.28, Tone: 0.96, Balance: 0.64, Click: 0.44, ExtWave: 0.68, ExtHarm: 0.42, ExtShimmer: 0.36, ExtFmDepth: 0.08, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.30, ExtHighEq: 0.36, ExtWidth: 0.66 },
       { name: '12 SYNTH',  color: '#0891B2', Pitch: 0.82, Decay: 0.22, Tone: 0.90, Balance: 0.42, Click: 0.54, ExtWave: 0.40, ExtHarm: 0.44, ExtShimmer: 0.26, ExtFmDepth: 0.16, ExtNoiseType: 'metal', ExtNoiseHpf: 0.74, ExtHighEq: 0.24, ExtWidth: 0.46 },
       { name: '13 STACK',  color: '#0E7490', Pitch: 0.78, Decay: 0.12, Tone: 0.86, Balance: 0.56, Click: 0.72, ExtWave: 0.88, ExtHarm: 0.54, ExtShimmer: 0.16, ExtFmDepth: 0.20, ExtNoiseType: 'banded', ExtNoiseHpf: 0.66, ExtNoiseDecay: 0.11, ExtDecCurve: 'punch', ExtPunch: 0.42, ExtWidth: 0.36 },
       { name: '14 CRISP',  color: '#7DD3FC', Pitch: 0.86, Decay: 0.20, Tone: 0.96, Balance: 0.46, Click: 0.60, ExtWave: 0.70, ExtHarm: 0.46, ExtShimmer: 0.30, ExtFmDepth: 0.12, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.18, ExtHighEq: 0.38, ExtLowEq: -0.18, ExtWidth: 0.52 },
       { name: '15 WARM',   color: '#38BDF8', Pitch: 0.70, Decay: 0.24, Tone: 0.82, Balance: 0.40, Click: 0.48, ExtWave: 0.66, ExtHarm: 0.40, ExtShimmer: 0.24, ExtFmDepth: 0.10, ExtNoiseType: 'pink', ExtNoiseHpf: 0.68, ExtNoiseDecay: 0.24, ExtHighEq: 0.10, ExtWidth: 0.46 },
-      { name: '16 STUDIO', color: '#BAE6FD', Pitch: 0.84, Decay: 0.22, Tone: 0.94, Balance: 0.48, Click: 0.52, ExtWave: 0.67, ExtHarm: 0.44, ExtShimmer: 0.28, ExtFmDepth: 0.14, ExtFmRatio: 0.34, ExtFmDecay: 0.10, ExtNoiseDecay: 0.22, ExtNoiseHpf: 0.78, ExtNoiseLpf: 0.98, ExtTransTone: 0.82, ExtTransDecay: 0.14, ExtRes: 0.06, ExtFltEnv: 0.22, ExtFltDecay: 0.16, ExtHighEq: 0.30, ExtPunch: 0.18, ExtWidth: 0.52 },
+      { name: '16 STUDIO', color: '#BAE6FD', Pitch: 0.84, Decay: 0.24, Tone: 0.94, Balance: 0.36, Click: 0.54, ExtWave: 0.67, ExtHarm: 0.48, ExtShimmer: 0.32, ExtFmDepth: 0.12, ExtFmRatio: 0.38, ExtFmDecay: 0.10, ExtNoiseDecay: 0.24, ExtNoiseHpf: 0.78, ExtNoiseLpf: 0.98, ExtTransTone: 0.82, ExtTransDecay: 0.14, ExtRes: 0.05, ExtFltEnv: 0.24, ExtFltDecay: 0.16, ExtHighEq: 0.28, ExtPunch: 0.16, ExtWidth: 0.54 },
     ]),
     vdsvWorkshopPreset('Workshop: 16x China', [
       { name: '01 RAW',    color: '#F43F5E', Pitch: 0.36, Bend: -0.06, Decay: 0.42, Tone: 0.82, Balance: 0.48, Click: 0.62, ExtWave: 0.98, ExtHarm: 0.62, ExtShimmer: 0.32, ExtFmDepth: 0.18, ExtFmRatio: 0.24, ExtNoiseType: 'banded', ExtNoiseHpf: 0.48, ExtNoiseLpf: 0.84, ExtRes: 0.18, ExtDrive: 0.12, ExtPunch: 0.30, ExtDecCurve: 'punch', ExtWidth: 0.62 },
@@ -3058,7 +3126,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '13 AIRY',   color: '#FDA4AF', Pitch: 0.42, Bend: -0.04, Decay: 0.56, Tone: 0.90, Balance: 0.60, Click: 0.54, ExtWave: 0.94, ExtHarm: 0.52, ExtShimmer: 0.44, ExtFmDepth: 0.14, ExtNoiseType: 'white',  ExtNoiseHpf: 0.56, ExtNoiseLpf: 0.96, ExtHighEq: 0.24, ExtWidth: 0.78 },
       { name: '14 DRY',    color: '#9F1239', Pitch: 0.40, Bend: -0.05, Decay: 0.26, Tone: 0.78, Balance: 0.44, Click: 0.64, ExtWave: 0.98, ExtHarm: 0.50, ExtShimmer: 0.16, ExtFmDepth: 0.12, ExtNoiseType: 'banded', ExtNoiseHpf: 0.52, ExtNoiseDecay: 0.24, ExtRes: 0.14, ExtPunch: 0.32, ExtWidth: 0.36 },
       { name: '15 HYBRID', color: '#FB7185', Pitch: 0.42, Bend: -0.04, Decay: 0.54, Tone: 0.88, Balance: 0.44, Click: 0.58, ExtWave: 0.84, ExtHarm: 0.56, ExtShimmer: 0.38, ExtFmDepth: 0.16, ExtNoiseType: 'white',  ExtNoiseHpf: 0.58, ExtNoiseLpf: 0.92, ExtHighEq: 0.18, ExtDrive: 0.08, ExtWidth: 0.68 },
-      { name: '16 STUDIO', color: '#FECDD3', Pitch: 0.38, Bend: -0.05, Decay: 0.44, Tone: 0.84, Balance: 0.46, Click: 0.60, ExtWave: 0.98, ExtHarm: 0.58, ExtShimmer: 0.34, ExtFmDepth: 0.16, ExtFmRatio: 0.24, ExtFmDecay: 0.18, ExtNoiseType: 'banded', ExtNoiseDecay: 0.42, ExtNoiseHpf: 0.50, ExtNoiseLpf: 0.86, ExtTransTone: 0.64, ExtTransDecay: 0.20, ExtRes: 0.16, ExtFltEnv: 0.28, ExtFltDecay: 0.26, ExtLowEq: -0.10, ExtHighEq: 0.14, ExtDrive: 0.10, ExtBias: 0.08, ExtPunch: 0.28, ExtDecCurve: 'punch', ExtWidth: 0.64 },
+      { name: '16 STUDIO', color: '#FECDD3', Pitch: 0.42, Bend: -0.04, Decay: 0.42, Tone: 0.86, Balance: 0.38, Click: 0.58, ExtWave: 1.00, ExtHarm: 0.54, ExtShimmer: 0.28, ExtFmDepth: 0.08, ExtFmRatio: 0.24, ExtFmDecay: 0.14, ExtNoiseType: 'banded', ExtNoiseDecay: 0.40, ExtNoiseHpf: 0.52, ExtNoiseLpf: 0.88, ExtTransTone: 0.66, ExtTransDecay: 0.18, ExtRes: 0.14, ExtFltEnv: 0.30, ExtFltDecay: 0.24, ExtLowEq: -0.08, ExtHighEq: 0.12, ExtDrive: 0.12, ExtBias: 0.06, ExtPunch: 0.28, ExtDecCurve: 'punch', ExtWidth: 0.64 },
     ]),
     vdsvWorkshopPreset('Workshop: 16x Crash', [
       { name: '01 THIN16', color: '#C084FC', Pitch: 0.56, Decay: 0.66, Tone: 0.92, Balance: 0.44, Click: 0.54, ExtWave: 0.68, ExtHarm: 0.50, ExtShimmer: 0.40, ExtFmDepth: 0.18, ExtNoiseHpf: 0.68, ExtHighEq: 0.24, ExtWidth: 0.68 },
@@ -3076,7 +3144,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '13 WIDE',   color: '#C084FC', Pitch: 0.50, Decay: 0.84, Tone: 0.92, Balance: 0.46, Click: 0.52, ExtWave: 0.70, ExtHarm: 0.54, ExtShimmer: 0.48, ExtFmDepth: 0.18, ExtNoiseHpf: 0.68, ExtHighEq: 0.24, ExtWidth: 0.94 },
       { name: '14 HEAVY',  color: '#9333EA', Pitch: 0.36, Decay: 0.88, Tone: 0.86, Balance: 0.38, Click: 0.68, ExtWave: 0.72, ExtHarm: 0.56, ExtShimmer: 0.42, ExtFmDepth: 0.20, ExtTransMode: 'bell', ExtTransTone: 0.70, ExtDrive: 0.08, ExtWidth: 0.70 },
       { name: '15 LOFI',   color: '#6B21A8', Pitch: 0.48, Decay: 0.68, Tone: 0.80, Balance: 0.42, Click: 0.54, ExtWave: 0.68, ExtHarm: 0.48, ExtShimmer: 0.30, ExtFmDepth: 0.14, ExtBitClk: 0.34, ExtDrive: 0.10, ExtWidth: 0.42 },
-      { name: '16 STUDIO', color: '#E9D5FF', Pitch: 0.44, Bend: -0.03, Decay: 0.82, Tone: 0.90, Balance: 0.38, Click: 0.54, ExtWave: 0.70, ExtHarm: 0.54, ExtShimmer: 0.44, ExtFmDepth: 0.20, ExtFmRatio: 0.29, ExtFmDecay: 0.22, ExtNoiseDecay: 0.76, ExtNoiseHpf: 0.64, ExtNoiseLpf: 0.96, ExtTransTone: 0.72, ExtTransDecay: 0.24, ExtRes: 0.09, ExtFltEnv: 0.24, ExtFltDecay: 0.44, ExtHighEq: 0.20, ExtDrive: 0.06, ExtWidth: 0.74 },
+      { name: '16 STUDIO', color: '#E9D5FF', Pitch: 0.48, Bend: -0.02, Decay: 0.84, Tone: 0.90, Balance: 0.34, Click: 0.52, ExtWave: 0.67, ExtHarm: 0.56, ExtShimmer: 0.54, ExtFmDepth: 0.06, ExtFmRatio: 0.30, ExtFmDecay: 0.18, ExtNoiseDecay: 0.78, ExtNoiseHpf: 0.68, ExtNoiseLpf: 0.97, ExtTransTone: 0.74, ExtTransDecay: 0.22, ExtRes: 0.06, ExtFltEnv: 0.26, ExtFltDecay: 0.48, ExtHighEq: 0.22, ExtDrive: 0.04, ExtWidth: 0.72 },
     ]),
     vdsvWorkshopPreset('Workshop: 16x Open HH', [
       { name: '01 CRISP',  color: '#E2E8F0', Pitch: 0.66, Bend: 0.02, Decay: 0.58, Tone: 0.92, Balance: 0.42, Click: 0.52, ExtWave: 0.44, ExtHarm: 0.38, ExtShimmer: 0.28, ExtFmDepth: 0.08, ExtNoiseHpf: 0.82, ExtHighEq: 0.26, ExtWidth: 0.34 },
@@ -3094,7 +3162,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '13 AIRY',   color: '#E2E8F0', Pitch: 0.68, Bend: 0.02, Decay: 0.64, Tone: 0.94, Balance: 0.62, Click: 0.42, ExtWave: 0.48, ExtHarm: 0.36, ExtShimmer: 0.38, ExtFmDepth: 0.06, ExtNoiseHpf: 0.84, ExtHighEq: 0.32, ExtWidth: 0.52 },
       { name: '14 LOFI',   color: '#475569', Pitch: 0.56, Bend: 0.00, Decay: 0.50, Tone: 0.78, Balance: 0.44, Click: 0.52, ExtWave: 0.44, ExtHarm: 0.38, ExtShimmer: 0.20, ExtFmDepth: 0.08, ExtBitClk: 0.42, ExtDrive: 0.12, ExtWidth: 0.20 },
       { name: '15 FUNK',   color: '#CBD5E1', Pitch: 0.70, Bend: 0.03, Decay: 0.40, Tone: 0.92, Balance: 0.44, Click: 0.64, ExtWave: 0.66, ExtHarm: 0.36, ExtShimmer: 0.24, ExtFmDepth: 0.10, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.38, ExtPunch: 0.24, ExtHighEq: 0.26, ExtWidth: 0.30 },
-      { name: '16 STUDIO', color: '#F1F5F9', Pitch: 0.60, Bend: 0.02, Decay: 0.62, Tone: 0.88, Balance: 0.40, Click: 0.48, ExtWave: 0.42, ExtHarm: 0.36, ExtShimmer: 0.26, ExtFmDepth: 0.08, ExtNoiseDecay: 0.58, ExtNoiseHpf: 0.78, ExtNoiseLpf: 0.96, ExtTransTone: 0.76, ExtTransDecay: 0.16, ExtRes: 0.10, ExtHighEq: 0.16, ExtWidth: 0.34 },
+      { name: '16 STUDIO', color: '#F1F5F9', Pitch: 0.62, Bend: 0.01, Decay: 0.58, Tone: 0.90, Balance: 0.38, Click: 0.48, ExtWave: 0.46, ExtHarm: 0.38, ExtShimmer: 0.24, ExtFmDepth: 0.08, ExtNoiseDecay: 0.56, ExtNoiseHpf: 0.80, ExtNoiseLpf: 0.96, ExtTransTone: 0.76, ExtTransDecay: 0.15, ExtRes: 0.08, ExtHighEq: 0.18, ExtWidth: 0.34 },
     ]),
   ],
 };

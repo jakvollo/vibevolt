@@ -431,9 +431,9 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double cw = inner.w / 3.0;
     const double ch = inner.h * 0.5;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, ch}, pfx + "delayTimeL", "TIME L", tr("Left channel delay time", "Czas opóźnienia lewego kanału"), false, 0xFF2EC4B6u,
-                        [syncL, fmtSec](double v) { return syncL ? formatBpmDivision((v - 0.01) / 1.49) : fmtSec(v); });
+                        [syncL, fmtSec](double v) { return syncL ? formatDelayDivision((v - 0.01) / 1.49) : fmtSec(v); });
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, ch}, pfx + "delayTimeR", "TIME R", tr("Right channel delay time", "Czas opóźnienia prawego kanału"), false, 0xFF2EC4B6u,
-                        [syncR, fmtSec](double v) { return syncR ? formatBpmDivision((v - 0.01) / 1.49) : fmtSec(v); });
+                        [syncR, fmtSec](double v) { return syncR ? formatDelayDivision((v - 0.01) / 1.49) : fmtSec(v); });
     drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, ch}, pfx + "delayFeedback", "FDBK", tr("Delay feedback", "Sprzężenie zwrotne Delay"), false, 0xFF2EC4B6u, fmtPct);
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y + ch, cw, ch}, pfx + "delayDamp", "HI-CUT", tr("High-frequency damping", "Tłumienie góry"), false, 0xFF2EC4B6u, fmtPct);
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y + ch, cw, ch}, pfx + "delayFlutter",

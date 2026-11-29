@@ -251,11 +251,18 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
     } else if (k == "sidebarmode") {
       out.sidebarMode = (lowerStr(v) == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     } else if (k == "knobstyle") {
-      out.knobStyle = (lowerStr(v).find("ring") != std::string::npos || lowerStr(v).find("dual") != std::string::npos)
-                          ? KnobStyle::DualDeckRing
-                          : KnobStyle::TonalMatte;
+      const std::string lv = lowerStr(v);
+      if (lv.find("flut") != std::string::npos || lv.find("bakelite") != std::string::npos) out.knobStyle = KnobStyle::VintageFluted;
+      else if (lv.find("chicken") != std::string::npos || lv.find("pointer") != std::string::npos) out.knobStyle = KnobStyle::ChickenHead;
+      else if (lv.find("silver") != std::string::npos || lv.find("alum") != std::string::npos || lv.find("hifi") != std::string::npos) out.knobStyle = KnobStyle::BrushedSilver;
+      else if (lv.find("ring") != std::string::npos || lv.find("dual") != std::string::npos) out.knobStyle = KnobStyle::DualDeckRing;
+      else out.knobStyle = KnobStyle::TonalMatte;
     } else if (k == "faderstyle") {
-      out.faderStyle = (lowerStr(v).find("led") != std::string::npos) ? FaderStyle::LedBar : FaderStyle::MatteBlock;
+      const std::string lv = lowerStr(v);
+      if (lv.find("console") != std::string::npos || lv.find("vintage") != std::string::npos) out.faderStyle = FaderStyle::VintageConsole;
+      else if (lv.find("seg") != std::string::npos || lv.find("vu") != std::string::npos || lv.find("ladder") != std::string::npos) out.faderStyle = FaderStyle::SegmentedVu;
+      else if (lv.find("led") != std::string::npos) out.faderStyle = FaderStyle::LedBar;
+      else out.faderStyle = FaderStyle::MatteBlock;
     } else if (k == "faderrimwidth") {
       try { out.faderRimWidth = std::clamp(std::stof(v), 0.5f, 3.0f); } catch (...) {}
     } else if (k == "borderradius") {
@@ -402,6 +409,106 @@ void ThemeEngine::loadBuiltInPacks() {
     p.faderStyle = FaderStyle::LedBar;
     p.borderRadius = 6.0f;
     p.showSideCheeks = true;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 5. Bakelite 1974 — vintage walnut/copper desk with 10-flute bakelite knobs & concave console faders
+  {
+    UserThemePack p;
+    p.id = "builtin-bakelite-1974";
+    p.name = "Bakelite 1974";
+    p.author = "Fluted Knobs · Console Faders";
+    p.bg = 0xFF14110Eu;
+    p.panel = 0xFF1F1A15u;
+    p.sectionBg = 0xFF181410u;
+    p.header = 0xFF0F0C09u;
+    p.border = 0xFF473A2Cu;
+    p.cheek = 0xFF543018u;
+    p.accent = 0xFFD97706u;
+    p.accent2 = 0xFF38BDF8u;
+    p.text = 0xFFFAF3E6u;
+    p.dim = 0xFFB8A994u;
+    p.lcdBg = 0xFF120E0Au;
+    p.lcdText = 0xFFF59E0Bu;
+    p.knobStyle = KnobStyle::VintageFluted;
+    p.faderStyle = FaderStyle::VintageConsole;
+    p.borderRadius = 4.0f;
+    p.showSideCheeks = true;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 6. Silver Hi-Fi — industrial machined aluminum knobs, slate steel chassis & vermilion accents
+  {
+    UserThemePack p;
+    p.id = "builtin-silver-hifi";
+    p.name = "Silver Hi-Fi";
+    p.author = "Brushed Aluminum · Console";
+    p.bg = 0xFF15181Du;
+    p.panel = 0xFF1E232Au;
+    p.sectionBg = 0xFF191D24u;
+    p.header = 0xFF101318u;
+    p.border = 0xFF3A424Eu;
+    p.cheek = 0xFF282E38u;
+    p.accent = 0xFFF97316u;
+    p.accent2 = 0xFF94A3B8u;
+    p.text = 0xFFF8FAFCu;
+    p.dim = 0xFF9CA3AFu;
+    p.lcdBg = 0xFF0D1117u;
+    p.lcdText = 0xFFFDBA74u;
+    p.knobStyle = KnobStyle::BrushedSilver;
+    p.faderStyle = FaderStyle::VintageConsole;
+    p.borderRadius = 3.0f;
+    p.showSideCheeks = false;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 7. Tweed Valve — boutique studio amp aesthetic with chicken-head pointer knobs & warm gold glow
+  {
+    UserThemePack p;
+    p.id = "builtin-tweed-valve";
+    p.name = "Tweed Valve";
+    p.author = "Chicken-Head · Console";
+    p.bg = 0xFF16120Cu;
+    p.panel = 0xFF241D14u;
+    p.sectionBg = 0xFF1C160Fu;
+    p.header = 0xFF110D09u;
+    p.border = 0xFF57442Du;
+    p.cheek = 0xFF6B4423u;
+    p.accent = 0xFFEAB308u;
+    p.accent2 = 0xFFEF4444u;
+    p.text = 0xFFFEF9E7u;
+    p.dim = 0xFFC2AE8Eu;
+    p.lcdBg = 0xFF140F08u;
+    p.lcdText = 0xFFFDE047u;
+    p.knobStyle = KnobStyle::ChickenHead;
+    p.faderStyle = FaderStyle::VintageConsole;
+    p.borderRadius = 5.0f;
+    p.showSideCheeks = true;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 8. Cyber Matrix LED — modular obsidian rack with dual-deck vector rings & segmented LED fader ladders
+  {
+    UserThemePack p;
+    p.id = "builtin-cyber-matrix";
+    p.name = "Cyber Matrix LED";
+    p.author = "Vector Ring · LED Ladder";
+    p.bg = 0xFF070A10u;
+    p.panel = 0xFF0E1420u;
+    p.sectionBg = 0xFF0A0F18u;
+    p.header = 0xFF05080Du;
+    p.border = 0xFF1E3A5Fu;
+    p.cheek = 0xFF0D1B2Au;
+    p.accent = 0xFF06B6D4u;
+    p.accent2 = 0xFFD946EFu;
+    p.text = 0xFFECFEFFu;
+    p.dim = 0xFF67A9C2u;
+    p.lcdBg = 0xFF04070Cu;
+    p.lcdText = 0xFF22D3EEu;
+    p.knobStyle = KnobStyle::DualDeckRing;
+    p.faderStyle = FaderStyle::SegmentedVu;
+    p.borderRadius = 2.0f;
+    p.showSideCheeks = false;
     userPacks_.push_back(std::move(p));
   }
 }

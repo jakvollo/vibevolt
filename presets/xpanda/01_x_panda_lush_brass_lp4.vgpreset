@@ -41,5 +41,23 @@
     "mod4Dst": "cutoff",
     "mod4Amt": 0.35,
     "masterVol": 0.84
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "xpanda.cutoff",
+      "min": 0.3,
+      "max": 0.88,
+      "depth": 0.34,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "xpanda.resonance",
+      "min": 0.12,
+      "max": 0.62,
+      "depth": 0.24,
+      "bipolar": true
+    }
+  ]
 }

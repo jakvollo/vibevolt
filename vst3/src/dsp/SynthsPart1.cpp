@@ -184,6 +184,10 @@ void ModelVSynth::noteOff(int midi) {
   removeFromStack(noteStack_, noteStackCount_, midi);
   if (noteStackCount_ > 0) {
     currentMidi_ = noteStack_[static_cast<size_t>(noteStackCount_ - 1)];
+    if (loudEnv_.stage == EnvStage::Idle) {
+      filterEnv_.trigger();
+      loudEnv_.trigger();
+    }
   } else {
     filterEnv_.release();
     loudEnv_.release();
@@ -461,7 +465,18 @@ void ShLolSynth::setParam(const std::string& key, const ParamVal& value) {
 }
 
 int ShLolSynth::getCurrentStep() const {
-  return seqPlaying_ ? static_cast<int>(static_cast<unsigned int>(stepIdx_) & 15u) : -1;
+  if (!seqPlaying_) return -1;
+  return repeatActive_ ? (lastAudibleStep_ & 15) : static_cast<int>(static_cast<unsigned int>(stepIdx_ - 1) & 15u);
+}
+
+void ShLolSynth::setStepRepeat(bool active, int lengthSteps) {
+  const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
+  if (active && !repeatActive_) {
+    repeatAnchor_ = static_cast<int>(static_cast<unsigned int>(stepIdx_ > 0 ? stepIdx_ - 1 : 0) & 15u);
+    repeatSubStep_ = 0;
+  }
+  repeatLen_ = safeLen;
+  repeatActive_ = active;
 }
 
 bool ShLolSynth::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -514,7 +529,13 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
     if (seqPlaying_ || (arpMode_ != ArpMode::Off && noteStackCount_ > 0)) {
       if (stepSamples_ <= 0.0) {
         if (seqPlaying_) {
-          const int stepVal = seqNotes[static_cast<size_t>(static_cast<unsigned int>(stepIdx_) & 15u)];
+          int playStep = static_cast<int>(static_cast<unsigned int>(stepIdx_) & 15u);
+          if (repeatActive_) {
+            playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
+            repeatSubStep_ = (repeatSubStep_ + 1) % repeatLen_;
+          }
+          lastAudibleStep_ = playStep;
+          const int stepVal = seqNotes[static_cast<size_t>(playStep)];
           stepIdx_ = static_cast<int>(static_cast<unsigned int>(stepIdx_ + 1) & 15u);
           if (stepVal == 0) {
             // Authentic SH LOL REST step: close gate & release envelope
@@ -552,8 +573,10 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
         stepSamples_ += samplesPer16th;
       }
       // Keep gate open across step boundary if the next SH LOL step is a TIE (< 0)
-      const bool nextIsTie =
-          seqPlaying_ && (seqNotes[static_cast<size_t>(static_cast<unsigned int>(stepIdx_) & 15u)] < 0);
+      const int nextPlayStep = repeatActive_
+                                   ? ((repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15)
+                                   : static_cast<int>(static_cast<unsigned int>(stepIdx_) & 15u);
+      const bool nextIsTie = seqPlaying_ && (seqNotes[static_cast<size_t>(nextPlayStep)] < 0);
       if (seqGate_ && !nextIsTie && stepSamples_ < samplesPer16th * 0.45) {
         seqGate_ = false;
         env_.release();
@@ -920,13 +943,15 @@ void Vuno106Synth::noteOn(int midi, double /*velocity*/) {
   }
 
   if (unison_ && unisonMode_ == UnisonMode::Mono) {
-    // MONO UNISON: 6 DCO voices stacked on 1 note
+    // MONO UNISON: 6 DCO voices stacked on 1 note with last-note-priority legato return
+    const bool wasEmpty = monoStack_.empty();
+    monoStack_.push(midi);
     for (int i = 0; i < 6; ++i) {
       VunoVoice& v = voices_[static_cast<size_t>(i)];
       v.active = true;
       v.midi = midi;
       v.age = ++ageCounter_;
-      v.env.trigger();
+      if (wasEmpty || v.env.stage == EnvStage::Idle) v.env.trigger();
     }
     for (int i = 6; i < 12; ++i) {
       voices_[static_cast<size_t>(i)].active = false;
@@ -952,6 +977,27 @@ void Vuno106Synth::noteOn(int midi, double /*velocity*/) {
 }
 
 void Vuno106Synth::noteOff(int midi) {
+  if (unison_ && unisonMode_ == UnisonMode::Mono) {
+    monoStack_.remove(midi);
+    if (!monoStack_.empty()) {
+      const int prevMidi = monoStack_.top();
+      for (int i = 0; i < 6; ++i) {
+        VunoVoice& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = prevMidi;
+        if (v.env.stage == EnvStage::Idle) v.env.trigger();
+      }
+      return;
+    }
+    for (int i = 0; i < 6; ++i) {
+      VunoVoice& v = voices_[static_cast<size_t>(i)];
+      if (v.active) {
+        v.active = false;
+        v.env.release();
+      }
+    }
+    return;
+  }
   for (VunoVoice& v : voices_) {
     if (v.active && v.midi == midi) {
       v.active = false;
@@ -961,6 +1007,7 @@ void Vuno106Synth::noteOff(int midi) {
 }
 
 void Vuno106Synth::allNotesOff() {
+  monoStack_.clear();
   for (VunoVoice& v : voices_) {
     v.active = false;
     v.env.reset();
@@ -1199,14 +1246,18 @@ void OvXaSynth::allocVoice(int poolLimit, int midi, bool forceNew) {
 
 void OvXaSynth::noteOn(int midi, double /*velocity*/) {
   if (unison_ && unisonMode_ == UnisonMode::Mono) {
-    // Classic OV-Xa MONO UNISON: all 8 stereo voices stacked on one note
+    // Classic OV-Xa MONO UNISON: all 8 stereo voices stacked on one note with legato return
+    const bool wasEmpty = monoStack_.empty();
+    monoStack_.push(midi);
     for (int i = 0; i < 8; ++i) {
       ObVoice& v = voices_[static_cast<size_t>(i)];
       v.active = true;
       v.midi = midi;
       v.age = ++ageCounter_;
-      v.fltEnv.trigger();
-      v.ampEnv.trigger();
+      if (wasEmpty || v.ampEnv.stage == EnvStage::Idle) {
+        v.fltEnv.trigger();
+        v.ampEnv.trigger();
+      }
     }
     for (int i = 8; i < 16; ++i) {
       voices_[static_cast<size_t>(i)].active = false;
@@ -1233,6 +1284,31 @@ void OvXaSynth::noteOn(int midi, double /*velocity*/) {
 }
 
 void OvXaSynth::noteOff(int midi) {
+  if (unison_ && unisonMode_ == UnisonMode::Mono) {
+    monoStack_.remove(midi);
+    if (!monoStack_.empty()) {
+      const int prevMidi = monoStack_.top();
+      for (int i = 0; i < 8; ++i) {
+        ObVoice& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = prevMidi;
+        if (v.ampEnv.stage == EnvStage::Idle) {
+          v.fltEnv.trigger();
+          v.ampEnv.trigger();
+        }
+      }
+      return;
+    }
+    for (int i = 0; i < 8; ++i) {
+      ObVoice& v = voices_[static_cast<size_t>(i)];
+      if (v.active) {
+        v.active = false;
+        v.fltEnv.release();
+        v.ampEnv.release();
+      }
+    }
+    return;
+  }
   for (ObVoice& v : voices_) {
     if (v.active && v.midi == midi) {
       v.active = false;
@@ -1243,6 +1319,7 @@ void OvXaSynth::noteOff(int midi) {
 }
 
 void OvXaSynth::allNotesOff() {
+  monoStack_.clear();
   for (ObVoice& v : voices_) {
     v.active = false;
     v.fltEnv.reset();

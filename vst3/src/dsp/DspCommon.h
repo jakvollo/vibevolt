@@ -1291,6 +1291,41 @@ private:
 };
 
 // ============================================================================
+// RT-Safe Mono Note Stack (Last-Note Priority for Legato / Mono Unison)
+// ============================================================================
+struct MonoNoteStack {
+  std::array<int, 32> notes{};
+  int count = 0;
+
+  bool empty() const noexcept { return count <= 0; }
+  int top() const noexcept { return count > 0 ? notes[static_cast<size_t>(count - 1)] : 60; }
+  void clear() noexcept { count = 0; }
+
+  void remove(int midi) noexcept {
+    for (int i = 0; i < count; ++i) {
+      if (notes[static_cast<size_t>(i)] == midi) {
+        for (int j = i + 1; j < count; ++j) {
+          notes[static_cast<size_t>(j - 1)] = notes[static_cast<size_t>(j)];
+        }
+        --count;
+        return;
+      }
+    }
+  }
+
+  void push(int midi) noexcept {
+    remove(midi);
+    if (count >= static_cast<int>(notes.size())) {
+      for (int j = 1; j < count; ++j) {
+        notes[static_cast<size_t>(j - 1)] = notes[static_cast<size_t>(j)];
+      }
+      --count;
+    }
+    notes[static_cast<size_t>(count++)] = midi;
+  }
+};
+
+// ============================================================================
 // Abstract Instrument Interfaces (matching src/dsp/common/types.ts)
 // ============================================================================
 class SynthInstrument {
@@ -1308,6 +1343,7 @@ public:
   virtual void setEnvironment(const EnvironmentState&) {}
   virtual bool getClockPosition(double /*sampleRate*/, SequencerClockPosition& /*out*/) const { return false; }
   virtual void alignClockPosition(int /*step*/, double /*frac*/, double /*sampleRate*/) {}
+  virtual void setStepRepeat(bool /*active*/, int /*lengthSteps*/) {}
   virtual bool hasActiveAudio() const = 0;
   virtual void process(float* outL, float* outR, int numSamples, double sampleRate) = 0;
 };
@@ -1326,6 +1362,7 @@ public:
   virtual void setEnvironment(const EnvironmentState&) {}
   virtual bool getClockPosition(double /*sampleRate*/, SequencerClockPosition& /*out*/) const { return false; }
   virtual void alignClockPosition(int /*step*/, double /*frac*/, double /*sampleRate*/) {}
+  virtual void setStepRepeat(bool /*active*/, int /*lengthSteps*/) {}
   virtual bool hasActiveAudio() const = 0;
   virtual void process(float* outL, float* outR, int numSamples, double sampleRate) = 0;
 };

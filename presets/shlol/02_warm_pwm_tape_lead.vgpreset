@@ -1,0 +1,29 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Warm PWM Tape Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "02_warm_pwm_tape_lead.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "8",
+    "sawLevel": 0.35,
+    "pulseLevel": 0.9,
+    "subLevel": 0.45,
+    "subMode": "2oct_pulse",
+    "pwmSource": "lfo",
+    "pwmAmt": 0.6,
+    "lfoRate": 0.25,
+    "vcoMod": 0.04,
+    "cutoff": 0.48,
+    "resonance": 0.35,
+    "envAmt": 0.45,
+    "attack": 0.04,
+    "decay": 0.42,
+    "sustain": 0.6,
+    "release": 0.45,
+    "portamento": 0.16
+  }
+}

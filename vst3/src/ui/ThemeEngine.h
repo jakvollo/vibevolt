@@ -15,8 +15,8 @@ class PresetManager;
 
 namespace VibeVolt::Ui {
 
-enum class KnobStyle { TonalMatte, DualDeckRing };
-enum class FaderStyle { MatteBlock, LedBar };
+enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver };
+enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
 

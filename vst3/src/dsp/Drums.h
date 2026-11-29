@@ -33,6 +33,7 @@ public:
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
+  void setStepRepeat(bool active, int lengthSteps) override;
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -231,6 +232,11 @@ private:
   double swing_ = 0.0;
   double stepSamples_ = 0.0;
   int currentStep_ = -1;
+  int lastAudibleStep_ = -1;
+  bool repeatActive_ = false;
+  int repeatLen_ = 2;
+  int repeatAnchor_ = 0;
+  int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
 
@@ -292,6 +298,7 @@ public:
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
+  void setStepRepeat(bool active, int lengthSteps) override;
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -378,6 +385,11 @@ private:
   double shuffle_ = 0.08;
   double stepSamples_ = 0.0;
   int currentStep_ = -1;
+  int lastAudibleStep_ = -1;
+  bool repeatActive_ = false;
+  int repeatLen_ = 2;
+  int repeatAnchor_ = 0;
+  int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
 
@@ -441,6 +453,7 @@ public:
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
+  void setStepRepeat(bool active, int lengthSteps) override;
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -499,6 +512,11 @@ private:
   double shuffle_ = 0.14;
   double stepSamples_ = 0.0;
   int currentStep_ = -1;
+  int lastAudibleStep_ = -1;
+  bool repeatActive_ = false;
+  int repeatLen_ = 2;
+  int repeatAnchor_ = 0;
+  int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
 
@@ -612,6 +630,7 @@ public:
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
+  void setStepRepeat(bool active, int lengthSteps) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
 
@@ -728,6 +747,15 @@ private:
     double apL1 = 0.0, apL2 = 0.0;
     double apR1 = 0.0, apR2 = 0.0;
     std::array<double, 6> metal6Phase{};
+    std::array<double, 6> metalHiPhase{};
+    std::array<double, 4> cymApX{};
+    std::array<double, 4> cymApY{};
+    double cymWashLp = 0.0;
+    double cymWashHp = 0.0;
+    double cymAirHp = 0.0;
+    double cymFlangeBp1 = 0.0;
+    double cymFlangeBp2 = 0.0;
+    double cymBloomEnv = 0.0;
     std::array<double, BRONZE_PARTIALS> bronzePhase{};
     std::array<double, BRONZE_PARTIALS> bronzeEnv{};
     std::array<double, BRONZE_PARTIALS> bronzePrev{};
@@ -763,6 +791,11 @@ private:
   std::array<bool, 16> accents_{};
   bool seqPlaying_ = false;
   int currentStep_ = 0;
+  int lastAudibleStep_ = 0;
+  bool repeatActive_ = false;
+  int repeatLen_ = 2;
+  int repeatAnchor_ = 0;
+  int repeatSubStep_ = 0;
   double stepSampleCounter_ = 0.0;
   double lastSampleRate_ = 48000.0;
 

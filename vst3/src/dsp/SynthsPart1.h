@@ -116,6 +116,7 @@ public:
   int getCurrentStep() const;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
+  void setStepRepeat(bool active, int lengthSteps) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
 
@@ -146,6 +147,11 @@ private:
   double bpm_ = 124.0;
   double stepSamples_ = 0.0;
   int stepIdx_ = 0;
+  int lastAudibleStep_ = 0;
+  bool repeatActive_ = false;
+  int repeatLen_ = 2;
+  int repeatAnchor_ = 0;
+  int repeatSubStep_ = 0;
   bool seqGate_ = false;
   double gateEnv_ = 0.0;
 
@@ -376,6 +382,7 @@ private:
 
   double lfoDelayGain_ = 0.0;
   int chorusTailFrames_ = 0;
+  MonoNoteStack monoStack_{};
 };
 
 /**
@@ -472,6 +479,7 @@ private:
 
   std::array<double, 16> panL_{};
   std::array<double, 16> panR_{};
+  MonoNoteStack monoStack_{};
 };
 
 } // namespace VibeVolt::Dsp

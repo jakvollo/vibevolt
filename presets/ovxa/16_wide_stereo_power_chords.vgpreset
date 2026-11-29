@@ -1,0 +1,45 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Wide Stereo Power Chords",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "16_wide_stereo_power_chords.vgpreset",
+  "params": {
+    "revision": "ovxa_12",
+    "osc1Saw": true,
+    "osc1Pulse": false,
+    "osc2Saw": true,
+    "osc2Detune": 0.18,
+    "cutoff": 0.44,
+    "resonance": 0.26,
+    "fltEnvAmt": 0.62,
+    "panSpread": 0.84,
+    "fltAttack": 0.006,
+    "fltDecay": 0.32,
+    "fltSustain": 0.52,
+    "fltRelease": 0.28,
+    "ampAttack": 0.004,
+    "ampDecay": 0.28,
+    "ampSustain": 0.82,
+    "ampRelease": 0.28,
+    "unison": false
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "ovxa.cutoff",
+      "min": 0.18,
+      "max": 0.9,
+      "depth": 0.34
+    },
+    {
+      "source": "velocity",
+      "target": "ovxa.fltEnvAmt",
+      "min": 0.3,
+      "max": 0.95,
+      "depth": 0.24
+    }
+  ]
+}

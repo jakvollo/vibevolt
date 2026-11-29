@@ -348,6 +348,10 @@ void Carp2600Synth::noteOff(int midi) {
   }
   if (noteStackSize_ > 0) {
     currentMidi_ = noteStack_[static_cast<size_t>(noteStackSize_ - 1)];
+    if (adsrEnv_.stage == EnvStage::Idle) {
+      adsrEnv_.trigger();
+      arEnv_.trigger();
+    }
   } else {
     adsrEnv_.release();
     arEnv_.release();
@@ -637,16 +641,20 @@ Profit5Synth::ProfitVoice& Profit5Synth::allocVoice(int poolLimit, int midi, boo
 void Profit5Synth::noteOn(int midi, double /*velocity*/) {
   const bool useGlide = glide_ > 0.005;
   if (unison_ && !unisonPoly_) {
-    // Classic Profit-5 MONO UNISON: stacks all 5 hardware voices on 1 note with calibrated detune
+    // Classic Profit-5 MONO UNISON: stacks all 5 hardware voices on 1 note with legato return
+    const bool wasEmpty = monoStack_.empty();
+    monoStack_.push(midi);
     for (int i = 0; i < 5; ++i) {
       auto& v = voices_[static_cast<size_t>(i)];
       if (!useGlide) v.glidedMidi = static_cast<double>(midi);
-      else if (v.ampEnv.stage == EnvStage::Idle) v.glidedMidi = static_cast<double>(lastTriggeredMidi_);
+      else if (wasEmpty && v.ampEnv.stage == EnvStage::Idle) v.glidedMidi = static_cast<double>(lastTriggeredMidi_);
       v.active = true;
       v.midi = midi;
       v.age = ++ageCounter_;
-      v.fltEnv.trigger();
-      v.ampEnv.trigger();
+      if (wasEmpty || v.ampEnv.stage == EnvStage::Idle) {
+        v.fltEnv.trigger();
+        v.ampEnv.trigger();
+      }
     }
     for (int i = 5; i < 10; ++i) {
       voices_[static_cast<size_t>(i)].active = false;
@@ -676,6 +684,34 @@ void Profit5Synth::noteOn(int midi, double /*velocity*/) {
 }
 
 void Profit5Synth::noteOff(int midi) {
+  if (unison_ && !unisonPoly_) {
+    const bool useGlide = glide_ > 0.005;
+    monoStack_.remove(midi);
+    if (!monoStack_.empty()) {
+      const int prevMidi = monoStack_.top();
+      for (int i = 0; i < 5; ++i) {
+        auto& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = prevMidi;
+        if (!useGlide) v.glidedMidi = static_cast<double>(prevMidi);
+        if (v.ampEnv.stage == EnvStage::Idle) {
+          v.fltEnv.trigger();
+          v.ampEnv.trigger();
+        }
+      }
+      lastTriggeredMidi_ = prevMidi;
+      return;
+    }
+    for (int i = 0; i < 5; ++i) {
+      auto& v = voices_[static_cast<size_t>(i)];
+      if (v.active) {
+        v.active = false;
+        v.fltEnv.release();
+        v.ampEnv.release();
+      }
+    }
+    return;
+  }
   for (auto& v : voices_) {
     if (v.active && v.midi == midi) {
       v.active = false;
@@ -686,6 +722,7 @@ void Profit5Synth::noteOff(int midi) {
 }
 
 void Profit5Synth::allNotesOff() {
+  monoStack_.clear();
   for (auto& v : voices_) {
     v.active = false;
     v.fltEnv.reset();
@@ -1312,6 +1349,41 @@ void Vp8000Synth::allocateVoice(int midi, double velocity, int layerIndex, doubl
 }
 
 void Vp8000Synth::noteOn(int midi, double velocity) {
+  if (unison_ && unisonMono_) {
+    // Classic hardware MONO UNISON: stack 6 stereo-spread voices with legato return
+    constexpr std::array<double, 6> pans = {-0.85, 0.85, -0.45, 0.45, -0.15, 0.15};
+    constexpr std::array<double, 6> detunes = {-1.0, 1.0, -0.58, 0.58, -0.22, 0.22};
+    const bool wasEmpty = monoStack_.empty();
+    monoStack_.push(midi);
+    if (wasEmpty) {
+      for (auto& v : voices_) {
+        v.active = false;
+        v.fltEnv.reset();
+        v.ampEnv.reset();
+        v.pitchEnv.reset();
+      }
+      for (int i = 0; i < 6; ++i) {
+        allocateVoice(midi, velocity, i, pans[static_cast<size_t>(i)], detunes[static_cast<size_t>(i)]);
+      }
+    } else {
+      const bool useGlide = portamento_ > 0.005;
+      for (int i = 0; i < 6; ++i) {
+        auto& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = midi;
+        if (!useGlide) v.glidedMidi = static_cast<double>(midi);
+        v.velocity = clamp(velocity, 0.15, 1.2);
+        if (v.ampEnv.stage == EnvStage::Idle) {
+          v.fltEnv.trigger();
+          v.ampEnv.trigger();
+          v.pitchEnv.trigger();
+        }
+      }
+    }
+    lastTriggeredMidi_ = midi;
+    return;
+  }
+
   // Release any previous active voices for same MIDI key cleanly
   for (auto& v : voices_) {
     if (v.active && v.midi == midi) {
@@ -1320,18 +1392,6 @@ void Vp8000Synth::noteOn(int midi, double velocity) {
       v.ampEnv.release();
       v.pitchEnv.release();
     }
-  }
-
-  if (unison_ && unisonMono_) {
-    // Classic hardware MONO UNISON: stack 6 stereo-spread voices on one note
-    constexpr std::array<double, 6> pans = {-0.85, 0.85, -0.45, 0.45, -0.15, 0.15};
-    constexpr std::array<double, 6> detunes = {-1.0, 1.0, -0.58, 0.58, -0.22, 0.22};
-    allNotesOff();
-    for (int i = 0; i < 6; ++i) {
-      allocateVoice(midi, velocity, i, pans[static_cast<size_t>(i)], detunes[static_cast<size_t>(i)]);
-    }
-    lastTriggeredMidi_ = midi;
-    return;
   }
 
   if (unison_ && !unisonMono_) {
@@ -1348,6 +1408,36 @@ void Vp8000Synth::noteOn(int midi, double velocity) {
 }
 
 void Vp8000Synth::noteOff(int midi) {
+  if (unison_ && unisonMono_) {
+    const bool useGlide = portamento_ > 0.005;
+    monoStack_.remove(midi);
+    if (!monoStack_.empty()) {
+      const int prevMidi = monoStack_.top();
+      for (int i = 0; i < 6; ++i) {
+        auto& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = prevMidi;
+        if (!useGlide) v.glidedMidi = static_cast<double>(prevMidi);
+        if (v.ampEnv.stage == EnvStage::Idle) {
+          v.fltEnv.trigger();
+          v.ampEnv.trigger();
+          v.pitchEnv.trigger();
+        }
+      }
+      lastTriggeredMidi_ = prevMidi;
+      return;
+    }
+    for (int i = 0; i < 6; ++i) {
+      auto& v = voices_[static_cast<size_t>(i)];
+      if (v.active) {
+        v.active = false;
+        v.fltEnv.release();
+        v.ampEnv.release();
+        v.pitchEnv.release();
+      }
+    }
+    return;
+  }
   for (auto& v : voices_) {
     if (v.active && v.midi == midi) {
       v.active = false;
@@ -1359,6 +1449,7 @@ void Vp8000Synth::noteOff(int midi) {
 }
 
 void Vp8000Synth::allNotesOff() {
+  monoStack_.clear();
   for (auto& v : voices_) {
     v.active = false;
     v.fltEnv.reset();
@@ -1869,8 +1960,17 @@ void XpandaSynth::noteOn(int midi, double velocity) {
   const int poolSize = isMatrix12_ ? 12 : 6;
   if (unisonMode_) {
     const int count = isMatrix12_ ? 8 : 6;
+    const bool wasEmpty = monoStack_.empty();
+    monoStack_.push(midi);
     for (int i = 0; i < count; ++i) {
-      triggerVoice(voices_[static_cast<size_t>(i)], midi, velocity, false);
+      auto& v = voices_[static_cast<size_t>(i)];
+      if (wasEmpty || v.env2.stage == EnvStage::Idle) {
+        triggerVoice(v, midi, velocity, false);
+      } else {
+        v.active = true;
+        v.midi = midi;
+        v.velocity = clamp(velocity, 0.1, 1.0);
+      }
     }
     for (int i = count; i < static_cast<int>(voices_.size()); ++i) {
       voices_[static_cast<size_t>(i)].active = false;
@@ -1908,6 +2008,33 @@ void XpandaSynth::noteOn(int midi, double velocity) {
 }
 
 void XpandaSynth::noteOff(int midi) {
+  if (unisonMode_) {
+    const int count = isMatrix12_ ? 8 : 6;
+    monoStack_.remove(midi);
+    if (!monoStack_.empty()) {
+      const int prevMidi = monoStack_.top();
+      for (int i = 0; i < count; ++i) {
+        auto& v = voices_[static_cast<size_t>(i)];
+        v.active = true;
+        v.midi = prevMidi;
+        if (v.env2.stage == EnvStage::Idle) {
+          triggerVoice(v, prevMidi, v.velocity, false);
+        }
+      }
+      lastMidi_ = prevMidi;
+      return;
+    }
+    for (int i = 0; i < count; ++i) {
+      auto& v = voices_[static_cast<size_t>(i)];
+      if (v.active) {
+        v.active = false;
+        v.env1.release();
+        v.env2.release();
+        v.env3.release();
+      }
+    }
+    return;
+  }
   for (auto& v : voices_) {
     if (v.active && v.midi == midi) {
       v.active = false;
@@ -1919,6 +2046,7 @@ void XpandaSynth::noteOff(int midi) {
 }
 
 void XpandaSynth::allNotesOff() {
+  monoStack_.clear();
   for (auto& v : voices_) {
     v.active = false;
     v.env1.reset();

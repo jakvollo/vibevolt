@@ -1,5 +1,6 @@
 #include "UiApp.h"
 #include "../PresetManager.h"
+#include "../dsp/DspCommon.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,9 +18,6 @@ inline BLRgba32 col(uint32_t argb) noexcept {
 }
 
 constexpr bool kIsBlackKey[12] = {false, true, false, true, false, false, true, false, true, false, true, false};
-
-const char* kBpmDivLabels[12] = {
-    "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/2", "1/1", "2/1", "4/1"};
 
 // QWERTY piano mapping matching WebView2 keyboardView.ts (2 rows: Z–M lower, Q–P upper)
 int qwertyKeyToSemitone(int keyCode) noexcept {
@@ -72,6 +70,7 @@ UiApp::UiApp(IHostBridge* bridge) : model_(bridge), bridge_(bridge) {
     themes_.setSidebarMode(cfg.sidebarMode == "side" ? SidebarMode::SidePanel : SidebarMode::TopRetractable);
     themes_.setUiScale(cfg.uiScale);
   }
+  model_.setHostStopPanic(userConfig_.data().hostStopPanic);
   model_.setOnStateChanged([this]() { dirty_ = true; });
   drumEditVoices_["d808"] = "bd";
   drumEditVoices_["d909"] = "bd";
@@ -99,6 +98,7 @@ void UiApp::persistUserConfig() {
 void UiApp::setHostBridge(IHostBridge* bridge) {
   bridge_ = bridge;
   model_.setHostBridge(bridge);
+  model_.setHostStopPanic(userConfig_.data().hostStopPanic);
   if (bridge && bridge->getPresetManager()) {
     themes_.attachPresetManager(bridge->getPresetManager());
     if (!userConfig_.data().packId.empty()) {
@@ -270,7 +270,7 @@ bool UiApp::isMultiSelected(const std::string& cid) const {
 int UiApp::getLiveSeqStep(const std::string& instId) const {
   auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
   if (!tel) return -1;
-  int idx = model_.instrumentIndex(instId);
+  int idx = Dsp::telemetryChannelIndex(instId);
   if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return -1;
   return tel->seqStep[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
 }
@@ -280,7 +280,7 @@ void UiApp::getLiveMeters(const std::string& instId, float& outL, float& outR) c
   outR = 0.0f;
   auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
   if (!tel) return;
-  int idx = model_.instrumentIndex(instId);
+  int idx = Dsp::telemetryChannelIndex(instId);
   if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return;
   outL = tel->peakL[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
   outR = tel->peakR[static_cast<size_t>(idx)].load(std::memory_order_relaxed);
@@ -291,7 +291,7 @@ bool UiApp::isInstrumentPlayingNow(const std::string& instId) const {
   if (model_.isInstrumentSequencerRunning(instId)) return true;
   auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
   if (!tel) return false;
-  int idx = model_.instrumentIndex(instId);
+  int idx = Dsp::telemetryChannelIndex(instId);
   if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return false;
   const size_t si = static_cast<size_t>(idx);
   return tel->chActive[si].load(std::memory_order_relaxed) != 0 ||
@@ -333,21 +333,95 @@ void UiApp::drawLiveMiniScope(BLContext& ctx, const ResolvedTheme& rt, const Rec
 }
 
 std::string UiApp::shortInstrumentLabel(const std::string& id) {
-  if (id == "modelv") return "MOOO";
-  if (id == "vp8000") return "VP8K";
+  if (id == "modelv") return "MiniMooo";
+  if (id == "vp8000") return "VP-8000";
   if (id == "mvs20") return "MVS20";
-  if (id == "profit5") return "PRF5";
-  if (id == "vuno106") return "VUNO";
-  if (id == "ovxa") return "OVXa";
-  if (id == "shlol") return "SHLOL";
+  if (id == "profit5") return "Profit-5";
+  if (id == "vuno106") return "Vuno-106";
+  if (id == "ovxa") return "OV-Xa";
+  if (id == "shlol") return "SH LOL";
   if (id == "xd7") return "XD7";
-  if (id == "carp2600") return "CARP";
-  if (id == "xpanda") return "XPND";
+  if (id == "carp2600") return "2600";
+  if (id == "xpanda") return "X-Panda";
   if (id == "d808") return "808";
   if (id == "d909") return "909";
-  if (id == "leandrum") return "LEAN";
-  if (id == "vdsv") return "VDSV";
+  if (id == "leandrum") return "LM-V";
+  if (id == "vdsv") return "VDS-V";
   return id;
+}
+
+void UiApp::pushUndoSnapshot() {
+  const std::string snap = model_.exportStateJson();
+  if (!undoStack_.empty() && undoStack_.back() == snap) return;
+  const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+  if (undoStack_.size() >= limit) undoStack_.pop_front();
+  undoStack_.push_back(snap);
+  redoStack_.clear();
+}
+
+bool UiApp::undo() {
+  if (undoStack_.empty()) return false;
+  const std::string cur = model_.exportStateJson();
+  const std::string prev = undoStack_.back();
+  undoStack_.pop_back();
+  const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+  if (redoStack_.size() >= limit) redoStack_.pop_front();
+  redoStack_.push_back(cur);
+  model_.importStateJson(prev);
+  if (bridge_) bridge_->syncStateToHost(prev);
+  dirty_ = true;
+  return true;
+}
+
+bool UiApp::redo() {
+  if (redoStack_.empty()) return false;
+  const std::string cur = model_.exportStateJson();
+  const std::string next = redoStack_.back();
+  redoStack_.pop_back();
+  const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+  if (undoStack_.size() >= limit) undoStack_.pop_front();
+  undoStack_.push_back(cur);
+  model_.importStateJson(next);
+  if (bridge_) bridge_->syncStateToHost(next);
+  dirty_ = true;
+  return true;
+}
+
+void UiApp::beginDrumStepPaint(const std::string& instId, const std::string& voice, bool accent, int step, bool targetOn) {
+  pendingDragUndoState_ = model_.exportStateJson();
+  stepPaintActive_ = true;
+  stepPaintInst_ = instId;
+  stepPaintVoice_ = voice;
+  stepPaintAccent_ = accent;
+  stepPaintTargetState_ = targetOn;
+  stepPaintLastStep_ = step;
+  if (accent) model_.setDrumAccent(instId, step, targetOn);
+  else model_.setDrumStep(instId, voice, step, targetOn);
+  dirty_ = true;
+}
+
+void UiApp::setSeqRepeatHeld(const std::string& instId, bool held) {
+  seqRepeatHeld_ = held;
+  seqRepeatInst_ = held ? instId : "";
+  model_.setSequencerRepeat(instId, held, seqRepeatLen_);
+  dirty_ = true;
+}
+
+void UiApp::simulateMarquee(double x0, double y0, double x1, double y1) {
+  multiMode_ = true;
+  marqueeActive_ = true;
+  marqueeStartX_ = x0;
+  marqueeStartY_ = y0;
+  marqueeCurX_ = x1;
+  marqueeCurY_ = y1;
+  dirty_ = true;
+}
+
+void UiApp::clearMultiMode() {
+  multiMode_ = false;
+  marqueeActive_ = false;
+  multiSelected_.clear();
+  dirty_ = true;
 }
 
 std::string UiApp::formatHzRange(double norm, double minHz, double maxHz) {
@@ -371,8 +445,17 @@ std::string UiApp::formatMsExp(double norm, double minSec, double maxSec, double
 }
 
 std::string UiApp::formatBpmDivision(double norm) {
-  int idx = std::clamp(static_cast<int>(std::llround(std::clamp(norm, 0.0, 1.0) * 11.0)), 0, 11);
-  return kBpmDivLabels[idx];
+  const double n = std::isfinite(norm) ? std::clamp(norm, 0.0, 1.0) : 0.0;
+  const int count = static_cast<int>(Dsp::RATE_SYNC_DIVISIONS.size());
+  const int idx = std::clamp(static_cast<int>(std::floor(n * (static_cast<double>(count) - 0.0001))), 0, count - 1);
+  return Dsp::RATE_SYNC_DIVISIONS[static_cast<size_t>(idx)].label;
+}
+
+std::string UiApp::formatDelayDivision(double norm) {
+  const double n = std::isfinite(norm) ? std::clamp(norm, 0.0, 1.0) : 0.0;
+  const int count = static_cast<int>(Dsp::DELAY_SYNC_DIVISIONS.size());
+  const int idx = std::clamp(static_cast<int>(std::floor(n * (static_cast<double>(count) - 0.0001))), 0, count - 1);
+  return Dsp::DELAY_SYNC_DIVISIONS[static_cast<size_t>(idx)].label;
 }
 
 bool UiApp::isTextInputActive() const noexcept {
@@ -494,6 +577,14 @@ bool UiApp::tick(double dtSec) {
         }
       }
     }
+    // B6: Bar-quantized Pattern Chain advancement for drum machines & SH LOL
+    for (const char* cid : {"d808", "d909", "leandrum", "vdsv", "shlol"}) {
+      const int chIdx = Dsp::telemetryChannelIndex(cid);
+      if (chIdx >= 0 && chIdx < Dsp::UiTelemetry::NUM_CHANNELS) {
+        const int liveStep = tel->seqStep[static_cast<size_t>(chIdx)].load(std::memory_order_relaxed);
+        model_.advancePatternChainFromStep(cid, liveStep);
+      }
+    }
     if (liveAudio) {
       dirty_ = true;
       needRepaint = true;
@@ -590,6 +681,32 @@ void UiApp::onMouseMove(double physX, double physY, Modifiers mods) {
   mouseY_ = ly;
   forceTooltipVisible_ = false;
 
+  // B3: Drum sequencer step drag-paint (paints/erases swept steps to first-clicked state)
+  if (stepPaintActive_) {
+    const std::string prefix = "drum.st." + stepPaintInst_ + ".";
+    for (const auto& h : hits_) {
+      if (h.id.rfind(prefix, 0) == 0 && h.rect.contains(lx, ly)) {
+        const int st = std::atoi(h.id.c_str() + prefix.size());
+        if (st >= 0 && st < 16 && st != stepPaintLastStep_) {
+          stepPaintLastStep_ = st;
+          if (stepPaintAccent_) model_.setDrumAccent(stepPaintInst_, st, stepPaintTargetState_);
+          else model_.setDrumStep(stepPaintInst_, stepPaintVoice_, st, stepPaintTargetState_);
+          dirty_ = true;
+        }
+        break;
+      }
+    }
+    return;
+  }
+
+  // E5: MULTI-mode rectangular marquee box drag
+  if (marqueeActive_) {
+    marqueeCurX_ = lx;
+    marqueeCurY_ = ly;
+    dirty_ = true;
+    return;
+  }
+
   if (!activeDragId_.empty()) {
     if (dragIsCustom_) {
       if (activeCustomDrag_) activeCustomDrag_(lx, ly);
@@ -676,6 +793,18 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
     return;
   }
 
+  // E5: MULTI-mode rectangular marquee selection when LMB-dragging on empty stage background
+  if (button == 0 && multiMode_ && overlay_ == OverlayKind::None && !contextMenuOpen_ &&
+      !hit && ly >= 64.0 && ly <= (kDesignH - currentDockHeight())) {
+    marqueeActive_ = true;
+    marqueeStartX_ = lx;
+    marqueeStartY_ = ly;
+    marqueeCurX_ = lx;
+    marqueeCurY_ = ly;
+    dirty_ = true;
+    return;
+  }
+
   if (!hit) return;
 
   // Right-click on any numeric param opens rich Value & Modulation Editor
@@ -687,6 +816,7 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
   // Middle-click OR Shift+(Ctrl|Alt)+LMB randomizes any numeric parameter immediately
   if (hit->isNumericParam && !hit->canonicalId.empty() &&
       (button == 2 || (button == 0 && mods.shift && (mods.ctrl || mods.alt)))) {
+    pushUndoSnapshot();
     model_.randomizeCanonical(hit->canonicalId);
     dirty_ = true;
     return;
@@ -712,6 +842,11 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
     const bool isFad = hit->isFader;
     const double tStart = hit->trackStart;
     const double tEnd = hit->trackEnd;
+
+    // E4: Capture pre-drag snapshot so the entire knob/fader drag coalesces into 1 undo step
+    if (button == 0 && isNum && !cid.empty()) {
+      pendingDragUndoState_ = model_.exportStateJson();
+    }
 
     fn(lx, ly, button, mods);
 
@@ -753,11 +888,50 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
   }
 }
 
-void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers /*mods*/) {
+void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers mods) {
   double lx = 0.0, ly = 0.0;
   toLogical(physX, physY, lx, ly);
   mouseX_ = lx;
   mouseY_ = ly;
+
+  // B3: Commit coalesced drum step drag-paint undo snapshot
+  if (stepPaintActive_) {
+    stepPaintActive_ = false;
+    stepPaintLastStep_ = -1;
+    if (!pendingDragUndoState_.empty() && model_.exportStateJson() != pendingDragUndoState_) {
+      const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+      if (undoStack_.size() >= limit) undoStack_.pop_front();
+      undoStack_.push_back(std::move(pendingDragUndoState_));
+      redoStack_.clear();
+    }
+    pendingDragUndoState_.clear();
+    dirty_ = true;
+  }
+
+  // E5: Commit MULTI-mode rectangular marquee box selection
+  if (marqueeActive_) {
+    marqueeActive_ = false;
+    const double x0 = std::min(marqueeStartX_, marqueeCurX_);
+    const double y0 = std::min(marqueeStartY_, marqueeCurY_);
+    const double x1 = std::max(marqueeStartX_, marqueeCurX_);
+    const double y1 = std::max(marqueeStartY_, marqueeCurY_);
+    if ((x1 - x0) > 4.0 || (y1 - y0) > 4.0) {
+      if (!mods.shift) multiSelected_.clear();
+      for (const auto& h : hits_) {
+        if (!h.isNumericParam || h.canonicalId.empty() || h.isOverlay) continue;
+        const bool intersects = (h.rect.x < x1 && h.rect.right() > x0 && h.rect.y < y1 && h.rect.bottom() > y0);
+        if (intersects && std::find(multiSelected_.begin(), multiSelected_.end(), h.canonicalId) == multiSelected_.end()) {
+          multiSelected_.push_back(h.canonicalId);
+        }
+      }
+    }
+    dirty_ = true;
+  }
+
+  // B2: Safety net so momentary REPEAT always releases cleanly on mouse-up
+  if (seqRepeatHeld_) {
+    setSeqRepeatHeld(seqRepeatInst_, false);
+  }
 
   if (!activeDragId_.empty()) {
     if (dragIsCustom_ && activeCustomUp_) {
@@ -770,6 +944,14 @@ void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers /*mo
       dragShiftFine_ = false;
       up();
     } else {
+      // E4: Commit coalesced knob/fader drag into 1 undo step if value actually changed
+      if (!pendingDragUndoState_.empty() && model_.exportStateJson() != pendingDragUndoState_) {
+        const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+        if (undoStack_.size() >= limit) undoStack_.pop_front();
+        undoStack_.push_back(std::move(pendingDragUndoState_));
+        redoStack_.clear();
+      }
+      pendingDragUndoState_.clear();
       activeDragId_.clear();
       activeDragCanonical_.clear();
       dragIsCustom_ = false;
@@ -861,6 +1043,18 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     if (model_.activeInstrumentId() == "vdsv" && vdsvExtendedView_) { vdsvExtendedView_ = false; dirty_ = true; return true; }
     if (multiMode_) { multiMode_ = false; multiSelected_.clear(); dirty_ = true; return true; }
     return false;
+  }
+
+  // E4: UI Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+  if (mods.ctrl && !mods.alt && !isTextInputActive()) {
+    const bool isZ = (keyCode == 'Z' || keyCode == 'z' || utf32Char == 'z' || utf32Char == 'Z' || utf32Char == 26);
+    const bool isY = (keyCode == 'Y' || keyCode == 'y' || utf32Char == 'y' || utf32Char == 'Y' || utf32Char == 25);
+    if (isZ && !mods.shift) {
+      return undo();
+    }
+    if (isY || (isZ && mods.shift)) {
+      return redo();
+    }
   }
 
   // Press 'R' while actively dragging any numeric control to randomize it live!
@@ -1367,7 +1561,20 @@ void UiApp::render(BLImage& target) {
 
   renderKeyboardDock(ctx, rt, kbdRect);
 
-  // Safe MULTI floating action strip
+  // Safe MULTI floating action strip + E5 translucent blue rectangular marquee box
+  if (marqueeActive_) {
+    const double mx0 = std::min(marqueeStartX_, marqueeCurX_);
+    const double my0 = std::min(marqueeStartY_, marqueeCurY_);
+    const double mw = std::abs(marqueeCurX_ - marqueeStartX_);
+    const double mh = std::abs(marqueeCurY_ - marqueeStartY_);
+    if (mw > 2.0 && mh > 2.0) {
+      ctx.set_fill_style(col(0x3338BDF8u));
+      ctx.fill_rect(mx0, my0, mw, mh);
+      ctx.set_stroke_style(col(0xCC38BDF8u));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_rect(mx0 + 0.5, my0 + 0.5, mw - 1.0, mh - 1.0);
+    }
+  }
   if (multiMode_ || !multiSelected_.empty()) {
     renderMultiActionBar(ctx, rt);
   }
@@ -1439,7 +1646,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
              actCh.dspEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
     drawIcon(ctx, IconKind::ChevDown, pickR.right() - 11.0, pickR.cy(), 8.5, open ? rt.colors.accent : rt.colors.dim);
 
-    const std::string tipT = meta->name + " (" + std::to_string(meta->year) + ") · " + meta->subtitle;
+    const std::string tipT = meta->fullBrandModel() + " (" + std::to_string(meta->year) + ") · " + meta->subtitle;
     registerCustomHit(pickR, "top.picker", tipT,
                       meta->circuitTag + (actCh.dspEnabled ? tr(" · Click to switch instrument", " · Kliknij aby zmienić instrument") : tr(" · DSP MODULE POWERED OFF", " · MODUŁ DSP WYŁĄCZONY")),
                       [this](double, double, int btn, Modifiers) {
@@ -1463,7 +1670,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     x += tabs[i].w + 4.0;
   }
 
-  // RIGHT CLUSTER (Settings, REAL ENV, BPM pill w/ mouse wheel, Sync-All)
+  // RIGHT CLUSTER (Settings, REAL ENV, BPM pill w/ mouse wheel, Sync-All, PLAY ALL)
   double rx = r.right() - 10.0;
 
   // 1. Settings button [⚙ A/B]
@@ -1481,7 +1688,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     drawText(ctx, themes_.makeMonoFont(9.5f, true), code, sr.x + 34.0, sr.cy(), 16.0,
              open ? 0xFF090C11u : rt.colors.accent, TextAlign::Center);
     registerCustomHit(sr, "top.settings", std::string(tr("Settings (Theme ", "Ustawienia (Motyw ")) + code + ")",
-                      tr("Language ENG/PL, Themes A/B, theme packs, fonts, 1:1 scale, REAL ENV", "Motywy A/B, foldery themes/packs, czcionka, skala 1:1, REAL ENV"),
+                      tr("Language ENG/PL, Themes A/B, theme packs, fonts, 1:1 scale, REAL ENV, Host Stop Panic", "Język ENG/PL, Motywy A/B, palety, czcionka, skala 1:1, REAL ENV, Host Stop Panic"),
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) setOverlay(overlay_ == OverlayKind::Settings ? OverlayKind::None : OverlayKind::Settings);
                       });
@@ -1546,10 +1753,22 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.syncAllBpmToActive();
                       });
-    rx -= 34.0;
+    rx -= 30.0;
   }
 
-  // MIDDLE ZONE: Active Playing Instruments Pills Bar (with instant Jump, Mute [🔊], and Full DSP Power-Off [⏻]!)
+  // 5. B1: Shared Step-Sync PLAY ALL / STOP ALL button
+  {
+    const bool anyPlay = model_.isAnySequencerPlaying();
+    const RectF par{rx - 44.0, 6.0, 44.0, 24.0};
+    drawAndRegisterActionButton(ctx, rt, par, "top.playall",
+                                anyPlay ? "STOP" : "ALL", anyPlay, anyPlay ? 0xFF22C55Eu : rt.colors.accent,
+                                anyPlay ? tr("STOP ALL sequencers", "ZATRZYMAJ WSZYSTKIE sekwencery") : tr("PLAY ALL (Phase-Locked)", "PLAY ALL (Zsynchronizowany start)"),
+                                tr("Start / stop all DSP-enabled drum machines & SH LOL locked to one shared step clock", "Uruchamia / zatrzymuje wszystkie włączone automaty perkusyjne i SH LOL w równej fazie"),
+                                [this, anyPlay]() { model_.playAllSequencers(!anyPlay); }, 8.4f, true);
+    rx -= 50.0;
+  }
+
+  // MIDDLE ZONE: Active Playing Instruments Pills Bar (F7 unified Mute [🔊] + [X] DSP Deactivate!)
   const double midStart = x + 6.0;
   double midEnd = rx - 4.0;
 
@@ -1586,7 +1805,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   }
 
   double px = midStart;
-  const double pillW = 98.0;
+  const double pillW = 104.0;
   const double pillGap = 5.0;
   size_t shown = 0;
   for (const auto* im : playingInsts) {
@@ -1601,35 +1820,35 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     ctx.set_stroke_width(1.0);
     ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
 
-    // Live activity pulse dot + short label (click -> jump to instrument)
+    // Live activity pulse dot + short model label (hover reveals Brand · Model!)
     const RectF lblR{pr.x, pr.y, pr.w - 40.0, pr.h};
     ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF64748Bu));
     ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
              lblR.w - 18.0, ch.outputEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
-    registerCustomHit(lblR, "top.play.go." + im->id, im->name + " (AKTYWNY)",
+    registerCustomHit(lblR, "top.play.go." + im->id, im->fullBrandModel() + tr(" (ACTIVE)", " (AKTYWNY)"),
                       tr("Click to switch view to this instrument", "Kliknij aby przełączyć widok na ten instrument"),
                       [this, id = im->id](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                       });
 
-    // Quick Mute button [🔊/🔇]
+    // F7: Clean Mute toggle [🔊/🔇]
     const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, 20.0};
     drawIconButton(ctx, rt, mutR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                    false, hoveredId_ == "top.play.mute." + im->id,
                    0xFF0E4434u, ch.outputEnabled ? 0xFF34D399u : 0xFF64748Bu, 3.0f);
-    registerCustomHit(mutR, "top.play.mute." + im->id, im->name + (ch.outputEnabled ? " — Wycisz (MUTE)" : " — Odcisz (UNMUTE)"),
-                      tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez rozłączania modułu DSP"),
+    registerCustomHit(mutR, "top.play.mute." + im->id, im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute", " — Wycisz (MUTE)") : tr(" — Unmute", " — Odcisz (UNMUTE)")),
+                      tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez wyłączania modułu DSP"),
                       [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelOutput(id, !en);
                       });
 
-    // Quick Full DSP Power-Off button [⏻]
+    // F7: Clean [X] Deactivate Module (powers off DSP & frees buffers / 0% CPU)
     const RectF pwrR{pr.right() - 20.0, pr.y + 2.0, 18.0, 20.0};
-    drawIconButton(ctx, rt, pwrR, IconKind::Power, false, hoveredId_ == "top.play.pwr." + im->id,
+    drawIconButton(ctx, rt, pwrR, IconKind::Close, false, hoveredId_ == "top.play.pwr." + im->id,
                    0xFF7F1D1Du, hoveredId_ == "top.play.pwr." + im->id ? 0xFFFCA5A5u : 0xFFF87171u, 3.0f);
-    registerCustomHit(pwrR, "top.play.pwr." + im->id, std::string(tr("Power off DSP module: ", "Wyłącz moduł DSP: ")) + im->name,
-                      tr("Completely disconnects instrument from DSP and frees buffers (0% CPU)", "Całkowicie odłącza instrument od DSP i zwalnia pamięć (0% CPU)"),
+    registerCustomHit(pwrR, "top.play.pwr." + im->id, std::string(tr("Deactivate module [X]: ", "Wyłącz moduł [X]: ")) + im->fullBrandModel(),
+                      tr("Powers off DSP, stops voices & frees buffers (0% CPU)", "Wyłącza moduł DSP, zatrzymuje głosy i zwalnia bufory (0% CPU)"),
                       [this, id = im->id](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelDspEnabled(id, false);
                       });
@@ -1681,9 +1900,7 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
     ctx.set_fill_style(col(!ch.dspEnabled ? 0xFF475569u : (playing ? 0xFF4ADE80u : im.accentColor)));
     ctx.fill_circle(rr.x + 9.0, rr.cy(), playing ? 3.4 : 2.8);
 
-    std::string shortName = im.name;
-    if (shortName == "Minimooo Model V") shortName = "Minimooo";
-    drawText(ctx, themes_.makeSansFont(9.4f, active), shortName, rr.x + 17.0, rr.cy(), rr.w - 58.0,
+    drawText(ctx, themes_.makeSansFont(9.4f, active), im.name, rr.x + 17.0, rr.cy(), rr.w - 58.0,
              !ch.dspEnabled ? 0xFF64748Bu : (active ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Left);
 
     // Compact Mute icon
@@ -1691,24 +1908,24 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawIcon(ctx, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff, mr.cx(), mr.cy(), 9.5,
              !ch.dspEnabled ? 0xFF334155u : (ch.outputEnabled ? 0xFF22C55Eu : 0xFF64748Bu));
 
-    // Compact DSP Power icon
+    // F7: Unified [X] Deactivate when active, Power-On icon when OFF
     const RectF pr{rr.right() - 20.0, rr.cy() - 9.0, 17.0, 18.0};
-    drawIcon(ctx, IconKind::Power, pr.cx(), pr.cy(), 9.5,
-             ch.dspEnabled ? 0xFF34D399u : 0xFFEF4444u);
+    drawIcon(ctx, ch.dspEnabled ? IconKind::Close : IconKind::Power, pr.cx(), pr.cy(), 9.5,
+             ch.dspEnabled ? 0xFF94A3B8u : 0xFFEF4444u);
 
     registerCustomHit(RectF{rr.x, rr.y, rr.w - 42.0, rr.h}, "side." + im.id,
-                      im.name + " (" + std::to_string(im.year) + ") · " + im.subtitle,
+                      im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
                       ch.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
                       [this, id = im.id](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                       });
-    registerCustomHit(mr, "side.mute." + im.id, im.name + (ch.outputEnabled ? tr(" — Output ON", " — Wyjście WŁ") : " — Wyciszony"),
+    registerCustomHit(mr, "side.mute." + im.id, im.fullBrandModel() + (ch.outputEnabled ? tr(" — Output ON", " — Wyjście WŁ") : tr(" — Muted", " — Wyciszony")),
                       tr("Click to mute/unmute channel", "Kliknij aby włączyć/wyciszyć kanał"),
                       [this, id = im.id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelOutput(id, !en);
                       });
-    registerCustomHit(pr, "side.pwr." + im.id, im.name + (ch.dspEnabled ? tr(" — DSP ACTIVE", " — DSP AKTYWNE") : tr(" — DSP OFF", " — DSP WYŁĄCZONE")),
-                      tr("Click to fully power on/off DSP circuit (0% CPU/RAM)", "Kliknij aby całkowicie włączyć/wyłączyć moduł z obwodu DSP (0% CPU/RAM)"),
+    registerCustomHit(pr, "side.pwr." + im.id, im.fullBrandModel() + (ch.dspEnabled ? tr(" — Deactivate [X]", " — Wyłącz [X]") : tr(" — Power ON", " — Włącz DSP")),
+                      tr("Click to deactivate/reactivate module DSP (0% CPU/RAM)", "Kliknij aby wyłączyć/włączyć moduł z obwodu DSP (0% CPU/RAM)"),
                       [this, id = im.id, en = ch.dspEnabled](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelDspEnabled(id, !en);
                       });
@@ -1767,11 +1984,11 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
   const RectF prevR{x, cy - 11.0, 22.0, 22.0};
   drawIconButton(ctx, rt, prevR, IconKind::ChevLeft, false, hoveredId_ == "strip.prev", rt.colors.accent, rt.colors.text);
   registerCustomHit(prevR, "strip.prev", tr("Previous preset", "Poprzedni preset"), "", [this, instId](double, double, int btn, Modifiers) {
-    if (btn == 0) model_.stepPreset(instId, -1);
+    if (btn == 0) { pushUndoSnapshot(); model_.stepPreset(instId, -1); }
   });
   x += 25.0;
 
-  const RectF nameR{x, cy - 11.0, 236.0, 22.0};
+  const RectF nameR{x, cy - 11.0, 218.0, 22.0};
   const bool pbOpen = (overlay_ == OverlayKind::PresetBrowser);
   drawDropdownTrigger(ctx, themes_, rt, nameR, pName, pbOpen, hoveredId_ == "strip.preset", rt.colors.accent, true);
   registerCustomHit(nameR, "strip.preset", "Preset: " + pName,
@@ -1784,12 +2001,12 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
   const RectF nextR{x, cy - 11.0, 22.0, 22.0};
   drawIconButton(ctx, rt, nextR, IconKind::ChevRight, false, hoveredId_ == "strip.next", rt.colors.accent, rt.colors.text);
   registerCustomHit(nextR, "strip.next", tr("Next preset", "Następny preset"), "", [this, instId](double, double, int btn, Modifiers) {
-    if (btn == 0) model_.stepPreset(instId, +1);
+    if (btn == 0) { pushUndoSnapshot(); model_.stepPreset(instId, +1); }
   });
-  x += 27.0;
+  x += 26.0;
 
   const std::string cntTxt = std::to_string(presets.size());
-  const RectF saveR{x, cy - 11.0, 26.0, 22.0};
+  const RectF saveR{x, cy - 11.0, 24.0, 22.0};
   drawIconButton(ctx, rt, saveR, IconKind::Save, false, hoveredId_ == "strip.save", rt.colors.accent,
                  hoveredId_ == "strip.save" ? rt.colors.accent : rt.colors.dim);
   registerCustomHit(saveR, "strip.save", tr("Save / Export preset (.vgpreset)", "Zapisz / Eksportuj preset (.vgpreset)"),
@@ -1801,32 +2018,58 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                         savePresetNameBuf_.clear();
                       }
                     });
-  x += 34.0;
+  x += 28.0;
+
+  // E3: Safe Randomize Dice button (never touches masterVol, BPM, revision, output or pad routing; 1-step Undoable!)
+  const RectF rndR{x, cy - 11.0, 38.0, 22.0};
+  drawAndRegisterActionButton(ctx, rt, rndR, "strip.rnd", "RND", false, rt.colors.accent,
+                              tr("Safe Randomize (Dice)", "Bezpieczna losowość (Kostka)"),
+                              tr("Randomizes sound-shaping params safely (skips Volume, BPM, Revision, Routing) · Undoable via Ctrl+Z", "Bezpiecznie losuje parametry brzmienia (pomija Głośność, BPM, Rewizję, Routing) · Cofnij: Ctrl+Z"),
+                              [this, instId]() {
+                                pushUndoSnapshot();
+                                model_.randomizeInstrumentSafe(instId);
+                              }, 8.3f, true);
+  x += 43.0;
+
+  // E4: Subtle Undo / Redo buttons (Ctrl+Z / Ctrl+Y)
+  const RectF undoR{x, cy - 11.0, 30.0, 22.0};
+  drawAndRegisterActionButton(ctx, rt, undoR, "strip.undo", "Z-", false, canUndo() ? rt.colors.accent : 0xFF475569u,
+                              tr("Undo (Ctrl+Z)", "Cofnij (Ctrl+Z)"),
+                              canUndo() ? tr("Revert last UI edit", "Cofnij ostatnią zmianę w UI") : tr("Nothing to undo", "Brak zmian do cofnięcia"),
+                              [this]() { undo(); }, 8.0f, true);
+  x += 33.0;
+
+  const RectF redoR{x, cy - 11.0, 30.0, 22.0};
+  drawAndRegisterActionButton(ctx, rt, redoR, "strip.redo", "Y+", false, canRedo() ? rt.colors.accent : 0xFF475569u,
+                              tr("Redo (Ctrl+Y)", "Ponów (Ctrl+Y)"),
+                              canRedo() ? tr("Re-apply undone edit", "Ponów cofniętą zmianę") : tr("Nothing to redo", "Brak zmian do ponowienia"),
+                              [this]() { redo(); }, 8.0f, true);
+  x += 36.0;
 
   // Clear DSP-OFF banner pill when current module is powered off (1 click restores it!)
   if (!ch.dspEnabled) {
-    const RectF offR{x, cy - 10.0, 178.0, 20.0};
+    const RectF offR{x, cy - 10.0, 168.0, 20.0};
     drawAndRegisterActionButton(ctx, rt, offR, "strip.dsp.resume", tr("DSP OFF · POWER ON", "DSP WYŁĄCZONY · WŁĄCZ"), true, 0xFFEF4444u,
                                 tr("Module powered off (0% CPU / 0 B buffers)", "Moduł odłączony od DSP (0% CPU / 0 B buforów)"),
                                 tr("Click to power module back on in DSP", "Kliknij aby ponownie uruchomić syntezator w obwodzie"),
-                                [this, instId]() { model_.setChannelDspEnabled(instId, true); }, 8.2f, true);
+                                [this, instId]() { model_.setChannelDspEnabled(instId, true); }, 8.0f, true);
   }
 
-  // 3. RIGHT SIDE: Compact Master Slider + % ONLY + [⏻] DSP Power + [🔊] OUT + [■] STOP
+  // 3. RIGHT SIDE: Compact Master Slider + % ONLY + [X]/[⏻] Deactivate + [🔊] Mute + [■] STOP
   double rx = r.right() - 10.0;
 
   // Icon-only [■] STOP
   const RectF stopR{rx - 24.0, cy - 11.0, 24.0, 22.0};
   drawIconButton(ctx, rt, stopR, IconKind::Stop, false, hoveredId_ == "strip.stop",
                  0xFF7F1D1Du, hoveredId_ == "strip.stop" ? 0xFFFCA5A5u : 0xFFF87171u);
-  registerCustomHit(stopR, "strip.stop", "STOP (" + meta->name + ")",
-                    "Zatrzymaj wszystkie nuty i sekwencer tego instrumentu",
+  registerCustomHit(stopR, "strip.stop", "STOP (" + meta->fullBrandModel() + ")",
+                    tr("Stop all notes and sequencer on this instrument", "Zatrzymaj wszystkie nuty i sekwencer tego instrumentu"),
                     [this, instId](double, double, int btn, Modifiers) {
                       if (btn == 0) model_.stopInstrument(instId);
                     });
   rx -= 28.0;
 
-  // Icon-only [🔊] OUT (Mute/Unmute)
+  // Icon-only [🔊] Mute/Unmute
   const RectF outR{rx - 26.0, cy - 11.0, 26.0, 22.0};
   drawIconButton(ctx, rt, outR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                  ch.outputEnabled, hoveredId_ == "strip.out",
@@ -1838,12 +2081,12 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                     });
   rx -= 30.0;
 
-  // Icon-only [⏻] Full DSP Power Toggle (0% CPU & frees memory when OFF!)
+  // F7: Clean [X] Deactivate when active, Power-On when OFF
   const RectF pwrR{rx - 26.0, cy - 11.0, 26.0, 22.0};
-  drawIconButton(ctx, rt, pwrR, IconKind::Power, !ch.dspEnabled, hoveredId_ == "strip.pwr",
-                 0xFF7F1D1Du, ch.dspEnabled ? 0xFF34D399u : 0xFFFCA5A5u);
-  registerCustomHit(pwrR, "strip.pwr", ch.dspEnabled ? tr("DSP Power: ON", "Zasilanie DSP: WŁĄCZONE") : tr("DSP Power: OFF (0% CPU)", "Zasilanie DSP: WYŁĄCZONE (0% CPU)"),
-                    tr("Fully disconnects module from DSP and releases audio buffers", "Całkowicie wyłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
+  drawIconButton(ctx, rt, pwrR, ch.dspEnabled ? IconKind::Close : IconKind::Power, !ch.dspEnabled, hoveredId_ == "strip.pwr",
+                 0xFF7F1D1Du, ch.dspEnabled ? 0xFF94A3B8u : 0xFFFCA5A5u);
+  registerCustomHit(pwrR, "strip.pwr", ch.dspEnabled ? tr("Deactivate DSP module [X]", "Wyłącz moduł DSP [X]") : tr("Power ON DSP module (currently 0% CPU)", "Włącz moduł DSP (obecnie 0% CPU)"),
+                    tr("Powers off module DSP and releases audio buffers", "Wyłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
                     [this, instId, en = ch.dspEnabled](double, double, int btn, Modifiers) {
                       if (btn == 0) model_.setChannelDspEnabled(instId, !en);
                     });
@@ -2305,14 +2548,16 @@ void UiApp::renderMultiActionBar(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 6.0);
 
   const std::string cnt = multiSelected_.empty()
-                              ? "TRYB MULTI — KLIKAJ PARAMETRY"
-                              : ("WYBRANO: " + std::to_string(multiSelected_.size()));
+                              ? std::string(tr("MULTI — CLICK OR DRAG BOX", "TRYB MULTI — KLIKAJ / RAMKA"))
+                              : (std::string(tr("SELECTED: ", "WYBRANO: ")) + std::to_string(multiSelected_.size()));
   drawText(ctx, themes_.makeMonoFont(9.2f, true), cnt, bar.x + 12.0, bar.cy(), 175.0, 0xFF7DD3FCu, TextAlign::Left);
 
   double bx = bar.x + 194.0;
   drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 62.0, 22.0}, "multi.rnd", tr("RAND", "LOSUJ"), false, 0xFFF59E0Bu,
                               tr("Randomize selected", "Losuj zaznaczone"), tr("Randomize values of selected controls", "Wylosuj wartości wybranych kontrolek"),
                               [this]() {
+                                if (multiSelected_.empty()) return;
+                                pushUndoSnapshot();
                                 for (const auto& cid : multiSelected_) model_.randomizeCanonical(cid);
                               }, 8.8f, true);
   bx += 66.0;
@@ -2693,18 +2938,18 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
       drawText(ctx, themes_.makeMonoFont(8.0f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
                rt.colors.dim, TextAlign::Right);
 
-      // Quick Mute [🔊/🔇] & Full DSP Power [⏻] right inside each picker card!
+      // F7: Clean Mute [🔊/🔇] & [X] Deactivate (or Power-On when OFF) right inside each picker card!
       const RectF mutR{cr.right() - 44.0, cr.cy() - 10.0, 19.0, 20.0};
       drawIconButton(ctx, rt, mutR, chState.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                      false, hoveredId_ == "pick.mute." + im.id,
                      0xFF0E4434u, !chState.dspEnabled ? 0xFF334155u : (chState.outputEnabled ? 0xFF34D399u : 0xFF64748Bu), 3.0f);
 
       const RectF pwrR{cr.right() - 23.0, cr.cy() - 10.0, 19.0, 20.0};
-      drawIconButton(ctx, rt, pwrR, IconKind::Power, !chState.dspEnabled, hoveredId_ == "pick.pwr." + im.id,
-                     0xFF7F1D1Du, chState.dspEnabled ? 0xFF34D399u : 0xFFFCA5A5u, 3.0f);
+      drawIconButton(ctx, rt, pwrR, chState.dspEnabled ? IconKind::Close : IconKind::Power, !chState.dspEnabled, hoveredId_ == "pick.pwr." + im.id,
+                     0xFF7F1D1Du, chState.dspEnabled ? 0xFF94A3B8u : 0xFFFCA5A5u, 3.0f);
 
       registerCustomHit({cr.x, cr.y, cr.w - 48.0, cr.h}, "pick." + im.id,
-                        im.name + " (" + std::to_string(im.year) + ") · " + im.subtitle,
+                        im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
                         chState.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
                         [this, id = im.id](double, double, int btn, Modifiers) {
                           if (btn == 0) {
@@ -2713,13 +2958,13 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
                             setOverlay(OverlayKind::None);
                           }
                         });
-      registerCustomHit(mutR, "pick.mute." + im.id, im.name + (chState.outputEnabled ? " — Wycisz" : " — Odcisz"),
+      registerCustomHit(mutR, "pick.mute." + im.id, im.fullBrandModel() + (chState.outputEnabled ? tr(" — Mute", " — Wycisz") : tr(" — Unmute", " — Odcisz")),
                         tr("Mute / unmute channel audio output", "Wycisz / włącz wyjście audio kanału"),
                         [this, id = im.id, en = chState.outputEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelOutput(id, !en);
                         });
-      registerCustomHit(pwrR, "pick.pwr." + im.id, im.name + (chState.dspEnabled ? tr(" — Power Off DSP", " — Wyłącz DSP") : tr(" — Power On DSP", " — Włącz DSP")),
-                        tr("Fully disconnects module from DSP and frees audio buffers", "Całkowicie odłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
+      registerCustomHit(pwrR, "pick.pwr." + im.id, im.fullBrandModel() + (chState.dspEnabled ? tr(" — Deactivate [X]", " — Wyłącz [X]") : tr(" — Power ON", " — Włącz DSP")),
+                        tr("Deactivates module DSP & frees audio buffers (0% CPU)", "Wyłącza moduł z obwodu DSP i zwalnia pamięć buforów (0% CPU)"),
                         [this, id = im.id, en = chState.dspEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelDspEnabled(id, !en);
                         });
@@ -2727,7 +2972,7 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
     }
   };
 
-  drawGroup(tr("SYNTHESIZERS (10) · MUTE / DSP POWER", "SYNTEZATORY (10) · MUTE / DSP POWER"), "synth", pop.y + 10.0);
+  drawGroup(tr("SYNTHESIZERS (10) · MUTE / [X] DEACTIVATE", "SYNTEZATORY (10) · MUTE / [X] WYŁĄCZ"), "synth", pop.y + 10.0);
   drawGroup(tr("DRUM MACHINES (4)", "AUTOMATY PERKUSYJNE (4)"), "drum", pop.y + 220.0);
 }
 
@@ -2926,7 +3171,7 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
 }
 
 void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
-  const RectF pop{kDesignW - 418.0, 40.0, 408.0, 556.0};
+  const RectF pop{kDesignW - 418.0, 38.0, 408.0, 588.0};
   ctx.set_fill_style(col(0x99000000u));
   ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
   ctx.set_fill_style(col(0xFA10141Eu));
@@ -2973,6 +3218,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v35",
+         "BPM Sync Fix, Mono Legato, Sequencer Workflow, Undo & Cymbals",
+         "BPM Sync Fix, Legato Mono, Sekwencer, Undo/Redo i Talerze",
+         "• Fixed BPM sync knob direction, mono/unison legato note-return & Host Stop = Panic.",
+         "• Naprawiono kierunek BPM sync, powrót nut mono/unison i Host Stop = Panic.",
+         "• PLAY ALL, momentary REPEAT, step drag-paint, A–D sequence slots, Pattern Chain.",
+         "• PLAY ALL, chwilowy REPEAT, drag-paint kroków, sloty A–D i Pattern Chain.",
+         "• UI Undo/Redo (Ctrl+Z/Y), Safe Randomize, MULTI marquee, Brand tooltips & C6 cymbals.",
+         "• Undo/Redo (Ctrl+Z/Y), Safe RND, zaznaczanie MULTI, dymki marek i nowe talerze C6."},
         {"v34",
          "Drum Choke Groups, Cymbal Workshops, FX Toggle & Themes",
          "Grupy Choke, Warsztaty Talerzy, FX Toggle i Motywy",
@@ -2989,8 +3243,8 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
          "• Plik userconfig.json + wybór języka ENG/PL (domyślny start: ENG).",
          "• Brand-free instrument, FX Rack & preset names + clean open-source codebase.",
          "• Własne nazwy 14 instrumentów, 32 FX Rack, presetów i czysty kod publiczny.",
-         "• Bilingual EN/PL README & DevDoc + versioned GitHub build artifacts (v33).",
-         "• Dwujęzyczne README i DevDoc (EN/PL) + wersjonowane artefakty GitHub (v33)."},
+         "• Bilingual EN/PL README & versioned GitHub build artifacts (v33).",
+         "• Dwujęzyczne README (EN/PL) i wersjonowane artefakty GitHub (v33)."},
         {"v32",
          "Hex Drum EXTENDED: BASIC Column, [X] Close & B20 Cymbals",
          "Hex Drum EXTENDED: Sekcja BASIC, [X] Close & Talerze B20",
@@ -3032,21 +3286,13 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
          "• RND/±ST/±OCT/REC sequencer tools, preset scroll & .vgpreset Export/Import.",
          "• RND/±ST/±OCT/REC w sekwencerze, scroll presetów i Eksport/Import .vgpreset.",
          nullptr, nullptr},
-        {"v27",
-         "Native C++20 + Blend2D UI & DSP Engine",
-         "Natywny UI C++20 + Blend2D & Silnik DSP",
-         "• Zero WebView2/QuickJS — 14 C++20 instruments + 60 FPS Blend2D renderer.",
-         "• Usunięto WebView2/QuickJS — 14 instrumentów C++20 + renderer Blend2D 60 FPS.",
-         "• Compact 1200×680 layout, Themes A/B, 1:1 scaling, 0.1–2.0% RT CPU.",
-         "• Kompaktowy układ 1200×680, motywy A/B, skalowanie 1:1, 0.1–2.0% RT CPU.",
-         nullptr, nullptr},
     };
 
     for (const auto& rn : kReleases) {
       const double ch = rn.l3En ? 60.0 : 48.0;
       if (cy + ch > pop.bottom() - 28.0) break;
       const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v34");
+      const bool isCur = (std::string(rn.ver) == "v35");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3072,7 +3318,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v34 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v35 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3121,10 +3367,12 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     y += 47.0;
   }
 
-  // Section 2: Color Schemes & Theme Packs (Built-in + Documents/VibeVolt/themes/packs/)
-  y += 4.0;
+  // Section 2: Compact Unlimited Theme Pack Selector ([<] [Dropdown] [>] + REFRESH)
+  y += 2.0;
+  const auto& packs = themes_.userPacks();
+  const int totalThemes = static_cast<int>(packs.size()) + 1;
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
-           tr("COLOR SCHEMES & THEME PACKS", "PALETY KOLORÓW I MOTYWY (themes/packs/)"),
+           std::string(tr("COLOR & HARDWARE THEMES (", "MOTYWY KOLORÓW I GAŁEK (")) + std::to_string(totalThemes) + ")",
            lx, y + 6.0, lw - 90.0, rt.colors.dim, TextAlign::Left);
   drawAndRegisterActionButton(ctx, rt, {lx + lw - 86.0, y - 2.0, 86.0, 18.0}, "set.reloadpacks",
                               tr("REFRESH", "ODŚWIEŻ"), false,
@@ -3132,33 +3380,55 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               tr("Rescan Documents/VibeVolt/themes/packs/", "Ponownie skanuj Documents/VibeVolt/themes/packs/"),
                               [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 8.2f, true);
   y += 20.0;
-  double px = lx;
-  double py = y;
-  int packRow = 0;
-  drawAndRegisterActionButton(ctx, rt, {px, py, 74.0, 22.0}, "set.pack.def", tr("DEFAULT", "DOMYŚLNY"),
-                              themes_.activePackId().empty(), rt.colors.accent, tr("Default per-instrument palette", "Domyślna paleta instrumentów"), "",
-                              [this]() { themes_.setActivePack(""); persistUserConfig(); dirty_ = true; }, 8.3f, true);
-  px += 79.0;
-  for (const auto& pk : themes_.userPacks()) {
-    const double pw = std::min(120.0, std::max(74.0, pk.name.size() * 6.6 + 18.0));
-    if (px + pw > lx + lw + 0.5) {
-      if (packRow >= 1) break;
-      packRow++;
-      px = lx;
-      py += 26.0;
+
+  std::vector<DropdownOption> themeOpts;
+  themeOpts.reserve(packs.size() + 1);
+  themeOpts.push_back({"", tr("Default (Per-Instrument Palette)", "Domyślny (Paleta instrumentów)"),
+                       tr("Original instrument colors & layout style", "Oryginalne kolory i styl każdego instrumentu"), false});
+  int curThemeIdx = 0;
+  std::string activeThemeLabel = themeOpts[0].label;
+  for (size_t i = 0; i < packs.size(); ++i) {
+    const auto& pk = packs[i];
+    themeOpts.push_back({pk.id, pk.name, pk.author, false});
+    if (themes_.activePackId() == pk.id) {
+      curThemeIdx = static_cast<int>(i) + 1;
+      activeThemeLabel = pk.name;
     }
-    const uint32_t pkAccent = pk.accent.value_or(rt.colors.accent);
-    const bool isBuiltin = (pk.id.rfind("builtin-", 0) == 0);
-    drawAndRegisterActionButton(ctx, rt, {px, py, pw, 22.0}, "set.pack." + pk.id, pk.name,
-                                themes_.activePackId() == pk.id, pkAccent,
-                                pk.name + (pk.author.empty() ? "" : " · " + pk.author),
-                                isBuiltin
-                                    ? std::string(tr("Built-in theme pack", "Wbudowany motyw kolorystyczny"))
-                                    : std::string(tr("Theme folder: themes/packs/", "Folder motywu: themes/packs/")) + pk.id,
-                                [this, id = pk.id]() { themes_.setActivePack(id); persistUserConfig(); dirty_ = true; }, 8.3f, false);
-    px += pw + 5.0;
   }
-  y = py + 30.0;
+
+  const RectF prevThR{lx, y, 24.0, 24.0};
+  const RectF dropThR{lx + 28.0, y, lw - 56.0, 24.0};
+  const RectF nextThR{lx + lw - 24.0, y, 24.0, 24.0};
+
+  auto stepTheme = [this, themeOpts, curThemeIdx](int delta) {
+    if (themeOpts.empty()) return;
+    int next = (curThemeIdx + delta) % static_cast<int>(themeOpts.size());
+    if (next < 0) next += static_cast<int>(themeOpts.size());
+    themes_.setActivePack(themeOpts[static_cast<size_t>(next)].value);
+    persistUserConfig();
+    dirty_ = true;
+  };
+
+  drawIconButton(ctx, rt, prevThR, IconKind::ChevLeft, false, hoveredId_ == "set.pack.prev", rt.colors.accent, rt.colors.text);
+  registerCustomHit(prevThR, "set.pack.prev", tr("Previous theme", "Poprzedni motyw"), "",
+                    [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(-1); });
+
+  drawDropdownTrigger(ctx, themes_, rt, dropThR, activeThemeLabel, false, hoveredId_ == "set.pack.drop", rt.colors.accent, true);
+  registerCustomHit(dropThR, "set.pack.drop", std::string(tr("Theme: ", "Motyw: ")) + activeThemeLabel,
+                    tr("Click to browse all built-in & custom theme packs (scrolls cleanly for any count)", "Kliknij aby wybrać dowolny motyw wbudowany lub z folderu themes/packs/"),
+                    [this, dropThR, themeOpts](double, double, int btn, Modifiers) {
+                      if (btn != 0) return;
+                      openDropdown(dropThR, themeOpts, themes_.activePackId(), [this](const std::string& picked) {
+                        themes_.setActivePack(picked);
+                        persistUserConfig();
+                        dirty_ = true;
+                      });
+                    });
+
+  drawIconButton(ctx, rt, nextThR, IconKind::ChevRight, false, hoveredId_ == "set.pack.next", rt.colors.accent, rt.colors.text);
+  registerCustomHit(nextThR, "set.pack.next", tr("Next theme", "Następny motyw"), "",
+                    [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(+1); });
+  y += 32.0;
 
   // Section 3: Font Mode (DEFAULT | SYSTEM UI)
   drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("FONT MODE", "TRYB CZCIONKI"), lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
@@ -3171,7 +3441,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
                               "Segoe UI / Consolas",
                               [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 9.0f);
-  y += 34.0;
+  y += 32.0;
 
   // Section 4: Instrument Selector Position
   drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("INSTRUMENT SELECTOR", "SELEKTOR INSTRUMENTÓW"),
@@ -3185,7 +3455,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               themes_.sidebarMode() == SidebarMode::SidePanel, rt.colors.accent,
                               tr("Pinned left bar with all 14 instruments", "Stały lewy pasek 14 instrumentów"), "",
                               [this]() { themes_.setSidebarMode(SidebarMode::SidePanel); persistUserConfig(); dirty_ = true; }, 9.0f);
-  y += 34.0;
+  y += 32.0;
 
   // Section 5: Fixed Aspect Ratio Window Scale 1:1
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
@@ -3202,11 +3472,11 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                 std::to_string(static_cast<int>(kDesignW * scales[i])) + "×" + std::to_string(static_cast<int>(kDesignH * scales[i])),
                                 [this, sc = scales[i]]() { applyScalePreset(sc); }, 9.2f, true);
   }
-  y += 34.0;
+  y += 32.0;
 
-  // Section 6: REAL ENV (-15..55°C, 5..98% RH) + Quick Folders
+  // Section 6: REAL ENV (-15..55°C, 5..98% RH), Host Stop = Panic (B7) & Quick Folders
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
-           tr("CIRCUIT SIMULATION (REAL ENV) & FOLDERS", "SYMULACJA OBWODÓW (REAL ENV) & FOLDERY"),
+           tr("REAL ENV, DAW TRANSPORT & FOLDERS", "REAL ENV, TRANSPORT DAW & FOLDERY"),
            lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
   y += 18.0;
   const auto& env = model_.envImpact();
@@ -3243,7 +3513,23 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                     [setHum](double mx, double, int b, Modifiers) { if (b == 0) setHum(mx); },
                     [setHum](double mx, double) { setHum(mx); });
 
-  y += 42.0;
+  // B7: Host Stop = Panic toggle (saved in userconfig.json)
+  y += 38.0;
+  const bool hsp = userConfig_.data().hostStopPanic;
+  drawAndRegisterActionButton(ctx, rt, {lx, y, lw, 22.0}, "set.hoststop",
+                              hsp ? tr("HOST STOP = PANIC: ON (SILENCE ON DAW STOP)", "HOST STOP = PANIC: WŁ (CISZA PO STOP W DAW)")
+                                  : tr("HOST STOP = PANIC: OFF", "HOST STOP = PANIC: WYŁ"),
+                              hsp, 0xFF38BDF8u,
+                              tr("Host Stop = Panic (userconfig.json)", "Host Stop = Panic (userconfig.json)"),
+                              tr("Silences synths & synced sequencers on DAW play→stop transition while FX tails decay naturally", "Wycisza syntezatory i zsynchronizowane sekwencery przy zatrzymaniu DAW (ogony FX wybrzmiewają naturalnie)"),
+                              [this, hsp]() {
+                                userConfig_.data().hostStopPanic = !hsp;
+                                model_.setHostStopPanic(!hsp);
+                                persistUserConfig();
+                                dirty_ = true;
+                              }, 8.3f, true);
+
+  y += 28.0;
   drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.dir.presets", tr("OPEN PRESETS", "OTWÓRZ PRESETY"), false,
                               rt.colors.accent, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
                               [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(model_.activeInstrumentId()); }, 8.8f, true);
@@ -3252,11 +3538,11 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openThemesFolder(); }, 8.8f, true);
 
   // Quiet, non-ostentatious version footer at bottom of Settings card
-  const double fy = pop.bottom() - 28.0;
+  const double fy = pop.bottom() - 26.0;
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v34 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v35 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -3264,10 +3550,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v34 · CHANGES", "v34 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v35 · CHANGES", "v35 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v34", "Wersja VibeVolt v34"),
-                    tr("Click to view version history (v27–v34)", "Kliknij aby zobaczyć skróconą historię zmian (v27–v34)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v35", "Wersja VibeVolt v35"),
+                    tr("Click to view version history (v28–v35)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v35)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
                     });

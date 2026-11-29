@@ -31,5 +31,23 @@
     "ampSustain": 0.8,
     "ampRelease": 0.35,
     "unison": false
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "profit5.cutoff",
+      "min": 0.34,
+      "max": 0.86,
+      "depth": 0.34,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "profit5.fltEnvAmt",
+      "min": 0.3,
+      "max": 0.85,
+      "depth": 0.25,
+      "bipolar": true
+    }
+  ]
 }

@@ -233,6 +233,7 @@ private:
 
   std::array<double, 10> panL_{};
   std::array<double, 10> panR_{};
+  MonoNoteStack monoStack_{};
 };
 
 // ============================================================================
@@ -496,6 +497,7 @@ private:
   double delayFeedback_ = 0.32;
   double delayMix_ = 0.18;
   double masterVol_ = 0.84;
+  MonoNoteStack monoStack_{};
 };
 
 // ============================================================================
@@ -732,6 +734,7 @@ private:
   std::array<XpandaModSource, 6> activeSlotSrcs_{};
   std::array<XpandaModDest, 6> activeSlotDsts_{};
   std::array<double, 6> activeSlotAmts_{};
+  MonoNoteStack monoStack_{};
 };
 
 } // namespace VibeVolt::Dsp

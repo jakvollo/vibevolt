@@ -38,5 +38,23 @@
       "from": "mg_tri",
       "to": "lpf_cut"
     }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "mvs20.lpfCutoff",
+      "min": 0.32,
+      "max": 0.92,
+      "depth": 0.36,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "mvs20.lpfPeak",
+      "min": 0.3,
+      "max": 0.84,
+      "depth": 0.28,
+      "bipolar": true
+    }
   ]
 }

@@ -5,9 +5,22 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <unordered_map>
 
 namespace VibeVolt::Dsp {
+
+// Canonical channel index order matching NativeDspHost::kChannelOrder and VST3 multi-out buses (Bus 1..14).
+inline int telemetryChannelIndex(std::string_view id) noexcept {
+  static constexpr std::array<std::string_view, 14> kOrder = {
+      "modelv", "vp8000", "mvs20",  "profit5", "vuno106",  "ovxa",   "shlol",
+      "xd7",    "carp2600", "d808", "d909",    "leandrum", "xpanda", "vdsv",
+  };
+  for (size_t i = 0; i < kOrder.size(); ++i) {
+    if (kOrder[i] == id) return static_cast<int>(i);
+  }
+  return -1;
+}
 
 // Lock-free audio-to-UI telemetry snapshot (zero heap allocations, zero mutexes on audio thread)
 struct UiTelemetry {

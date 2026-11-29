@@ -85,6 +85,8 @@ public:
 
   double getHostBpm() const noexcept { return hostBpm_; }
   const std::string& getActiveId() const noexcept { return activeId_; }
+  void setHostStopPanic(bool enabled) noexcept { hostStopPanic_ = enabled; }
+  bool hostStopPanic() const noexcept { return hostStopPanic_; }
   std::shared_ptr<UiTelemetry> telemetry() const noexcept { return telemetry_; }
 
 private:
@@ -167,6 +169,7 @@ private:
   double hostBpm_ = 120.0;
   bool hasHostClock_ = false;
   bool hostPlaying_ = false;
+  bool hostStopPanic_ = true;
   double lastHostPpq_ = 0.0;
   double lastSampleRate_ = 48000.0;
 

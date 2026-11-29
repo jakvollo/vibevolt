@@ -36,26 +36,26 @@ void renderDrumSequencerBar(UiApp& app,
   drawSectionCard(ctx, app.themes(), rt, r, "", rt.colors.accent);
   const RectF in = r.inset(8.0, 6.0);
 
-  // Row 1 (26px): PLAY/STOP | BPM | DAW SYNC | SWING | Track selector buttons + AC | CLEAR
+  // Row 1 (24px): PLAY | BPM | DAW | REP | SWING | Tracks (AC + voices) | A B C D | CHN | HIT | CLR
   const double topH = 24.0;
   double x = in.x;
   const bool playing = app.model().getBool(instId, "seqPlaying", false);
-  app.drawAndRegisterActionButton(ctx, rt, {x, in.y, 58.0, topH}, instId + ".seq.play",
+  app.drawAndRegisterActionButton(ctx, rt, {x, in.y, 54.0, topH}, instId + ".seq.play",
                                   playing ? "■ STOP" : "▶ PLAY", playing, playing ? 0xFFEF4444u : 0xFF22C55Eu,
                                   app.tr("Start / Stop sequencer", "Start / Stop sekwencera"), "",
                                   [&app, instId, playing]() {
                                     app.model().setInstrumentParam(instId, "seqPlaying", Dsp::ParamVal::fromBool(!playing));
-                                  }, 8.6f, true);
-  x += 63.0;
+                                  }, 8.4f, true);
+  x += 58.0;
 
   // Compact BPM stepper & value
   const int bpm = static_cast<int>(std::llround(app.model().getNum(instId, "bpm", 120.0)));
-  const RectF bpmR{x, in.y, 76.0, topH};
+  const RectF bpmR{x, in.y, 64.0, topH};
   ctx.set_fill_style(col(0xFF0A0D14u));
   ctx.fill_round_rect(bpmR.x, bpmR.y, bpmR.w, bpmR.h, 4.0);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 175)));
   ctx.stroke_round_rect(bpmR.x + 0.5, bpmR.y + 0.5, bpmR.w - 1.0, bpmR.h - 1.0, 4.0);
-  drawText(ctx, app.themes().makeMonoFont(9.2f, true), std::to_string(bpm) + " BPM", bpmR.cx(), bpmR.cy(), bpmR.w - 6.0,
+  drawText(ctx, app.themes().makeMonoFont(8.8f, true), std::to_string(bpm) + " BPM", bpmR.cx(), bpmR.cy(), bpmR.w - 4.0,
            rt.colors.accent, TextAlign::Center);
   app.registerCustomHit(bpmR, instId + ".bpm.drag", std::string(app.tr("Sequencer tempo (", "Tempo sekwencera (")) + std::to_string(bpm) + " BPM)",
                         app.tr("Drag vertically or use mouse wheel", "Przeciągnij pionowo lub użyj kółka myszy"),
@@ -70,34 +70,64 @@ void renderDrumSequencerBar(UiApp& app,
                           int next = std::clamp(bpm + (dy > 0 ? 1 : -1), 50, 220);
                           app.model().setInstrumentParam(instId, "bpm", Dsp::ParamVal::fromNumber(next));
                         });
-  x += 80.0;
+  x += 68.0;
 
   const bool dawSync = app.model().getBool(instId, "dawSync", false);
-  app.drawAndRegisterActionButton(ctx, rt, {x, in.y, 48.0, topH}, instId + ".dawSync", "DAW", dawSync, 0xFF22C55Eu,
+  app.drawAndRegisterActionButton(ctx, rt, {x, in.y, 38.0, topH}, instId + ".dawSync", "DAW", dawSync, 0xFF22C55Eu,
                                   "DAW Tempo Sync", app.tr("Sync tempo and phase to DAW clock", "Synchronizuj tempo i fazę z zegarem DAW"),
                                   [&app, instId, dawSync]() {
                                     app.model().setInstrumentParam(instId, "dawSync", Dsp::ParamVal::fromBool(!dawSync));
-                                  }, 8.2f, true);
-  x += 54.0;
+                                  }, 8.0f, true);
+  x += 42.0;
+
+  // B2: Momentary REPEAT (LMB hold = repeat current slice; RMB = cycle 1/2/4/8 steps; resumes on clock phase!)
+  {
+    const int repLen = app.seqRepeatLen();
+    const bool repHeld = app.isSeqRepeatHeld();
+    const RectF repR{x, in.y, 46.0, topH};
+    const bool hov = app.isHovered(instId + ".seq.rep");
+    ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF252D3Fu : 0xFF151924u)));
+    ctx.fill_round_rect(repR.x, repR.y, repR.w, repR.h, 4.0);
+    ctx.set_stroke_style(col(repHeld ? 0xFFFFFFFFu : ThemeEngine::withAlpha(0xFFF59E0Bu, 165)));
+    ctx.stroke_round_rect(repR.x + 0.5, repR.y + 0.5, repR.w - 1.0, repR.h - 1.0, 4.0);
+    drawText(ctx, app.themes().makeMonoFont(8.0f, true), "REP " + std::to_string(repLen), repR.cx(), repR.cy(), repR.w - 4.0,
+             repHeld ? 0xFF090C11u : 0xFFF59E0Bu, TextAlign::Center);
+    app.registerCustomHit(repR, instId + ".seq.rep",
+                          std::string(app.tr("Momentary REPEAT (", "Chwilowy REPEAT (")) + std::to_string(repLen) + app.tr(" steps)", " kroków)"),
+                          app.tr("Hold LMB to stutter-repeat (resumes on clock phase on release) · RMB cycles 1/2/4/8", "Przytrzymaj LPM aby zapętlić (wraca do fazy zegara po puszczeniu) · PPM zmienia 1/2/4/8"),
+                          [&app, instId](double, double, int btn, Modifiers) {
+                            if (btn == 0) {
+                              app.setSeqRepeatHeld(instId, true);
+                            } else if (btn == 1) {
+                              int& len = app.seqRepeatLen();
+                              len = (len == 1) ? 2 : (len == 2 ? 4 : (len == 4 ? 8 : 1));
+                              app.markDirty();
+                            }
+                          },
+                          nullptr,
+                          [&app, instId]() { app.setSeqRepeatHeld(instId, false); });
+    x += 50.0;
+  }
 
   // Compact horizontal Swing/Shuffle slider
-  const RectF swR{x, in.y + 3.0, 72.0, 18.0};
+  const RectF swR{x, in.y + 3.0, 56.0, 18.0};
   const std::string swCid = instId + "." + swingKey;
   app.drawAndRegisterFader(ctx, rt, swR, swCid, "", "Swing / Shuffle (0–35%)", false, rt.colors.accent);
-  x += 80.0;
+  x += 62.0;
 
-  // Track selector buttons (AC + voices) + HIT audition + CLR
+  // Right utility cluster widths: A B C D (4*20 + 6 = 86) + CHN (36) + HIT (32) + CLR (36) + gaps
+  const double rightClusterW = 86.0 + 4.0 + 36.0 + 4.0 + 32.0 + 4.0 + 36.0 + 6.0;
+
+  // Track selector buttons (AC + voices)
   std::string& editVoice = app.drumEditVoice(instId);
   bool& editAcc = app.drumEditAccent(instId);
-  const double hitW = 38.0;
-  const double clearW = 40.0;
   const int nTracks = static_cast<int>(voices.size()) + 1;
-  const double trAvailW = std::max(120.0, in.right() - hitW - clearW - 12.0 - x);
-  const double trW = std::min(36.0, (trAvailW - (nTracks - 1) * 2.0) / nTracks);
+  const double trAvailW = std::max(120.0, in.right() - rightClusterW - x);
+  const double trW = std::min(34.0, (trAvailW - (nTracks - 1) * 2.0) / nTracks);
 
   app.drawAndRegisterActionButton(ctx, rt, {x, in.y, trW, topH}, instId + ".trk.ac", "AC", editAcc, 0xFFF59E0Bu,
                                   app.tr("Accent lane", "Ścieżka Accent"), app.tr("Edit step accents 1–16", "Edytuj akcenty kroków 1–16"),
-                                  [&editAcc, &app]() { editAcc = true; app.markDirty(); }, 7.8f, true);
+                                  [&editAcc, &app]() { editAcc = true; app.markDirty(); }, 7.6f, true);
   x += trW + 2.0;
 
   for (const auto& v : voices) {
@@ -109,24 +139,89 @@ void renderDrumSequencerBar(UiApp& app,
                                       editVoice = vid;
                                       app.model().triggerDrumPad(instId, vid, 0.95);
                                       app.markDirty();
-                                    }, 7.6f, true);
+                                    }, 7.3f, true);
     x += trW + 2.0;
   }
 
-  app.drawAndRegisterActionButton(ctx, rt, {in.right() - clearW - hitW - 4.0, in.y, hitW, topH}, instId + ".seq.hit", "HIT", false,
+  // B5 + B6: Compact Sequence Snapshot Slots (A / B / C / D) + Bar-Quantized Pattern Chain (CHN)
+  double rx = in.right() - rightClusterW + 6.0;
+  const auto& slots = app.model().sequenceSlots(instId);
+  const auto& chain = app.model().patternChain(instId);
+  for (int si = 0; si < 4; ++si) {
+    const RectF sr{rx, in.y, 20.0, topH};
+    const bool pop = slots[static_cast<size_t>(si)].populated;
+    const bool isCur = (pop && chain.activeSlot == si);
+    const int bars = chain.repeatCounts[static_cast<size_t>(si)];
+    const char lbl[2] = {static_cast<char>('A' + si), '\0'};
+    const bool hov = app.isHovered(instId + ".seq.slot." + std::to_string(si));
+    ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? 0xFF1E293Bu : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
+    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
+    ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(rt.colors.accent, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
+    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
+    drawText(ctx, app.themes().makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy() - (chain.enabled && pop ? 3.5 : 0.0), sr.w - 2.0,
+             isCur ? 0xFF090C11u : (pop ? 0xFFF8FAFCu : rt.colors.dim), TextAlign::Center);
+    if (chain.enabled && pop) {
+      drawText(ctx, app.themes().makeMonoFont(6.4f, true), std::to_string(bars) + "x", sr.cx(), sr.bottom() - 4.5, sr.w - 2.0,
+               isCur ? 0xFF090C11u : 0xFF38BDF8u, TextAlign::Center);
+    }
+    app.registerCustomHit(sr, instId + ".seq.slot." + std::to_string(si),
+                          std::string(app.tr("Pattern Slot ", "Slot sekwencji ")) + lbl + (pop ? (" (" + std::to_string(bars) + "x)") : app.tr(" (empty)", " (pusty)")),
+                          app.tr("LMB: load (or save if empty) · RMB: save snapshot · Shift+RMB: clear · Wheel: chain bars (0–8)", "LPM: wczytaj (lub zapisz gdy pusty) · PPM: zapisz · Shift+PPM: wyczyść · Kółko: takty (0–8)"),
+                          [&app, instId, si, pop](double, double, int btn, Modifiers mods) {
+                            if (btn == 0) {
+                              app.pushUndoSnapshot();
+                              if (pop) app.model().loadSequenceSlot(instId, si);
+                              else app.model().saveSequenceSlot(instId, si);
+                            } else if (btn == 1) {
+                              app.pushUndoSnapshot();
+                              if (mods.shift) app.model().clearSequenceSlot(instId, si);
+                              else app.model().saveSequenceSlot(instId, si);
+                            }
+                          },
+                          nullptr, nullptr, nullptr,
+                          [&app, instId, si, bars](double, double dy) {
+                            app.model().setPatternChainSlotBars(instId, si, bars + (dy > 0 ? 1 : -1));
+                          });
+    rx += 22.0;
+  }
+  rx += 2.0;
+
+  app.drawAndRegisterActionButton(ctx, rt, {rx, in.y, 36.0, topH}, instId + ".seq.chn", "CHN", chain.enabled, 0xFF38BDF8u,
+                                  app.tr("Pattern Chain (A→B→C→D)", "Łańcuch Pattern Chain (A→B→C→D)"),
+                                  app.tr("Automatically cycles saved A–D sequence slots quantized to bar boundaries", "Automatycznie przełącza zapisane sloty A–D na granicy taktu"),
+                                  [&app, instId, en = chain.enabled]() { app.model().setPatternChainEnabled(instId, !en); }, 7.8f, true);
+  rx += 40.0;
+
+  app.drawAndRegisterActionButton(ctx, rt, {rx, in.y, 32.0, topH}, instId + ".seq.hit", "HIT", false,
                                   rt.colors.accent, std::string(app.tr("Audition selected voice (", "Odsłuchaj wybrany bęben (")) + editVoice + ")",
                                   app.tr("Trigger currently selected drum lane", "Uderz aktualnie wybraną ścieżkę perkusyjną"),
                                   [&app, instId, editVoice]() {
                                     app.model().triggerDrumPad(instId, editVoice, 1.0);
-                                  }, 8.0f, true);
+                                  }, 7.8f, true);
+  rx += 36.0;
 
-  app.drawAndRegisterActionButton(ctx, rt, {in.right() - clearW, in.y, clearW, topH}, instId + ".seq.clr", "CLR", false,
-                                  0xFFEF4444u, app.tr("Clear current track", "Wyczyść bieżącą ścieżkę"), "",
-                                  [&app, instId, editVoice, editAcc]() {
-                                    app.model().clearDrumVoicePattern(instId, editVoice, editAcc);
-                                  }, 8.0f, true);
+  // B4: Undoable CLEAR (LMB = clear current track, RMB / Shift+LMB = CLEAR ALL tracks!)
+  {
+    const RectF clrR{rx, in.y, 36.0, topH};
+    const bool hov = app.isHovered(instId + ".seq.clr");
+    ctx.set_fill_style(col(hov ? 0xFF7F1D1Du : 0xFF28141Au));
+    ctx.fill_round_rect(clrR.x, clrR.y, clrR.w, clrR.h, 4.0);
+    ctx.set_stroke_style(col(0xAAEF4444u));
+    ctx.stroke_round_rect(clrR.x + 0.5, clrR.y + 0.5, clrR.w - 1.0, clrR.h - 1.0, 4.0);
+    drawText(ctx, app.themes().makeMonoFont(7.8f, true), "CLR", clrR.cx(), clrR.cy(), clrR.w - 4.0, 0xFFFCA5A5u, TextAlign::Center);
+    app.registerCustomHit(clrR, instId + ".seq.clr",
+                          app.tr("Clear Sequence (Undoable)", "Wyczyść sekwencję (Cofnij: Ctrl+Z)"),
+                          app.tr("LMB: clear active track · Shift+LMB or RMB: clear ALL tracks", "LPM: wyczyść bieżący tor · Shift+LPM lub PPM: wyczyść WSZYSTKIE tory"),
+                          [&app, instId, editVoice, editAcc](double, double, int btn, Modifiers mods) {
+                            if (btn == 0 || btn == 1) {
+                              app.pushUndoSnapshot();
+                              if (btn == 1 || mods.shift) app.model().clearDrumAllPatterns(instId);
+                              else app.model().clearDrumVoicePattern(instId, editVoice, editAcc);
+                            }
+                          });
+  }
 
-  // Row 2: 16 Hardware Step Keys + Live Playhead LED
+  // Row 2: 16 Hardware Step Keys + Live Playhead LED + B3 Drag-Paint support!
   const double stepY = in.y + topH + 6.0;
   const double stepH = std::max(28.0, in.bottom() - stepY);
   const double stepGap = 4.0;
@@ -154,13 +249,12 @@ void renderDrumSequencerBar(UiApp& app,
     drawText(ctx, app.themes().makeMonoFont(9.0f, true), std::to_string(s + 1), sr.cx(), sr.bottom() - 10.0, sr.w - 4.0,
              on ? 0xFF090C11u : rt.colors.dim, TextAlign::Center);
 
-    app.registerCustomHit(sr, instId + ".st." + std::to_string(s),
+    app.registerCustomHit(sr, "drum.st." + instId + "." + std::to_string(s),
                           std::string(app.tr("Step ", "Krok ")) + std::to_string(s + 1) + (editAcc ? " (ACCENT)" : (" (" + editVoice + ")")),
-                          app.tr("Click to toggle step on/off", "Kliknij aby włączyć/wyłączyć krok"),
+                          app.tr("Click or drag across steps to paint/erase (Undoable via Ctrl+Z)", "Kliknij lub przeciągnij po krokach aby malować/mazać (Cofnij: Ctrl+Z)"),
                           [&app, instId, editAcc, editVoice, s, on](double, double, int btn, Modifiers) {
                             if (btn != 0) return;
-                            if (editAcc) app.model().setDrumAccent(instId, s, !on);
-                            else app.model().setDrumStep(instId, editVoice, s, !on);
+                            app.beginDrumStepPaint(instId, editVoice, editAcc, s, !on);
                           });
   }
 }
@@ -1440,11 +1534,84 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     tx += 72.0;
 
     const bool dawSync = model_.getBool(id, "dawSync", false);
-    drawAndRegisterActionButton(ctx, rt, {tx, in.y, 44.0, tbH}, "shlol.dawSync", "DAW", dawSync, 0xFF22C55Eu,
+    drawAndRegisterActionButton(ctx, rt, {tx, in.y, 40.0, tbH}, "shlol.dawSync", "DAW", dawSync, 0xFF22C55Eu,
                                 "DAW Tempo Sync", "", [this, dawSync]() { model_.setInstrumentParam("shlol", "dawSync", Dsp::ParamVal::fromBool(!dawSync)); }, 8.0f, true);
+    tx += 44.0;
+
+    // B2: Momentary REPEAT (LMB hold, RMB cycles 1/2/4/8 steps)
+    {
+      const int repLen = seqRepeatLen_;
+      const bool repHeld = seqRepeatHeld_;
+      const RectF repR{tx, in.y, 46.0, tbH};
+      const bool hov = isHovered("shlol.seq.rep");
+      ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF252D3Fu : 0xFF151924u)));
+      ctx.fill_round_rect(repR.x, repR.y, repR.w, repR.h, 4.0);
+      ctx.set_stroke_style(col(repHeld ? 0xFFFFFFFFu : ThemeEngine::withAlpha(0xFFF59E0Bu, 165)));
+      ctx.stroke_round_rect(repR.x + 0.5, repR.y + 0.5, repR.w - 1.0, repR.h - 1.0, 4.0);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), "REP " + std::to_string(repLen), repR.cx(), repR.cy(), repR.w - 4.0,
+               repHeld ? 0xFF090C11u : 0xFFF59E0Bu, TextAlign::Center);
+      registerCustomHit(repR, "shlol.seq.rep",
+                        std::string(tr("Momentary REPEAT (", "Chwilowy REPEAT (")) + std::to_string(repLen) + tr(" steps)", " kroków)"),
+                        tr("Hold LMB to repeat slice · RMB cycles 1/2/4/8", "Przytrzymaj LPM aby zapętlić · PPM zmienia 1/2/4/8"),
+                        [this](double, double, int btn, Modifiers) {
+                          if (btn == 0) setSeqRepeatHeld("shlol", true);
+                          else if (btn == 1) {
+                            seqRepeatLen_ = (seqRepeatLen_ == 1) ? 2 : (seqRepeatLen_ == 2 ? 4 : (seqRepeatLen_ == 4 ? 8 : 1));
+                            dirty_ = true;
+                          }
+                        },
+                        nullptr,
+                        [this]() { setSeqRepeatHeld("shlol", false); });
+      tx += 50.0;
+    }
+
+    // B4: Undoable CLEAR sequence (sets all 16 steps to REST)
+    drawAndRegisterActionButton(ctx, rt, {tx, in.y, 38.0, tbH}, "shlol.seq.clr", "CLR", false, 0xFFEF4444u,
+                                tr("Clear SH LOL sequence (Undoable)", "Wyczyść sekwencję SH LOL (Cofnij: Ctrl+Z)"),
+                                tr("Resets all 16 steps to REST", "Ustawia wszystkie 16 kroków na REST"),
+                                [this]() { pushUndoSnapshot(); model_.clearShLolSequence(); }, 7.8f, true);
+    tx += 42.0;
+
+    // B5 + B6: Sequence Snapshot Slots A-D + CHN
+    const auto& slots = model_.sequenceSlots("shlol");
+    const auto& chain = model_.patternChain("shlol");
+    for (int si = 0; si < 4; ++si) {
+      const RectF sr{tx, in.y, 20.0, tbH};
+      const bool pop = slots[static_cast<size_t>(si)].populated;
+      const bool isCur = (pop && chain.activeSlot == si);
+      const int bars = chain.repeatCounts[static_cast<size_t>(si)];
+      const char lbl[2] = {static_cast<char>('A' + si), '\0'};
+      ctx.set_fill_style(col(isCur ? shLolRed : (pop ? 0xFF1E293Bu : 0xFF10131Bu)));
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
+      ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(shLolRed, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy(), sr.w - 2.0,
+               isCur ? 0xFF090C11u : (pop ? 0xFFF8FAFCu : rt.colors.dim), TextAlign::Center);
+      registerCustomHit(sr, "shlol.seq.slot." + std::to_string(si),
+                        std::string(tr("Sequence Slot ", "Slot sekwencji ")) + lbl,
+                        tr("LMB: load/save · RMB: save · Shift+RMB: clear · Wheel: chain bars", "LPM: wczytaj/zapisz · PPM: zapisz · Shift+PPM: wyczyść · Kółko: takty"),
+                        [this, si, pop](double, double, int btn, Modifiers mods) {
+                          if (btn == 0) {
+                            pushUndoSnapshot();
+                            if (pop) model_.loadSequenceSlot("shlol", si);
+                            else model_.saveSequenceSlot("shlol", si);
+                          } else if (btn == 1) {
+                            pushUndoSnapshot();
+                            if (mods.shift) model_.clearSequenceSlot("shlol", si);
+                            else model_.saveSequenceSlot("shlol", si);
+                          }
+                        },
+                        nullptr, nullptr, nullptr,
+                        [this, si, bars](double, double dy) { model_.setPatternChainSlotBars("shlol", si, bars + (dy > 0 ? 1 : -1)); });
+      tx += 22.0;
+    }
+    drawAndRegisterActionButton(ctx, rt, {tx + 2.0, in.y, 36.0, tbH}, "shlol.seq.chn", "CHN", chain.enabled, 0xFF38BDF8u,
+                                tr("Pattern Chain (A→B→C→D)", "Łańcuch Pattern Chain (A→B→C→D)"), "",
+                                [this, en = chain.enabled]() { model_.setPatternChainEnabled("shlol", !en); }, 7.8f, true);
+    tx += 42.0;
 
     // 5. ARPEGGIATOR selector right-aligned cleanly
-    const double arpW = std::min(216.0, std::max(148.0, in.right() - (tx + 50.0)));
+    const double arpW = std::min(196.0, std::max(140.0, in.right() - (tx + 6.0)));
     drawAndRegisterSelector(ctx, rt, {in.right() - arpW, in.y - 1.0, arpW, tbH + 2.0}, id + ".arpMode", "",
                             {{"off", "ARP OFF"}, {"up", "UP"}, {"down", "DOWN"}, {"updown", "U/D"}}, false, tr("Arpeggiator mode", "Tryb Arpeggiatora"), shLolRed);
 

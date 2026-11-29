@@ -1029,7 +1029,18 @@ void D808DrumMachine::setSequencerState(bool playing, double bpm) {
 }
 
 int D808DrumMachine::getCurrentStep() const {
-  return seqPlaying_ ? currentStep_ : -1;
+  if (!seqPlaying_) return -1;
+  return repeatActive_ ? lastAudibleStep_ : currentStep_;
+}
+
+void D808DrumMachine::setStepRepeat(bool active, int lengthSteps) {
+  const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
+  if (active && !repeatActive_) {
+    repeatAnchor_ = currentStep_ >= 0 ? (currentStep_ & 15) : 0;
+    repeatSubStep_ = 0;
+  }
+  repeatLen_ = safeLen;
+  repeatActive_ = active;
 }
 
 bool D808DrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -1200,7 +1211,13 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
         currentStep_ = (currentStep_ + 1) & 15;
-        const size_t stepIdx = static_cast<size_t>(currentStep_);
+        int playStep = currentStep_;
+        if (repeatActive_) {
+          playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
+          repeatSubStep_ = (repeatSubStep_ + 1) % repeatLen_;
+        }
+        lastAudibleStep_ = playStep;
+        const size_t stepIdx = static_cast<size_t>(playStep);
         const double acc = accents_[stepIdx] ? 1.0 + accentLevel_ * 0.35 : 0.85;
         for (int v = 0; v < VOICE_COUNT; ++v) {
           if (pattern_[static_cast<size_t>(v)][stepIdx]) {
@@ -1538,7 +1555,18 @@ void D909DrumMachine::setSequencerState(bool playing, double bpm) {
 }
 
 int D909DrumMachine::getCurrentStep() const {
-  return seqPlaying_ ? currentStep_ : -1;
+  if (!seqPlaying_) return -1;
+  return repeatActive_ ? lastAudibleStep_ : currentStep_;
+}
+
+void D909DrumMachine::setStepRepeat(bool active, int lengthSteps) {
+  const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
+  if (active && !repeatActive_) {
+    repeatAnchor_ = currentStep_ >= 0 ? (currentStep_ & 15) : 0;
+    repeatSubStep_ = 0;
+  }
+  repeatLen_ = safeLen;
+  repeatActive_ = active;
 }
 
 bool D909DrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -1705,7 +1733,13 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
         currentStep_ = (currentStep_ + 1) & 15;
-        const size_t stepIdx = static_cast<size_t>(currentStep_);
+        int playStep = currentStep_;
+        if (repeatActive_) {
+          playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
+          repeatSubStep_ = (repeatSubStep_ + 1) % repeatLen_;
+        }
+        lastAudibleStep_ = playStep;
+        const size_t stepIdx = static_cast<size_t>(playStep);
         const double acc = accents_[stepIdx] ? 1.0 + accentLevel_ * 0.35 : 0.85;
         for (int v = 0; v < VOICE_COUNT; ++v) {
           if (pattern_[static_cast<size_t>(v)][stepIdx]) {
@@ -2013,7 +2047,18 @@ void LeanDrumMachine::setSequencerState(bool playing, double bpm) {
 }
 
 int LeanDrumMachine::getCurrentStep() const {
-  return seqPlaying_ ? currentStep_ : -1;
+  if (!seqPlaying_) return -1;
+  return repeatActive_ ? lastAudibleStep_ : currentStep_;
+}
+
+void LeanDrumMachine::setStepRepeat(bool active, int lengthSteps) {
+  const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
+  if (active && !repeatActive_) {
+    repeatAnchor_ = currentStep_ >= 0 ? (currentStep_ & 15) : 0;
+    repeatSubStep_ = 0;
+  }
+  repeatLen_ = safeLen;
+  repeatActive_ = active;
 }
 
 bool LeanDrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -2124,7 +2169,13 @@ void LeanDrumMachine::process(float* outL, float* outR, int numSamples, double s
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
         currentStep_ = (currentStep_ + 1) & 15;
-        const size_t stepIdx = static_cast<size_t>(currentStep_);
+        int playStep = currentStep_;
+        if (repeatActive_) {
+          playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
+          repeatSubStep_ = (repeatSubStep_ + 1) % repeatLen_;
+        }
+        lastAudibleStep_ = playStep;
+        const size_t stepIdx = static_cast<size_t>(playStep);
         const double acc = accents_[stepIdx] ? 1.2 : 0.85;
         for (int v = 0; v < VOICE_COUNT; ++v) {
           if (pattern_[static_cast<size_t>(v)][stepIdx]) {
@@ -2415,10 +2466,16 @@ void VdsVDrumMachine::triggerVoice(int voiceIdx, double velocity, bool isSubHit)
     if (p.ext.enabled) {
       for (int k = 0; k < BRONZE_PARTIALS; ++k) {
         const double fk = static_cast<double>(k) / static_cast<double>(BRONZE_PARTIALS - 1);
-        // Re-excite bronze partials smoothly (accumulating energy like a real ringing cymbal!)
         const double targetE = vel * (0.96 - fk * 0.28);
         ch.bronzeEnv[static_cast<size_t>(k)] =
             std::min(1.35, std::max(targetE, ch.bronzeEnv[static_cast<size_t>(k)] * 0.55 + targetE * 0.72));
+      }
+      // v35 C6: Initialize organic bronze bloom & per-hit carrier phase diversity
+      ch.cymBloomEnv = 0.0;
+      for (int k = 0; k < 6; ++k) {
+        const double jitter = 0.13 * (noise_.nextWhite() * 0.5 + 0.5);
+        ch.metalHiPhase[static_cast<size_t>(k)] =
+            std::fmod(ch.metalHiPhase[static_cast<size_t>(k)] + jitter, 1.0);
       }
     }
   }
@@ -2622,7 +2679,18 @@ void VdsVDrumMachine::setSequencerState(bool playing, double bpm) {
 }
 
 int VdsVDrumMachine::getCurrentStep() const {
-  return currentStep_;
+  if (!seqPlaying_) return -1;
+  return repeatActive_ ? (lastAudibleStep_ & 15) : ((currentStep_ + 15) & 15);
+}
+
+void VdsVDrumMachine::setStepRepeat(bool active, int lengthSteps) {
+  const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
+  if (active && !repeatActive_) {
+    repeatAnchor_ = (currentStep_ + 15) & 15;
+    repeatSubStep_ = 0;
+  }
+  repeatLen_ = safeLen;
+  repeatActive_ = active;
 }
 
 bool VdsVDrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -2743,7 +2811,13 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
     if (seqPlaying_) {
       if (stepSampleCounter_ <= 0.0) {
         const int s = currentStep_ & 15;
-        const size_t su = static_cast<size_t>(s);
+        int playStep = s;
+        if (repeatActive_) {
+          playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
+          repeatSubStep_ = (repeatSubStep_ + 1) % repeatLen_;
+        }
+        lastAudibleStep_ = playStep;
+        const size_t su = static_cast<size_t>(playStep);
         const bool isAcc = accents_[su];
         const double vel = isAcc ? 1.16 : 0.85;
         for (int v = 0; v < MAX_VOICES; ++v) {
@@ -3014,73 +3088,126 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
           metal6Sig = ((ch.extMetalBp1 - ch.extMetalBp2) * 1.65 + rawCluster * 0.32) * ampOutEnv;
         }
 
-        // Generator C/D: 24-Partial Coupled B20 Bronze Plate & Rebuilt Conical Oriental China
+        // Generator C/D (v35 C6 Rethink): Allpass-Dispersed Dual-Band B20 Bronze Wash & Conical China
+        // Eliminates discrete sine-organ whistling via metallic-modulated noise + 4-stage phase dispersion.
         double bronzeSig = 0.0;
         if (w > 0.34) {
           const double chinaBlend = clamp((w - 0.67) / 0.33, 0.0, 1.0);
-          // Oriental China sits lower in the dark conical flange band (~0.64x root) for authentic Oriental pang
-          const double rootBase = 980.0 * (1.0 - chinaBlend * 0.36);
-          const double fRoot = clamp(rootBase * fastExp2(p.pitch * 1.45 + p.bend * 1.15 * bendVal) * ch.hitPitchMult, 360.0, 3400.0);
-          ch.fmPhase += clamp(fRoot * fmRatioVal, 90.0, srMax44) / sampleRate;
-          if (ch.fmPhase >= 1.0) ch.fmPhase -= 1.0;
-          const double fmMod = std::sin(TWO_PI * ch.fmPhase) * (fmIdx * 0.28 + chinaBlend * 0.24 * (0.20 + ch.fltEnv * 0.80));
+          static constexpr std::array<double, 6> kMidBronzeRatios = {1.000, 1.371, 1.819, 2.347, 3.019, 3.881};
+          static constexpr std::array<double, 6> kHiAirRatios = {1.000, 1.293, 1.667, 2.113, 2.671, 3.317};
+          static constexpr std::array<double, 4> kApCoeffs = {0.72, -0.66, 0.54, -0.44};
 
-          // High-frequency noise derivative injects micro-turbulence into plate phase (eliminates static organ chords!)
+          // Two-stage impact-to-bloom envelope (crashes swell organically right after stick hit)
+          const double bloomCoeff = 1.0 - std::exp(-1.0 / ((0.008 + e.shimmer * 0.032) * sampleRate));
+          ch.cymBloomEnv += (1.0 - ch.cymBloomEnv) * bloomCoeff;
+          const double bloomGain = (1.0 - e.shimmer * 0.28) + ch.cymBloomEnv * (e.shimmer * 0.36);
+
+          // High-frequency noise derivative (violet air tilt) for silky acoustic shimmer
           const double nDiff = nWhite - ch.nPrevMetal;
           ch.nPrevMetal = nWhite;
-          const double turbAmt = 0.16 + 0.42 * ch.fltEnv + chinaBlend * 0.22 * ch.fltEnv + e.harmSpread * 0.18;
 
-          ch.shimmerPhase += (4.6 + e.shimmer * 6.4) * dtSec;
-          if (ch.shimmerPhase >= 1.0) ch.shimmerPhase -= 1.0;
-          const double shimSin = std::sin(TWO_PI * ch.shimmerPhase);
-          const double shimCos = std::cos(TWO_PI * ch.shimmerPhase);
-
-          // Per-partial modal damping: high bronze modes decay faster; China edge modes damp even quicker for dry trash bark
-          const double ampFastC = ampStepCoeff * ampStepCoeff;
-          const double ampUltraC = ampFastC * ampStepCoeff * (1.0 - chinaBlend * (1.0 - ampStepCoeff));
-
-          double oddSum = 0.0;
-          double evenSum = 0.0;
-          for (int k = 0; k < BRONZE_PARTIALS; ++k) {
+          // Bank 1: Mid-Bronze inharmonic CMOS carrier (1.2 - 5.2 kHz shimmer)
+          const double fMidBase = clamp((920.0 - chinaBlend * 220.0) * fastExp2(p.pitch * 1.15 + p.bend * 0.65 * bendVal) * ch.hitPitchMult, 380.0, 2600.0);
+          const double midSpread = 0.92 + e.harmSpread * 0.28;
+          double mSq[6];
+          double midSum = 0.0;
+          for (int k = 0; k < 6; ++k) {
             const size_t ku = static_cast<size_t>(k);
-            const double fkNorm = static_cast<double>(k) * (1.0 / static_cast<double>(BRONZE_PARTIALS - 1));
-            const double rAlloy = kBronzeRatios[ku] * (1.0 - chinaBlend) + kChinaRatios[ku] * chinaBlend;
-            const double rSpread = rAlloy * (1.0 + (e.harmSpread - 0.35) * 0.22 * fkNorm);
-            const double fk = clamp(fRoot * rSpread, 340.0, srMax44);
-
-            double& ph = ch.bronzePhase[ku];
+            const double fk = clamp(fMidBase * std::pow(kMidBronzeRatios[ku], midSpread), 260.0, srMax44);
+            double& ph = ch.metal6Phase[ku];
             ph += fk / sampleRate;
             if (ph >= 1.0) ph -= 1.0;
+            mSq[k] = (ph < 0.47 ? 1.0 : -1.0);
+            midSum += mSq[k];
+          }
+          const double midXor = (mSq[0] * mSq[3] + mSq[1] * mSq[4] + mSq[2] * mSq[5]) * 0.33;
+          const double midCarrier = midSum * 0.12 + midXor * 0.55;
 
-            // Non-linear cyclic cross-FM between inharmonic plate modes (von Karman plate wave turbulence)
-            const double crossMod = (ch.bronzePrev[(ku + 7) % BRONZE_PARTIALS] * 0.62 +
-                                     ch.bronzePrev[(ku + 13) % BRONZE_PARTIALS] * 0.38) *
-                                    turbAmt * (0.45 + fkNorm * 0.75);
-            const double airJitter = nDiff * (0.05 + 0.16 * fkNorm + chinaBlend * 0.10) * (0.35 + ch.fltEnv * 0.65);
-            const double s = std::sin(TWO_PI * ph + crossMod + airJitter + fmMod * (0.25 + fkNorm * 0.65));
-            ch.bronzePrev[ku] = s;
+          // Bank 2: Upper-Air inharmonic carrier (3.2 - 14.5 kHz bronze sizzle)
+          const double fHiBase = clamp((3180.0 - chinaBlend * 480.0) * fastExp2(p.pitch * 0.85) * ch.hitPitchMult, 1500.0, 5800.0);
+          double hSq[6];
+          double hiSum = 0.0;
+          for (int k = 0; k < 6; ++k) {
+            const size_t ku = static_cast<size_t>(k);
+            const double fk = clamp(fHiBase * kHiAirRatios[ku], 1200.0, srMax44);
+            double& ph = ch.metalHiPhase[ku];
+            ph += fk / sampleRate;
+            if (ph >= 1.0) ph -= 1.0;
+            hSq[k] = (ph < 0.49 ? 1.0 : -1.0);
+            hiSum += hSq[k];
+          }
+          const double hiXor = (hSq[0] * hSq[4] + hSq[1] * hSq[5] + hSq[2] * hSq[3]) * 0.33;
+          const double hiCarrier = hiSum * 0.10 + hiXor * 0.58;
 
-            const double pCoeff = ampStepCoeff + (ampUltraC - ampStepCoeff) * fkNorm;
-            ch.bronzeEnv[ku] *= pCoeff;
+          // Continuous metallic-modulated noise wash (dense chaotic B20 continuum, zero organ whistling!)
+          const double ringWash = nWhite * (0.44 * midCarrier + 0.56 * hiCarrier);
+          const double airNoise = nDiff * 0.44 + nWhite * 0.24;
+          const double rawWash = ringWash * 0.62 + airNoise * 0.52 + (midCarrier * 0.07 + hiCarrier * 0.09);
 
-            // China emphasizes dark mid-pang clusters (k=2..14) and rolls off piercing extreme highs
-            const double chinaShape = 1.0 - chinaBlend * (0.28 * fkNorm * fkNorm);
-            const double shimW = 1.0 + e.shimmer * 0.26 * ((k & 1) ? shimSin : shimCos);
-            const double partGain = (0.95 - fkNorm * 0.32) * chinaShape * ch.bronzeEnv[ku] * shimW;
-            if (k & 1) oddSum += s * partGain;
-            else evenSum += s * partGain;
+          // 4-stage cascaded first-order allpass phase disperser smears coherence into realistic bronze shimmer
+          double disp = rawWash;
+          for (int st = 0; st < 4; ++st) {
+            const size_t su = static_cast<size_t>(st);
+            const double y = kApCoeffs[su] * (disp - ch.cymApY[su]) + ch.cymApX[su];
+            ch.cymApX[su] = disp;
+            ch.cymApY[su] = y;
+            disp = y;
           }
 
-          double plateMix = (oddSum + evenSum) * 0.145;
+          // Dynamic high-frequency plate damping LPF (bright 15 kHz on impact -> warm 4.5-6.5 kHz tail)
+          const double dampHz = clamp((4200.0 + p.pitch * 2600.0) + (9800.0 - chinaBlend * 2600.0) * ch.fltEnv, 2400.0, srMax44);
+          const double washLpC = 1.0 - std::exp((-TWO_PI * dampHz) / sampleRate);
+          ch.cymWashLp += (disp - ch.cymWashLp) * washLpC;
+
+          // Silky high-air shelf (> 6.5 kHz) for shimmering B20 crash/ride/splash top-end
+          const double airHpC = 1.0 - std::exp((-TWO_PI * 6200.0) / sampleRate);
+          ch.cymAirHp += (disp - ch.cymAirHp) * airHpC;
+          const double airSilk = (disp - ch.cymAirHp) * (0.34 + 0.32 * ch.fltEnv) * (1.0 - chinaBlend * 0.35);
+
+          // Organic slow bronze plate beating (e.shimmer)
+          ch.shimmerPhase += (3.2 + e.shimmer * 4.2) * dtSec;
+          if (ch.shimmerPhase >= 1.0) ch.shimmerPhase -= 1.0;
+          const double shimMod = 1.0 + e.shimmer * 0.14 * std::sin(TWO_PI * ch.shimmerPhase);
+
+          // Focused Ride Bow / Bell dome ping (short damped 3-mode accent controlled by fmDepth, decays cleanly!)
+          double bellPing = 0.0;
+          if (chinaBlend < 0.65 && (e.fmDepth > 0.04 || ch.bellEnv > 0.001)) {
+            const double bellAmt = (1.0 - chinaBlend * 1.4) * (0.12 + e.fmDepth * 0.42);
+            if (bellAmt > 0.005) {
+              const double fBell = clamp(2450.0 * fastExp2(p.pitch * 0.95 + (e.fmRatio - 0.35) * 0.6) * ch.hitPitchMult, 1200.0, 6800.0);
+              ch.bellPhase1 += fBell / sampleRate;
+              ch.bellPhase2 += clamp(fBell * 1.618, 1500.0, srMax44) / sampleRate;
+              ch.bellPhase3 += clamp(fBell * 2.414, 1800.0, srMax44) / sampleRate;
+              if (ch.bellPhase1 >= 1.0) ch.bellPhase1 -= 1.0;
+              if (ch.bellPhase2 >= 1.0) ch.bellPhase2 -= 1.0;
+              if (ch.bellPhase3 >= 1.0) ch.bellPhase3 -= 1.0;
+              const double dome = (std::sin(TWO_PI * ch.bellPhase1) * 0.52 +
+                                   std::sin(TWO_PI * ch.bellPhase2) * 0.32 +
+                                   std::sin(TWO_PI * ch.bellPhase3) * 0.16);
+              bellPing = dome * ch.bellEnv * ch.bellEnv * bellAmt;
+            }
+          }
+
+          double plateOut = (ch.cymWashLp * 0.95 + airSilk) * ampOutEnv * bloomGain * shimMod + bellPing;
+
+          // Conical Oriental China flange bark: fast explosive mid-band trash (1.5-3.4 kHz) + dry accelerated decay
           if (chinaBlend > 0.02) {
-            // Rebuilt Oriental China: envelope-gated trashy flange bloom + air-wash burst (zero harsh continuous buzz!)
-            const double bloomEnv = clamp(ch.fltEnv * 1.15, 0.0, 1.2);
-            const double trashMod = (oddSum * evenSum) * 0.0085 * bloomEnv * chinaBlend;
-            const double airBurst = nDiff * 0.24 * bloomEnv * chinaBlend * ampOutEnv;
-            plateMix = fastTanh((plateMix * 1.18 + trashMod + airBurst) * (1.0 + chinaBlend * 0.28)) * 0.96;
+            const double flangeFc = clamp((1650.0 + p.pitch * 1350.0 + e.harmSpread * 420.0), 1100.0, 4200.0);
+            const double flLpC = 1.0 - std::exp((-TWO_PI * (flangeFc * 1.55)) / sampleRate);
+            const double flHpC = 1.0 - std::exp((-TWO_PI * (flangeFc * 0.68)) / sampleRate);
+            const double flangeIn = disp * 1.25 + (midCarrier * nWhite) * 0.85;
+            ch.cymFlangeBp1 += (flangeIn - ch.cymFlangeBp1) * flLpC;
+            ch.cymFlangeBp2 += (ch.cymFlangeBp1 - ch.cymFlangeBp2) * flHpC;
+            const double flangeBand = (ch.cymFlangeBp1 - ch.cymFlangeBp2);
+            const double trashEnv = ampOutEnv * (0.38 + 0.62 * ch.fltEnv);
+            const double chinaTrash = fastTanh(flangeBand * (1.85 + 1.1 * ch.fltEnv)) * 0.82 * trashEnv;
+            const double dryWash = (ch.cymWashLp * 0.62 + airSilk * 0.55) * trashEnv;
+            const double chinaSig = chinaTrash * 0.72 + dryWash * 0.58;
+            plateOut = plateOut * (1.0 - chinaBlend) + chinaSig * chinaBlend;
           }
-          // Subtle Lemons EPROM high-sheen keeps cohesive hardware DNA
-          bronzeSig = (plateMix + ch.epromHold * ch.ampEnv * (0.10 - chinaBlend * 0.04)) * ch.attackEnv;
+
+          // Subtle 6% Lemons EPROM sheen keeps family glue
+          bronzeSig = (plateOut + ch.epromHold * ampOutEnv * 0.06) * ch.attackEnv;
         }
 
         double rawMetal = 0.0;
@@ -3094,7 +3221,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
           rawMetal = bronzeSig;
         }
 
-        // Mandatory 2-pole Cymbal High-Pass Filter (prevents low-mid organ mud while preserving bronze shimmer!)
+        // Mandatory 2-pole Cymbal High-Pass Filter (sculpts clean bottom edge without thinness!)
         double hpC = cyHpfCoeff;
         if (w >= 0.15 && w <= 0.52) {
           hpC = extMetal6HpfC;
@@ -3105,7 +3232,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
         ch.extMetalHp1 += (rawMetal - ch.extMetalHp1) * hpC;
         const double mhp1 = rawMetal - ch.extMetalHp1;
         ch.extMetalHp2 += (mhp1 - ch.extMetalHp2) * hpC;
-        metalDirectBody = (mhp1 - ch.extMetalHp2) * 1.42;
+        metalDirectBody = (mhp1 - ch.extMetalHp2) * 1.48;
 
         // Optional low metallic gong/dome sub weight (added post-cymbal-HPF when user explicitly dials SUB OCT > 0)
         if (e.subOct > 0.001) {

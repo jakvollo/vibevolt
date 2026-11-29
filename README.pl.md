@@ -10,30 +10,28 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v34)
+## Najważniejsze możliwości (v35)
 
 - **100% natywny silnik DSP w C++20 (zero QuickJS / WebView2):**
   - Start wtyczki w ok. **160 ms**, obciążenie RT CPU rzędu **0.1–2.0%**, zero alokacji pamięci na wątku audio (`processMultiBus`), arytmetyka `/fp:precise`.
   - **Sample-accurate MIDI sub-block slicing** i brak „cooldownu” kliknięć (`WM_LBUTTONDBLCLK` przekazywany bezpośrednio na pady i klawisze) — szybkie granie staccato i szybkie wyzwalanie padów rejestruje 100% zdarzeń.
-  - **Fizyczny DSP Power-Off:** wyłączenie nieużywanego instrumentu zwalnia jego instancję, daje dokładnie `0.0` na wyjściu i **0% CPU**.
-- **Grupy Choke, Warsztaty Talerzy i przeciąganie padów (Nowość w v34):**
-  - Bezklikowe **grupy Choke (`OFF / G1–G4`, fade-out 4 ms)** na wszystkich 4 automatach perkusyjnych (`808`, `909`, `LeanDrum LM-V`, `Lemons VDS-V`) ustawiane pod PPM na padzie/głosie (domyślnie `OFF`, pełna wierność `EXT: OFF`).
-  - Przebudowana **China**, przestrojone **Ride** i **Splash** oraz **5 presetów-warsztatów po 16 wariantów** (`Workshop: 16x Ride`, `16x Splash`, `16x China`, `16x Crash`, `16x Open HH`) na `Lemons VDS-V` (zmapowane na `C2–D#3` z grupą `G1` do wygodnego porównywania A/B — łącznie **244 presety fabryczne**).
-  - **Zmiana kolejności padów przeciąganiem (drag-and-drop)** w `Lemons VDS-V` — swobodna zamiana kolejności wizualnej przy zachowaniu stałego ID i nuty MIDI 1:1 każdego padu.
-- **Ergonomia FX Rack, skalibrowana modulacja i 4 wbudowane palety kolorów (Nowość w v34):**
-  - **FX Rack automatycznie podąża za aktywnym instrumentem** z selektora + przełącznik **`INSTRUMENT · <NAZWA>` | `MASTER (MIX)`** w nagłówku.
-  - **Stereo Delay `LINK` L/R** z płynnym wygładzaniem czasu (~14 ms, bez trzasków i resetu bufora) oraz **skalibrowany parametr `RATE` (Hz)** (`0.06–6.60 Hz`) ujednolicony we wszystkich 6 efektach modulacji.
-  - **4 wbudowane przykładowe motywy kolorystyczne** (`Midnight Amber`, `Nordic Lab`, `Phosphor CRT`, `Synthwave Dusk`) dostępne od razu w Ustawieniach obok własnych paczek w `Documents/VibeVolt/themes/packs/`.
-- **Trwała konfiguracja `userconfig.json` i pełne tłumaczenie `ENG / PL`:**
-  - Globalne ustawienia użytkownika zapisywane poza projektami DAW w `userconfig.json` (język, motyw, paleta kolorów, czcionka, pozycja selektora, skala UI) z bezpiecznym powrotem do `ENG` przy braku pliku.
-  - W pełni własne, wolne od znaków towarowych nazewnictwo przy zachowaniu **1333/1333 bit-exact ID parametrów VST3** i wstecznej kompatybilności sesji v26–v32 przez `LegacyAliases.h`.
-- **Lemons VDS-V — do 16 dynamicznych heksagonalnych padów + tryb `EXTENDED`:**
-  - Domyślnie 7 klasycznych heksagonalnych padów (100% wierny układ 1981 przy `EXT: OFF` — bit-exact bypass!), rozbudowa do **16 padów** przez **`+ PAD`**, adaptacyjny układ (`1–7` / `8–12` / `13–16`), PPM, drag-reorder i **MIDI Learn**.
-  - Pełnoekranowy deck **`EXTENDED`** zamykany przez **`[X]`** lub `Esc`, łączący kolumnę **`BASIC`** z 6 blokami syntezy (`Tone / Metallic Alloy & FM`, `Noise, Snare Wire & Wash`, `Transient & Exciter`, `Filter do 21.8 kHz & EQ`, `Drive/Bias/Punch/BitClk/Width`, `Articulation`).
-- **LeanDrum LM-V — wierna architektura sprzętowa & akustyczne modele modalne:**
-  - Własne 8-bitowe banki CCITT μ-law generowane 4-warstwową syntezą fizyczną przez schodkowy **AM6070 ZOH** i **4-biegunowy filtr `CEM3320` (~30 ms impuls CV) wyłącznie na Bass, Tomy i Congi**.
-- **Natywny interfejs wektorowy Blend2D (60 FPS):**
-  - Kompaktowy, niescrollowany układ `1200×680` ze skalowaniem **1:1** (`75% / 85% / 100% / 125% / 150%`), motywy **A: Tonal Matte**, **B: Dual-Deck Ring**, 4 palety kolorów, `REAL ENV`, Multi-Out 15 par stereo i pełny bypass `VELOCITY` / `MOD WHEEL`.
+  - **Fizyczny DSP Power-Off (`[X]`):** wyłączenie nieużywanego instrumentu zwalnia jego instancję, daje dokładnie `0.0` na wyjściu i **0% CPU**; ujednolicone sterowanie `Mute` + `[X]` na kapsułkach TopBar, w wybieraku instrumentów, panelu bocznym i pasku kompaktowym.
+- **Poprawka kierunku BPM Sync, prawdziwe Mono Legato i `Host Stop = Panic` (Nowość w v35):**
+  - Naprawiony **kierunek pokrętła BPM Sync** we wszystkich LFO, efektach modulacji i stereo delayach (`4/1` najwolniej → `1/32` najszybciej dla częstotliwości; `1/32` najkrócej → `1/1` najdłużej dla opóźnień).
+  - **Prawdziwy powrót nuty w trybie Mono / Mono-Unison (last-note priority, `MonoNoteStack`)** na wszystkich 9 syntezatorach mono i mono-unison (`MiniMooo`, `SH LOL`, `MVS20`, `CARP 2600`, `Vuno-106`, `OV-Xa`, `Profit-5`, `VP-8000`, `X-Panda`).
+  - **`Host Stop = Panic`** (domyślnie włączone, przełączane w Ustawieniach): zatrzymanie transportu DAW wycisza przytrzymane nuty i zsynchronizowane sekwencery (`DAW`), pozwalając ogonom Reverb/Delay naturalnie wybrzmieć — nigdy nie przerywa samodzielnego grania przy zatrzymanym DAW.
+- **Workflow sekwencerów na żywo — `PLAY ALL`, chwilowy `REPEAT`, malowanie kroków i Pattern Chain (Nowość w v35):**
+  - Zgrany fazowo przycisk **`ALL` / `STOP`** na górnym pasku uruchamia wszystkie aktywne automaty perkusyjne i `SH LOL` dokładnie w fazie kroku 0; **chwilowy `REP` (`1/2/4/8` kroków)** zapętla kroki na żywo, a zegar główny biegnie dalej w tle, więc puszczenie wraca dokładnie w fazę.
+  - **Malowanie kroków przeciągnięciem myszy (drag-paint)**, cofane **`CLR`** (LPM ścieżka / Shift+LPM lub PPM wszystkie ścieżki), **4 sloty sekwencji (`A B C D`)** oraz skwantyzowany do taktu **`CHN` Pattern Chain** (`0–8` taktów kółkiem myszy, zapisywany ze stanem projektu).
+- **Undo/Redo w UI, bezpieczny `RND`, ramka `MULTI`, przebudowane talerze i 8 sprzętowych motywów (Nowość w v35):**
+  - Pełne **`Ctrl+Z` / `Ctrl+Y` (`Z-` / `Y+`) Undo/Redo** w interfejsie, bezpieczny randomizer **`RND`** (nie rusza głośności, BPM ani rewizji) oraz półprzezroczysta niebieska **ramka zaznaczania w trybie `MULTI`**.
+  - Przebudowany **silnik talerzy VDS-V** (4-stopniowy rozproszony szum metaliczny przez kaskadę allpass, dynamiczne tłumienie HF, naturalny ping Ride bow/bell, stożkowy atak China; **`EXT: OFF` pozostaje w 100% bit-exact**), dopracowany **`Vump! 1984 OV Brass`** + makro **`CHARACTER` (Macro 1)** we flagowych presetach oraz uczciwe opisowe nazwy (**244 presety fabryczne**).
+  - **8 wbudowanych motywów kolorystyczno-sprzętowych** (`Midnight Amber`, `Nordic Lab`, `Phosphor CRT`, `Synthwave Dusk` oraz nowe **`Bakelite 1974`** z żebrowanymi gałkami i suwakami konsolowymi, **`Silver Hi-Fi`** ze szczotkowanym aluminium, **`Tweed Valve`** z gałkami chicken-head i **`Cyber Matrix LED`** z 14-segmentowymi suwakami LED) w kompaktowym selektorze **`< [Dropdown] >`** w Ustawieniach obsługującym dowolną liczbę paczek z `Documents/VibeVolt/themes/packs/`.
+- **Lemons VDS-V & LeanDrum LM-V — wierna architektura sprzętowa:**
+  - `Lemons VDS-V`: do **16 adaptacyjnych padów** (przeciąganie, grupy Choke `G1–G4`, MIDI Learn 1:1), bit-exact układ 1981 (`EXT: OFF`), pełny deck **`EXTENDED`** zamykany przez `[X]`/`Esc` oraz 5×16 Warsztatów Talerzy.
+  - `LeanDrum LM-V`: autorskie 8-bitowe banki CCITT μ-law przez schodkowy **AM6070 ZOH** i **4-biegunowy filtr `CEM3320` (~30 ms impuls CV) na Bass, Tomy i Congi**.
+- **Trwała konfiguracja `userconfig.json`, dymki `Marka · Model` i pełne tłumaczenie `ENG / PL`:**
+  - Globalne ustawienia użytkownika poza projektami DAW (`userconfig.json`), czyste krótkie nazwy modeli na panelu z pełnym **`Marka · Model`** w dymkach podpowiedzi oraz **1333/1333 deterministycznych ID parametrów VST3** (100% wstecznej kompatybilności sesji v26–v34).
 
 ---
 
@@ -98,7 +96,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v34-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v35-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
@@ -112,12 +110,13 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 ## Sterowanie i skróty
 
 - **Klawiatura PC (QWERTY):** dolna oktawa `Z X C V B N M` (półtony `S D G H J`), górna oktawa `Q W E R T Y U I O P` (półtony `2 3 5 6 7 9 0`).
-- **Gałki i suwaki:** przeciąganie góra/dół (`Shift` = precyzyjna regulacja), kółko myszy, dwuklik = reset do wartości domyślnej.
+- **Undo / Redo i bezpieczny `RND`:** `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) lub przyciski `Z-` / `Y+` na pasku kompaktowym; `RND` losuje brzmienie bez ruszania głośności, BPM i rewizji.
+- **Gałki i suwaki:** przeciąganie góra/dół (`Shift` = precyzyjna regulacja), kółko myszy, dwuklik = reset do wartości domyślnej; w trybie **`MULTI`** przeciągnij niebieską ramkę na tle panelu, aby zaznaczyć wiele kontrolek naraz.
 - **PPM na parametrze:** otwiera menu kontekstowe (ręczne wpisanie wartości, kanoniczne ID, numer parametru VST3, przypisywanie Makr / Velocity / Mod Wheel).
-- **Grupy Choke (`808`, `909`, `LeanDrum LM-V`, `Lemons VDS-V`):** PPM na dowolnym głosie/padzie ustawia `Choke: OFF / G1–G4` (bezklikowy fade-out 4 ms).
-- **Lemons VDS-V:** `+ PAD` klonuje wybrany pad lub dodaje z szablonu (do 16 padów); **przeciąganie padów (drag-and-drop)** zamienia ich kolejność wizualną przy zachowaniu stałego ID i nuty MIDI 1:1; **PPM na padzie** otwiera MIDI Learn, Choke Group, szybką zmianę nazwy, przełączenie karty `DRUM/METAL`, duplikację i usunięcie; `EXTENDED ▸` otwiera pełny silnik perkusyjny z kolumną `BASIC` i zamykaniem przez **`[X]`** / `Esc`.
-- **Sekwencer SH LOL:** **PPM na kroku** przełącza `NUTA → TIE → REST → NUTA`, a tryb `REC` nagrywa kroki z klawiatury/MIDI.
-- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, 4 wbudowanych palet kolorów (`Midnight Amber`, `Nordic Lab`, `Phosphor CRT`, `Synthwave Dusk`) + własnych paczek z dysku, skali `75–150%`, czcionki, pozycji selektora instrumentów, symulacji `REAL ENV` oraz historii wersji (`v34 · ZMIANY`).
+- **Sekwencery (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** przeciągaj po krokach aby malować on/off; przytrzymaj **`REP`** aby zapętlić kroki na żywo (PPM zmienia długość `1/2/4/8`); sloty **`A B C D`** (LPM wczytaj/zapisz, PPM zapisz, Shift+PPM wyczyść, kółko myszy ustawia liczbę taktów **`CHN`** `0–8`); przycisk **`ALL` / `STOP`** na TopBar uruchamia/zatrzymuje wszystkie aktywne sekwencery w fazie.
+- **Grupy Choke (`808`, `909`, `LM-V`, `VDS-V`):** PPM na dowolnym głosie/padzie ustawia `Choke: OFF / G1–G4` (bezklikowy fade-out 4 ms).
+- **Lemons VDS-V:** `+ PAD` klonuje lub dodaje pad z szablonu (do 16 padów); **przeciąganie padów** zmienia kolejność wizualną przy stałym ID i nucie MIDI 1:1; **PPM na padzie** otwiera MIDI Learn, Choke Group, zmianę nazwy, `DRUM/METAL`, duplikację i usunięcie; `EXTENDED ▸` zamykane przez **`[X]`** / `Esc`.
+- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**8 wbudowanych motywów kolorystyczno-sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz historia wersji (`v35 · ZMIANY`).
 
 ---
 

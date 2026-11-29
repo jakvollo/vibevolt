@@ -8,6 +8,7 @@ export interface RevisionOption {
 
 export interface InstrumentMeta {
   id: string;
+  brand: string;
   parodyName: string;
   subtitle: string;
   tributeTo: string;
@@ -22,7 +23,8 @@ export interface InstrumentMeta {
 export const INSTRUMENTS: InstrumentMeta[] = [
   {
     id: 'modelv',
-    parodyName: 'Minimooo Model V',
+    brand: 'Mooo',
+    parodyName: 'MiniMooo',
     subtitle: '3×VCO Analog Mono',
     tributeTo: '3×VCO 24dB Ladder Mono Synth',
     year: 1970,
@@ -37,6 +39,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'vp8000',
+    brand: 'Loland',
     parodyName: 'VP-8000',
     subtitle: 'HyperSaw & Feedback',
     tributeTo: '7-Osc HyperSaw & Feedback Poly Synth',
@@ -52,6 +55,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'mvs20',
+    brand: 'Cork',
     parodyName: 'MVS20',
     subtitle: 'Semi-Modular',
     tributeTo: 'Semi-Modular Dual Sallen-Key Mono Synth',
@@ -67,6 +71,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'profit5',
+    brand: 'Essential',
     parodyName: 'Profit-5',
     subtitle: '5-Voice Poly-Mod',
     tributeTo: '5-Voice Analog Poly-Mod Synth',
@@ -82,6 +87,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'vuno106',
+    brand: 'Loland',
     parodyName: 'Vuno-106',
     subtitle: '6-Voice DCO + BBD',
     tributeTo: '6-Voice DCO + Analog BBD Chorus Synth',
@@ -97,6 +103,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'ovxa',
+    brand: 'Obervibe',
     parodyName: 'OV-Xa',
     subtitle: '8-Voice Stereo Poly',
     tributeTo: '8-Voice Stereo Analog Poly Synth',
@@ -113,6 +120,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'shlol',
+    brand: 'Loland',
     parodyName: 'SH LOL',
     subtitle: 'CEM3340 Mono + Seq',
     tributeTo: 'CEM3340 Analog Mono Synth + Step Seq',
@@ -128,7 +136,8 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'xd7',
-    parodyName: 'Yahaha XD7',
+    brand: 'Yahaha',
+    parodyName: 'XD7',
     subtitle: '16-Voice 6-Op FM',
     tributeTo: '16-Voice 6-Operator Digital FM Synth',
     year: 1983,
@@ -143,7 +152,8 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'carp2600',
-    parodyName: 'CARP 2600',
+    brand: 'CARP',
+    parodyName: '2600',
     subtitle: 'Console + Spring Tank',
     tributeTo: 'Semi-Modular 3×VCO Console Synth',
     year: 1971,
@@ -158,6 +168,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'xpanda',
+    brand: 'Obervibe',
     parodyName: 'X-Panda',
     subtitle: '15-Mode Pole-Mix Matrix',
     tributeTo: '15-Mode Pole-Mix Analog Matrix Synth',
@@ -173,6 +184,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'd808',
+    brand: 'Loland',
     parodyName: '808',
     subtitle: 'Analog Bridged-T',
     tributeTo: '100% Analog Bridged-T Rhythm Machine',
@@ -188,6 +200,7 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'd909',
+    brand: 'Loland',
     parodyName: '909',
     subtitle: 'Hybrid Analog + PCM',
     tributeTo: 'Hybrid Analog + 6-bit PCM Drum Machine',
@@ -203,7 +216,8 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'leandrum',
-    parodyName: 'LeanDrum LM-V',
+    brand: 'LeanDrum',
+    parodyName: 'LM-V',
     subtitle: '8-bit μ-Law EPROM',
     tributeTo: '8-bit μ-Law EPROM Drum Machine',
     year: 1982,
@@ -218,7 +232,8 @@ export const INSTRUMENTS: InstrumentMeta[] = [
   },
   {
     id: 'vdsv',
-    parodyName: 'Lemons VDS-V',
+    brand: 'Lemons',
+    parodyName: 'VDS-V',
     subtitle: 'Analog Hex Drum Brain',
     tributeTo: 'Analog Hexagonal Drum Synthesizer',
     year: 1981,

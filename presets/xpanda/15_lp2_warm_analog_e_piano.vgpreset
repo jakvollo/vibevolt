@@ -1,0 +1,55 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "LP2 Warm Analog E-Piano",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "15_lp2_warm_analog_e_piano.vgpreset",
+  "params": {
+    "revision": "xpanda_1984",
+    "polyMode": "poly",
+    "panSpread": 0.58,
+    "vco1Pitch": 0,
+    "vco1Tri": true,
+    "vco1Pulse": true,
+    "vco1Pw": 0.48,
+    "vco1Level": 0.86,
+    "vco2Pitch": 12,
+    "vco2Fine": 0.04,
+    "vco2Tri": true,
+    "vco2Level": 0.44,
+    "fmAmt": 0.12,
+    "fmDest": "vco1",
+    "filterMode": "lp2",
+    "cutoff": 0.42,
+    "resonance": 0.2,
+    "fltEnvAmt": 0.48,
+    "kbdTrack": 0.65,
+    "env1Attack": 0.001,
+    "env1Decay": 0.45,
+    "env1Sustain": 0.16,
+    "env1Release": 0.4,
+    "env2Attack": 0.001,
+    "env2Decay": 0.55,
+    "env2Sustain": 0.22,
+    "env2Release": 0.42,
+    "masterVol": 0.86
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.fmAmt",
+      "min": 0.04,
+      "max": 0.55,
+      "depth": 0.32
+    },
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.18,
+      "max": 0.9,
+      "depth": 0.28
+    }
+  ]
+}

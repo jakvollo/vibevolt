@@ -9,6 +9,7 @@
 #include <blend2d/blend2d.h>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -189,6 +190,23 @@ public:
   bool isDragging(const std::string& id) const noexcept { return activeDragId_ == id; }
   bool isMultiSelected(const std::string& cid) const;
   bool isMultiMode() const noexcept { return multiMode_; }
+  void setMultiMode(bool on) noexcept { multiMode_ = on; if (!on) multiSelected_.clear(); dirty_ = true; }
+  void simulateMarquee(double x0, double y0, double x1, double y1);
+  void clearMultiMode();
+
+  // E4: UI Undo / Redo (Ctrl+Z / Ctrl+Y)
+  void pushUndoSnapshot();
+  bool undo();
+  bool redo();
+  bool canUndo() const noexcept { return !undoStack_.empty(); }
+  bool canRedo() const noexcept { return !redoStack_.empty(); }
+
+  // B2 + B3: Sequencer Drag-Paint & Momentary Repeat accessors
+  void beginDrumStepPaint(const std::string& instId, const std::string& voice, bool accent, int step, bool targetOn);
+  int& seqRepeatLen() noexcept { return seqRepeatLen_; }
+  bool isSeqRepeatHeld() const noexcept { return seqRepeatHeld_; }
+  void setSeqRepeatHeld(const std::string& instId, bool held);
+
   int getLiveSeqStep(const std::string& instId) const;
   void getLiveMeters(const std::string& instId, float& outL, float& outR) const;
   bool isInstrumentPlayingNow(const std::string& instId) const;
@@ -198,6 +216,7 @@ public:
   static std::string formatHzRange(double norm, double minHz, double maxHz);
   static std::string formatMsExp(double norm, double minSec, double maxSec, double expPow = 2.2);
   static std::string formatBpmDivision(double norm);
+  static std::string formatDelayDivision(double norm);
   static std::string shortInstrumentLabel(const std::string& id);
 
 private:
@@ -312,9 +331,30 @@ private:
   std::function<void(double, double)> activeCustomDrag_;
   std::function<void()> activeCustomUp_;
 
-  // Safe MULTI mode (toggle button only — never risky accidental Ctrl+Click)
+  // Safe MULTI mode (toggle button + E5 rectangular marquee selection)
   bool multiMode_ = false;
   std::vector<std::string> multiSelected_;
+  bool marqueeActive_ = false;
+  double marqueeStartX_ = 0.0;
+  double marqueeStartY_ = 0.0;
+  double marqueeCurX_ = 0.0;
+  double marqueeCurY_ = 0.0;
+
+  // E4: UI-thread Undo/Redo stack (isolated from DAW host automation)
+  std::deque<std::string> undoStack_;
+  std::deque<std::string> redoStack_;
+  std::string pendingDragUndoState_;
+
+  // B2 + B3: Sequencer Drag-Paint & Momentary Repeat state
+  bool stepPaintActive_ = false;
+  std::string stepPaintInst_;
+  std::string stepPaintVoice_;
+  bool stepPaintAccent_ = false;
+  bool stepPaintTargetState_ = true;
+  int stepPaintLastStep_ = -1;
+  int seqRepeatLen_ = 2; // 1, 2, 4, 8 steps
+  bool seqRepeatHeld_ = false;
+  std::string seqRepeatInst_;
 
   // Keyboard dock & QWERTY play state
   int kbdOctave_ = 3; // C3 = 48
