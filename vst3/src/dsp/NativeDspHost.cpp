@@ -1,6 +1,7 @@
 #include "NativeDspHost.h"
 #include "LegacyAliases.h"
 #include "../../generated/vibevolt_defaults.h"
+#include "../../generated/vibevolt_assets.h"
 
 #include <nlohmann/json.hpp>
 
@@ -158,6 +159,10 @@ NativeDspHost::NativeDspHost()
   channels_[channelIndexById_["vdsv"]].drum = vdsv_.get();
 
   propagateSyncBpm(hostBpm_);
+
+  loadParamMapJson(std::string(
+      reinterpret_cast<const char*>(VibeVolt::Assets::PARAM_MAP_JSON_BYTES),
+      VibeVolt::Assets::PARAM_MAP_JSON_SIZE));
 }
 
 bool NativeDspHost::isClockInstrument(const std::string& id) noexcept {
@@ -1514,6 +1519,10 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
         }
       }
       rebuildModCaches(prevTargets);
+    } else if (type == "importStudioState") {
+      if (msg.contains("json") && msg["json"].is_string()) {
+        importStateJson(msg["json"].get<std::string>());
+      }
     }
   } catch (...) {
     // Ignore malformed UI message JSON
@@ -1649,10 +1658,37 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
       handleMessageJson(msg.dump());
     }
 
+    auto lookupCanonicalDefault = [&](const std::string& cid, json& outVal) -> bool {
+      auto vit = vstIdByCanonical_.find(cid);
+      if (vit == vstIdByCanonical_.end()) return false;
+      auto dit = paramByVstId_.find(vit->second);
+      if (dit == paramByVstId_.end()) return false;
+      outVal = paramValToJson(dit->second.defaultValue);
+      return true;
+    };
+
     for (auto it = st["instruments"].begin(); it != st["instruments"].end(); ++it) {
       if (it.value().is_object()) {
-        json msg = {{"type", "setParams"}, {"id", it.key()}, {"params", it.value()}};
+        json fullParams = it.value();
+        std::vector<std::string> omittedKeys;
+        if (auto* ch = findChannel(it.key())) {
+          for (const auto& [k, _] : ch->paramMirror) {
+            if (!fullParams.contains(k)) {
+              omittedKeys.push_back(k);
+              json defJ;
+              if (lookupCanonicalDefault(it.key() + "." + k, defJ)) {
+                fullParams[k] = std::move(defJ);
+              } else if (k.size() > 5 && k.compare(k.size() - 5, 5, "Choke") == 0) {
+                fullParams[k] = "off";
+              }
+            }
+          }
+        }
+        json msg = {{"type", "setParams"}, {"id", it.key()}, {"params", std::move(fullParams)}};
         handleMessageJson(msg.dump());
+        if (auto* ch = findChannel(it.key())) {
+          for (const auto& k : omittedKeys) ch->paramMirror.erase(k);
+        }
       }
     }
 
@@ -1675,14 +1711,46 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
       }
     }
     if (st.contains("globalFx") && st["globalFx"].is_object()) {
-      json msg = {{"type", "fxParams"}, {"params", st["globalFx"]}};
+      json fullGfx = st["globalFx"];
+      std::vector<std::string> omittedGfx;
+      for (const auto& [k, _] : globalFxMirror_) {
+        if (!fullGfx.contains(k)) {
+          omittedGfx.push_back(k);
+          json defJ;
+          if (lookupCanonicalDefault("fx.global." + k, defJ)) {
+            fullGfx[k] = std::move(defJ);
+          } else if (k == "delayLink") {
+            fullGfx[k] = false;
+          }
+        }
+      }
+      json msg = {{"type", "fxParams"}, {"params", std::move(fullGfx)}};
       handleMessageJson(msg.dump());
+      for (const auto& k : omittedGfx) globalFxMirror_.erase(k);
     }
     if (st.contains("channelFx") && st["channelFx"].is_object()) {
       for (auto it = st["channelFx"].begin(); it != st["channelFx"].end(); ++it) {
         if (!it.value().is_object()) continue;
-        json msg = {{"type", "channelFxParams"}, {"id", it.key()}, {"params", it.value()}};
+        json fullCfx = it.value();
+        std::vector<std::string> omittedCfx;
+        if (auto* ch = findChannel(it.key())) {
+          for (const auto& [k, _] : ch->channelFxMirror) {
+            if (!fullCfx.contains(k)) {
+              omittedCfx.push_back(k);
+              json defJ;
+              if (lookupCanonicalDefault("fx." + it.key() + "." + k, defJ)) {
+                fullCfx[k] = std::move(defJ);
+              } else if (k == "delayLink") {
+                fullCfx[k] = false;
+              }
+            }
+          }
+        }
+        json msg = {{"type", "channelFxParams"}, {"id", it.key()}, {"params", std::move(fullCfx)}};
         handleMessageJson(msg.dump());
+        if (auto* ch = findChannel(it.key())) {
+          for (const auto& k : omittedCfx) ch->channelFxMirror.erase(k);
+        }
       }
     }
     if (st.contains("channels") && st["channels"].is_object()) {

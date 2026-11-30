@@ -146,6 +146,7 @@ public:
   // Full studio state JSON import/export (compatible 1:1 with vibevolt-studio-state v1)
   void resetToFactoryDefaults();
   bool importStateJson(const std::string& json);
+  bool applyUndoRedoStateJson(const std::string& json);
   std::string exportStateJson() const;
 
   // Incoming updates from DAW host (NEVER echo back to host!)

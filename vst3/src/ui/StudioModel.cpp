@@ -903,6 +903,7 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
     auto doc = json::parse(rawJson);
     if (!doc.is_object()) return false;
     Aliases::normalizeStudioStateJson(doc);
+    const bool isFullState = (doc.value("format", "") == "vibevolt-studio-state");
 
     if (doc.contains("activeId") && doc["activeId"].is_string()) {
       const std::string aid = doc["activeId"].get<std::string>();
@@ -921,12 +922,14 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
       for (auto it = doc["instruments"].begin(); it != doc["instruments"].end(); ++it) {
         if (!it.value().is_object()) continue;
         auto& pmap = instParams_[it.key()];
+        if (isFullState) pmap.clear();
         for (auto pit = it.value().begin(); pit != it.value().end(); ++pit) {
           pmap[pit.key()] = jsonToParamVal(pit.value());
         }
       }
     }
     if (doc.contains("globalFx") && doc["globalFx"].is_object()) {
+      if (isFullState) globalFx_.clear();
       for (auto it = doc["globalFx"].begin(); it != doc["globalFx"].end(); ++it) {
         globalFx_[it.key()] = jsonToParamVal(it.value());
       }
@@ -935,6 +938,7 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
       for (auto it = doc["channelFx"].begin(); it != doc["channelFx"].end(); ++it) {
         if (!it.value().is_object()) continue;
         auto& fx = channelFx_[it.key()];
+        if (isFullState) fx.clear();
         for (auto pit = it.value().begin(); pit != it.value().end(); ++pit) {
           fx[pit.key()] = jsonToParamVal(pit.value());
         }
@@ -1037,6 +1041,7 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
       }
     }
     if (doc.contains("sequenceSlots") && doc["sequenceSlots"].is_object()) {
+      sequenceSlots_.clear();
       for (auto it = doc["sequenceSlots"].begin(); it != doc["sequenceSlots"].end(); ++it) {
         if (!it.value().is_array()) continue;
         auto& slots = sequenceSlots_[it.key()];
@@ -1084,8 +1089,11 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
           }
         }
       }
+    } else if (doc.value("format", "") == "vibevolt-studio-state") {
+      sequenceSlots_.clear();
     }
     if (doc.contains("patternChains") && doc["patternChains"].is_object()) {
+      patternChains_.clear();
       for (auto it = doc["patternChains"].begin(); it != doc["patternChains"].end(); ++it) {
         if (!it.value().is_object()) continue;
         auto& ch = patternChains_[it.key()];
@@ -1099,12 +1107,40 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
           }
         }
       }
+    } else if (doc.value("format", "") == "vibevolt-studio-state") {
+      patternChains_.clear();
     }
     notifyChanged();
     return true;
   } catch (...) {
     return false;
   }
+}
+
+bool StudioModel::applyUndoRedoStateJson(const std::string& rawJson) {
+  if (rawJson.empty()) return false;
+  std::vector<std::pair<size_t, double>> prevNorms;
+  prevNorms.reserve(params_.size());
+  for (size_t i = 0; i < params_.size(); ++i) {
+    const auto& p = params_[i];
+    if (p.vstId != 0 && p.canonicalId != "studio.hostBpm" && p.canonicalId != "studio.activeInstrument") {
+      prevNorms.emplace_back(i, getCanonicalNormalized(p.canonicalId));
+    }
+  }
+  if (!importStateJson(rawJson)) return false;
+  if (bridge_) {
+    json msg = {{"type", "importStudioState"}, {"json", rawJson}};
+    bridge_->sendDspMessage(msg.dump());
+    for (const auto& [idx, oldN] : prevNorms) {
+      const auto& p = params_[idx];
+      const double newN = getCanonicalNormalized(p.canonicalId);
+      if (std::abs(newN - oldN) > 1e-6) {
+        bridge_->sendParamEdit(p.vstId, newN);
+      }
+    }
+    bridge_->syncStateToHost(rawJson);
+  }
+  return true;
 }
 
 std::string StudioModel::exportStateJson() const {

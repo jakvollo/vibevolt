@@ -60,6 +60,8 @@ enum class IconKind {
   Play,
   Sidebar,
   Power,
+  Undo,
+  Redo,
 };
 
 struct KnobDrawSpec {
@@ -107,6 +109,7 @@ struct SelectorDrawSpec {
   std::vector<std::string> options;
   int selectedIndex = 0;
   bool vertical = false;
+  int columns = 1;
   uint32_t accent = 0;
   int hoveredIndex = -1;
 };

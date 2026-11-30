@@ -278,6 +278,48 @@ void drawIcon(BLContext& ctx, IconKind kind, double cx, double cy, double s, uin
       ctx.stroke_line(cx, cy - h * 0.80, cx, cy - h * 0.08);
       break;
     }
+    case IconKind::Undo: {
+      // Curved backward arrow pointing left
+      const double w = std::max(1.4, s * 0.15);
+      const double acx = cx + h * 0.08;
+      const double acy = cy + h * 0.24;
+      const double rad = h * 0.66;
+      const double startA = -0.82 * kPi;
+      drawArcStroke(ctx, acx, acy, rad, startA, 0.96 * kPi, w, argb);
+      const double tipX = acx + rad * std::cos(startA);
+      const double tipY = acy + rad * std::sin(startA);
+      ctx.set_stroke_style(col(argb));
+      ctx.set_stroke_width(w);
+      ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+      ctx.set_stroke_join(BL_STROKE_JOIN_ROUND);
+      BLPath arrow;
+      arrow.move_to(tipX - h * 0.04, tipY - h * 0.44);
+      arrow.line_to(tipX - h * 0.06, tipY + h * 0.02);
+      arrow.line_to(tipX + h * 0.40, tipY + h * 0.04);
+      ctx.stroke_path(arrow);
+      break;
+    }
+    case IconKind::Redo: {
+      // Curved forward arrow pointing right (exact mirror of Undo)
+      const double w = std::max(1.4, s * 0.15);
+      const double acx = cx - h * 0.08;
+      const double acy = cy + h * 0.24;
+      const double rad = h * 0.66;
+      const double startA = -0.18 * kPi;
+      drawArcStroke(ctx, acx, acy, rad, startA, -0.96 * kPi, w, argb);
+      const double tipX = acx + rad * std::cos(startA);
+      const double tipY = acy + rad * std::sin(startA);
+      ctx.set_stroke_style(col(argb));
+      ctx.set_stroke_width(w);
+      ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+      ctx.set_stroke_join(BL_STROKE_JOIN_ROUND);
+      BLPath arrow;
+      arrow.move_to(tipX + h * 0.04, tipY - h * 0.44);
+      arrow.line_to(tipX + h * 0.06, tipY + h * 0.02);
+      arrow.line_to(tipX - h * 0.40, tipY + h * 0.04);
+      ctx.stroke_path(arrow);
+      break;
+    }
   }
 }
 
@@ -805,10 +847,18 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
   ctx.set_stroke_width(1.0);
   ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 3.5);
 
-  const BLFont f = themes.makeMonoFont(8.5f, true);
+  const int cols = std::max(1, s.columns);
+  const int rows = (cols > 1) ? ((n + cols - 1) / cols) : (s.vertical ? n : 1);
+  const BLFont f = themes.makeMonoFont(cols > 1 ? 8.0f : 8.5f, true);
   for (int i = 0; i < n; ++i) {
     RectF cell;
-    if (s.vertical) {
+    if (cols > 1) {
+      const int colI = i % cols;
+      const int rowI = i / cols;
+      const double cw = (box.w - 4.0) / cols;
+      const double ch = (box.h - 4.0) / std::max(1, rows);
+      cell = {box.x + 2.0 + colI * cw, box.y + 2.0 + rowI * ch, cw, ch};
+    } else if (s.vertical) {
       double ch = (box.h - 4.0) / n;
       cell = {box.x + 2.0, box.y + 2.0 + i * ch, box.w - 4.0, ch};
     } else {

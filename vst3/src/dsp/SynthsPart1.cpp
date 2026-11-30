@@ -1448,7 +1448,10 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
           lfoVal * (lfoOscAmt_ + modWheel_ * 0.45) * 3.0 + pitchBend_ * 4.0;
       const double noteBase =
           static_cast<double>(v.midi) + v.pitchOffset + envF.pitchOffsetSemis + unisonSpread + pitchMod;
-      const double effPw = clamp(pw_ + lfoVal * lfoPwmAmt_ * 0.35, 0.06, 0.94);
+      const double rawPw = pw_ + lfoVal * lfoPwmAmt_ * 0.35;
+      double effPw = rawPw;
+      if (rawPw > 0.88) effPw = 0.88 + 0.06 * std::tanh((rawPw - 0.88) / 0.06);
+      else if (rawPw < 0.12) effPw = 0.12 - 0.06 * std::tanh((0.12 - rawPw) / 0.06);
 
       const double f1 = midiToHz(noteBase + osc1Pitch_ + v.prevOut2 * xmod_ * 14.0);
       const double raw1 = v.vco1.processSample(f1, sampleRate, WaveShape::Saw, effPw, d1);

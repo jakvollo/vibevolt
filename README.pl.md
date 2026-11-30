@@ -23,8 +23,10 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 - **Workflow sekwencerów na żywo — `PLAY ALL`, chwilowy `REPEAT`, malowanie kroków i Pattern Chain (Nowość w v35):**
   - Zgrany fazowo przycisk **`ALL` / `STOP`** na górnym pasku uruchamia wszystkie aktywne automaty perkusyjne i `SH LOL` dokładnie w fazie kroku 0; **chwilowy `REP` (`1/2/4/8` kroków)** zapętla kroki na żywo, a zegar główny biegnie dalej w tle, więc puszczenie wraca dokładnie w fazę.
   - **Malowanie kroków przeciągnięciem myszy (drag-paint)**, cofane **`CLR`** (LPM ścieżka / Shift+LPM lub PPM wszystkie ścieżki), **4 sloty sekwencji (`A B C D`)** oraz skwantyzowany do taktu **`CHN` Pattern Chain** (`0–8` taktów kółkiem myszy, zapisywany ze stanem projektu).
-- **Undo/Redo w UI, bezpieczny `RND`, ramka `MULTI`, przebudowane talerze i 8 sprzętowych motywów (Nowość w v35):**
-  - Pełne **`Ctrl+Z` / `Ctrl+Y` (`Z-` / `Y+`) Undo/Redo** w interfejsie, bezpieczny randomizer **`RND`** (nie rusza głośności, BPM ani rewizji) oraz półprzezroczysta niebieska **ramka zaznaczania w trybie `MULTI`**.
+- **Pełne Undo/Redo UI+DSP, 6 kształtów LFO w `OV-Xa` i czysta modulacja Velocity (Nowość w v36):**
+  - **`Ctrl+Z` / `Ctrl+Y` (Przyciski strzałek) UI+DSP Undo/Redo** cofa teraz każde pokrętło, suwak, przełącznik, listę, preset, kabel, sekwencję i parametr hosta bez dopisywania samych zmian zakładek; **`OV-Xa`** zyskuje **6 kształtów LFO** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`), płynniejsze granice modulacji PWM oraz dokładne odczyty Hz LFO; modulator **`VELOCITY`** działa wyłącznie w oparciu o dynamikę nut (bez pokrętła).
+- **Randomizer `RND`, ramka `MULTI`, przebudowane talerze i 8 sprzętowych motywów (v35):**
+  - Randomizer brzmienia **`RND`** (nie rusza głośności, BPM ani rewizji) oraz półprzezroczysta niebieska **ramka zaznaczania w trybie `MULTI`**.
   - Przebudowany **silnik talerzy VDS-V** (4-stopniowy rozproszony szum metaliczny przez kaskadę allpass, dynamiczne tłumienie HF, naturalny ping Ride bow/bell, stożkowy atak China; **`EXT: OFF` pozostaje w 100% bit-exact**), dopracowany **`Vump! 1984 OV Brass`** + makro **`CHARACTER` (Macro 1)** we flagowych presetach oraz uczciwe opisowe nazwy (**244 presety fabryczne**).
   - **8 wbudowanych motywów kolorystyczno-sprzętowych** (`Midnight Amber`, `Nordic Lab`, `Phosphor CRT`, `Synthwave Dusk` oraz nowe **`Bakelite 1974`** z żebrowanymi gałkami i suwakami konsolowymi, **`Silver Hi-Fi`** ze szczotkowanym aluminium, **`Tweed Valve`** z gałkami chicken-head i **`Cyber Matrix LED`** z 14-segmentowymi suwakami LED) w kompaktowym selektorze **`< [Dropdown] >`** w Ustawieniach obsługującym dowolną liczbę paczek z `Documents/VibeVolt/themes/packs/`.
 - **Lemons VDS-V & LeanDrum LM-V — wierna architektura sprzętowa:**
@@ -96,11 +98,11 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v35-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v36-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
-> Ustawienia globalne, własne presety (`.vgpreset`) oraz własne pakiety motywów są przechowywane poza binarką w folderach użytkownika:
+> Ustawienia globalne, własne presety (`.vgpreset`), oraz własne pakiety motywów są przechowywane poza binarką w folderach użytkownika:
 > - `%APPDATA%\VibeVolt\userconfig.json` *(trwałe ustawienia globalne UI i języka)*
 > - `Documents\VibeVolt\presets\<instrument>\` *(dostępne też z przeglądarki presetów przez Eksport/Import `.vgpreset`)*
 > - `Documents\VibeVolt\themes\packs\`
@@ -110,13 +112,13 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 ## Sterowanie i skróty
 
 - **Klawiatura PC (QWERTY):** dolna oktawa `Z X C V B N M` (półtony `S D G H J`), górna oktawa `Q W E R T Y U I O P` (półtony `2 3 5 6 7 9 0`).
-- **Undo / Redo i bezpieczny `RND`:** `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) lub przyciski `Z-` / `Y+` na pasku kompaktowym; `RND` losuje brzmienie bez ruszania głośności, BPM i rewizji.
+- **Undo / Redo i `RND`:** `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) lub przyciski strzałek Undo/Redo na pasku kompaktowym; `RND` losuje brzmienie bez ruszania głośności, BPM i rewizji.
 - **Gałki i suwaki:** przeciąganie góra/dół (`Shift` = precyzyjna regulacja), kółko myszy, dwuklik = reset do wartości domyślnej; w trybie **`MULTI`** przeciągnij niebieską ramkę na tle panelu, aby zaznaczyć wiele kontrolek naraz.
-- **PPM na parametrze:** otwiera menu kontekstowe (ręczne wpisanie wartości, kanoniczne ID, numer parametru VST3, przypisywanie Makr / Velocity / Mod Wheel).
+- **PPM na parametrze:** otwiera menu kontekstowe (ręczne wpisanie wartości, kanoniczne ID, numer parametru VST3, przypisywanie Makr / Velocity / Mod Wheel; `VELOCITY` moduluje cele wyłącznie z dynamiki nut).
 - **Sekwencery (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** przeciągaj po krokach aby malować on/off; przytrzymaj **`REP`** aby zapętlić kroki na żywo (PPM zmienia długość `1/2/4/8`); sloty **`A B C D`** (LPM wczytaj/zapisz, PPM zapisz, Shift+PPM wyczyść, kółko myszy ustawia liczbę taktów **`CHN`** `0–8`); przycisk **`ALL` / `STOP`** na TopBar uruchamia/zatrzymuje wszystkie aktywne sekwencery w fazie.
 - **Grupy Choke (`808`, `909`, `LM-V`, `VDS-V`):** PPM na dowolnym głosie/padzie ustawia `Choke: OFF / G1–G4` (bezklikowy fade-out 4 ms).
 - **Lemons VDS-V:** `+ PAD` klonuje lub dodaje pad z szablonu (do 16 padów); **przeciąganie padów** zmienia kolejność wizualną przy stałym ID i nucie MIDI 1:1; **PPM na padzie** otwiera MIDI Learn, Choke Group, zmianę nazwy, `DRUM/METAL`, duplikację i usunięcie; `EXTENDED ▸` zamykane przez **`[X]`** / `Esc`.
-- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**8 wbudowanych motywów kolorystyczno-sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz historia wersji (`v35 · ZMIANY`).
+- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**8 wbudowanych motywów kolorystyczno-sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz historia wersji (`v36 · ZMIANY`).
 
 ---
 

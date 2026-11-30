@@ -350,39 +350,78 @@ std::string UiApp::shortInstrumentLabel(const std::string& id) {
   return id;
 }
 
+namespace {
+std::string maskActiveIdForUndoCompare(const std::string& raw) {
+  static constexpr std::string_view kKey = "\"activeId\":\"";
+  const size_t pos = raw.find(kKey);
+  if (pos == std::string::npos) return raw;
+  const size_t valStart = pos + kKey.size();
+  const size_t valEnd = raw.find('"', valStart);
+  if (valEnd == std::string::npos) return raw;
+  std::string out;
+  out.reserve(raw.size() - (valEnd - valStart));
+  out.append(raw, 0, valStart);
+  out.append(raw, valEnd, std::string::npos);
+  return out;
+}
+
+bool undoableStateDiffers(const std::string& a, const std::string& b) {
+  if (a == b) return false;
+  return maskActiveIdForUndoCompare(a) != maskActiveIdForUndoCompare(b);
+}
+} // namespace
+
 void UiApp::pushUndoSnapshot() {
   const std::string snap = model_.exportStateJson();
-  if (!undoStack_.empty() && undoStack_.back() == snap) return;
+  if (!undoStack_.empty() && !undoableStateDiffers(undoStack_.back(), snap)) {
+    autoUndoPushedThisAction_ = true;
+    return;
+  }
   const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
   if (undoStack_.size() >= limit) undoStack_.pop_front();
   undoStack_.push_back(snap);
   redoStack_.clear();
+  autoUndoPushedThisAction_ = true;
+}
+
+void UiApp::pushUndoSnapshotIfChanged(const std::string& beforeSnap) {
+  if (beforeSnap.empty()) return;
+  const std::string afterSnap = model_.exportStateJson();
+  if (!undoableStateDiffers(beforeSnap, afterSnap)) return;
+  if (!undoStack_.empty() && !undoableStateDiffers(undoStack_.back(), beforeSnap)) return;
+  const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
+  if (undoStack_.size() >= limit) undoStack_.pop_front();
+  undoStack_.push_back(beforeSnap);
+  redoStack_.clear();
+  autoUndoPushedThisAction_ = true;
 }
 
 bool UiApp::undo() {
   if (undoStack_.empty()) return false;
+  pendingDragUndoState_.clear();
+  lastWheelUndoId_.clear();
   const std::string cur = model_.exportStateJson();
   const std::string prev = undoStack_.back();
   undoStack_.pop_back();
   const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
   if (redoStack_.size() >= limit) redoStack_.pop_front();
   redoStack_.push_back(cur);
-  model_.importStateJson(prev);
-  if (bridge_) bridge_->syncStateToHost(prev);
+  model_.applyUndoRedoStateJson(prev);
   dirty_ = true;
   return true;
 }
 
 bool UiApp::redo() {
   if (redoStack_.empty()) return false;
+  pendingDragUndoState_.clear();
+  lastWheelUndoId_.clear();
   const std::string cur = model_.exportStateJson();
   const std::string next = redoStack_.back();
   redoStack_.pop_back();
   const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
   if (undoStack_.size() >= limit) undoStack_.pop_front();
   undoStack_.push_back(cur);
-  model_.importStateJson(next);
-  if (bridge_) bridge_->syncStateToHost(next);
+  model_.applyUndoRedoStateJson(next);
   dirty_ = true;
   return true;
 }
@@ -490,11 +529,13 @@ void UiApp::triggerPreviewNoteOn(int midi) {
     dirty_ = true;
     return;
   }
-  model_.noteOn(midi, model_.velocityValue(), model_.activeInstrumentId());
+  model_.noteOn(midi, 0.88, model_.activeInstrumentId());
   // SH LOL Step REC: record played note directly into current step and advance!
   if (model_.activeInstrumentId() == "shlol" && shlolRecActive_) {
+    const std::string beforeRec = model_.exportStateJson();
     model_.setShLolStepNote(shlolRecStep_, midi);
     shlolRecStep_ = (shlolRecStep_ + 1) % 16;
+    pushUndoSnapshotIfChanged(beforeRec);
   }
   dirty_ = true;
 }
@@ -513,6 +554,10 @@ void UiApp::releaseHeldPreviewKeys() {
     activeDragId_.clear();
     dragIsCustom_ = false;
     up();
+    if (!pendingDragUndoState_.empty()) {
+      pushUndoSnapshotIfChanged(pendingDragUndoState_);
+      pendingDragUndoState_.clear();
+    }
   }
   activeDragId_.clear();
   activeDragCanonical_.clear();
@@ -533,6 +578,7 @@ void UiApp::releaseHeldPreviewKeys() {
 }
 
 bool UiApp::tick(double dtSec) {
+  totalTimeSec_ += std::max(0.0, dtSec);
   bool needRepaint = dirty_;
 
   // Hover tooltip dwell timer (calm 220ms delay so UI isn't twitchy/overstimulating)
@@ -663,7 +709,9 @@ void UiApp::commitContextValueInput() {
       const double span = p->max - p->min;
       norm = (std::abs(span) > 1e-12) ? std::clamp((v - p->min) / span, 0.0, 1.0) : 0.0;
     }
+    const std::string beforeSnap = model_.exportStateJson();
     model_.setCanonicalNormalized(contextMenuCanonical_, norm);
+    pushUndoSnapshotIfChanged(beforeSnap);
   } catch (...) {
   }
   contextInputActive_ = false;
@@ -773,7 +821,9 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
 
   // Commit pending inline macro rename if clicking outside its title box
   if (editingMacroId_ > 0 && (!hit || hit->id != ("mac.title." + std::to_string(editingMacroId_)))) {
+    const std::string beforeRename = model_.exportStateJson();
     model_.renameMacro(editingMacroId_, editingMacroBuf_);
+    pushUndoSnapshotIfChanged(beforeRename);
     editingMacroId_ = 0;
     editingMacroBuf_.clear();
     dirty_ = true;
@@ -822,7 +872,7 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
     return;
   }
 
-  // Safe MULTI mode: clicking numeric controls toggles group membership (no accidental Ctrl+click!)
+  // MULTI mode: clicking numeric controls toggles group membership (no accidental Ctrl+click!)
   if (button == 0 && multiMode_ && hit->isNumericParam && !hit->canonicalId.empty() && !hit->isOverlay) {
     auto it = std::find(multiSelected_.begin(), multiSelected_.end(), hit->canonicalId);
     if (it != multiSelected_.end()) multiSelected_.erase(it);
@@ -843,10 +893,17 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
     const double tStart = hit->trackStart;
     const double tEnd = hit->trackEnd;
 
-    // E4: Capture pre-drag snapshot so the entire knob/fader drag coalesces into 1 undo step
-    if (button == 0 && isNum && !cid.empty()) {
-      pendingDragUndoState_ = model_.exportStateJson();
+    // E6: Capture pre-edit snapshot for ALL interactive controls (clicks, toggles, selectors, drags, and custom drags)
+    const bool isUndoRedoBtn = (hitId == "strip.undo" || hitId == "strip.redo");
+    const bool skipAutoUndo = isUndoRedoBtn || (hitId == "kbd.pb");
+    std::string beforeDownState;
+    if (button == 0 && !skipAutoUndo) {
+      beforeDownState = model_.exportStateJson();
+      if ((isNum && !cid.empty()) || dragFn || upFn) {
+        pendingDragUndoState_ = beforeDownState;
+      }
     }
+    autoUndoPushedThisAction_ = false;
 
     fn(lx, ly, button, mods);
 
@@ -883,6 +940,12 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
           dragStartNorm_ = model_.getCanonicalNormalized(cid);
         }
       }
+
+      // Immediate non-drag clicks (switches, selectors, dropdown picks, preset items, FX toggles, cables, etc.)
+      if (activeDragId_.empty() && !stepPaintActive_ && !autoUndoPushedThisAction_ && !skipAutoUndo &&
+          !beforeDownState.empty()) {
+        pushUndoSnapshotIfChanged(beforeDownState);
+      }
     }
     dirty_ = true;
   }
@@ -898,13 +961,10 @@ void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers mods
   if (stepPaintActive_) {
     stepPaintActive_ = false;
     stepPaintLastStep_ = -1;
-    if (!pendingDragUndoState_.empty() && model_.exportStateJson() != pendingDragUndoState_) {
-      const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
-      if (undoStack_.size() >= limit) undoStack_.pop_front();
-      undoStack_.push_back(std::move(pendingDragUndoState_));
-      redoStack_.clear();
+    if (!pendingDragUndoState_.empty()) {
+      pushUndoSnapshotIfChanged(pendingDragUndoState_);
+      pendingDragUndoState_.clear();
     }
-    pendingDragUndoState_.clear();
     dirty_ = true;
   }
 
@@ -943,15 +1003,16 @@ void UiApp::onMouseUp(double physX, double physY, int /*button*/, Modifiers mods
       activeDragIsFader_ = false;
       dragShiftFine_ = false;
       up();
-    } else {
-      // E4: Commit coalesced knob/fader drag into 1 undo step if value actually changed
-      if (!pendingDragUndoState_.empty() && model_.exportStateJson() != pendingDragUndoState_) {
-        const size_t limit = static_cast<size_t>(std::clamp(userConfig_.data().undoLimit, 20, 500));
-        if (undoStack_.size() >= limit) undoStack_.pop_front();
-        undoStack_.push_back(std::move(pendingDragUndoState_));
-        redoStack_.clear();
+      if (!pendingDragUndoState_.empty()) {
+        pushUndoSnapshotIfChanged(pendingDragUndoState_);
+        pendingDragUndoState_.clear();
       }
-      pendingDragUndoState_.clear();
+    } else {
+      // E4/E6: Commit coalesced knob/fader/custom drag into 1 undo step if value actually changed
+      if (!pendingDragUndoState_.empty()) {
+        pushUndoSnapshotIfChanged(pendingDragUndoState_);
+        pendingDragUndoState_.clear();
+      }
       activeDragId_.clear();
       activeDragCanonical_.clear();
       dragIsCustom_ = false;
@@ -977,13 +1038,17 @@ void UiApp::onMouseDoubleClick(double physX, double physY, int button, Modifiers
   const auto* hit = hitTest(lx, ly);
   if (!hit) return;
   if (hit->onDoubleClick) {
+    const std::string beforeDbl = model_.exportStateJson();
     auto fn = hit->onDoubleClick;
     fn();
+    pushUndoSnapshotIfChanged(beforeDbl);
     dirty_ = true;
     return;
   }
   if (hit->isNumericParam && !hit->canonicalId.empty()) {
+    const std::string beforeRst = model_.exportStateJson();
     model_.resetParamToDefault(hit->canonicalId);
+    pushUndoSnapshotIfChanged(beforeRst);
     dirty_ = true;
     return;
   }
@@ -1005,16 +1070,36 @@ void UiApp::onMouseWheel(double physX, double physY, double deltaX, double delta
     if (modalOpen && !it->isOverlay) break;
 
     if (it->onWheel) {
+      const std::string hid = it->id;
+      const std::string beforeWheel = model_.exportStateJson();
       auto fn = it->onWheel;
       fn(deltaX, deltaY);
+      const std::string afterWheel = model_.exportStateJson();
+      if (undoableStateDiffers(beforeWheel, afterWheel)) {
+        if (hid != lastWheelUndoId_ || (totalTimeSec_ - lastWheelUndoTimeSec_) >= 0.65) {
+          pushUndoSnapshotIfChanged(beforeWheel);
+        }
+        lastWheelUndoId_ = hid;
+        lastWheelUndoTimeSec_ = totalTimeSec_;
+      }
       dirty_ = true;
       return;
     }
     if (it->isNumericParam && !it->canonicalId.empty()) {
+      const std::string hid = it->id;
+      const std::string beforeWheel = model_.exportStateJson();
       const double step = mods.shift ? 0.01 : 0.04;
       const double cur = model_.getCanonicalNormalized(it->canonicalId);
       const double dir = (deltaY > 0.0) ? 1.0 : -1.0;
       model_.setCanonicalNormalized(it->canonicalId, std::clamp(cur + dir * step, 0.0, 1.0));
+      const std::string afterWheel = model_.exportStateJson();
+      if (undoableStateDiffers(beforeWheel, afterWheel)) {
+        if (hid != lastWheelUndoId_ || (totalTimeSec_ - lastWheelUndoTimeSec_) >= 0.65) {
+          pushUndoSnapshotIfChanged(beforeWheel);
+        }
+        lastWheelUndoId_ = hid;
+        lastWheelUndoTimeSec_ = totalTimeSec_;
+      }
       dirty_ = true;
       return;
     }
@@ -1045,7 +1130,7 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     return false;
   }
 
-  // E4: UI Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+  // E4/E6: UI Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
   if (mods.ctrl && !mods.alt && !isTextInputActive()) {
     const bool isZ = (keyCode == 'Z' || keyCode == 'z' || utf32Char == 'z' || utf32Char == 'Z' || utf32Char == 26);
     const bool isY = (keyCode == 'Y' || keyCode == 'y' || utf32Char == 'y' || utf32Char == 'Y' || utf32Char == 25);
@@ -1070,9 +1155,11 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
 
   // XD7 algorithm picker left/right keyboard navigation
   if (overlay_ == OverlayKind::Xd7AlgPicker && (keyCode == 37 || keyCode == 39)) {
+    const std::string beforeAlg = model_.exportStateJson();
     int cur = static_cast<int>(std::llround(model_.getNum("xd7", "algorithm", 5.0)));
     int next = (keyCode == 39) ? (cur >= 32 ? 1 : cur + 1) : (cur <= 1 ? 32 : cur - 1);
     model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(next));
+    pushUndoSnapshotIfChanged(beforeAlg);
     xd7AlgBank_ = (next > 16) ? 1 : 0;
     dirty_ = true;
     return true;
@@ -1086,7 +1173,9 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
       return true;
     }
     if (keyCode == 13) {
+      const std::string beforeRename = model_.exportStateJson();
       model_.renameMacro(editingMacroId_, editingMacroBuf_);
+      pushUndoSnapshotIfChanged(beforeRename);
       editingMacroId_ = 0;
       editingMacroBuf_.clear();
       dirty_ = true;
@@ -1321,7 +1410,8 @@ void UiApp::drawAndRegisterSelector(BLContext& ctx,
                                     const std::vector<DropdownOption>& options,
                                     bool vertical,
                                     const std::string& tooltipDetail,
-                                    uint32_t accentOverride) {
+                                    uint32_t accentOverride,
+                                    int columns) {
   if (options.empty()) return;
   const auto* p = model_.findParam(canonicalId);
   int selIdx = 0;
@@ -1345,10 +1435,21 @@ void UiApp::drawAndRegisterSelector(BLContext& ctx,
 
   const double lblH = label.empty() ? 0.0 : 12.0;
   RectF box{r.x + 1.0, r.y + lblH, r.w - 2.0, std::max(16.0, r.h - lblH)};
+  const int cols = std::max(1, columns);
+  const int nOpts = static_cast<int>(options.size());
+  const int rows = (cols > 1) ? ((nOpts + cols - 1) / cols) : (vertical ? nOpts : 1);
+  auto indexAtPoint = [box, cols, rows, vertical, nOpts](double px, double py) -> int {
+    if (cols > 1) {
+      const int c = std::clamp(static_cast<int>(((px - box.x) / std::max(1.0, box.w)) * cols), 0, cols - 1);
+      const int rw = std::clamp(static_cast<int>(((py - box.y) / std::max(1.0, box.h)) * rows), 0, rows - 1);
+      return std::clamp(rw * cols + c, 0, nOpts - 1);
+    }
+    if (vertical) return std::clamp(static_cast<int>(((py - box.y) / std::max(1.0, box.h)) * nOpts), 0, nOpts - 1);
+    return std::clamp(static_cast<int>(((px - box.x) / std::max(1.0, box.w)) * nOpts), 0, nOpts - 1);
+  };
   int hovIdx = -1;
   if (box.contains(mouseX_, mouseY_)) {
-    if (vertical) hovIdx = std::clamp(static_cast<int>(((mouseY_ - box.y) / box.h) * options.size()), 0, static_cast<int>(options.size()) - 1);
-    else hovIdx = std::clamp(static_cast<int>(((mouseX_ - box.x) / box.w) * options.size()), 0, static_cast<int>(options.size()) - 1);
+    hovIdx = indexAtPoint(mouseX_, mouseY_);
   }
 
   SelectorDrawSpec spec;
@@ -1356,6 +1457,7 @@ void UiApp::drawAndRegisterSelector(BLContext& ctx,
   spec.label = label;
   spec.selectedIndex = selIdx;
   spec.vertical = vertical;
+  spec.columns = cols;
   spec.accent = accentOverride;
   spec.hoveredIndex = hovIdx;
   spec.options.reserve(options.size());
@@ -1370,11 +1472,9 @@ void UiApp::drawAndRegisterSelector(BLContext& ctx,
   item.tipTitle = label.empty() ? options[static_cast<size_t>(selIdx)].label : (label + ": " + options[static_cast<size_t>(selIdx)].label);
   item.tipDetail = tooltipDetail;
   item.isOverlay = registeringOverlay_;
-  item.onDown = [this, canonicalId, box, options, vertical](double lx, double ly, int btn, Modifiers) {
+  item.onDown = [this, canonicalId, options, indexAtPoint](double lx, double ly, int btn, Modifiers) {
     if (btn != 0) return;
-    int idx = 0;
-    if (vertical) idx = std::clamp(static_cast<int>(((ly - box.y) / box.h) * options.size()), 0, static_cast<int>(options.size()) - 1);
-    else idx = std::clamp(static_cast<int>(((lx - box.x) / box.w) * options.size()), 0, static_cast<int>(options.size()) - 1);
+    const int idx = indexAtPoint(lx, ly);
     const auto* def = model_.findParam(canonicalId);
     if (!def) return;
     const std::string& val = options[static_cast<size_t>(idx)].value;
@@ -2020,31 +2120,33 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                     });
   x += 28.0;
 
-  // E3: Safe Randomize Dice button (never touches masterVol, BPM, revision, output or pad routing; 1-step Undoable!)
+  // E3: Randomize Dice button (preserves masterVol, BPM, revision, output & pad routing; Undoable)
   const RectF rndR{x, cy - 11.0, 38.0, 22.0};
   drawAndRegisterActionButton(ctx, rt, rndR, "strip.rnd", "RND", false, rt.colors.accent,
-                              tr("Safe Randomize (Dice)", "Bezpieczna losowość (Kostka)"),
-                              tr("Randomizes sound-shaping params safely (skips Volume, BPM, Revision, Routing) · Undoable via Ctrl+Z", "Bezpiecznie losuje parametry brzmienia (pomija Głośność, BPM, Rewizję, Routing) · Cofnij: Ctrl+Z"),
+                              tr("Randomize (Dice)", "Losowość (Kostka)"),
+                              tr("Randomizes sound-shaping params (skips Volume, BPM, Revision, Routing) · Undoable via Ctrl+Z", "Losuje parametry brzmienia (pomija Głośność, BPM, Rewizję, Routing) · Cofnij: Ctrl+Z"),
                               [this, instId]() {
                                 pushUndoSnapshot();
                                 model_.randomizeInstrumentSafe(instId);
                               }, 8.3f, true);
   x += 43.0;
 
-  // E4: Subtle Undo / Redo buttons (Ctrl+Z / Ctrl+Y)
-  const RectF undoR{x, cy - 11.0, 30.0, 22.0};
-  drawAndRegisterActionButton(ctx, rt, undoR, "strip.undo", "Z-", false, canUndo() ? rt.colors.accent : 0xFF475569u,
-                              tr("Undo (Ctrl+Z)", "Cofnij (Ctrl+Z)"),
-                              canUndo() ? tr("Revert last UI edit", "Cofnij ostatnią zmianę w UI") : tr("Nothing to undo", "Brak zmian do cofnięcia"),
-                              [this]() { undo(); }, 8.0f, true);
-  x += 33.0;
+  // E4/E6: Curved arrow Undo / Redo buttons (Ctrl+Z / Ctrl+Y)
+  const RectF undoR{x, cy - 11.0, 28.0, 22.0};
+  drawIconButton(ctx, rt, undoR, IconKind::Undo, false, hoveredId_ == "strip.undo" && canUndo(),
+                 rt.colors.accent, canUndo() ? rt.colors.accent : 0xFF475569u, 3.5f);
+  registerCustomHit(undoR, "strip.undo", tr("Undo (Ctrl+Z)", "Cofnij (Ctrl+Z)"),
+                    canUndo() ? tr("Revert last UI edit (Ctrl+Z)", "Cofnij ostatnią zmianę (Ctrl+Z)") : tr("Nothing to undo", "Brak zmian do cofnięcia"),
+                    [this](double, double, int btn, Modifiers) { if (btn == 0) undo(); });
+  x += 31.0;
 
-  const RectF redoR{x, cy - 11.0, 30.0, 22.0};
-  drawAndRegisterActionButton(ctx, rt, redoR, "strip.redo", "Y+", false, canRedo() ? rt.colors.accent : 0xFF475569u,
-                              tr("Redo (Ctrl+Y)", "Ponów (Ctrl+Y)"),
-                              canRedo() ? tr("Re-apply undone edit", "Ponów cofniętą zmianę") : tr("Nothing to redo", "Brak zmian do ponowienia"),
-                              [this]() { redo(); }, 8.0f, true);
-  x += 36.0;
+  const RectF redoR{x, cy - 11.0, 28.0, 22.0};
+  drawIconButton(ctx, rt, redoR, IconKind::Redo, false, hoveredId_ == "strip.redo" && canRedo(),
+                 rt.colors.accent, canRedo() ? rt.colors.accent : 0xFF475569u, 3.5f);
+  registerCustomHit(redoR, "strip.redo", tr("Redo (Ctrl+Y)", "Ponów (Ctrl+Y)"),
+                    canRedo() ? tr("Re-apply undone edit (Ctrl+Y)", "Ponów cofniętą zmianę (Ctrl+Y)") : tr("Nothing to redo", "Brak zmian do ponowienia"),
+                    [this](double, double, int btn, Modifiers) { if (btn == 0) redo(); });
+  x += 34.0;
 
   // Clear DSP-OFF banner pill when current module is powered off (1 click restores it!)
   if (!ch.dspEnabled) {
@@ -2283,7 +2385,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawAndRegisterActionButton(ctx, rt, {x, btnY, 58.0, btnH}, "kbd.multi",
                                 mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
                                 multiMode_ || mCnt > 0, 0xFF38BDF8u,
-                                tr("Safe MULTI mode", "Bezpieczny tryb MULTI"), tr("Select multiple controls to randomize or bind to a Macro", "Zaznacz wiele kontrolek, losuj lub przypisz do Makra"),
+                                tr("MULTI mode", "Tryb MULTI"), tr("Select multiple controls to randomize or bind to a Macro", "Zaznacz wiele kontrolek, losuj lub przypisz do Makra"),
                                 [this]() {
                                   multiMode_ = !multiMode_;
                                   if (!multiMode_) multiSelected_.clear();
@@ -2364,7 +2466,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawAndRegisterActionButton(ctx, rt, {x, r.y + 31.0, 54.0, 18.0}, "kbd.multi",
                                 mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
                                 multiMode_ || mCnt > 0, 0xFF38BDF8u,
-                                tr("Safe MULTI mode", "Bezpieczny tryb MULTI"),
+                                tr("MULTI mode", "Tryb MULTI"),
                                 tr("Enable and click params to select a group (randomize / bind to Macro)", "Włącz, klikaj parametry aby zaznaczyć grupę (losuj / przypisz do Makra)"),
                                 [this]() {
                                   multiMode_ = !multiMode_;
@@ -2394,7 +2496,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const int mCnt = static_cast<int>(multiSelected_.size());
     drawAndRegisterActionButton(ctx, rt, {x, btnY, 50.0, btnH}, "kbd.multi",
                                 mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
-                                multiMode_ || mCnt > 0, 0xFF38BDF8u, tr("Safe MULTI mode", "Bezpieczny tryb MULTI"), "",
+                                multiMode_ || mCnt > 0, 0xFF38BDF8u, tr("MULTI mode", "Tryb MULTI"), "",
                                 [this]() {
                                   multiMode_ = !multiMode_;
                                   if (!multiMode_) multiSelected_.clear();
@@ -2749,18 +2851,47 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                   model_.setModSourceEnabled(src, !en);
                                 }, 8.2f, true);
 
-    // Rotary knob on left of card body + DAW VST3 ID badge below it!
-    const RectF kr{cr.x + 5.0, cr.y + 28.0, 64.0, 74.0};
-    drawAndRegisterKnob(ctx, rt, kr, c.dawId, "", c.title + " (" + c.dawId + ")", false, c.accent);
-    const auto* dawP = model_.findParam(c.dawId);
-    const std::string badgeTxt = (c.macroId > 0) ? ("M" + std::to_string(c.macroId) + " DAW") : (c.sourceId == "modWheel" ? "CC#1 DAW" : "VEL DAW");
-    ctx.set_fill_style(col(0xFF0A0D14u));
-    ctx.fill_round_rect(cr.x + 6.0, cr.y + 106.0, 62.0, 16.0, 3.0);
-    ctx.set_stroke_style(col(0x22FFFFFFu));
-    ctx.stroke_round_rect(cr.x + 6.5, cr.y + 106.5, 61.0, 15.0, 3.0);
-    drawText(ctx, themes_.makeMonoFont(7.2f, true), badgeTxt, cr.x + 37.0, cr.y + 114.0, 58.0, rt.colors.dim, TextAlign::Center);
-    if (dawP && dawP->vstId != 0) {
-      drawText(ctx, themes_.makeMonoFont(6.6f, false), c.dawId, cr.x + 37.0, cr.y + 130.0, 64.0, 0xFF64748Bu, TextAlign::Center);
+    if (c.sourceId == "velocity") {
+      // E7: VELOCITY is strictly driven by incoming note velocity — no manual rotary knob
+      const RectF box{cr.x + 7.0, cr.y + 30.0, 60.0, 70.0};
+      ctx.set_fill_style(col(0xFF0A0E16u));
+      ctx.fill_round_rect(box.x, box.y, box.w, box.h, 5.0);
+      ctx.set_stroke_style(col(c.enabled ? ThemeEngine::withAlpha(c.accent, 110) : 0x33475569u));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 5.0);
+      drawText(ctx, themes_.makeMonoFont(7.6f, true), "MIDI", box.cx(), box.y + 18.0, box.w - 6.0,
+               c.enabled ? c.accent : rt.colors.dim, TextAlign::Center);
+      drawText(ctx, themes_.makeMonoFont(8.8f, true), "NOTE", box.cx(), box.y + 35.0, box.w - 6.0,
+               c.enabled ? 0xFFE2E8F0u : rt.colors.dim, TextAlign::Center);
+      drawText(ctx, themes_.makeMonoFont(7.2f, true), c.enabled ? "AUTO" : "100%", box.cx(), box.y + 53.0, box.w - 6.0,
+               c.enabled ? 0xFF22D3EEu : 0xFF64748Bu, TextAlign::Center);
+
+      ctx.set_fill_style(col(0xFF0A0D14u));
+      ctx.fill_round_rect(cr.x + 6.0, cr.y + 106.0, 62.0, 16.0, 3.0);
+      ctx.set_stroke_style(col(0x22FFFFFFu));
+      ctx.stroke_round_rect(cr.x + 6.5, cr.y + 106.5, 61.0, 15.0, 3.0);
+      drawText(ctx, themes_.makeMonoFont(7.2f, true), "MIDI VEL", cr.x + 37.0, cr.y + 114.0, 58.0, rt.colors.dim, TextAlign::Center);
+      drawText(ctx, themes_.makeMonoFont(6.6f, false), tr("Note driven", "Z nut MIDI"), cr.x + 37.0, cr.y + 130.0, 64.0, 0xFF64748Bu, TextAlign::Center);
+
+      registerCustomHit(RectF{cr.x + 5.0, cr.y + 28.0, 64.0, 96.0}, "mac.vel.info",
+                        tr("Note Velocity Source", "Źródło: Velocity nuty"),
+                        tr("Driven strictly by incoming note velocity (no manual knob) · Toggle ON/OFF above",
+                           "Sterowane wyłącznie przez velocity przychodzących nut (bez pokrętła) · Przełącz ON/OFF powyżej"),
+                        [](double, double, int, Modifiers) {});
+    } else {
+      // Rotary knob on left of card body + DAW VST3 ID badge below it!
+      const RectF kr{cr.x + 5.0, cr.y + 28.0, 64.0, 74.0};
+      drawAndRegisterKnob(ctx, rt, kr, c.dawId, "", c.title + " (" + c.dawId + ")", false, c.accent);
+      const auto* dawP = model_.findParam(c.dawId);
+      const std::string badgeTxt = (c.macroId > 0) ? ("M" + std::to_string(c.macroId) + " DAW") : "CC#1 DAW";
+      ctx.set_fill_style(col(0xFF0A0D14u));
+      ctx.fill_round_rect(cr.x + 6.0, cr.y + 106.0, 62.0, 16.0, 3.0);
+      ctx.set_stroke_style(col(0x22FFFFFFu));
+      ctx.stroke_round_rect(cr.x + 6.5, cr.y + 106.5, 61.0, 15.0, 3.0);
+      drawText(ctx, themes_.makeMonoFont(7.2f, true), badgeTxt, cr.x + 37.0, cr.y + 114.0, 58.0, rt.colors.dim, TextAlign::Center);
+      if (dawP && dawP->vstId != 0) {
+        drawText(ctx, themes_.makeMonoFont(6.6f, false), c.dawId, cr.x + 37.0, cr.y + 130.0, 64.0, 0xFF64748Bu, TextAlign::Center);
+      }
     }
 
     // Routes list on right of card body (up to 3 rows, clickable target reassignment, numeric MIN/MAX/DEPTH values!)
@@ -3218,6 +3349,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v36",
+         "Full Parameter Undo/Redo, Waveform Fidelity & Pure Velocity",
+         "Pełne Cofanie Parametrów, Audyt Fal & Czyste Velocity",
+         "• Fixed Undo/Redo across UI, DSP & DAW host with curved arrow buttons (Ctrl+Z/Y).",
+         "• Naprawiono Undo/Redo dla parametrów UI, DSP i hosta DAW + przyciski strzałek.",
+         "• Audited LFO/oscillator shapes, fixed S&H start, OV-Xa PWM & added 6 OV-Xa LFO waves.",
+         "• Audyt fal LFO/oscylatorów, start S&H, PWM OV-Xa oraz 6 kształtów LFO w OV-Xa.",
+         "• Removed manual Velocity knob (pure note-velocity driven) & updated copy.",
+         "• Usunięto ręczne pokrętło Velocity (czyste velocity z nut) i uporządkowano opisy."},
         {"v35",
          "BPM Sync Fix, Mono Legato, Sequencer Workflow, Undo & Cymbals",
          "BPM Sync Fix, Legato Mono, Sekwencer, Undo/Redo i Talerze",
@@ -3225,8 +3365,8 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
          "• Naprawiono kierunek BPM sync, powrót nut mono/unison i Host Stop = Panic.",
          "• PLAY ALL, momentary REPEAT, step drag-paint, A–D sequence slots, Pattern Chain.",
          "• PLAY ALL, chwilowy REPEAT, drag-paint kroków, sloty A–D i Pattern Chain.",
-         "• UI Undo/Redo (Ctrl+Z/Y), Safe Randomize, MULTI marquee, Brand tooltips & C6 cymbals.",
-         "• Undo/Redo (Ctrl+Z/Y), Safe RND, zaznaczanie MULTI, dymki marek i nowe talerze C6."},
+         "• UI Undo/Redo (Ctrl+Z/Y), Randomize (RND), MULTI marquee, Brand tooltips & C6 cymbals.",
+         "• Undo/Redo (Ctrl+Z/Y), losowanie RND, zaznaczanie MULTI, dymki marek i talerze C6."},
         {"v34",
          "Drum Choke Groups, Cymbal Workshops, FX Toggle & Themes",
          "Grupy Choke, Warsztaty Talerzy, FX Toggle i Motywy",
@@ -3292,7 +3432,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const double ch = rn.l3En ? 60.0 : 48.0;
       if (cy + ch > pop.bottom() - 28.0) break;
       const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v35");
+      const bool isCur = (std::string(rn.ver) == "v36");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3318,7 +3458,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v35 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v36 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3542,7 +3682,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v35 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v36 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -3550,10 +3690,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v35 · CHANGES", "v35 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v36 · CHANGES", "v36 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v35", "Wersja VibeVolt v35"),
-                    tr("Click to view version history (v28–v35)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v35)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v36", "Wersja VibeVolt v36"),
+                    tr("Click to view version history (v28–v36)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v36)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
                     });

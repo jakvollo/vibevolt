@@ -264,7 +264,7 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
     const bool synced = model_.getBool(id, "lfoSync", false);
     drawAndRegisterFader(ctx, rt, {in.x, in.y + 26.0, fw, in.h - 32.0}, id + ".lfoRate", "RATE",
                          tr("LFO rate", "Częstotliwość LFO"), true, vunoBlue,
-                         [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.1, 30.0); });
+                         [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.2, 16.0); });
     drawAndRegisterFader(ctx, rt, {in.x + fw, in.y + 26.0, fw, in.h - 32.0}, id + ".lfoDelay", "DELAY",
                          tr("LFO fade-in delay", "Opóźnienie narastania LFO"), true, vunoBlue);
   }
@@ -442,7 +442,7 @@ void UiApp::renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const 
     drawAndRegisterFader(ctx, rt, {in.x, in.y, fw, in.h}, id + ".vco3Coarse", "VCO3", tr("VCO 3 pitch", "Strój VCO 3"), true, carpOrange, coarseFmt);
     drawAndRegisterFader(ctx, rt, {in.x + fw, in.y, fw, in.h}, id + ".vco3Fine", "FINE", "Dostrojenie VCO 3", true, carpOrange, fineFmt);
     drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, in.y, fw, in.h}, id + ".shRate", "S&H CLK", tr("Sample & Hold clock rate", "Zegar Sample & Hold"), true, carpOrange,
-                         [shSynced](double v) { return shSynced ? formatBpmDivision(v) : formatHzRange(v, 0.2, 40.0); });
+                         [shSynced](double v) { return shSynced ? formatBpmDivision(v) : formatHzRange(v, 0.25, 20.0); });
     drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, in.y, fw, in.h}, id + ".shVcoMod", "S&H→VCO", "Modulacja S&H na VCO", true, carpOrange);
     drawAndRegisterFader(ctx, rt, {in.x + 4.0 * fw, in.y, fw, in.h}, id + ".shFilterMod", "S&H→VCF", "Modulacja S&H na filtr", true, carpOrange);
 

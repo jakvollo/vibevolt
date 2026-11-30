@@ -740,7 +740,15 @@ private:
 
 class LfoOscillator {
 public:
-  void reset() noexcept { phase_ = 0.0; }
+  LfoOscillator() noexcept {
+    prng_.nextFloat();
+    shValue_ = prng_.nextFloat();
+  }
+
+  void reset() noexcept {
+    phase_ = 0.0;
+    shValue_ = prng_.nextFloat();
+  }
 
   double process(double rateHz, double sampleRate, LfoShape shape) noexcept {
     const double dt = clamp(rateHz / sampleRate, 0.0, 0.25);

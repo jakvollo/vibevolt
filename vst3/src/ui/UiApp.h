@@ -137,7 +137,8 @@ public:
                                const std::vector<DropdownOption>& options,
                                bool vertical = false,
                                const std::string& tooltipDetail = {},
-                               uint32_t accentOverride = 0);
+                               uint32_t accentOverride = 0,
+                               int columns = 1);
 
   void drawAndRegisterDropdown(BLContext& ctx,
                                const ResolvedTheme& rt,
@@ -194,8 +195,9 @@ public:
   void simulateMarquee(double x0, double y0, double x1, double y1);
   void clearMultiMode();
 
-  // E4: UI Undo / Redo (Ctrl+Z / Ctrl+Y)
+  // E4/E6: UI Undo / Redo (Ctrl+Z / Ctrl+Y)
   void pushUndoSnapshot();
+  void pushUndoSnapshotIfChanged(const std::string& beforeSnap);
   bool undo();
   bool redo();
   bool canUndo() const noexcept { return !undoStack_.empty(); }
@@ -314,6 +316,7 @@ private:
   std::string hoveredTipTitle_;
   std::string hoveredTipDetail_;
   double hoverTimeSec_ = 0.0;
+  double totalTimeSec_ = 0.0;
   bool forceTooltipVisible_ = false;
 
   // Active drag state (supports relative knobs AND direct 1:1 click-to-jump faders!)
@@ -331,7 +334,7 @@ private:
   std::function<void(double, double)> activeCustomDrag_;
   std::function<void()> activeCustomUp_;
 
-  // Safe MULTI mode (toggle button + E5 rectangular marquee selection)
+  // MULTI mode (toggle button + E5 rectangular marquee selection)
   bool multiMode_ = false;
   std::vector<std::string> multiSelected_;
   bool marqueeActive_ = false;
@@ -340,10 +343,13 @@ private:
   double marqueeCurX_ = 0.0;
   double marqueeCurY_ = 0.0;
 
-  // E4: UI-thread Undo/Redo stack (isolated from DAW host automation)
+  // E4/E6: UI-thread Undo/Redo stack (synced to StudioModel, DSP, and DAW host)
   std::deque<std::string> undoStack_;
   std::deque<std::string> redoStack_;
   std::string pendingDragUndoState_;
+  bool autoUndoPushedThisAction_ = false;
+  std::string lastWheelUndoId_;
+  double lastWheelUndoTimeSec_ = -10.0;
 
   // B2 + B3: Sequencer Drag-Paint & Momentary Repeat state
   bool stepPaintActive_ = false;

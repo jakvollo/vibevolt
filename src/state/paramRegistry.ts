@@ -416,7 +416,7 @@ instBool('ovxa', 'unison', 'Unison', false);
 instEnum('ovxa', 'unisonMode', 'Unison Mode', ['mono', 'poly'], 'mono');
 instFloat('ovxa', 'unisonDetune', 'Unison Detune', 0.42);
 instFloat('ovxa', 'lfoRate', 'LFO Rate', 0.3);
-instEnum('ovxa', 'lfoShape', 'LFO Wave', ['sine', 'square', 'sh'], 'sine');
+instEnum('ovxa', 'lfoShape', 'LFO Wave', ['sine', 'tri', 'saw', 'rev_saw', 'square', 'sh'], 'sine');
 instFloat('ovxa', 'lfoOscAmt', 'Osc Mod', 0.02);
 instFloat('ovxa', 'lfoFltAmt', 'Filter Mod', 0);
 instFloat('ovxa', 'lfoPwmAmt', 'PWM Mod', 0.1);

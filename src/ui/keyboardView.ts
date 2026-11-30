@@ -49,7 +49,7 @@ export function createKeyboardDock(overlayHost?: HTMLElement): HTMLElement {
 
   const multiBtn = el('button', 'kbd-multi-btn') as HTMLButtonElement;
   multiBtn.type = 'button';
-  multiBtn.title = 'Safe Multi-Select (MULTI lub Ctrl+Klik): zaznacz wiele kontrolek, losuj lub przypisz grupowo do Makra / Velocity';
+  multiBtn.title = 'Multi-Select (MULTI lub Ctrl+Klik): zaznacz wiele kontrolek, losuj lub przypisz grupowo do Makra / Velocity';
 
   const macroToggleBtn = el('button', 'kbd-macro-toggle-btn') as HTMLButtonElement;
   macroToggleBtn.type = 'button';
