@@ -82,6 +82,7 @@ public:
   bool onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods); // returns true if consumed
   bool onKeyUp(int keyCode, Modifiers mods);
   void releaseHeldPreviewKeys();
+  bool isTextInputActive() const noexcept;
 
   // Programmatic helpers (used by headless snapshot tester & overlays)
   void setTab(WorkspaceTab tab);
@@ -244,7 +245,6 @@ private:
   void toLogical(double physX, double physY, double& outX, double& outY) const noexcept;
   const HitItem* hitTest(double lx, double ly) const;
   void applyScalePreset(float scale);
-  bool isTextInputActive() const noexcept;
   void commitContextValueInput();
   void triggerPreviewNoteOn(int midi);
   void triggerPreviewNoteOff(int midi);

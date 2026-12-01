@@ -1,0 +1,44 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Sub-Bite Acid Ripper",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "19_sub_bite_acid_ripper.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "16",
+    "sawLevel": 0.92,
+    "pulseLevel": 0.76,
+    "pw": 0.24,
+    "subLevel": 1,
+    "subMode": "1oct",
+    "cutoff": 0.24,
+    "resonance": 0.64,
+    "envAmt": 0.88,
+    "kbdTrack": 0.45,
+    "attack": 0,
+    "decay": 0.22,
+    "sustain": 0.14,
+    "release": 0.14
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "shlol.cutoff",
+      "min": 0.12,
+      "max": 0.78,
+      "depth": 0.38,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "shlol.resonance",
+      "min": 0.32,
+      "max": 0.86,
+      "depth": 0.3,
+      "bipolar": true
+    }
+  ]
+}

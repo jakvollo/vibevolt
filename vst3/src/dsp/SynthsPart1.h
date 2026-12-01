@@ -383,6 +383,17 @@ private:
   double lfoDelayGain_ = 0.0;
   int chorusTailFrames_ = 0;
   MonoNoteStack monoStack_{};
+
+  // D8: Hardware-accurate global post-VCA 4-position HPF state + automation smoothers
+  double busHpfState_ = 0.0;
+  double busLpBassState_ = 0.0;
+  double smCutoff_ = 0.56;
+  double smResonance_ = 0.25;
+  double smVcaLevel_ = 0.85;
+  double smSubLevel_ = 0.45;
+  double smNoiseLevel_ = 0.05;
+  double smPwmAmt_ = 0.35;
+  bool smoothInit_ = false;
 };
 
 /**

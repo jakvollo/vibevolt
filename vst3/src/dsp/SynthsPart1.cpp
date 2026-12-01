@@ -1093,13 +1093,22 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
                         ? (is106 ? 680.0 : 750.0)
                         : 12.0));
   const double hpfCoeff = 1.0 - std::exp((-TWO_PI * hpfHz) / sampleRate);
-  const double lp105Coeff = 1.0 - std::exp((-TWO_PI * 105.0) / sampleRate);
+  const double lpBassCoeff = 1.0 - std::exp((-TWO_PI * 125.0) / sampleRate);
   const double gateAlpha = clamp(1.0 / (0.0016 * sampleRate), 0.005, 0.25);
-  const double baseCutHz = 24.0 * std::pow(720.0, clamp(cutoff_, 0.0, 1.0)) * envF.cutoffMult;
-  const double effRes = clamp(resonance_ * envF.resMult, 0.0, 1.0);
+  const double smoothAlpha = 1.0 - std::exp(-1.0 / (0.0035 * sampleRate));
+
+  if (!smoothInit_) {
+    smCutoff_ = cutoff_;
+    smResonance_ = resonance_;
+    smVcaLevel_ = vcaLevel_;
+    smSubLevel_ = subLevel_;
+    smNoiseLevel_ = noiseLevel_;
+    smPwmAmt_ = pwmAmt_;
+    smoothInit_ = true;
+  }
 
   const double tM = envF.envTimeMult;
-  const double atkSec = (0.002 + std::pow(std::max(0.0, attack_), 2.5) * 3.5) * tM;
+  const double atkSec = (0.001 + std::pow(std::max(0.0, attack_), 2.5) * 3.5) * tM;
   const double decSec = (0.005 + std::pow(std::max(0.0, decay_), 2.5) * 5.5) * tM;
   const double relSec = (0.005 + std::pow(std::max(0.0, release_), 2.5) * 5.5) * tM;
   const double uniBase = (unisonMode_ == UnisonMode::Mono)
@@ -1109,8 +1118,19 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
   double sumPeak = 0.0;
 
   for (int i = 0; i < numSamples; ++i) {
+    smCutoff_ += (cutoff_ - smCutoff_) * smoothAlpha;
+    smResonance_ += (resonance_ - smResonance_) * smoothAlpha;
+    smVcaLevel_ += (vcaLevel_ - smVcaLevel_) * smoothAlpha;
+    smSubLevel_ += (subLevel_ - smSubLevel_) * smoothAlpha;
+    smNoiseLevel_ += (noiseLevel_ - smNoiseLevel_) * smoothAlpha;
+    smPwmAmt_ += (pwmAmt_ - smPwmAmt_) * smoothAlpha;
+
+    const double baseCutHz = 24.0 * std::pow(720.0, clamp(smCutoff_, 0.0, 1.0)) * envF.cutoffMult;
+    const double effRes = clamp(smResonance_ * envF.resMult, 0.0, 1.0);
+
     lfoDelayGain_ = clamp(lfoDelayGain_ + delayStep, 0.0, 1.0);
-    const double lfoVal = lfo_.process(lfoHz, sampleRate, LfoShape::Sine) * lfoDelayGain_;
+    // Hardware Vuno-106 LFO is a triangle relaxation oscillator
+    const double lfoVal = lfo_.process(lfoHz, sampleRate, LfoShape::Tri) * lfoDelayGain_;
     const double nSample = noise_.nextWhite();
 
     double sum = 0.0;
@@ -1134,43 +1154,44 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
       const double freq = midiToHz(static_cast<double>(v.midi) + pitchMod + unisonDetuneSemis) * rangeMult;
 
       double pw = 0.5;
-      if (pwmMode_ == PwmMode::Man) pw = 0.5 - pwmAmt_ * 0.44;
-      else if (pwmMode_ == PwmMode::Lfo) pw = 0.5 + lfoVal * pwmAmt_ * 0.42;
-      else pw = 0.5 + env * pwmAmt_ * 0.42;
+      if (pwmMode_ == PwmMode::Man) pw = 0.5 - smPwmAmt_ * 0.44;
+      else if (pwmMode_ == PwmMode::Lfo) pw = 0.5 + lfoVal * smPwmAmt_ * 0.44;
+      else pw = 0.5 - env * smPwmAmt_ * 0.44;
 
       v.dco.processSample(freq, sampleRate, pw);
       double raw = 0.0;
       if (sawOn_) raw += v.dco.saw * 0.42;
       if (pulseOn_) raw += v.dco.pulse * 0.42;
-      raw += v.dco.sub * subLevel_ * 0.42;
-      raw += nSample * noiseLevel_ * 0.32;
-
-      v.hpfState += (raw - v.hpfState) * hpfCoeff;
-      v.hp180State += (raw - v.hp180State) * hpfCoeff;
-      v.lp105State += (raw - v.lp105State) * lp105Coeff;
-      double hpOut = raw;
-      if (hpfMode_ == 0 && is106) {
-        hpOut = raw + v.lp105State * 0.48;
-      } else if (hpfMode_ == 1 && !is106) {
-        hpOut = raw - v.hp180State;
-      } else if (hpfMode_ >= 2) {
-        hpOut = raw - v.hpfState;
-      }
+      raw += v.dco.sub * smSubLevel_ * 0.48;
+      raw += nSample * smNoiseLevel_ * 0.32;
 
       const double kbdOct = (static_cast<double>(v.midi - 48) / 12.0) * kbdTrack_;
-      const double envOct = env * envAmt_ * 5.2 * envPolarity_;
+      const double envOct = env * envAmt_ * 7.2 * envPolarity_;
       const double lfoOct = lfoVal * lfoFilterAmt_ * 3.5;
       const double cutHz = baseCutHz * fastExp2(kbdOct + envOct + lfoOct);
 
-      const double vcfIn = is106 ? hpOut : hpOut * 1.12;
+      // 1:1 hardware signal chain: DCO Mixer -> IR3109 24dB OTA VCF -> BA662 VCA
+      const double vcfIn = is106 ? raw : raw * 1.12;
       const double filtered = v.filter.process(vcfIn, cutHz, effRes, sampleRate, false);
       const double vca = (vcaMode_ == VcaMode::Gate) ? v.gateLevel : env;
       sum += filtered * vca;
     }
 
-    const double absSum = std::abs(sum);
+    // 1:1 hardware global post-VCA 4-position HPF (Pos 0 = +3.8 dB 125 Hz Bass Boost on 106)
+    busHpfState_ += (sum - busHpfState_) * hpfCoeff;
+    busLpBassState_ += (sum - busLpBassState_) * lpBassCoeff;
+    double busOut = sum;
+    if (hpfMode_ == 0 && is106) {
+      busOut = sum + busLpBassState_ * 0.55;
+    } else if (hpfMode_ == 1 && !is106) {
+      busOut = sum - busHpfState_;
+    } else if (hpfMode_ >= 2) {
+      busOut = sum - busHpfState_;
+    }
+
+    const double absSum = std::abs(busOut);
     if (absSum > sumPeak) sumPeak = absSum;
-    const double mono = softLimit(sum * norm * vcaLevel_);
+    const double mono = softLimit(busOut * norm * smVcaLevel_);
     chorus_.processStereo(mono, sampleRate, chorusMode_, bbdNoise_);
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.85));
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.85));

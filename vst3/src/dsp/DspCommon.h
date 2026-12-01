@@ -703,7 +703,8 @@ public:
     const double p = phase_;
     const double curvedP = p * (0.94 + 0.06 * p);
     saw = (1.0 - 2.0 * curvedP) + polyBlep(p, dt);
-    pulse = bandlimitedPulse(p, dt, pulseWidth);
+    const double pwClamped = clamp(pulseWidth, 0.04, 0.96);
+    pulse = bandlimitedPulse(p, dt, pwClamped) - (2.0 * pwClamped - 1.0);
     const double subPhase = (static_cast<double>(subHalf_) + p) * 0.5;
     const double subDt = dt * 0.5;
     sub = (subPhase < 0.5 ? 1.0 : -1.0) + polyBlep(subPhase, subDt) - polyBlep(wrap01(subPhase + 0.5), subDt);
@@ -794,7 +795,7 @@ public:
   void reset() noexcept {
     std::fill(bufL_.begin(), bufL_.end(), 0.0f);
     std::fill(bufR_.begin(), bufR_.end(), 0.0f);
-    lpL_ = lpR_ = lfoPhase_ = outL = outR = 0.0;
+    lpL_ = lpR_ = lpL2_ = lpR2_ = lfoPhase_ = outL = outR = 0.0;
   }
 
   void processStereo(double input, double sampleRate, int mode, bool noiseEnabled = true) noexcept {
@@ -824,7 +825,7 @@ public:
     const double delaySamplesL = ((minDelayMs + tri * (maxDelayMs - minDelayMs)) * 0.001) * sampleRate;
     const double delaySamplesR = ((minDelayMs + triInv * (maxDelayMs - minDelayMs)) * 0.001) * sampleRate;
 
-    const double hiss = noiseEnabled ? prng_.nextFloat() * 0.00042 : 0.0;
+    const double hiss = noiseEnabled ? prng_.nextFloat() * 0.00038 : 0.0;
     const double driven = fastTanh((input + hiss) * 0.96);
 
     bufL_[static_cast<size_t>(writePos_)] = static_cast<float>(driven);
@@ -835,15 +836,18 @@ public:
 
     if (cachedSr_ != sampleRate) {
       cachedSr_ = sampleRate;
-      lpCoeff_ = 1.0 - std::exp((-TWO_PI * 6800.0) / sampleRate);
+      lpCoeff_ = 1.0 - std::exp((-TWO_PI * 9500.0) / sampleRate);
     }
     lpL_ += (wetL - lpL_) * lpCoeff_;
+    lpL2_ += (lpL_ - lpL2_) * lpCoeff_;
     lpR_ += (wetR - lpR_) * lpCoeff_;
+    lpR2_ += (lpR_ - lpR2_) * lpCoeff_;
 
     writePos_ = (writePos_ + 1) & bufMask_;
 
-    outL = clamp(input * 0.72 + lpL_ * 0.64, -1.2, 1.2);
-    outR = clamp(input * 0.72 + lpR_ * 0.64, -1.2, 1.2);
+    // Complementary-phase BBD stereo output stage (dry + wetL on L, dry - wetR on R)
+    outL = clamp(input * 0.72 + lpL2_ * 0.62, -1.2, 1.2);
+    outR = clamp(input * 0.72 - lpR2_ * 0.62, -1.2, 1.2);
   }
 
 private:
@@ -864,6 +868,7 @@ private:
   int writePos_ = 0;
   double lfoPhase_ = 0.0;
   double lpL_ = 0.0, lpR_ = 0.0;
+  double lpL2_ = 0.0, lpR2_ = 0.0;
   Xorshift32 prng_{0x4242106u};
   double cachedSr_ = -1.0;
   double lpCoeff_ = 0.0;

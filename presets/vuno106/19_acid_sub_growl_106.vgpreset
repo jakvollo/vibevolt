@@ -1,0 +1,52 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Acid Sub Growl 106",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "19_acid_sub_growl_106.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "16",
+    "sawOn": true,
+    "pulseOn": false,
+    "subLevel": 0.92,
+    "noiseLevel": 0.03,
+    "pwmMode": "man",
+    "pwmAmt": 0.2,
+    "hpfMode": 0,
+    "cutoff": 0.22,
+    "resonance": 0.68,
+    "envAmt": 0.9,
+    "kbdTrack": 0.5,
+    "vcaMode": "env",
+    "vcaLevel": 0.95,
+    "attack": 0,
+    "decay": 0.2,
+    "sustain": 0.1,
+    "release": 0.14,
+    "chorusMode": 0,
+    "unison": true,
+    "unisonMode": "mono",
+    "unisonDetune": 0.16
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "vuno106.cutoff",
+      "min": 0.1,
+      "max": 0.76,
+      "depth": 0.38,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "vuno106.resonance",
+      "min": 0.38,
+      "max": 0.9,
+      "depth": 0.28,
+      "bipolar": true
+    }
+  ]
+}

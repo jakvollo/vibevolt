@@ -23,8 +23,12 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 - **Workflow sekwencerów na żywo — `PLAY ALL`, chwilowy `REPEAT`, malowanie kroków i Pattern Chain (Nowość w v35):**
   - Zgrany fazowo przycisk **`ALL` / `STOP`** na górnym pasku uruchamia wszystkie aktywne automaty perkusyjne i `SH LOL` dokładnie w fazie kroku 0; **chwilowy `REP` (`1/2/4/8` kroków)** zapętla kroki na żywo, a zegar główny biegnie dalej w tle, więc puszczenie wraca dokładnie w fazę.
   - **Malowanie kroków przeciągnięciem myszy (drag-paint)**, cofane **`CLR`** (LPM ścieżka / Shift+LPM lub PPM wszystkie ścieżki), **4 sloty sekwencji (`A B C D`)** oraz skwantyzowany do taktu **`CHN` Pattern Chain** (`0–8` taktów kółkiem myszy, zapisywany ze stanem projektu).
-- **Pełne Undo/Redo UI+DSP, 6 kształtów LFO w `OV-Xa` i czysta modulacja Velocity (Nowość w v36):**
-  - **`Ctrl+Z` / `Ctrl+Y` (Przyciski strzałek) UI+DSP Undo/Redo** cofa teraz każde pokrętło, suwak, przełącznik, listę, preset, kabel, sekwencję i parametr hosta bez dopisywania samych zmian zakładek; **`OV-Xa`** zyskuje **6 kształtów LFO** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`), płynniejsze granice modulacji PWM oraz dokładne odczyty Hz LFO; modulator **`VELOCITY`** działa wyłącznie w oparciu o dynamikę nut (bez pokrętła).
+- **Tor sygnałowy `Vuno-106` 1:1, brak retriggera przy zmianie parametrów i charakterne presety bas/lead (Nowość w v37):**
+  - Naprawiono retriggerowanie przytrzymanej nuty przy zmianie/puszczeniu suwaka i powtarzaniu klawiszy systemu (`WM_CAPTURECHANGED` / `WM_KEYDOWN`) oraz dodano płynne wygładzanie parametrów 3.5 ms pod automatyzację w DAW.
+  - Zrównano **`Vuno-106`** 1:1 z klasycznym torem analogowym: `DCO (skompensowany DC impulsu + mocny sub) → IR3109 24 dB OTA VCF (zakres ENV 7.2 oktawy) → BA662 VCA → globalny 4-pozycyjny HPF po VCA (+3.8 dB 125 Hz Bass Boost) → stereofoniczny MN3009 BBD Chorus (2-biegunowy filtr 9.5 kHz + komplementarna faza stereo)` + trójkątne LFO.
+  - Dodano **8 mocnych presetów basowych i leadowych z „mięsem” i makrem `CHARACTER`** — w tym **`Raw 106 Punch Synth Bass`**, **`Acid Sub Growl 106`** oraz **`Razor BBD Synth Lead`** (**252 presety fabryczne**).
+- **Pełne Undo/Redo UI+DSP, 6 kształtów LFO w `OV-Xa` i czysta modulacja Velocity (v36):**
+  - **`Ctrl+Z` / `Ctrl+Y` (Przyciski strzałek) UI+DSP Undo/Redo** cofa każde pokrętło, suwak, przełącznik, listę, preset, kabel, sekwencję i parametr hosta bez dopisywania samych zmian zakładek; **`OV-Xa`** ma **6 kształtów LFO** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`), płynniejsze granice modulacji PWM oraz dokładne odczyty Hz LFO; modulator **`VELOCITY`** działa wyłącznie w oparciu o dynamikę nut (bez pokrętła).
 - **Randomizer `RND`, ramka `MULTI`, przebudowane talerze i 8 sprzętowych motywów (v35):**
   - Randomizer brzmienia **`RND`** (nie rusza głośności, BPM ani rewizji) oraz półprzezroczysta niebieska **ramka zaznaczania w trybie `MULTI`**.
   - Przebudowany **silnik talerzy VDS-V** (4-stopniowy rozproszony szum metaliczny przez kaskadę allpass, dynamiczne tłumienie HF, naturalny ping Ride bow/bell, stożkowy atak China; **`EXT: OFF` pozostaje w 100% bit-exact**), dopracowany **`Vump! 1984 OV Brass`** + makro **`CHARACTER` (Macro 1)** we flagowych presetach oraz uczciwe opisowe nazwy (**244 presety fabryczne**).
@@ -98,7 +102,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v36-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v37-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
@@ -118,7 +122,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 - **Sekwencery (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** przeciągaj po krokach aby malować on/off; przytrzymaj **`REP`** aby zapętlić kroki na żywo (PPM zmienia długość `1/2/4/8`); sloty **`A B C D`** (LPM wczytaj/zapisz, PPM zapisz, Shift+PPM wyczyść, kółko myszy ustawia liczbę taktów **`CHN`** `0–8`); przycisk **`ALL` / `STOP`** na TopBar uruchamia/zatrzymuje wszystkie aktywne sekwencery w fazie.
 - **Grupy Choke (`808`, `909`, `LM-V`, `VDS-V`):** PPM na dowolnym głosie/padzie ustawia `Choke: OFF / G1–G4` (bezklikowy fade-out 4 ms).
 - **Lemons VDS-V:** `+ PAD` klonuje lub dodaje pad z szablonu (do 16 padów); **przeciąganie padów** zmienia kolejność wizualną przy stałym ID i nucie MIDI 1:1; **PPM na padzie** otwiera MIDI Learn, Choke Group, zmianę nazwy, `DRUM/METAL`, duplikację i usunięcie; `EXTENDED ▸` zamykane przez **`[X]`** / `Esc`.
-- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**8 wbudowanych motywów kolorystyczno-sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz historia wersji (`v36 · ZMIANY`).
+- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**8 wbudowanych motywów kolorystyczno-sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz historia wersji (`v37 · ZMIANY`).
 
 ---
 

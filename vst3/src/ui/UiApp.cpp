@@ -3349,6 +3349,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v37",
+         "Vuno-106 1:1 Signal Chain, Held-Key Fix & Punchy Synth Presets",
+         "Tor Vuno-106 1:1, Brak Retriggera & Charakterne Presety",
+         "• Fixed held-key retrigger on slider release/OS key repeat + smooth DAW automation.",
+         "• Naprawiono retrigger przytrzymanej nuty przy zmianie parametrów + płynna automatyzacja.",
+         "• Aligned Vuno-106 1:1 chain: post-VCA 4-pos HPF (+3.8dB), Tri LFO, 7.2-oct ENV, 9.5kHz BBD.",
+         "• Zrównano tor Vuno-106 1:1: post-VCA HPF (+3.8dB), Tri LFO, 7.2-okt ENV, BBD 9.5kHz.",
+         "• Added 8 punchy bass/lead presets with CHARACTER macros (252 presets total).",
+         "• Dodano 8 mocnych presetów bas/lead z makrami CHARACTER (łącznie 252 presety)."},
         {"v36",
          "Full Parameter Undo/Redo, Waveform Fidelity & Pure Velocity",
          "Pełne Cofanie Parametrów, Audyt Fal & Czyste Velocity",
@@ -3432,7 +3441,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const double ch = rn.l3En ? 60.0 : 48.0;
       if (cy + ch > pop.bottom() - 28.0) break;
       const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v36");
+      const bool isCur = (std::string(rn.ver) == "v37");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3458,7 +3467,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v36 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v37 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3682,7 +3691,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v36 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v37 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -3690,10 +3699,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v36 · CHANGES", "v36 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v37 · CHANGES", "v37 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v36", "Wersja VibeVolt v36"),
-                    tr("Click to view version history (v28–v36)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v36)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v37", "Wersja VibeVolt v37"),
+                    tr("Click to view version history (v28–v37)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v37)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
                     });

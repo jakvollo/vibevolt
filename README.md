@@ -23,8 +23,12 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vinta
 - **Live Sequencer Workflow — `PLAY ALL`, Momentary `REPEAT`, Drag-Paint & Pattern Chain (New in v35):**
   - Phase-locked **`PLAY ALL` / `STOP`** transport button in TopBar launches all DSP-enabled drum machines & `SH LOL` on exact step-0 phase; **momentary `REP` (`1/2/4/8` steps)** loops live while the underlying clock advances silently so releasing resumes on exact master phase.
   - **Step drag-paint**, undoable **`CLR`** (LMB track / Shift+LMB or RMB all tracks), **4 sequence slots (`A B C D`)** per sequencer, and bar-quantized **`CHN` Pattern Chain** (`0–8` bars per slot via mouse wheel, persisted in project state).
-- **Full-Engine Undo/Redo, 6-Shape `OV-Xa` LFO & Pure Note-Velocity Modulation (New in v36):**
-  - **`Ctrl+Z` / `Ctrl+Y` (Curved Arrow Buttons) UI+DSP Undo/Redo** now reverts every knob, fader, switch, dropdown, preset, cable, sequence, and host param while ignoring pure tab switches; **`OV-Xa`** gains **6 LFO waveforms** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`) with smooth LFO PWM boundaries and accurate LFO Hz readouts; **`VELOCITY`** modulation is purely note-velocity driven (knobless card).
+- **`Vuno-106` 1:1 Analog Signal Chain, Held-Note Retrigger Fix & Punchy Synth Presets (New in v37):**
+  - Fixed held-note retriggering on parameter release / OS key repeat (`WM_CAPTURECHANGED` / `WM_KEYDOWN`) and added zipper-free 3.5 ms parameter smoothing for seamless DAW automation.
+  - Aligned **`Vuno-106`** 1:1 with the classic hardware signal chain: `DCO (DC-compensated pulse + punchy sub) → IR3109 24 dB OTA VCF (7.2-oct ENV sweep) → BA662 VCA → global post-VCA 4-position HPF (+3.8 dB 125 Hz Bass Boost) → MN3009 BBD Stereo Chorus (2-pole 9.5 kHz reconstruction LPF + complementary stereo phase)` + Triangle LFO.
+  - Added **8 aggressive, punchy synth bass & lead presets** with **`CHARACTER` Macro 1** — including **`Raw 106 Punch Synth Bass`**, **`Acid Sub Growl 106`**, and **`Razor BBD Synth Lead`** (**252 factory presets**).
+- **Full-Engine Undo/Redo, 6-Shape `OV-Xa` LFO & Pure Note-Velocity Modulation (v36):**
+  - **`Ctrl+Z` / `Ctrl+Y` (Curved Arrow Buttons) UI+DSP Undo/Redo** reverts every knob, fader, switch, dropdown, preset, cable, sequence, and host param while ignoring pure tab switches; **`OV-Xa`** has **6 LFO waveforms** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`) with smooth LFO PWM boundaries and accurate LFO Hz readouts; **`VELOCITY`** modulation is purely note-velocity driven (knobless card).
 - **Patch Randomize, `MULTI` Marquee, Rebuilt Cymbals & 8 Hardware-Styled Themes (v35):**
   - **`RND`** patch randomizer (never touches volume, BPM, or revision), and translucent blue **`MULTI` marquee box selection**.
   - Rebuilt **VDS-V Cymbal Engine** (4-stage allpass-dispersed metallic noise wash, dynamic HF damping, natural Ride bow/bell ping, conical Oriental China bark; **`EXT: OFF` remains 100% bit-exact**), deep-tuned **`Vump! 1984 OV Brass`** + **`CHARACTER` Macro 1** across flagship synth patches, and honest descriptive preset names (**244 factory presets**).
@@ -98,7 +102,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v36-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v37-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 
@@ -118,7 +122,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 - **Sequencers (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** drag across steps to paint on/off; hold **`REP`** to repeat live (right-click cycles `1/2/4/8` steps); **`A B C D`** sequence snapshot slots (LMB load/save, RMB save, Shift+RMB clear, wheel sets **`CHN`** chain bars `0–8`); TopBar **`ALL` / `STOP`** launches/stops all DSP-active sequencers in phase.
 - **Drum Choke Groups (`808`, `909`, `LM-V`, `VDS-V`):** right-click any drum voice/pad to assign `Choke: OFF / G1–G4` (4 ms click-free fade-out).
 - **Lemons VDS-V:** `+ PAD` clones or adds from templates (up to 16 pads); **drag-and-drop pads** to reorder while keeping stable ID & 1:1 MIDI note; **right-click on a pad** for MIDI Learn, Choke Group, rename, `DRUM/METAL`, duplicate, and delete; `EXTENDED ▸` closes via **`[X]`** / `Esc`.
-- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**8 built-in color & hardware knob/fader themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and version history (`v36 · CHANGES`).
+- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**8 built-in color & hardware knob/fader themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and version history (`v37 · CHANGES`).
 
 ---
 

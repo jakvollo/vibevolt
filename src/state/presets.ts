@@ -431,6 +431,23 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         { source: 'velocity', target: 'modelv.contourAmt', min: 0.25, max: 0.95, depth: 0.26 },
       ],
     },
+    {
+      name: 'Overdriven CP3 Fang Bass',
+      category: 'Bass',
+      params: {
+        revision: 'rev1_discrete',
+        osc1Range: '16', osc1Wave: 2, osc1On: true, osc1Vol: 0.96,
+        osc2Range: '16', osc2Detune: 0.12, osc2Wave: 2, osc2On: true, osc2Vol: 0.92,
+        osc3Range: '32', osc3Detune: -0.08, osc3Wave: 3, osc3On: true, osc3Vol: 0.88,
+        noiseOn: false, cutoff: 0.22, emphasis: 0.48, contourAmt: 0.82, glide: 0.06, glideOn: false,
+        fltAttack: 0.0, fltDecay: 0.22, fltSustain: 0.16, ampAttack: 0.0, ampDecay: 0.26, ampSustain: 0.72, decaySwitch: false,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'modelv.cutoff', min: 0.12, max: 0.78, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'modelv.emphasis', min: 0.24, max: 0.82, depth: 0.30, bipolar: true },
+      ],
+    },
   ],
 
   // =========================================================================
@@ -902,6 +919,21 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         { source: 'velocity', target: 'mvs20.eg2FilterAmt', min: 0.28, max: 1.0, depth: 0.26 },
       ],
     },
+    {
+      name: 'Screaming K35 Saw Bite',
+      category: 'Bass',
+      params: {
+        revision: 'k35_rev1', vco1Wave: 'saw', vco1Octave: '16', vco2Wave: 'saw', vco2Octave: '16', vco2Pitch: 0.12,
+        vco1Level: 0.96, vco2Level: 0.94, hpfCutoff: 0.20, hpfPeak: 0.64,
+        lpfCutoff: 0.34, lpfPeak: 0.58, eg2FilterAmt: 0.78, modAmt: 1.0,
+        eg2Attack: 0.0, eg2Decay: 0.22, eg2Sustain: 0.24, eg2Release: 0.16,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'mvs20.lpfCutoff', min: 0.16, max: 0.84, depth: 0.38, bipolar: true },
+        { source: 'macro1', target: 'mvs20.hpfPeak', min: 0.30, max: 0.86, depth: 0.30, bipolar: true },
+      ],
+    },
   ],
 
   // =========================================================================
@@ -1128,6 +1160,24 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         { source: 'velocity', target: 'profit5.fltEnvAmt', min: 0.3, max: 1.0, depth: 0.26 },
       ],
     },
+    {
+      name: 'Poly-Mod Grinder Bass',
+      category: 'Bass',
+      params: {
+        revision: 'rev2_ssm', oscAFreq: -12, oscASaw: true, oscAPulse: true, oscAPw: 0.24, oscASync: true,
+        oscBFreq: -5, oscBFine: 0.08, oscBSaw: true, oscBTri: false,
+        polyFltEnvAmt: 0.42, polyOscBAmt: 0.34, polyDestFreqA: true, polyDestFilter: true,
+        cutoff: 0.24, resonance: 0.54, fltEnvAmt: 0.82, kbdTrack: true,
+        unison: true, unisonMode: 'mono', unisonDetune: 0.28,
+        fltAttack: 0.0, fltDecay: 0.22, fltSustain: 0.14, fltRelease: 0.16,
+        ampAttack: 0.0, ampDecay: 0.26, ampSustain: 0.68, ampRelease: 0.16,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'profit5.cutoff', min: 0.12, max: 0.80, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'profit5.polyOscBAmt', min: 0.10, max: 0.68, depth: 0.30, bipolar: true },
+      ],
+    },
   ],
 
   // =========================================================================
@@ -1297,6 +1347,55 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         release: 0.22, chorusMode: 3,
       },
       modRoutes: [{ source: 'velocity', target: 'vuno106.cutoff', min: 0.1, max: 0.82, depth: 0.32 }],
+    },
+    {
+      name: 'Raw 106 Punch Synth Bass',
+      category: 'Bass',
+      params: {
+        revision: 'vuno106', range: '16', sawOn: true, pulseOn: true, subLevel: 0.96, noiseLevel: 0.04,
+        pwmMode: 'man', pwmAmt: 0.32, hpfMode: 0, cutoff: 0.18, resonance: 0.46, envAmt: 0.86,
+        kbdTrack: 0.45, vcaMode: 'env', vcaLevel: 0.96,
+        attack: 0.0, decay: 0.23, sustain: 0.16, release: 0.15,
+        chorusMode: 0, unison: true, unisonMode: 'mono', unisonDetune: 0.22,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.10, max: 0.72, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'vuno106.resonance', min: 0.22, max: 0.80, depth: 0.30, bipolar: true },
+        { source: 'macro1', target: 'vuno106.envAmt', min: 0.50, max: 1.0, depth: 0.25, bipolar: true },
+      ],
+    },
+    {
+      name: 'Acid Sub Growl 106',
+      category: 'Bass',
+      params: {
+        revision: 'vuno106', range: '16', sawOn: true, pulseOn: false, subLevel: 0.92, noiseLevel: 0.03,
+        pwmMode: 'man', pwmAmt: 0.2, hpfMode: 0, cutoff: 0.22, resonance: 0.68, envAmt: 0.90,
+        kbdTrack: 0.5, vcaMode: 'env', vcaLevel: 0.95,
+        attack: 0.0, decay: 0.20, sustain: 0.10, release: 0.14,
+        chorusMode: 0, unison: true, unisonMode: 'mono', unisonDetune: 0.16,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.10, max: 0.76, depth: 0.38, bipolar: true },
+        { source: 'macro1', target: 'vuno106.resonance', min: 0.38, max: 0.90, depth: 0.28, bipolar: true },
+      ],
+    },
+    {
+      name: 'Razor BBD Synth Lead',
+      category: 'Lead',
+      params: {
+        revision: 'vuno106', range: '8', sawOn: true, pulseOn: true, subLevel: 0.68, noiseLevel: 0.06,
+        pwmMode: 'env', pwmAmt: 0.65, hpfMode: 0, cutoff: 0.34, resonance: 0.52, envAmt: 0.74,
+        kbdTrack: 0.75, vcaMode: 'env', vcaLevel: 0.94,
+        attack: 0.0, decay: 0.28, sustain: 0.58, release: 0.22,
+        chorusMode: 1, unison: true, unisonMode: 'mono', unisonDetune: 0.34,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.18, max: 0.88, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'vuno106.pwmAmt', min: 0.25, max: 0.92, depth: 0.32, bipolar: true },
+      ],
     },
   ],
 
@@ -1502,6 +1601,23 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
       modRoutes: [{ source: 'velocity', target: 'ovxa.cutoff', min: 0.1, max: 0.86, depth: 0.4 }],
     },
+    {
+      name: 'CEM3320 Unison Fang Bass',
+      category: 'Bass',
+      params: {
+        revision: 'ovxa_24', osc1Pitch: -12, osc1Saw: true, osc1Pulse: true,
+        osc2Pitch: -12, osc2Saw: true, osc2Pulse: false, osc2Detune: 0.14, pw: 0.26,
+        cutoff: 0.22, resonance: 0.48, fltEnvAmt: 0.84, kbdTrack: true,
+        unison: true, unisonMode: 'mono', unisonDetune: 0.32, panSpread: 0.28,
+        fltAttack: 0.0, fltDecay: 0.22, fltSustain: 0.16, fltRelease: 0.16,
+        ampAttack: 0.0, ampDecay: 0.26, ampSustain: 0.72, ampRelease: 0.18,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'ovxa.cutoff', min: 0.12, max: 0.78, depth: 0.36, bipolar: true },
+        { source: 'macro1', target: 'ovxa.resonance', min: 0.24, max: 0.82, depth: 0.28, bipolar: true },
+      ],
+    },
   ],
 
   // =========================================================================
@@ -1680,6 +1796,20 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
       shlolNotes: [36,36,36,48,36,36,43,36,36,36,46,36,39,43,36,41],
       modRoutes: [{ source: 'velocity', target: 'shlol.cutoff', min: 0.12, max: 0.8, depth: 0.32 }],
+    },
+    {
+      name: 'Sub-Bite Acid Ripper',
+      category: 'Bass',
+      params: {
+        revision: 'stock_gray', range: '16', sawLevel: 0.92, pulseLevel: 0.76, pw: 0.24, subLevel: 1.0, subMode: '1oct',
+        cutoff: 0.24, resonance: 0.64, envAmt: 0.88, kbdTrack: 0.45,
+        attack: 0.0, decay: 0.22, sustain: 0.14, release: 0.14,
+      },
+      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      modRoutes: [
+        { source: 'macro1', target: 'shlol.cutoff', min: 0.12, max: 0.78, depth: 0.38, bipolar: true },
+        { source: 'macro1', target: 'shlol.resonance', min: 0.32, max: 0.86, depth: 0.30, bipolar: true },
+      ],
     },
   ],
 

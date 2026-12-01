@@ -247,7 +247,6 @@ struct VibeVoltEditor::Impl {
         return 0;
       }
 
-      case WM_CAPTURECHANGED:
       case WM_KILLFOCUS: {
         self->app->releaseHeldPreviewKeys();
         if (self->app->consumeDirty()) InvalidateRect(hwnd, nullptr, FALSE);
@@ -273,6 +272,10 @@ struct VibeVoltEditor::Impl {
       }
 
       case WM_KEYDOWN: {
+        const bool isAutoRepeat = (lParam & (1LL << 30)) != 0;
+        if (isAutoRepeat && !self->app->isTextInputActive()) {
+          return 0;
+        }
         if (self->app->onKeyDown(static_cast<int>(wParam), 0, getWinModifiers())) {
           if (self->app->consumeDirty()) InvalidateRect(hwnd, nullptr, FALSE);
           return 0;
