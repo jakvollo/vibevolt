@@ -1185,17 +1185,27 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   // =========================================================================
   vuno106: [
     {
-      name: 'Lush Chorus Pad (I+II)',
+      name: 'Vuno Macro Pad',
       category: 'Pad',
       params: {
-        revision: 'vuno106', range: '8', sawOn: true, pulseOn: true, subLevel: 0.45, pwmMode: 'lfo', pwmAmt: 0.45,
-        hpfMode: 0, cutoff: 0.42, resonance: 0.24, envAmt: 0.45, kbdTrack: 0.65,
-        attack: 0.35, decay: 0.58, sustain: 0.65, release: 0.55, chorusMode: 3,
+        revision: 'vuno106', range: '8', sawOn: true, pulseOn: true, subLevel: 0.42, pwmMode: 'lfo', pwmAmt: 0.55,
+        lfoRate: 0.30, lfoDelay: 0.15, hpfMode: 1, cutoff: 0.44, resonance: 0.26, envAmt: 0.42, kbdTrack: 0.68,
+        attack: 0.40, decay: 0.62, sustain: 0.74, release: 0.62, chorusMode: 3,
       },
-      macros: [{ id: 1, name: 'CHARACTER', value: 0.5, visible: true, enabled: true }],
+      macros: [
+        { id: 1, name: 'TONE & AIR', value: 0.5, visible: true, enabled: true },
+        { id: 2, name: 'MOTION', value: 0.5, visible: true, enabled: true },
+        { id: 3, name: 'SWELL', value: 0.5, visible: true, enabled: true },
+      ],
       modRoutes: [
-        { source: 'macro1', target: 'vuno106.cutoff', min: 0.24, max: 0.82, depth: 0.35, bipolar: true },
-        { source: 'macro1', target: 'vuno106.pwmAmt', min: 0.18, max: 0.85, depth: 0.30, bipolar: true },
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.20, max: 0.88, depth: 0.38, bipolar: true },
+        { source: 'macro1', target: 'vuno106.resonance', min: 0.14, max: 0.52, depth: 0.26, bipolar: true },
+        { source: 'macro1', target: 'vuno106.envAmt', min: 0.18, max: 0.72, depth: 0.28, bipolar: true },
+        { source: 'macro1', target: 'vuno106.subLevel', min: 0.15, max: 0.65, depth: -0.22, bipolar: true },
+        { source: 'macro2', target: 'vuno106.pwmAmt', min: 0.15, max: 0.90, depth: 0.42, bipolar: true },
+        { source: 'macro2', target: 'vuno106.lfoRate', min: 0.14, max: 0.58, depth: 0.32, bipolar: true },
+        { source: 'macro3', target: 'vuno106.attack', min: 0.08, max: 0.68, depth: 0.40, bipolar: true },
+        { source: 'macro3', target: 'vuno106.release', min: 0.26, max: 0.88, depth: 0.38, bipolar: true },
       ],
     },
     {
@@ -1244,15 +1254,6 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
     {
-      name: 'Dreamy Midnight Pad',
-      category: 'Pad',
-      params: {
-        revision: 'vuno106', range: '8', sawOn: true, pulseOn: true, subLevel: 0.35, pwmMode: 'lfo', pwmAmt: 0.72,
-        lfoRate: 0.24, hpfMode: 1, cutoff: 0.34, resonance: 0.28, envAmt: 0.32,
-        attack: 0.52, decay: 0.72, sustain: 0.75, release: 0.72, chorusMode: 3,
-      },
-    },
-    {
       name: 'BBD Chorus Funk Organ',
       category: 'Keys & Bells',
       params: {
@@ -1277,15 +1278,6 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         revision: 'vuno60', range: '4', sawOn: false, pulseOn: true, subLevel: 0.25, pwmMode: 'man', pwmAmt: 0.15,
         hpfMode: 2, cutoff: 0.36, resonance: 0.62, envAmt: 0.74,
         attack: 0.0, decay: 0.26, sustain: 0.08, release: 0.28, chorusMode: 3,
-      },
-    },
-    {
-      name: 'IR3109 Choir Swell',
-      category: 'Pad',
-      params: {
-        revision: 'vuno60', range: '8', sawOn: true, pulseOn: true, subLevel: 0.4, pwmMode: 'lfo', pwmAmt: 0.65,
-        lfoRate: 0.42, lfoDelay: 0.25, hpfMode: 1, cutoff: 0.46, resonance: 0.36, envAmt: 0.42,
-        attack: 0.38, decay: 0.6, sustain: 0.8, release: 0.65, chorusMode: 2,
       },
     },
     {
@@ -1395,6 +1387,28 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       modRoutes: [
         { source: 'macro1', target: 'vuno106.cutoff', min: 0.18, max: 0.88, depth: 0.36, bipolar: true },
         { source: 'macro1', target: 'vuno106.pwmAmt', min: 0.25, max: 0.92, depth: 0.32, bipolar: true },
+      ],
+    },
+    {
+      name: 'Buzzing Saw Harmonics Bass',
+      category: 'Bass',
+      params: {
+        revision: 'vuno106', range: '16', sawOn: true, pulseOn: true, subLevel: 0.32, noiseLevel: 0.08,
+        pwmMode: 'man', pwmAmt: 0.18, hpfMode: 1, cutoff: 0.56, resonance: 0.44, envAmt: 0.62,
+        kbdTrack: 0.72, vcaMode: 'env', vcaLevel: 0.96,
+        attack: 0.0, decay: 0.32, sustain: 0.68, release: 0.14,
+        chorusMode: 0, unison: true, unisonMode: 'mono', unisonDetune: 0.30,
+      },
+      macros: [
+        { id: 1, name: 'BITE & GRIT', value: 0.5, visible: true, enabled: true },
+        { id: 2, name: 'DETUNE BUZZ', value: 0.5, visible: true, enabled: true },
+      ],
+      modRoutes: [
+        { source: 'macro1', target: 'vuno106.cutoff', min: 0.30, max: 0.95, depth: 0.38, bipolar: true },
+        { source: 'macro1', target: 'vuno106.resonance', min: 0.24, max: 0.78, depth: 0.30, bipolar: true },
+        { source: 'macro1', target: 'vuno106.pwmAmt', min: 0.08, max: 0.48, depth: 0.26, bipolar: true },
+        { source: 'macro2', target: 'vuno106.unisonDetune', min: 0.10, max: 0.62, depth: 0.35, bipolar: true },
+        { source: 'macro2', target: 'vuno106.noiseLevel', min: 0.0, max: 0.28, depth: 0.22, bipolar: true },
       ],
     },
   ],

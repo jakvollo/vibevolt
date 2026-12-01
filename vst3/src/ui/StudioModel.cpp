@@ -1371,6 +1371,7 @@ std::string StudioModel::getStr(const std::string& instId, const std::string& ke
 }
 
 void StudioModel::setInstrumentParam(const std::string& instId, const std::string& key, const Dsp::ParamVal& val) {
+  if (!channel(instId).dspEnabled) setChannelDspEnabled(instId, true);
   instParams_[instId][key] = val;
   if (bridge_) {
     json msg = {{"type", "setParam"}, {"id", instId}, {"key", key}, {"value", paramValToJson(val)}};
@@ -1679,6 +1680,8 @@ void StudioModel::setEnvImpact(bool enabled, double tempC, double humidityPct) {
 }
 
 void StudioModel::noteOn(int midi, double velocity, const std::string& targetId) {
+  const std::string& effId = targetId.empty() ? activeInstrumentId() : targetId;
+  if (!channel(effId).dspEnabled) setChannelDspEnabled(effId, true);
   if (!bridge_) return;
   json msg = {{"type", "noteOn"}, {"midi", midi}, {"velocity", std::clamp(velocity, 0.0, 1.0)}};
   if (!targetId.empty()) msg["id"] = targetId;
@@ -1802,6 +1805,7 @@ bool StudioModel::isModSourceEnabled(const std::string& source) const {
 }
 
 void StudioModel::triggerDrumPad(const std::string& instId, const std::string& voice, double vel) {
+  if (!channel(instId).dspEnabled) setChannelDspEnabled(instId, true);
   if (!bridge_) return;
   json msg = {{"type", "drumPad"}, {"id", instId}, {"padId", voice}, {"velocity", std::clamp(vel, 0.0, 1.0)}};
   bridge_->sendDspMessage(msg.dump());

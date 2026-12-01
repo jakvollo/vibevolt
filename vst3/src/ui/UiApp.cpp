@@ -129,11 +129,10 @@ void UiApp::toLogical(double physX, double physY, double& outX, double& outY) co
 
 double UiApp::currentDockHeight() const noexcept {
   switch (kbdMode_) {
-    case KeyboardMode::Full: return 58.0;
-    case KeyboardMode::Mini: return 38.0;
-    case KeyboardMode::Hidden: return 28.0;
+    case KeyboardMode::Full: return 96.0;
+    case KeyboardMode::Hidden: return 26.0;
   }
-  return 58.0;
+  return 96.0;
 }
 
 void UiApp::setTab(WorkspaceTab tab) {
@@ -1617,9 +1616,15 @@ void UiApp::render(BLImage& target) {
   const std::string& instId = model_.activeInstrumentId();
   const ResolvedTheme rt = themes_.resolve(instId);
 
-  // Base background
-  ctx.set_fill_style(col(rt.colors.bg));
-  ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+  // Base background with subtle top-down studio gradient + cached micro-grain
+  {
+    BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
+    bgGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.bg, 1.08f)));
+    bgGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.bg, 0.90f)));
+    ctx.set_fill_style(bgGrad);
+    ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+    drawMicroGrain(ctx, {0.0, 0.0, kDesignW, kDesignH}, 0.024f);
+  }
 
   // Optional custom background image from User Theme Pack
   if (rt.bgImage && !rt.bgImage->is_empty()) {
@@ -1629,11 +1634,11 @@ void UiApp::render(BLImage& target) {
     ctx.restore();
   }
 
-  // Vertical layout (adapts cleanly to FULL=58px / MINI=38px / HIDE=28px keyboard dock, ZERO scrollbars!):
+  // Vertical layout (FULL=96px 3D keybed / HIDE=26px slim bar on 1200x718 chassis):
   //   0..36             (36px)  TopBar with live Active Instruments (Mute + DSP Power-Off)
   //  36..68             (32px)  Compact Strip (Revision | Preset | Master % [⏻] [🔊] [■])
-  //  68..(680-dockH)            Main Stage (reclaims height in MINI/HIDE modes!)
-  // (680-dockH)..680            Bottom Dock (Wheels | OCT | PANIC | MULTI | Keys | MACROS | FULL/MINI/HIDE)
+  //  68..(718-dockH)            Main Stage (622px bottom in FULL, reclaims +70px in HIDE!)
+  // (718-dockH)..718            Bottom Dock (Wheels | OCT | PANIC | MULTI | 3D Keybed | MACROS | FULL/HIDE)
   const double dockH = currentDockHeight();
   const double stageBottom = kDesignH - dockH;
   const RectF topBarRect{0.0, 0.0, kDesignW, 36.0};
@@ -1661,7 +1666,7 @@ void UiApp::render(BLImage& target) {
 
   renderKeyboardDock(ctx, rt, kbdRect);
 
-  // Safe MULTI floating action strip + E5 translucent blue rectangular marquee box
+  // MULTI floating action strip + E5 translucent blue rectangular marquee box
   if (marqueeActive_) {
     const double mx0 = std::min(marqueeStartX_, marqueeCurX_);
     const double my0 = std::min(marqueeStartY_, marqueeCurY_);
@@ -1707,11 +1712,12 @@ void UiApp::render(BLImage& target) {
 // ============================================================================
 
 void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
-  ctx.set_fill_style(col(rt.colors.header));
+  BLGradient tbGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+  tbGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.header, 1.15f)));
+  tbGrad.add_stop(1.0, col(rt.colors.header));
+  ctx.set_fill_style(tbGrad);
   ctx.fill_rect(r.x, r.y, r.w, r.h);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 150)));
-  ctx.set_stroke_width(1.0);
-  ctx.stroke_line(r.x, r.bottom() - 0.5, r.right(), r.bottom() - 0.5);
+  drawMilledGroove(ctx, r.x, r.bottom() - 1.5, r.right());
 
   double x = 10.0;
 
@@ -1872,7 +1878,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   const double midStart = x + 6.0;
   double midEnd = rx - 4.0;
 
-  // Count how many instruments are completely powered off in DSP so user always sees power status
+  // Count unloaded (IDLE) DSP modules calmly without red Power alarm
   int dspOffCount = 0;
   for (const auto& ch : model_.channels()) {
     if (!ch.id.empty() && !ch.dspEnabled) ++dspOffCount;
@@ -1880,16 +1886,16 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   if (dspOffCount > 0 && midEnd - midStart >= 82.0) {
     const RectF offBadge{midEnd - 76.0, 7.0, 76.0, 22.0};
     const bool hov = (hoveredId_ == "top.dspoff");
-    ctx.set_fill_style(col(hov ? 0xFF3F1D24u : 0xFF28141Au));
-    ctx.fill_round_rect(offBadge.x, offBadge.y, offBadge.w, offBadge.h, 4.0);
-    ctx.set_stroke_style(col(0xAAEF4444u));
+    ctx.set_fill_style(col(hov ? 0xFF1F2430u : 0xFF141820u));
+    ctx.fill_round_rect(offBadge.x, offBadge.y, offBadge.w, offBadge.h, 3.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 165)));
     ctx.set_stroke_width(0.9);
-    ctx.stroke_round_rect(offBadge.x + 0.5, offBadge.y + 0.5, offBadge.w - 1.0, offBadge.h - 1.0, 4.0);
-    drawIcon(ctx, IconKind::Power, offBadge.x + 12.0, offBadge.cy(), 10.0, 0xFFF87171u);
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), std::to_string(dspOffCount) + std::string(tr(" OFF", " WYŁ")),
-             offBadge.x + 22.0, offBadge.cy(), offBadge.w - 26.0, 0xFFFCA5A5u, TextAlign::Left);
-    registerCustomHit(offBadge, "top.dspoff", std::string(tr("Powered-off DSP modules (", "Wyłączone moduły DSP (")) + std::to_string(dspOffCount) + ")",
-                      tr("Click to open MIXER 14 and manage module DSP power (0% CPU / RAM)", "Kliknij aby przejść do MIXER 14 i zarządzać zasilaniem modułów (0% CPU / RAM)"),
+    ctx.stroke_round_rect(offBadge.x + 0.5, offBadge.y + 0.5, offBadge.w - 1.0, offBadge.h - 1.0, 3.5);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), std::to_string(dspOffCount) + " IDLE",
+             offBadge.cx(), offBadge.cy(), offBadge.w - 8.0, rt.colors.dim, TextAlign::Center);
+    registerCustomHit(offBadge, "top.dspoff", std::string(tr("Unloaded DSP modules (", "Wyładowane moduły DSP (")) + std::to_string(dspOffCount) + ")",
+                      tr("Modules in 0% CPU IDLE state (auto-wake on note, pad, sequencer or edit)",
+                         "Moduły w stanie IDLE 0% CPU (budzą się automatycznie przy nucie, padzie, sekwencerze lub edycji)"),
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) setTab(WorkspaceTab::Mixer);
                       });
@@ -2008,14 +2014,16 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawIcon(ctx, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff, mr.cx(), mr.cy(), 9.5,
              !ch.dspEnabled ? 0xFF334155u : (ch.outputEnabled ? 0xFF22C55Eu : 0xFF64748Bu));
 
-    // F7: Unified [X] Deactivate when active, Power-On icon when OFF
+    // [X] Unload from DSP (only shown when active in DSP; auto-wakes on note/edit)
     const RectF pr{rr.right() - 20.0, rr.cy() - 9.0, 17.0, 18.0};
-    drawIcon(ctx, ch.dspEnabled ? IconKind::Close : IconKind::Power, pr.cx(), pr.cy(), 9.5,
-             ch.dspEnabled ? 0xFF94A3B8u : 0xFFEF4444u);
+    if (ch.dspEnabled) {
+      drawIcon(ctx, IconKind::Close, pr.cx(), pr.cy(), 9.0,
+               hoveredId_ == ("side.pwr." + im.id) ? 0xFFF87171u : 0xFF8B93A1u);
+    }
 
     registerCustomHit(RectF{rr.x, rr.y, rr.w - 42.0, rr.h}, "side." + im.id,
                       im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
-                      ch.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
+                      ch.dspEnabled ? im.circuitTag : tr("IDLE in DSP (0% CPU · auto-wakes on note/edit)", "IDLE w DSP (0% CPU · obudzi się przy nucie/edycji)"),
                       [this, id = im.id](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                       });
@@ -2024,11 +2032,14 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
                       [this, id = im.id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelOutput(id, !en);
                       });
-    registerCustomHit(pr, "side.pwr." + im.id, im.fullBrandModel() + (ch.dspEnabled ? tr(" — Deactivate [X]", " — Wyłącz [X]") : tr(" — Power ON", " — Włącz DSP")),
-                      tr("Click to deactivate/reactivate module DSP (0% CPU/RAM)", "Kliknij aby wyłączyć/włączyć moduł z obwodu DSP (0% CPU/RAM)"),
-                      [this, id = im.id, en = ch.dspEnabled](double, double, int btn, Modifiers) {
-                        if (btn == 0) model_.setChannelDspEnabled(id, !en);
-                      });
+    if (ch.dspEnabled) {
+      registerCustomHit(pr, "side.pwr." + im.id, im.fullBrandModel() + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
+                        tr("Unloads module from DSP (0% CPU/RAM) until triggered by note, pad, sequencer or edit",
+                           "Usuwa moduł z DSP (0% CPU/RAM) dopóki nie zostanie aktywowany nutą, padem, sekwencerem lub edycją"),
+                        [this, id = im.id](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.setChannelDspEnabled(id, false);
+                        });
+    }
   }
 }
 
@@ -2148,16 +2159,24 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                     [this](double, double, int btn, Modifiers) { if (btn == 0) redo(); });
   x += 34.0;
 
-  // Clear DSP-OFF banner pill when current module is powered off (1 click restores it!)
+  // Calm IDLE pill when current module is unloaded from DSP (auto-wakes on note/edit)
   if (!ch.dspEnabled) {
-    const RectF offR{x, cy - 10.0, 168.0, 20.0};
-    drawAndRegisterActionButton(ctx, rt, offR, "strip.dsp.resume", tr("DSP OFF · POWER ON", "DSP WYŁĄCZONY · WŁĄCZ"), true, 0xFFEF4444u,
-                                tr("Module powered off (0% CPU / 0 B buffers)", "Moduł odłączony od DSP (0% CPU / 0 B buforów)"),
-                                tr("Click to power module back on in DSP", "Kliknij aby ponownie uruchomić syntezator w obwodzie"),
-                                [this, instId]() { model_.setChannelDspEnabled(instId, true); }, 8.0f, true);
+    const RectF idleR{x, cy - 10.0, 124.0, 20.0};
+    ctx.set_fill_style(col(0xFF13161Eu));
+    ctx.fill_round_rect(idleR.x, idleR.y, idleR.w, idleR.h, 3.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 145)));
+    ctx.set_stroke_width(0.85);
+    ctx.stroke_round_rect(idleR.x + 0.5, idleR.y + 0.5, idleR.w - 1.0, idleR.h - 1.0, 3.0);
+    drawText(ctx, themes_.makeMonoFont(7.8f, true), "DSP IDLE · 0% CPU", idleR.cx(), idleR.cy(), idleR.w - 8.0,
+             rt.colors.dim, TextAlign::Center);
+    registerCustomHit(idleR, "strip.dsp.idle",
+                      tr("DSP IDLE (0% CPU / RAM)", "DSP IDLE (0% CPU / RAM)"),
+                      tr("Unloaded from DSP · Plays and wakes automatically on note, pad, sequencer or parameter edit",
+                         "Wyładowany z DSP · Budzi się automatycznie przy nucie, padzie, sekwencerze lub edycji parametru"),
+                      [](double, double, int, Modifiers) {});
   }
 
-  // 3. RIGHT SIDE: Compact Master Slider + % ONLY + [X]/[⏻] Deactivate + [🔊] Mute + [■] STOP
+  // 3. RIGHT SIDE: Compact Master Slider + % ONLY + [X] Unload DSP + [🔊] Mute + [■] STOP
   double rx = r.right() - 10.0;
 
   // Icon-only [■] STOP
@@ -2183,15 +2202,18 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                     });
   rx -= 30.0;
 
-  // F7: Clean [X] Deactivate when active, Power-On when OFF
+  // Clean [X] Unload from DSP (only active when loaded; no red Power toggle!)
   const RectF pwrR{rx - 26.0, cy - 11.0, 26.0, 22.0};
-  drawIconButton(ctx, rt, pwrR, ch.dspEnabled ? IconKind::Close : IconKind::Power, !ch.dspEnabled, hoveredId_ == "strip.pwr",
-                 0xFF7F1D1Du, ch.dspEnabled ? 0xFF94A3B8u : 0xFFFCA5A5u);
-  registerCustomHit(pwrR, "strip.pwr", ch.dspEnabled ? tr("Deactivate DSP module [X]", "Wyłącz moduł DSP [X]") : tr("Power ON DSP module (currently 0% CPU)", "Włącz moduł DSP (obecnie 0% CPU)"),
-                    tr("Powers off module DSP and releases audio buffers", "Wyłącza moduł z obwodu DSP i zwalnia pamięć buforów"),
-                    [this, instId, en = ch.dspEnabled](double, double, int btn, Modifiers) {
-                      if (btn == 0) model_.setChannelDspEnabled(instId, !en);
-                    });
+  drawIconButton(ctx, rt, pwrR, IconKind::Close, false, ch.dspEnabled && hoveredId_ == "strip.pwr",
+                 0xFF7F1D1Du, ch.dspEnabled ? (hoveredId_ == "strip.pwr" ? 0xFFF87171u : 0xFF94A3B8u) : 0xFF334155u);
+  if (ch.dspEnabled) {
+    registerCustomHit(pwrR, "strip.pwr", tr("Unload from DSP [X]", "Usuń z DSP [X]"),
+                      tr("Removes module from DSP and frees buffers (auto-wakes on note, pad, sequencer or edit)",
+                         "Usuwa moduł z DSP i zwalnia pamięć (budzi się automatycznie przy nucie, padzie, sekwencerze lub edycji)"),
+                      [this, instId](double, double, int btn, Modifiers) {
+                        if (btn == 0) model_.setChannelDspEnabled(instId, false);
+                      });
+  }
   rx -= 34.0;
 
   // Percentage readout ONLY ("100%") + compact horizontal Matte Block slider (direct 1:1 tracking!)
@@ -2287,63 +2309,17 @@ void UiApp::renderMainStage(BLContext& ctx, const ResolvedTheme& rt, const RectF
 }
 
 // ============================================================================
-// Bottom Performance & Keyboard Dock (FULL 58px | MINI 38px | HIDE 28px + Bottom MACROS!)
+// Bottom Performance & 3D Analog Chassis Keybed Dock (FULL 96px | HIDE 26px + MACROS!)
 // ============================================================================
 
 void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
-  ctx.set_fill_style(col(rt.colors.header));
+  // Recessed chassis base + milled top groove
+  BLGradient dkGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+  dkGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.header, 0.92f)));
+  dkGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.header, 0.72f)));
+  ctx.set_fill_style(dkGrad);
   ctx.fill_rect(r.x, r.y, r.w, r.h);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 165)));
-  ctx.set_stroke_width(1.0);
-  ctx.stroke_line(r.x, r.y + 0.5, r.right(), r.y + 0.5);
-
-  // RIGHT CLUSTER (always visible): [MACROS (N)] + [FULL | MINI | HIDE]
-  double rx = r.right() - 8.0;
-  const double btnH = (kbdMode_ == KeyboardMode::Hidden) ? 20.0 : 22.0;
-  const double btnY = r.cy() - btnH * 0.5;
-
-  // 3-state Keyboard Mode Switcher: FULL | MINI | HIDE
-  struct KbdModeBtn { KeyboardMode m; const char* lbl; const char* tip; };
-  const KbdModeBtn kModes[3] = {
-      {KeyboardMode::Hidden, "HIDE", tr("Hide keyboard (QWERTY [Z-M]/[Q-P] and MIDI still active!)", "Schowaj klawiaturę (QWERTY [Z-M]/[Q-P] i MIDI nadal działają!)")},
-      {KeyboardMode::Mini, "MINI", "Kompaktowy pasek klawiszy (zwalnia +20px dla panelu syntezatora)"},
-      {KeyboardMode::Full, "FULL", tr("Full 2.5-octave on-screen keyboard with glissando", "Pełna klawiatura ekranowa 2.5 oktawy z glissando")},
-  };
-  for (int i = 0; i < 3; ++i) {
-    const RectF mr{rx - 34.0, btnY, 34.0, btnH};
-    drawAndRegisterActionButton(ctx, rt, mr, std::string("kbd.mode.") + kModes[i].lbl, kModes[i].lbl,
-                                kbdMode_ == kModes[i].m, rt.colors.accent,
-                                std::string(tr("Keyboard: ", "Klawiatura: ")) + kModes[i].lbl, kModes[i].tip,
-                                [this, m = kModes[i].m]() { setKeyboardMode(m); }, 7.8f, true);
-    rx -= 36.0;
-  }
-  rx -= 6.0;
-
-  // Prominent MACROS toggle button positioned directly beneath where the MACROS drawer slides up!
-  {
-    const int rCnt = static_cast<int>(model_.modRoutes().size());
-    const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
-    const double mw = rCnt > 0 ? 94.0 : 78.0;
-    const RectF mr{rx - mw, btnY, mw, btnH};
-    const bool hov = (hoveredId_ == "dock.macros");
-    const uint32_t bg = macroDrawerOpen_ ? 0xFFF59E0Bu : (hov ? 0xFF232A3Au : 0xFF171D29u);
-    const uint32_t bd = macroDrawerOpen_ ? 0xFFFBBF24u : (rCnt > 0 ? 0xFF38BDF8u : 0x99F59E0Bu);
-    ctx.set_fill_style(col(bg));
-    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 4.0);
-    ctx.set_stroke_style(col(bd));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 4.0);
-    drawIcon(ctx, IconKind::Macro, mr.x + 11.0, mr.cy(), 10.0,
-             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF38BDF8u : 0xFFFBBF24u));
-    drawText(ctx, themes_.makeSansFont(9.0f, true), mLbl, mr.x + 21.0, mr.cy(), mr.w - 25.0,
-             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF7DD3FCu : 0xFFFDE68Au), TextAlign::Left);
-    registerCustomHit(mr, "dock.macros", "Panel Makr & Modulacji (MACROS)",
-                      tr("Open compact MOD WHEEL, VELOCITY & MACRO 1–8 drawer above this bar", "Wysuń kompaktowy panel MOD WHEEL, VELOCITY i MACRO 1–8 bezpośrednio nad tym paskiem"),
-                      [this](double, double, int btn, Modifiers) {
-                        if (btn == 0) setMacroDrawerOpen(!macroDrawerOpen_);
-                      });
-    rx -= (mw + 8.0);
-  }
+  drawMilledGroove(ctx, r.x, r.y, r.right());
 
   auto shiftOct = [this](int delta) {
     // Release ONLY manually held preview keys — never call global allNotesOff (keeps SH LOL running!)
@@ -2357,28 +2333,76 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     dirty_ = true;
   };
 
-  double x = 10.0;
+  // RIGHT CLUSTER: [MACROS (N)] + [FULL | HIDE]
+  double rx = r.right() - 8.0;
+  const bool isHidden = (kbdMode_ == KeyboardMode::Hidden);
 
-  if (kbdMode_ == KeyboardMode::Hidden) {
-    // Slim 28px single-row toolbar
+  if (isHidden) {
+    const double btnH = 19.0;
+    const double btnY = r.cy() - btnH * 0.5;
+
+    // 2-state Keyboard Mode Switcher: FULL | HIDE
+    struct KbdModeBtn { KeyboardMode m; const char* lbl; const char* tip; };
+    const KbdModeBtn kModes[2] = {
+        {KeyboardMode::Hidden, "HIDE", tr("Hide keyboard (QWERTY [Z-M]/[Q-P] and MIDI still active!)", "Schowaj klawiaturę (QWERTY [Z-M]/[Q-P] i MIDI nadal działają!)")},
+        {KeyboardMode::Full, "FULL", tr("Show full 3D on-screen keyboard with glissando", "Pokaż pełną klawiaturę ekranową 3D z glissando")},
+    };
+    for (int i = 0; i < 2; ++i) {
+      const RectF mr{rx - 38.0, btnY, 38.0, btnH};
+      drawAndRegisterActionButton(ctx, rt, mr, std::string("kbd.mode.") + kModes[i].lbl, kModes[i].lbl,
+                                  kbdMode_ == kModes[i].m, rt.colors.accent,
+                                  std::string(tr("Keyboard: ", "Klawiatura: ")) + kModes[i].lbl, kModes[i].tip,
+                                  [this, m = kModes[i].m]() { setKeyboardMode(m); }, 7.8f, true);
+      rx -= 40.0;
+    }
+    rx -= 6.0;
+
+    // MACROS button
+    {
+      const int rCnt = static_cast<int>(model_.modRoutes().size());
+      const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
+      const double mw = rCnt > 0 ? 94.0 : 78.0;
+      const RectF mr{rx - mw, btnY, mw, btnH};
+      const bool hov = (hoveredId_ == "dock.macros");
+      const uint32_t bg = macroDrawerOpen_ ? 0xFFF59E0Bu : (hov ? 0xFF232A3Au : 0xFF171D29u);
+      const uint32_t bd = macroDrawerOpen_ ? 0xFFFBBF24u : (rCnt > 0 ? 0xFF38BDF8u : 0x99F59E0Bu);
+      ctx.set_fill_style(col(bg));
+      ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 3.0);
+      ctx.set_stroke_style(col(bd));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 3.0);
+      drawIcon(ctx, IconKind::Macro, mr.x + 11.0, mr.cy(), 10.0,
+               macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF38BDF8u : 0xFFFBBF24u));
+      drawText(ctx, themes_.makeSansFont(8.8f, true), mLbl, mr.x + 21.0, mr.cy(), mr.w - 25.0,
+               macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF7DD3FCu : 0xFFFDE68Au), TextAlign::Left);
+      registerCustomHit(mr, "dock.macros", "Panel Makr & Modulacji (MACROS)",
+                        tr("Open compact MOD WHEEL, VELOCITY & MACRO 1–8 drawer above this bar", "Wysuń kompaktowy panel MOD WHEEL, VELOCITY i MACRO 1–8 bezpośrednio nad tym paskiem"),
+                        [this](double, double, int btn, Modifiers) {
+                          if (btn == 0) setMacroDrawerOpen(!macroDrawerOpen_);
+                        });
+      rx -= (mw + 8.0);
+    }
+
+    // Slim 26px single-row toolbar on left
+    double x = 10.0;
     const RectF octBox{x, btnY, 92.0, btnH};
-    ctx.set_fill_style(col(0xFF131722u));
-    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.5);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
-    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.5);
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "OCT " + std::to_string(kbdOctave_), octBox.x + 24.0, octBox.cy(), 44.0,
+    ctx.set_fill_style(col(0xFF0B0E14u));
+    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 155)));
+    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.0);
+    drawText(ctx, themes_.makeMonoFont(8.0f, true), "OCT " + std::to_string(kbdOctave_), octBox.x + 24.0, octBox.cy(), 44.0,
              rt.colors.dim, TextAlign::Center);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 48.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.dn", "-",
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 48.0, octBox.y + 1.5, 20.0, btnH - 3.0}, "kbd.oct.dn", "-",
                                 false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), "Nie zatrzymuje SH LOL",
-                                [shiftOct]() { shiftOct(-1); }, 9.2f, true);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 70.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.up", "+",
+                                [shiftOct]() { shiftOct(-1); }, 9.0f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 70.0, octBox.y + 1.5, 20.0, btnH - 3.0}, "kbd.oct.up", "+",
                                 false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), "Nie zatrzymuje SH LOL",
-                                [shiftOct]() { shiftOct(+1); }, 9.2f, true);
+                                [shiftOct]() { shiftOct(+1); }, 9.0f, true);
     x += 98.0;
 
     drawAndRegisterActionButton(ctx, rt, {x, btnY, 52.0, btnH}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
                                 "All Notes Off (PANIC)", "Natychmiast zatrzymaj wszystkie zawieszone nuty",
-                                [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 8.2f, true);
+                                [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 8.0f, true);
     x += 56.0;
 
     const int mCnt = static_cast<int>(multiSelected_.size());
@@ -2390,46 +2414,118 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
                                   multiMode_ = !multiMode_;
                                   if (!multiMode_) multiSelected_.clear();
                                   dirty_ = true;
-                                }, 8.2f, true);
+                                }, 8.0f, true);
     x += 68.0;
 
-    drawIcon(ctx, IconKind::Keyboard, x + 8.0, r.cy(), 12.0, rt.colors.dim);
-    drawText(ctx, themes_.makeMonoFont(8.4f, false),
+    drawIcon(ctx, IconKind::Keyboard, x + 8.0, r.cy(), 11.5, rt.colors.dim);
+    drawText(ctx, themes_.makeMonoFont(8.2f, false),
              tr("PC keyboard [Z–M] / [Q–P] + MIDI active", "Klawiatura PC [Z–M] / [Q–P] + MIDI aktywne"), x + 22.0, r.cy(), std::max(40.0, rx - x - 26.0),
              rt.colors.dim, TextAlign::Left);
     return;
   }
 
-  // Pitch Bend & Mod Wheel mini vertical sliders (Full & Mini)
-  const double wheelW = (kbdMode_ == KeyboardMode::Full) ? 25.0 : 21.0;
+  // ===========================================================================
+  // FULL 96px 3D ANALOG CHASSIS KEYBED
+  // ===========================================================================
+  // Right stacked control bay (102px wide): [MACROS (N)] on top, [FULL | HIDE] below
+  const double rightBayW = 102.0;
+  const double rightBayX = r.right() - rightBayW - 8.0;
+  rx = rightBayX - 8.0;
+  {
+    const int rCnt = static_cast<int>(model_.modRoutes().size());
+    const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
+    const RectF mr{rightBayX, r.y + 14.0, rightBayW, 30.0};
+    const bool hov = (hoveredId_ == "dock.macros");
+    BLGradient mg(BLLinearGradientValues(mr.x, mr.y, mr.x, mr.bottom()));
+    if (macroDrawerOpen_) {
+      mg.add_stop(0.0, col(0xFFFBBF24u));
+      mg.add_stop(1.0, col(0xFFD97706u));
+    } else {
+      mg.add_stop(0.0, col(hov ? 0xFF283040u : 0xFF1D222Eu));
+      mg.add_stop(1.0, col(hov ? 0xFF1C222Eu : 0xFF131720u));
+    }
+    ctx.set_fill_style(mg);
+    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 3.5);
+    ctx.set_stroke_style(col(macroDrawerOpen_ ? 0xFFFDE68Au : (rCnt > 0 ? 0xFF38BDF8u : 0x99F59E0Bu)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 3.5);
+    drawIcon(ctx, IconKind::Macro, mr.x + 13.0, mr.cy(), 11.0,
+             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF38BDF8u : 0xFFFBBF24u));
+    drawText(ctx, themes_.makeSansFont(9.2f, true), mLbl, mr.x + 24.0, mr.cy(), mr.w - 28.0,
+             macroDrawerOpen_ ? 0xFF090C11u : (rCnt > 0 ? 0xFF7DD3FCu : 0xFFFDE68Au), TextAlign::Left);
+    registerCustomHit(mr, "dock.macros", "Panel Makr & Modulacji (MACROS)",
+                      tr("Open compact MOD WHEEL, VELOCITY & MACRO 1–8 drawer above this bar", "Wysuń kompaktowy panel MOD WHEEL, VELOCITY i MACRO 1–8 bezpośrednio nad tym paskiem"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) setMacroDrawerOpen(!macroDrawerOpen_);
+                      });
+
+    // [FULL | HIDE] 2-state toggle directly below MACROS
+    const double segW = (rightBayW - 4.0) * 0.5;
+    drawAndRegisterActionButton(ctx, rt, {rightBayX, r.y + 52.0, segW, 28.0}, "kbd.mode.FULL", "FULL",
+                                true, rt.colors.accent,
+                                tr("Keyboard: FULL", "Klawiatura: FULL"),
+                                tr("Full 3D on-screen keyboard with glissando", "Pełna klawiatura ekranowa 3D z glissando"),
+                                [this]() { setKeyboardMode(KeyboardMode::Full); }, 8.4f, true);
+    drawAndRegisterActionButton(ctx, rt, {rightBayX + segW + 4.0, r.y + 52.0, segW, 28.0}, "kbd.mode.HIDE", "HIDE",
+                                false, rt.colors.accent,
+                                tr("Keyboard: HIDE", "Klawiatura: HIDE"),
+                                tr("Hide keyboard (QWERTY [Z-M]/[Q-P] and MIDI still active!)", "Schowaj klawiaturę (QWERTY [Z-M]/[Q-P] i MIDI nadal działają!)"),
+                                [this]() { setKeyboardMode(KeyboardMode::Hidden); }, 8.4f, true);
+  }
+
+  // Left Performance Bay: 2.5D Pitch Bend & Mod Wheels + OCT / PANIC / MULTI
+  double x = 10.0;
+  const double wheelW = 28.0;
   auto drawWheel = [&](const char* lbl, const char* id, double val01, bool springCenter,
                        std::function<void(double)> onVal, std::function<void()> onRel, const char* tip) {
-    const RectF wr{x, r.y + 4.0, wheelW, r.h - 8.0};
-    const double slotH = wr.h - 10.0;
-    ctx.set_fill_style(col(0xFF0A0D13u));
+    const RectF wr{x, r.y + 8.0, wheelW, r.h - 14.0};
+    const double slotH = wr.h - 12.0;
+    // Recessed wheel well
+    ctx.set_fill_style(col(0xFF040508u));
     ctx.fill_round_rect(wr.x, wr.y, wr.w, slotH, 3.0);
-    ctx.set_stroke_style(col(hoveredId_ == id ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 160)));
+    ctx.set_stroke_style(col(hoveredId_ == id ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 145)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_round_rect(wr.x + 0.5, wr.y + 0.5, wr.w - 1.0, slotH - 1.0, 3.0);
 
-    const double travel = std::max(6.0, slotH - 8.0);
-    const double ty = wr.y + 4.0 + (1.0 - std::clamp(val01, 0.0, 1.0)) * travel;
+    // 3D cylindrical wheel drum inside well
+    const RectF drum{wr.x + 3.0, wr.y + 3.0, wr.w - 6.0, slotH - 6.0};
+    BLGradient dg(BLLinearGradientValues(drum.x, drum.y, drum.x, drum.bottom()));
+    dg.add_stop(0.0, col(0xFF0A0C10u));
+    dg.add_stop(0.35, col(0xFF262B35u));
+    dg.add_stop(0.55, col(0xFF1D2129u));
+    dg.add_stop(1.0, col(0xFF080A0Eu));
+    ctx.set_fill_style(dg);
+    ctx.fill_round_rect(drum.x, drum.y, drum.w, drum.h, 2.0);
+
+    // Subtle horizontal grip ridges
+    ctx.set_stroke_style(col(0x18FFFFFFu));
+    ctx.set_stroke_width(0.75);
+    for (double ry = drum.y + 6.0; ry < drum.bottom() - 4.0; ry += 5.0) {
+      ctx.stroke_line(drum.x + 2.0, ry, drum.right() - 2.0, ry);
+    }
+
+    // Precision thumb notch
+    const double travel = std::max(8.0, drum.h - 8.0);
+    const double ty = drum.y + 4.0 + (1.0 - std::clamp(val01, 0.0, 1.0)) * travel;
+    ctx.set_fill_style(col(0xAA000000u));
+    ctx.fill_round_rect(drum.x + 1.0, ty - 2.0, drum.w - 2.0, 5.5, 1.5);
     ctx.set_fill_style(col(rt.colors.accent));
-    ctx.fill_round_rect(wr.x + 3.0, ty - 2.0, wr.w - 6.0, 4.0, 1.5);
-    drawText(ctx, themes_.makeMonoFont(7.2f, true), lbl, wr.cx(), wr.bottom() - 4.0, wr.w, rt.colors.dim, TextAlign::Center);
+    ctx.fill_round_rect(drum.x + 1.5, ty - 2.0, drum.w - 3.0, 4.0, 1.5);
+
+    drawText(ctx, themes_.makeMonoFont(7.4f, true), lbl, wr.cx(), wr.bottom() - 4.5, wr.w, rt.colors.dim, TextAlign::Center);
 
     registerCustomHit(wr, id, lbl, tip,
-                      [wr, travel, onVal](double, double ly, int btn, Modifiers) {
+                      [drum, travel, onVal](double, double ly, int btn, Modifiers) {
                         if (btn != 0) return;
-                        double v = 1.0 - std::clamp((ly - (wr.y + 4.0)) / travel, 0.0, 1.0);
+                        double v = 1.0 - std::clamp((ly - (drum.y + 4.0)) / travel, 0.0, 1.0);
                         onVal(v);
                       },
-                      [wr, travel, onVal](double, double ly) {
-                        double v = 1.0 - std::clamp((ly - (wr.y + 4.0)) / travel, 0.0, 1.0);
+                      [drum, travel, onVal](double, double ly) {
+                        double v = 1.0 - std::clamp((ly - (drum.y + 4.0)) / travel, 0.0, 1.0);
                         onVal(v);
                       },
                       springCenter ? std::move(onRel) : nullptr);
-    x += wheelW + 4.0;
+    x += wheelW + 5.0;
   };
 
   drawWheel("PB", "kbd.pb", pitchWheelVal_ * 0.5 + 0.5, true,
@@ -2440,30 +2536,32 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
             [this](double v) { model_.setModWheel(v); }, nullptr,
             tr("Modulation Wheel (CC#1 · source in MACROS panel)", "Modulation Wheel (CC#1 · źródło w panelu MACROS)"));
 
-  x += 3.0;
+  x += 4.0;
 
-  if (kbdMode_ == KeyboardMode::Full) {
-    // Stacked OCT + PANIC/MULTI for 58px Full dock
-    const RectF octBox{x, r.y + 9.0, 70.0, 40.0};
-    ctx.set_fill_style(col(0xFF131722u));
-    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 4.0);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
-    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 4.0);
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "OCT " + std::to_string(kbdOctave_), octBox.cx(), octBox.y + 9.5, 66.0,
+  // Stacked OCT + PANIC / MULTI neatly centered in 96px dock
+  {
+    const RectF octBox{x, r.y + 12.0, 74.0, 72.0};
+    ctx.set_fill_style(col(0xFF0A0D13u));
+    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 150)));
+    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.5);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), "OCT " + std::to_string(kbdOctave_), octBox.cx(), octBox.y + 11.0, 68.0,
              rt.colors.dim, TextAlign::Center);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 4.0, octBox.y + 18.0, 29.0, 18.0}, "kbd.oct.dn", "-",
-                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
-                                [shiftOct]() { shiftOct(-1); }, 10.0f, true);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 37.0, octBox.y + 18.0, 29.0, 18.0}, "kbd.oct.up", "+",
-                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
-                                [shiftOct]() { shiftOct(+1); }, 10.0f, true);
-    x += 75.0;
-
-    drawAndRegisterActionButton(ctx, rt, {x, r.y + 9.0, 54.0, 18.0}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 5.0, octBox.y + 21.0, 30.0, 21.0}, "kbd.oct.dn", "-",
+                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"),
+                                tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
+                                [shiftOct]() { shiftOct(-1); }, 10.5f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 39.0, octBox.y + 21.0, 30.0, 21.0}, "kbd.oct.up", "+",
+                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"),
+                                tr("PC keyboard [Z–M] / [Q–P] · does not stop sequencer", "Klawiatura PC [Z–M] / [Q–P] · nie zatrzymuje sekwencera"),
+                                [shiftOct]() { shiftOct(+1); }, 10.5f, true);
+    drawAndRegisterActionButton(ctx, rt, {octBox.x + 5.0, octBox.y + 46.0, 64.0, 21.0}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
                                 "All Notes Off (PANIC)", "Natychmiast zatrzymaj wszystkie zawieszone nuty",
                                 [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 8.2f, true);
+    x += 79.0;
+
     const int mCnt = static_cast<int>(multiSelected_.size());
-    drawAndRegisterActionButton(ctx, rt, {x, r.y + 31.0, 54.0, 18.0}, "kbd.multi",
+    drawAndRegisterActionButton(ctx, rt, {x, r.y + 12.0, 52.0, 72.0}, "kbd.multi",
                                 mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
                                 multiMode_ || mCnt > 0, 0xFF38BDF8u,
                                 tr("MULTI mode", "Tryb MULTI"),
@@ -2472,41 +2570,39 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
                                   multiMode_ = !multiMode_;
                                   if (!multiMode_) multiSelected_.clear();
                                   dirty_ = true;
-                                }, 8.2f, true);
-    x += 60.0;
-  } else {
-    // Compact single-row OCT + PANIC + MULTI for 38px Mini dock
-    const RectF octBox{x, btnY, 80.0, btnH};
-    ctx.set_fill_style(col(0xFF131722u));
-    ctx.fill_round_rect(octBox.x, octBox.y, octBox.w, octBox.h, 3.5);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
-    ctx.stroke_round_rect(octBox.x + 0.5, octBox.y + 0.5, octBox.w - 1.0, octBox.h - 1.0, 3.5);
-    drawText(ctx, themes_.makeMonoFont(8.0f, true), "O" + std::to_string(kbdOctave_), octBox.x + 18.0, octBox.cy(), 32.0,
-             rt.colors.dim, TextAlign::Center);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 36.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.dn", "-",
-                                false, rt.colors.accent, tr("Octave down", "Oktawa w dół"), "", [shiftOct]() { shiftOct(-1); }, 9.2f, true);
-    drawAndRegisterActionButton(ctx, rt, {octBox.x + 58.0, octBox.y + 2.0, 20.0, btnH - 4.0}, "kbd.oct.up", "+",
-                                false, rt.colors.accent, tr("Octave up", "Oktawa w górę"), "", [shiftOct]() { shiftOct(+1); }, 9.2f, true);
-    x += 84.0;
-
-    drawAndRegisterActionButton(ctx, rt, {x, btnY, 48.0, btnH}, "kbd.panic", "PANIC", false, 0xFFEF4444u,
-                                "All Notes Off (PANIC)", "", [this]() { releaseHeldPreviewKeys(); model_.panicAllNotesOff(); }, 7.8f, true);
-    x += 52.0;
-
-    const int mCnt = static_cast<int>(multiSelected_.size());
-    drawAndRegisterActionButton(ctx, rt, {x, btnY, 50.0, btnH}, "kbd.multi",
-                                mCnt > 0 ? ("M:" + std::to_string(mCnt)) : "MULTI",
-                                multiMode_ || mCnt > 0, 0xFF38BDF8u, tr("MULTI mode", "Tryb MULTI"), "",
-                                [this]() {
-                                  multiMode_ = !multiMode_;
-                                  if (!multiMode_) multiSelected_.clear();
-                                  dirty_ = true;
-                                }, 7.8f, true);
-    x += 56.0;
+                                }, 8.4f, true);
+    x += 58.0;
   }
 
-  // Playable Piano / Mini Strip (2.5 octaves: 32 semitones from C(kbdOctave_)) with smooth glissando!
-  const RectF pianoR{x, r.y + 4.0, std::max(120.0, rx - x), r.h - 8.0};
+  // Option 1 Analog Chassis 3D Keybed Well + Side Cheeks (2.5 octaves: 32 semitones)
+  const double cheekW = 11.0;
+  const RectF bedOuter{x, r.y + 6.0, std::max(140.0, rx - x), r.h - 11.0};
+
+  // Left & Right Chassis / Wood Side Cheeks
+  auto drawKeybedCheek = [&](double cx0) {
+    const RectF ck{cx0, bedOuter.y, cheekW, bedOuter.h};
+    const uint32_t baseCk = rt.showSideCheeks ? rt.colors.cheek : ThemeEngine::brighten(rt.colors.panel, 0.92f);
+    BLGradient cg(BLLinearGradientValues(ck.x, ck.y, ck.right(), ck.y));
+    cg.add_stop(0.0, col(ThemeEngine::brighten(baseCk, 1.25f)));
+    cg.add_stop(0.5, col(baseCk));
+    cg.add_stop(1.0, col(ThemeEngine::brighten(baseCk, 0.65f)));
+    ctx.set_fill_style(cg);
+    ctx.fill_round_rect(ck.x, ck.y, ck.w, ck.h, 2.5);
+    ctx.set_stroke_style(col(0x28FFFFFFu));
+    ctx.set_stroke_width(0.75);
+    ctx.stroke_line(ck.x + 1.0, ck.y + 1.0, ck.right() - 1.0, ck.y + 1.0);
+    ctx.set_stroke_style(col(0xAA000000u));
+    ctx.stroke_round_rect(ck.x + 0.5, ck.y + 0.5, ck.w - 1.0, ck.h - 1.0, 2.5);
+  };
+  drawKeybedCheek(bedOuter.x);
+  drawKeybedCheek(bedOuter.right() - cheekW);
+
+  // Recessed black keybed trough between cheeks
+  const RectF pianoR{bedOuter.x + cheekW + 2.0, bedOuter.y + 2.0,
+                     std::max(110.0, bedOuter.w - cheekW * 2.0 - 4.0), bedOuter.h - 4.0};
+  ctx.set_fill_style(col(0xFF040507u));
+  ctx.fill_round_rect(pianoR.x - 2.0, pianoR.y - 2.0, pianoR.w + 4.0, pianoR.h + 4.0, 2.5);
+
   const int startMidi = (kbdOctave_ + 1) * 12;
   const int numSemis = 32;
 
@@ -2537,103 +2633,197 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     }
   };
 
-  if (kbdMode_ == KeyboardMode::Mini) {
-    // MINI Mode: 32 compact chromatic rectangles with instant click & horizontal glissando!
-    const double cellW = pianoR.w / numSemis;
-    for (int i = 0; i < numSemis; ++i) {
-      const int midi = startMidi + i;
-      const bool isBlk = kIsBlackKey[midi % 12];
-      const bool lit = isNoteLit(midi);
-      const RectF kr{pianoR.x + i * cellW + 0.5, pianoR.y + (isBlk ? 1.0 : 4.0), cellW - 1.5, pianoR.h - (isBlk ? 8.0 : 5.0)};
-      ctx.set_fill_style(col(lit ? rt.colors.accent : (isBlk ? 0xFF151923u : 0xFFCBD5E1u)));
-      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
-      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : (isBlk ? 0xFF334155u : 0xFF1E293Bu)));
-      ctx.set_stroke_width(0.75);
-      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
-      if (midi % 12 == 0) {
-        drawText(ctx, themes_.makeMonoFont(7.2f, true), "C" + std::to_string((midi / 12) - 1),
-                 kr.cx(), kr.cy(), kr.w - 1.0, lit ? 0xFF090C11u : 0xFF0F172Au, TextAlign::Center);
-      }
-    }
-    auto midiFromMiniX = [pianoR, startMidi, numSemis](double lx) -> int {
-      int idx = std::clamp(static_cast<int>(((lx - pianoR.x) / std::max(1.0, pianoR.w)) * numSemis), 0, numSemis - 1);
-      return startMidi + idx;
-    };
-    registerCustomHit(pianoR, "kbd.mini.strip", "", "",
-                      [pressKey, midiFromMiniX](double lx, double, int btn, Modifiers) {
-                        if (btn == 0) pressKey(midiFromMiniX(lx));
-                      },
-                      [pressKey, midiFromMiniX](double lx, double) { pressKey(midiFromMiniX(lx)); },
-                      releaseKey);
-  } else {
-    // FULL Mode: Classic white + black piano keys with seamless black+white glissando!
-    int whiteCount = 0;
-    for (int i = 0; i < numSemis; ++i) {
-      if (!kIsBlackKey[(startMidi + i) % 12]) ++whiteCount;
-    }
-    const double whiteW = pianoR.w / std::max(1, whiteCount);
+  const bool useGlow = (rt.keyPressStyle == KeyPressStyle::Glow);
+  const uint32_t pressCol = rt.keyPressColor ? rt.keyPressColor : rt.colors.accent;
 
-    struct KeyBox { RectF r; int midi; };
-    std::vector<KeyBox> whiteBoxes;
-    std::vector<KeyBox> blackBoxes;
-    whiteBoxes.reserve(static_cast<size_t>(whiteCount));
-
-    int wi = 0;
-    for (int i = 0; i < numSemis; ++i) {
-      const int midi = startMidi + i;
-      if (kIsBlackKey[midi % 12]) continue;
-      const RectF kr{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.0, pianoR.h};
-      whiteBoxes.push_back({kr, midi});
-      const bool lit = isNoteLit(midi);
-      ctx.set_fill_style(col(lit ? rt.colors.accent : 0xFFE5E9F0u));
-      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
-      ctx.set_stroke_style(col(0xFF1F2430u));
-      ctx.set_stroke_width(0.75);
-      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
-      if (midi % 12 == 0) {
-        drawText(ctx, themes_.makeMonoFont(7.6f, true), "C" + std::to_string((midi / 12) - 1),
-                 kr.cx(), kr.bottom() - 7.5, kr.w, lit ? 0xFF090C11u : 0xFF475569u, TextAlign::Center);
-      }
-      ++wi;
-    }
-
-    wi = 0;
-    for (int i = 0; i < numSemis; ++i) {
-      const int midi = startMidi + i;
-      if (!kIsBlackKey[midi % 12]) { ++wi; continue; }
-      const double bw = whiteW * 0.64;
-      const RectF kr{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, pianoR.h * 0.62};
-      blackBoxes.push_back({kr, midi});
-      const bool lit = isNoteLit(midi);
-      ctx.set_fill_style(col(lit ? rt.colors.accent : 0xFF171B24u));
-      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.0);
-      ctx.set_stroke_style(col(0xFF090B10u));
-      ctx.set_stroke_width(0.75);
-      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 2.0);
-    }
-
-    auto midiFromFullPt = [blackBoxes, whiteBoxes](double lx, double ly) -> int {
-      for (const auto& kb : blackBoxes) {
-        if (kb.r.contains(lx, ly)) return kb.midi;
-      }
-      for (const auto& kb : whiteBoxes) {
-        if (kb.r.contains(lx, ly)) return kb.midi;
-      }
-      return -1;
-    };
-
-    registerCustomHit(pianoR, "kbd.full.piano", "", "",
-                      [pressKey, midiFromFullPt](double lx, double ly, int btn, Modifiers) {
-                        if (btn != 0) return;
-                        const int m = midiFromFullPt(lx, ly);
-                        if (m >= 0) pressKey(m);
-                      },
-                      [pressKey, midiFromFullPt](double lx, double ly) {
-                        const int m = midiFromFullPt(lx, ly);
-                        if (m >= 0) pressKey(m);
-                      },
-                      releaseKey);
+  int whiteCount = 0;
+  for (int i = 0; i < numSemis; ++i) {
+    if (!kIsBlackKey[(startMidi + i) % 12]) ++whiteCount;
   }
+  const double whiteW = pianoR.w / std::max(1, whiteCount);
+
+  struct KeyBox { RectF r; int midi; };
+  std::vector<KeyBox> whiteBoxes;
+  std::vector<KeyBox> blackBoxes;
+  whiteBoxes.reserve(static_cast<size_t>(whiteCount));
+
+  // 1. Draw 3D Beveled Ivory White Keys
+  int wi = 0;
+  for (int i = 0; i < numSemis; ++i) {
+    const int midi = startMidi + i;
+    if (kIsBlackKey[midi % 12]) continue;
+    const RectF hitR{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.2, pianoR.h};
+    whiteBoxes.push_back({hitR, midi});
+
+    const bool lit = isNoteLit(midi);
+    const double dip = lit ? (useGlow ? 1.5 : 2.2) : 0.0;
+    const double lipH = lit ? 3.0 : 6.0;
+    const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
+
+    // Main ivory face gradient
+    BLGradient wg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
+    if (lit && useGlow) {
+      wg.add_stop(0.0, col(ThemeEngine::blendColor(0xFFE6E1D6u, pressCol, 0.35f)));
+      wg.add_stop(0.55, col(ThemeEngine::blendColor(0xFFF3EFE6u, pressCol, 0.55f)));
+      wg.add_stop(1.0, col(ThemeEngine::blendColor(0xFFDCD6C8u, pressCol, 0.72f)));
+    } else if (lit && !useGlow) {
+      // Minimalist physical depressed shadow: darkened matte ivory recessed downward
+      wg.add_stop(0.0, col(0xFF9C968Au));
+      wg.add_stop(0.35, col(0xFFBDB7AAu));
+      wg.add_stop(1.0, col(0xFFA9A396u));
+    } else {
+      wg.add_stop(0.0, col(0xFFE7E2D7u));
+      wg.add_stop(0.14, col(0xFFF6F3EBu));
+      wg.add_stop(0.84, col(0xFFEAE5DAu));
+      wg.add_stop(1.0, col(0xFFD5CFC2u));
+    }
+    ctx.set_fill_style(wg);
+    ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.2);
+
+    // 3D front lip bevel at bottom of white key
+    const RectF lipR{kr.x + 0.5, kr.bottom() - lipH, kr.w - 1.0, lipH};
+    ctx.set_fill_style(col((lit && useGlow) ? pressCol : (lit ? 0xFF7D786Cu : 0xFFB8B1A2u)));
+    ctx.fill_round_rect(lipR.x, lipR.y, lipR.w, lipR.h, 1.5);
+
+    // Subtle top specular highlight on unpressed key, or deep recessed shadow on pressed key
+    if (lit && !useGlow) {
+      // Pronounced cast shadow along top & inner sides of depressed key
+      BLGradient topSh(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.y + 18.0));
+      topSh.add_stop(0.0, col(0xA8000000u));
+      topSh.add_stop(1.0, col(0x00000000u));
+      ctx.set_fill_style(topSh);
+      ctx.fill_rect(kr.x, kr.y, kr.w, 18.0);
+      ctx.set_fill_style(col(0x48000000u));
+      ctx.fill_rect(kr.x, kr.y, 2.5, kr.h);
+      ctx.fill_rect(kr.right() - 2.5, kr.y, 2.5, kr.h);
+    } else if (lit && useGlow) {
+      // Focused glowing LED wash bar near bottom front edge
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(pressCol, 140)));
+      ctx.fill_rect(kr.x + 1.5, kr.bottom() - lipH - 3.5, kr.w - 3.0, 3.5);
+    } else {
+      // Subtle top overhang shadow from synth chassis
+      BLGradient ovSh(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.y + 9.0));
+      ovSh.add_stop(0.0, col(0x55000000u));
+      ovSh.add_stop(1.0, col(0x00000000u));
+      ctx.set_fill_style(ovSh);
+      ctx.fill_rect(kr.x, kr.y, kr.w, 9.0);
+    }
+
+    // Crisp dark key divider border
+    ctx.set_stroke_style(col(0xCC0D1016u));
+    ctx.set_stroke_width(0.8);
+    ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.0);
+
+    if (midi % 12 == 0) {
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), "C" + std::to_string((midi / 12) - 1),
+               kr.cx(), kr.bottom() - lipH - 8.0, kr.w - 2.0,
+               (lit && useGlow) ? 0xFF0A0D12u : 0xFF4B5563u, TextAlign::Center);
+    }
+    ++wi;
+  }
+
+  // 2. Draw 3D Faceted Ebony Black Keys
+  wi = 0;
+  for (int i = 0; i < numSemis; ++i) {
+    const int midi = startMidi + i;
+    if (!kIsBlackKey[midi % 12]) { ++wi; continue; }
+    const double bw = whiteW * 0.62;
+    const double bh = pianoR.h * 0.61;
+    const RectF hitR{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, bh};
+    blackBoxes.push_back({hitR, midi});
+
+    const bool lit = isNoteLit(midi);
+    const double dip = lit ? (useGlow ? 1.5 : 2.2) : 0.0;
+    const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
+
+    // Cast shadow onto underlying white keys
+    if (!lit) {
+      ctx.set_fill_style(col(0x6E000000u));
+      ctx.fill_round_rect(kr.x + 1.8, kr.y + 2.5, kr.w + 1.0, kr.h + 1.5, 2.2);
+    } else {
+      ctx.set_fill_style(col(0x44000000u));
+      ctx.fill_round_rect(kr.x + 0.8, kr.y + 1.0, kr.w, kr.h, 2.0);
+    }
+
+    // Outer obsidian body
+    BLGradient bg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
+    if (lit && useGlow) {
+      bg.add_stop(0.0, col(ThemeEngine::blendColor(0xFF1F232Bu, pressCol, 0.45f)));
+      bg.add_stop(1.0, col(ThemeEngine::blendColor(0xFF0E1015u, pressCol, 0.78f)));
+    } else if (lit && !useGlow) {
+      bg.add_stop(0.0, col(0xFF090A0Eu));
+      bg.add_stop(1.0, col(0xFF15181Fu));
+    } else {
+      bg.add_stop(0.0, col(0xFF2B2F38u));
+      bg.add_stop(0.75, col(0xFF121419u));
+      bg.add_stop(1.0, col(0xFF090B0Eu));
+    }
+    ctx.set_fill_style(bg);
+    ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.2);
+
+    // 3D raised inner top facet + sloped front bevel
+    const double frontBevel = lit ? 4.5 : 8.5;
+    const RectF topFace{kr.x + 2.2, kr.y + 1.5, std::max(4.0, kr.w - 4.4), std::max(8.0, kr.h - frontBevel - 2.0)};
+    BLGradient tf(BLLinearGradientValues(topFace.x, topFace.y, topFace.x, topFace.bottom()));
+    if (lit && useGlow) {
+      tf.add_stop(0.0, col(ThemeEngine::blendColor(0xFF2C313Cu, pressCol, 0.35f)));
+      tf.add_stop(1.0, col(ThemeEngine::blendColor(0xFF181B22u, pressCol, 0.65f)));
+    } else if (lit && !useGlow) {
+      tf.add_stop(0.0, col(0xFF0E1015u));
+      tf.add_stop(1.0, col(0xFF1A1E26u));
+    } else {
+      tf.add_stop(0.0, col(0xFF3A404Bu));
+      tf.add_stop(0.18, col(0xFF242831u));
+      tf.add_stop(1.0, col(0xFF181B22u));
+    }
+    ctx.set_fill_style(tf);
+    ctx.fill_round_rect(topFace.x, topFace.y, topFace.w, topFace.h, 1.4);
+
+    // Specular edge on front bevel (or glowing LED bar when Glow pressed)
+    if (lit && useGlow) {
+      ctx.set_fill_style(col(pressCol));
+      ctx.fill_round_rect(topFace.x, topFace.bottom() + 1.0, topFace.w, 2.5, 1.0);
+    } else if (!lit) {
+      ctx.set_stroke_style(col(0x2EFFFFFFu));
+      ctx.set_stroke_width(0.8);
+      ctx.stroke_line(topFace.x + 1.0, topFace.bottom() - 0.5, topFace.right() - 1.0, topFace.bottom() - 0.5);
+    }
+
+    ctx.set_stroke_style(col(0xFF050609u));
+    ctx.set_stroke_width(0.85);
+    ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.2);
+  }
+
+  // Deep chassis overhang shadow line across top edge of entire keybed
+  {
+    BLGradient topOv(BLLinearGradientValues(pianoR.x, pianoR.y, pianoR.x, pianoR.y + 6.0));
+    topOv.add_stop(0.0, col(0x99000000u));
+    topOv.add_stop(1.0, col(0x00000000u));
+    ctx.set_fill_style(topOv);
+    ctx.fill_rect(pianoR.x, pianoR.y, pianoR.w, 6.0);
+  }
+
+  auto midiFromFullPt = [blackBoxes, whiteBoxes](double lx, double ly) -> int {
+    for (const auto& kb : blackBoxes) {
+      if (kb.r.contains(lx, ly)) return kb.midi;
+    }
+    for (const auto& kb : whiteBoxes) {
+      if (kb.r.contains(lx, ly)) return kb.midi;
+    }
+    return -1;
+  };
+
+  registerCustomHit(pianoR, "kbd.full.piano", "", "",
+                    [pressKey, midiFromFullPt](double lx, double ly, int btn, Modifiers) {
+                      if (btn != 0) return;
+                      const int m = midiFromFullPt(lx, ly);
+                      if (m >= 0) pressKey(m);
+                    },
+                    [pressKey, midiFromFullPt](double lx, double ly) {
+                      const int m = midiFromFullPt(lx, ly);
+                      if (m >= 0) pressKey(m);
+                    },
+                    releaseKey);
 }
 
 // ============================================================================
@@ -2894,29 +3084,64 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       }
     }
 
-    // Routes list on right of card body (up to 3 rows, clickable target reassignment, numeric MIN/MAX/DEPTH values!)
+    // Routes list on right of card body (unlimited targets with independent per-macro vertical scrollbar!)
     std::vector<ModRouteUi> routes;
     for (const auto& rtItem : model_.modRoutes()) {
       if (rtItem.source == c.sourceId) routes.push_back(rtItem);
     }
     const double rx0 = cr.x + 73.0;
     const double rw = cr.w - 79.0;
+    const RectF routesVp{rx0, cr.y + 26.0, rw, std::max(44.0, cr.h - 30.0)};
     if (routes.empty()) {
       drawText(ctx, themes_.makeSansFont(9.0f, false), tr("Click + DEST to modulate a parameter", "Kliknij + CEL aby zmodulować parametr"),
-               rx0 + rw * 0.5, cr.y + 88.0, rw, rt.colors.dim, TextAlign::Center);
+               routesVp.cx(), routesVp.cy(), routesVp.w, rt.colors.dim, TextAlign::Center);
     } else {
       const double rowH = 44.0;
-      const size_t maxShow = std::min<size_t>(3, routes.size());
-      for (size_t ri = 0; ri < maxShow; ++ri) {
+      const double rowGap = 3.0;
+      const double totalRoutesH = routes.size() * rowH + std::max<size_t>(0, routes.size() - 1) * rowGap;
+      const double maxScrollY = std::max(0.0, totalRoutesH - routesVp.h);
+      const bool needsVScroll = (maxScrollY > 0.5);
+      double& cardScrollY = macroCardScrollY_[c.sourceId];
+      cardScrollY = std::clamp(cardScrollY, 0.0, maxScrollY);
+
+      const double sbW = needsVScroll ? 6.0 : 0.0;
+      const double sbGap = needsVScroll ? 3.0 : 0.0;
+      const double rowW = routesVp.w - sbW - sbGap;
+
+      // Per-card vertical wheel handler (only when this card has >3 targets to scroll)
+      if (needsVScroll) {
+        const std::string srcKey = c.sourceId;
+        registerCustomHit(routesVp, "mac.vscroll.vp." + srcKey, "", "",
+                          [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                          [this, srcKey, maxScrollY](double, double dy) {
+                            double& sy = macroCardScrollY_[srcKey];
+                            sy = std::clamp(sy - dy * 34.0, 0.0, maxScrollY);
+                          });
+      }
+
+      ctx.save();
+      ctx.clip_to_rect(BLRect(routesVp.x, routesVp.y, rowW, routesVp.h));
+
+      for (size_t ri = 0; ri < routes.size(); ++ri) {
         const auto& route = routes[ri];
-        const RectF rr{rx0, cr.y + 27.0 + ri * (rowH + 3.0), rw, rowH};
+        const RectF rr{routesVp.x, routesVp.y + ri * (rowH + rowGap) - cardScrollY, rowW, rowH};
+        if (rr.bottom() < routesVp.y - 2.0 || rr.y > routesVp.bottom() + 2.0) continue;
+
         ctx.set_fill_style(col(0xFF0B0F17u));
-        ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 4.0);
+        ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 3.5);
         ctx.set_stroke_style(col(0x28FFFFFFu));
-        ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 4.0);
+        ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 3.5);
 
         const auto* pDef = model_.findParam(route.target);
         const std::string tLbl = pDef ? pDef->label : route.target;
+
+        // Helper to clamp child hit rects strictly inside routesVp so scrolled-off rows never steal clicks
+        auto clipHit = [&](const RectF& sub) -> RectF {
+          const double y0 = std::max(sub.y, routesVp.y);
+          const double y1 = std::min(sub.bottom(), routesVp.bottom());
+          if (y1 <= y0 + 1.0) return {0.0, 0.0, 0.0, 0.0};
+          return {sub.x, y0, sub.w, y1 - y0};
+        };
 
         // Clickable target name pill -> switches target via grouped all-instruments dropdown!
         const RectF tgtR{rr.x + 3.0, rr.y + 2.0, rr.w - 42.0, 15.0};
@@ -2925,48 +3150,60 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
           ctx.set_fill_style(col(0xFF1A2233u));
           ctx.fill_round_rect(tgtR.x, tgtR.y, tgtR.w, tgtR.h, 2.5);
         }
-        drawText(ctx, themes_.makeMonoFont(8.2f, true), tLbl, tgtR.x + 3.0, tgtR.cy(), tgtR.w - 14.0,
+        drawText(ctx, themes_.makeMonoFont(8.1f, true), tLbl, tgtR.x + 3.0, tgtR.cy(), tgtR.w - 14.0,
                  tgtHov ? 0xFFFFFFFFu : 0xFFE2E8F0u, TextAlign::Left);
         drawIcon(ctx, IconKind::ChevDown, tgtR.right() - 6.0, tgtR.cy(), 6.5, tgtHov ? c.accent : rt.colors.dim);
-        registerCustomHit(tgtR, "rt.tgt." + route.id, "Cel modulacji: " + tLbl,
-                          route.target + std::string(tr(" · Click to change target (synth / FX / mixer / other)", " · Kliknij aby zmienić cel (synth / FX / mixer / inne)")),
-                          [this, tgtR, rid = route.id, curTgt = route.target](double, double, int btn, Modifiers) {
-                            if (btn != 0) return;
-                            openGroupedModTargetDropdown(tgtR, curTgt, [this, rid](const std::string& picked) {
-                              model_.setModRouteTarget(rid, picked);
+        if (const RectF ch = clipHit(tgtR); ch.h > 1.0) {
+          registerCustomHit(ch, "rt.tgt." + route.id, "Cel modulacji: " + tLbl,
+                            route.target + std::string(tr(" · Click to change target (synth / FX / mixer / other)", " · Kliknij aby zmienić cel (synth / FX / mixer / inne)")),
+                            [this, tgtR, rid = route.id, curTgt = route.target](double, double, int btn, Modifiers) {
+                              if (btn != 0) return;
+                              openGroupedModTargetDropdown(tgtR, curTgt, [this, rid](const std::string& picked) {
+                                model_.setModRouteTarget(rid, picked);
+                              });
                             });
-                          });
+        }
 
         // Bipolar toggle & delete
         const RectF bpR{rr.right() - 36.0, rr.y + 3.0, 16.0, 13.0};
-        drawAndRegisterActionButton(ctx, rt, bpR, "rt.bp." + route.id, "±", route.bipolar, 0xFF38BDF8u,
-                                    tr("Bipolar mode (±)", "Tryb Bipolar (±)"), "",
-                                    [this, route]() { model_.updateModRoute(route.id, route.min, route.max, route.depth, !route.bipolar); },
-                                    8.4f, true);
+        drawButton(ctx, themes_, rt, {bpR, "±", route.bipolar, hoveredId_ == "rt.bp." + route.id, false, 0xFF38BDF8u, 2.5f, 8.4f, true});
+        if (const RectF ch = clipHit(bpR); ch.h > 1.0) {
+          registerCustomHit(ch, "rt.bp." + route.id, tr("Bipolar mode (±)", "Tryb Bipolar (±)"), "",
+                            [this, route](double, double, int btn, Modifiers) {
+                              if (btn == 0) model_.updateModRoute(route.id, route.min, route.max, route.depth, !route.bipolar);
+                            });
+        }
         const RectF rmR{rr.right() - 18.0, rr.y + 3.0, 15.0, 13.0};
-        drawAndRegisterActionButton(ctx, rt, rmR, "rt.rm." + route.id, "×", false, 0xFFEF4444u,
-                                    tr("Remove route", "Usuń trasę"), "", [this, rid = route.id]() { model_.removeModRoute(rid); }, 8.8f, true);
+        drawButton(ctx, themes_, rt, {rmR, "×", false, hoveredId_ == "rt.rm." + route.id, false, 0xFFEF4444u, 2.5f, 8.8f, true});
+        if (const RectF ch = clipHit(rmR); ch.h > 1.0) {
+          registerCustomHit(ch, "rt.rm." + route.id, tr("Remove route", "Usuń trasę"), "",
+                            [this, rid = route.id](double, double, int btn, Modifiers) {
+                              if (btn == 0) model_.removeModRoute(rid);
+                            });
+        }
 
         // High-contrast MIN / MAX / DEPTH bars with live numeric % readouts!
         auto drawRouteSlider = [&](const std::string& tag, double sx, double sw, double norm01, uint32_t barCol,
                                    const std::string& sid, std::function<void(double)> onSet) {
           const RectF sr{sx, rr.y + 19.0, sw, 22.0};
-          drawText(ctx, themes_.makeMonoFont(6.9f, true), tag, sr.cx(), sr.y + 4.5, sw, 0xFFCBD5E1u, TextAlign::Center);
+          drawText(ctx, themes_.makeMonoFont(6.8f, true), tag, sr.cx(), sr.y + 4.5, sw, 0xFFCBD5E1u, TextAlign::Center);
           const RectF trackR{sr.x + 2.0, sr.y + 12.0, sr.w - 4.0, 6.5};
-          ctx.set_fill_style(col(0xFF1E293Bu));
-          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w, trackR.h, 2.5);
+          ctx.set_fill_style(col(0xFF18202Eu));
+          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w, trackR.h, 2.2);
           ctx.set_fill_style(col(barCol));
-          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w * std::clamp(norm01, 0.0, 1.0), trackR.h, 2.5);
-          ctx.set_stroke_style(col(0x66FFFFFFu));
+          ctx.fill_round_rect(trackR.x, trackR.y, trackR.w * std::clamp(norm01, 0.0, 1.0), trackR.h, 2.2);
+          ctx.set_stroke_style(col(0x55FFFFFFu));
           ctx.set_stroke_width(0.75);
-          ctx.stroke_round_rect(trackR.x + 0.5, trackR.y + 0.5, trackR.w - 1.0, trackR.h - 1.0, 2.5);
+          ctx.stroke_round_rect(trackR.x + 0.5, trackR.y + 0.5, trackR.w - 1.0, trackR.h - 1.0, 2.2);
 
-          auto applyX = [trackR, onSet](double lx) {
-            onSet(std::clamp((lx - trackR.x) / std::max(1.0, trackR.w), 0.0, 1.0));
-          };
-          registerCustomHit(sr, sid, tag + " (" + tLbl + ")", tr("Drag horizontally", "Przeciągnij w poziomie"),
-                            [applyX](double lx, double, int btn, Modifiers) { if (btn == 0) applyX(lx); },
-                            [applyX](double lx, double) { applyX(lx); });
+          if (const RectF ch = clipHit(sr); ch.h > 1.0) {
+            auto applyX = [trackR, onSet](double lx) {
+              onSet(std::clamp((lx - trackR.x) / std::max(1.0, trackR.w), 0.0, 1.0));
+            };
+            registerCustomHit(ch, sid, tag + " (" + tLbl + ")", tr("Drag horizontally", "Przeciągnij w poziomie"),
+                              [applyX](double lx, double, int btn, Modifiers) { if (btn == 0) applyX(lx); },
+                              [applyX](double lx, double) { applyX(lx); });
+          }
         };
 
         char minBuf[24]{}, maxBuf[24]{}, depBuf[24]{};
@@ -2981,6 +3218,32 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                         [this, route](double v) { model_.updateModRoute(route.id, std::min(v, route.min), v, route.depth, route.bipolar); });
         drawRouteSlider(depBuf, rr.x + 8.0 + 2.0 * bw, bw, route.depth * 0.5 + 0.5, 0xFFF59E0Bu, "rt.dep." + route.id,
                         [this, route](double v) { model_.updateModRoute(route.id, route.min, route.max, v * 2.0 - 1.0, route.bipolar); });
+      }
+      ctx.restore();
+
+      // Per-macro vertical scrollbar (appears automatically when > 3 targets!)
+      if (needsVScroll) {
+        const RectF vsb{routesVp.right() - sbW, routesVp.y, sbW, routesVp.h};
+        ctx.set_fill_style(col(0xFF070A10u));
+        ctx.fill_round_rect(vsb.x, vsb.y, vsb.w, vsb.h, 3.0);
+        const double visFrac = std::clamp(routesVp.h / std::max(1.0, totalRoutesH), 0.16, 1.0);
+        const double thumbH = std::max(18.0, vsb.h * visFrac);
+        const double frac = (maxScrollY > 0.5) ? (cardScrollY / maxScrollY) : 0.0;
+        const double thumbY = vsb.y + frac * (vsb.h - thumbH);
+        const bool sbHov = (hoveredId_ == "mac.vsb." + c.sourceId);
+        ctx.set_fill_style(col(sbHov ? ThemeEngine::brighten(c.accent, 1.2f) : ThemeEngine::withAlpha(c.accent, 210)));
+        ctx.fill_round_rect(vsb.x + 0.5, thumbY, vsb.w - 1.0, thumbH, 2.5);
+
+        const std::string srcKey = c.sourceId;
+        auto applyVScroll = [this, srcKey, vsb, thumbH, maxScrollY](double ly) {
+          double f = std::clamp((ly - vsb.y - thumbH * 0.5) / std::max(1.0, vsb.h - thumbH), 0.0, 1.0);
+          macroCardScrollY_[srcKey] = f * maxScrollY;
+        };
+        registerCustomHit({vsb.x - 3.0, vsb.y, vsb.w + 6.0, vsb.h}, "mac.vsb." + srcKey,
+                          tr("Scroll macro targets", "Przewiń cele makra"),
+                          tr("Drag up/down or use mouse wheel", "Przeciągnij w górę/dół lub użyj kółka myszy"),
+                          [applyVScroll](double, double ly, int btn, Modifiers) { if (btn == 0) applyVScroll(ly); },
+                          [applyVScroll](double, double ly) { applyVScroll(ly); });
       }
     }
   }
@@ -3069,19 +3332,21 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
       drawText(ctx, themes_.makeMonoFont(8.0f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
                rt.colors.dim, TextAlign::Right);
 
-      // F7: Clean Mute [🔊/🔇] & [X] Deactivate (or Power-On when OFF) right inside each picker card!
+      // Clean Mute [🔊/🔇] & [X] Unload from DSP (only shown when active; auto-wakes on note/edit)
       const RectF mutR{cr.right() - 44.0, cr.cy() - 10.0, 19.0, 20.0};
       drawIconButton(ctx, rt, mutR, chState.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                      false, hoveredId_ == "pick.mute." + im.id,
                      0xFF0E4434u, !chState.dspEnabled ? 0xFF334155u : (chState.outputEnabled ? 0xFF34D399u : 0xFF64748Bu), 3.0f);
 
       const RectF pwrR{cr.right() - 23.0, cr.cy() - 10.0, 19.0, 20.0};
-      drawIconButton(ctx, rt, pwrR, chState.dspEnabled ? IconKind::Close : IconKind::Power, !chState.dspEnabled, hoveredId_ == "pick.pwr." + im.id,
-                     0xFF7F1D1Du, chState.dspEnabled ? 0xFF94A3B8u : 0xFFFCA5A5u, 3.0f);
+      if (chState.dspEnabled) {
+        drawIconButton(ctx, rt, pwrR, IconKind::Close, false, hoveredId_ == "pick.pwr." + im.id,
+                       0xFF7F1D1Du, hoveredId_ == ("pick.pwr." + im.id) ? 0xFFF87171u : 0xFF94A3B8u, 3.0f);
+      }
 
       registerCustomHit({cr.x, cr.y, cr.w - 48.0, cr.h}, "pick." + im.id,
                         im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
-                        chState.dspEnabled ? im.circuitTag : tr("DSP MODULE OFF (0% CPU / RAM)", "MODUŁ DSP WYŁĄCZONY (0% CPU / RAM)"),
+                        chState.dspEnabled ? im.circuitTag : tr("IDLE in DSP (0% CPU · auto-wakes on note/edit)", "IDLE w DSP (0% CPU · obudzi się przy nucie/edycji)"),
                         [this, id = im.id](double, double, int btn, Modifiers) {
                           if (btn == 0) {
                             model_.setActiveInstrument(id);
@@ -3094,11 +3359,14 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
                         [this, id = im.id, en = chState.outputEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelOutput(id, !en);
                         });
-      registerCustomHit(pwrR, "pick.pwr." + im.id, im.fullBrandModel() + (chState.dspEnabled ? tr(" — Deactivate [X]", " — Wyłącz [X]") : tr(" — Power ON", " — Włącz DSP")),
-                        tr("Deactivates module DSP & frees audio buffers (0% CPU)", "Wyłącza moduł z obwodu DSP i zwalnia pamięć buforów (0% CPU)"),
-                        [this, id = im.id, en = chState.dspEnabled](double, double, int btn, Modifiers) {
-                          if (btn == 0) model_.setChannelDspEnabled(id, !en);
-                        });
+      if (chState.dspEnabled) {
+        registerCustomHit(pwrR, "pick.pwr." + im.id, im.fullBrandModel() + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
+                          tr("Unloads module from DSP & frees audio buffers (auto-wakes on note/edit)",
+                             "Usuwa moduł z DSP i zwalnia pamięć buforów (budzi się automatycznie przy nucie/edycji)"),
+                          [this, id = im.id](double, double, int btn, Modifiers) {
+                            if (btn == 0) model_.setChannelDspEnabled(id, false);
+                          });
+      }
       ++idx;
     }
   };
@@ -3302,14 +3570,21 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
 }
 
 void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
-  const RectF pop{kDesignW - 418.0, 38.0, 408.0, 588.0};
-  ctx.set_fill_style(col(0x99000000u));
-  ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
-  ctx.set_fill_style(col(0xFA10141Eu));
-  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 8.0);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
-  ctx.set_stroke_width(1.2);
-  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 8.0);
+  const double popH = settingsChangelogOpen_ ? 610.0 : (settingsAppearanceOpen_ ? 640.0 : 410.0);
+  const RectF pop{kDesignW - 418.0, 38.0, 408.0, popH};
+  ctx.set_fill_style(col(0xAA000000u));
+  ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 6.0);
+  BLGradient pBg(BLLinearGradientValues(pop.x, pop.y, pop.x, pop.bottom()));
+  pBg.add_stop(0.0, col(0xFA141822u));
+  pBg.add_stop(1.0, col(0xFA0D1017u));
+  ctx.set_fill_style(pBg);
+  ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 6.0);
+  ctx.set_stroke_style(col(0x18FFFFFFu));
+  ctx.set_stroke_width(0.8);
+  ctx.stroke_line(pop.x + 6.0, pop.y + 1.0, pop.right() - 6.0, pop.y + 1.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 185)));
+  ctx.set_stroke_width(1.1);
+  ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 6.0);
   registerCustomHit(pop, "ov.settings.bg", "", "", [](double, double, int, Modifiers) {});
 
   double y = pop.y + 12.0;
@@ -3319,7 +3594,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   // Crisp close [X] button (always visible in Settings & Changelog view)
   {
     const RectF closeR{pop.right() - 32.0, pop.y + 8.0, 22.0, 20.0};
-    drawIconButton(ctx, rt, closeR, IconKind::Close, false, hoveredId_ == "set.close", 0xFF334155u, 0xFFE2E8F0u, 4.0f);
+    drawIconButton(ctx, rt, closeR, IconKind::Close, false, hoveredId_ == "set.close", 0xFF334155u, 0xFFE2E8F0u, 3.5f);
     registerCustomHit(closeR, "set.close", tr("Close Settings", "Zamknij Ustawienia"), "Esc",
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) setOverlay(OverlayKind::None);
@@ -3349,6 +3624,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v38",
+         "Pro-Plugin 2.5D UI Overhaul, 3D Keybed & Per-Macro Scroll",
+         "Przebudowa UI 2.5D, Klawiatura 3D & Scroll Makr",
+         "• 2.5D machined knobs, milled fader scales, micro-grain & collapsible Theme Settings.",
+         "• Gałki 2.5D, skale suwaków, mikro-ziarno i zwijana sekcja Motywów w Ustawieniach.",
+         "• Taller 3D beveled keybed (FULL/HIDE, removed MINI) with theme-aware Glow/Shadow keys.",
+         "• Wyższa klawiatura 3D (FULL/HIDE, bez MINI) z podświetleniem lub cieniem wg motywu.",
+         "• Independent per-macro scrollbar (>3 targets) + Vuno Macro Pad & Buzzing Saw Bass.",
+         "• Niezależny scrollbar w makrach (>3 cele) + Vuno Macro Pad i buczący bas piłokształtny."},
         {"v37",
          "Vuno-106 1:1 Signal Chain, Held-Key Fix & Punchy Synth Presets",
          "Tor Vuno-106 1:1, Brak Retriggera & Charakterne Presety",
@@ -3441,12 +3725,12 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const double ch = rn.l3En ? 60.0 : 48.0;
       if (cy + ch > pop.bottom() - 28.0) break;
       const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v37");
+      const bool isCur = (std::string(rn.ver) == "v38");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
-      ctx.fill_round_rect(card.x, card.y, card.w, card.h, 5.0);
+      ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
                                      : ThemeEngine::withAlpha(rt.colors.border, 100)));
-      ctx.stroke_round_rect(card.x + 0.5, card.y + 0.5, card.w - 1.0, card.h - 1.0, 5.0);
+      ctx.stroke_round_rect(card.x + 0.5, card.y + 0.5, card.w - 1.0, card.h - 1.0, 4.0);
 
       drawText(ctx, themes_.makeMonoFont(8.8f, true), rn.ver, card.x + 10.0, card.y + 11.0, 32.0,
                isCur ? rt.colors.accent : rt.colors.dim, TextAlign::Left);
@@ -3467,7 +3751,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v37 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v38 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3491,45 +3775,9 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { setLanguage(Language::Pl, true); }, 9.0f, true);
   y += 32.0;
 
-  // Section 1: Layout Theme (A Tonal Matte / B Dual-Deck Ring)
-  drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("INTERFACE THEME", "MOTYW INTERFEJSU"),
-           lx, y + 6.0, lw - 30.0, rt.colors.dim, TextAlign::Left);
-  y += 18.0;
-  for (const auto& lay : themes_.layouts()) {
-    const RectF cr{lx, y, lw, 42.0};
-    const bool active = (themes_.activeLayoutId() == lay.id);
-    const bool hov = (hoveredId_ == "set.lay." + lay.id);
-    const std::string layName = trDyn(lay.name);
-    const std::string layDesc = trDyn(lay.description);
-    ctx.set_fill_style(col(active ? ThemeEngine::withAlpha(rt.colors.accent, 44) : (hov ? 0xFF1C2230u : 0xFF141822u)));
-    ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 5.0);
-    ctx.set_stroke_style(col(active ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 160)));
-    ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 5.0);
-    drawText(ctx, themes_.makeSansFont(10.5f, true), layName, cr.x + 10.0, cr.y + 13.0, cr.w - 20.0,
-             active ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
-    drawText(ctx, themes_.makeSansFont(8.6f, false), layDesc, cr.x + 10.0, cr.y + 29.0, cr.w - 20.0,
-             rt.colors.dim, TextAlign::Left);
-    registerCustomHit(cr, "set.lay." + lay.id, layName, layDesc,
-                      [this, id = lay.id](double, double, int btn, Modifiers) {
-                        if (btn == 0) { themes_.setActiveLayout(id); persistUserConfig(); dirty_ = true; }
-                      });
-    y += 47.0;
-  }
-
-  // Section 2: Compact Unlimited Theme Pack Selector ([<] [Dropdown] [>] + REFRESH)
-  y += 2.0;
+  // Section 1: Collapsible APPEARANCE & THEMES subsection (preserves all built-in + custom user packs with custom fonts & images!)
   const auto& packs = themes_.userPacks();
   const int totalThemes = static_cast<int>(packs.size()) + 1;
-  drawText(ctx, themes_.makeMonoFont(8.8f, true),
-           std::string(tr("COLOR & HARDWARE THEMES (", "MOTYWY KOLORÓW I GAŁEK (")) + std::to_string(totalThemes) + ")",
-           lx, y + 6.0, lw - 90.0, rt.colors.dim, TextAlign::Left);
-  drawAndRegisterActionButton(ctx, rt, {lx + lw - 86.0, y - 2.0, 86.0, 18.0}, "set.reloadpacks",
-                              tr("REFRESH", "ODŚWIEŻ"), false,
-                              rt.colors.accent, tr("Reload themes from disk", "Odśwież motywy z dysku"),
-                              tr("Rescan Documents/VibeVolt/themes/packs/", "Ponownie skanuj Documents/VibeVolt/themes/packs/"),
-                              [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 8.2f, true);
-  y += 20.0;
-
   std::vector<DropdownOption> themeOpts;
   themeOpts.reserve(packs.size() + 1);
   themeOpts.push_back({"", tr("Default (Per-Instrument Palette)", "Domyślny (Paleta instrumentów)"),
@@ -3545,54 +3793,153 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     }
   }
 
-  const RectF prevThR{lx, y, 24.0, 24.0};
-  const RectF dropThR{lx + 28.0, y, lw - 56.0, 24.0};
-  const RectF nextThR{lx + lw - 24.0, y, 24.0, 24.0};
+  {
+    const RectF accHdr{lx, y, lw, 26.0};
+    const bool accHov = (hoveredId_ == "set.appearance.toggle");
+    BLGradient ag(BLLinearGradientValues(accHdr.x, accHdr.y, accHdr.x, accHdr.bottom()));
+    ag.add_stop(0.0, col(settingsAppearanceOpen_ ? 0xFF1F2634u : (accHov ? 0xFF222836u : 0xFF171B24u)));
+    ag.add_stop(1.0, col(settingsAppearanceOpen_ ? 0xFF141923u : (accHov ? 0xFF171C26u : 0xFF10131Au)));
+    ctx.set_fill_style(ag);
+    ctx.fill_round_rect(accHdr.x, accHdr.y, accHdr.w, accHdr.h, 3.5);
+    ctx.set_stroke_style(col(settingsAppearanceOpen_ ? ThemeEngine::withAlpha(rt.colors.accent, 175)
+                                                     : (accHov ? ThemeEngine::withAlpha(rt.colors.accent, 140)
+                                                               : ThemeEngine::withAlpha(rt.colors.border, 165))));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(accHdr.x + 0.5, accHdr.y + 0.5, accHdr.w - 1.0, accHdr.h - 1.0, 3.5);
 
-  auto stepTheme = [this, themeOpts, curThemeIdx](int delta) {
-    if (themeOpts.empty()) return;
-    int next = (curThemeIdx + delta) % static_cast<int>(themeOpts.size());
-    if (next < 0) next += static_cast<int>(themeOpts.size());
-    themes_.setActivePack(themeOpts[static_cast<size_t>(next)].value);
-    persistUserConfig();
-    dirty_ = true;
-  };
-
-  drawIconButton(ctx, rt, prevThR, IconKind::ChevLeft, false, hoveredId_ == "set.pack.prev", rt.colors.accent, rt.colors.text);
-  registerCustomHit(prevThR, "set.pack.prev", tr("Previous theme", "Poprzedni motyw"), "",
-                    [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(-1); });
-
-  drawDropdownTrigger(ctx, themes_, rt, dropThR, activeThemeLabel, false, hoveredId_ == "set.pack.drop", rt.colors.accent, true);
-  registerCustomHit(dropThR, "set.pack.drop", std::string(tr("Theme: ", "Motyw: ")) + activeThemeLabel,
-                    tr("Click to browse all built-in & custom theme packs (scrolls cleanly for any count)", "Kliknij aby wybrać dowolny motyw wbudowany lub z folderu themes/packs/"),
-                    [this, dropThR, themeOpts](double, double, int btn, Modifiers) {
-                      if (btn != 0) return;
-                      openDropdown(dropThR, themeOpts, themes_.activePackId(), [this](const std::string& picked) {
-                        themes_.setActivePack(picked);
-                        persistUserConfig();
-                        dirty_ = true;
+    drawIcon(ctx, settingsAppearanceOpen_ ? IconKind::ChevDown : IconKind::ChevRight,
+             accHdr.x + 12.0, accHdr.cy(), 8.5, settingsAppearanceOpen_ ? rt.colors.accent : rt.colors.dim);
+    drawText(ctx, themes_.makeMonoFont(8.8f, true),
+             tr("APPEARANCE & THEMES", "WYGLĄD I MOTYWY"),
+             accHdr.x + 24.0, accHdr.cy(), 175.0,
+             settingsAppearanceOpen_ ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(7.8f, false),
+             activeThemeLabel,
+             accHdr.right() - 8.0, accHdr.cy(), lw - 205.0,
+             rt.colors.accent, TextAlign::Right);
+    registerCustomHit(accHdr, "set.appearance.toggle",
+                      tr("Appearance & Themes", "Wygląd i Motywy"),
+                      tr("Expand / collapse interface layouts, built-in themes, custom packs (fonts & images) and font mode",
+                         "Rozwiń / zwiń układy interfejsu, motywy wbudowane, własne paczki (czcionki i grafiki) oraz tryb czcionki"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) { settingsAppearanceOpen_ = !settingsAppearanceOpen_; dirty_ = true; }
                       });
-                    });
+    y += 32.0;
+  }
 
-  drawIconButton(ctx, rt, nextThR, IconKind::ChevRight, false, hoveredId_ == "set.pack.next", rt.colors.accent, rt.colors.text);
-  registerCustomHit(nextThR, "set.pack.next", tr("Next theme", "Następny motyw"), "",
-                    [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(+1); });
-  y += 32.0;
+  if (settingsAppearanceOpen_) {
+    const double subY0 = y - 2.0;
+    const double subH = 228.0;
+    ctx.set_fill_style(col(0xAA0A0D13u));
+    ctx.fill_round_rect(lx, subY0, lw, subH, 4.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 120)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(lx + 0.5, subY0 + 0.5, lw - 1.0, subH - 1.0, 4.0);
 
-  // Section 3: Font Mode (DEFAULT | SYSTEM UI)
-  drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("FONT MODE", "TRYB CZCIONKI"), lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
-  y += 18.0;
-  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.font.def", "DEFAULT (Space Grotesk)",
-                              themes_.fontMode() == FontMode::Default, rt.colors.accent, tr("Studio fonts", "Czcionki studyjne"),
-                              "Space Grotesk + JetBrains Mono",
-                              [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 9.0f);
-  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.font.sys", "SYSTEM UI",
-                              themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
-                              "Segoe UI / Consolas",
-                              [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 9.0f);
-  y += 32.0;
+    const double ix = lx + 8.0;
+    const double iw = lw - 16.0;
+    const double iHalfW = (iw - 6.0) * 0.5;
+    double sy = subY0 + 8.0;
 
-  // Section 4: Instrument Selector Position
+    // 1A. Layout Theme (A Tonal Matte / B Dual-Deck Ring)
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), tr("INTERFACE LAYOUT", "UKŁAD INTERFEJSU"),
+             ix, sy + 5.0, iw, rt.colors.dim, TextAlign::Left);
+    sy += 15.0;
+    for (const auto& lay : themes_.layouts()) {
+      const RectF cr{ix, sy, iw, 34.0};
+      const bool active = (themes_.activeLayoutId() == lay.id);
+      const bool hov = (hoveredId_ == "set.lay." + lay.id);
+      const std::string layName = trDyn(lay.name);
+      const std::string layDesc = trDyn(lay.description);
+      ctx.set_fill_style(col(active ? ThemeEngine::withAlpha(rt.colors.accent, 42) : (hov ? 0xFF1C2230u : 0xFF131720u)));
+      ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 3.5);
+      ctx.set_stroke_style(col(active ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 150)));
+      ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 3.5);
+      drawText(ctx, themes_.makeSansFont(9.6f, true), layName, cr.x + 8.0, cr.y + 11.0, cr.w - 16.0,
+               active ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+      drawText(ctx, themes_.makeSansFont(7.8f, false), layDesc, cr.x + 8.0, cr.y + 24.0, cr.w - 16.0,
+               rt.colors.dim, TextAlign::Left);
+      registerCustomHit(cr, "set.lay." + lay.id, layName, layDesc,
+                        [this, id = lay.id](double, double, int btn, Modifiers) {
+                          if (btn == 0) { themes_.setActiveLayout(id); persistUserConfig(); dirty_ = true; }
+                        });
+      sy += 38.0;
+    }
+
+    // 1B. Color & Hardware Theme Packs ([<] [Dropdown] [>] + REFRESH)
+    sy += 2.0;
+    drawText(ctx, themes_.makeMonoFont(8.2f, true),
+             std::string(tr("THEMES & CUSTOM PACKS (", "MOTYWY I WŁASNE PACZKI (")) + std::to_string(totalThemes) + ")",
+             ix, sy + 5.0, iw - 82.0, rt.colors.dim, TextAlign::Left);
+    drawAndRegisterActionButton(ctx, rt, {ix + iw - 78.0, sy - 2.0, 78.0, 17.0}, "set.reloadpacks",
+                                tr("REFRESH", "ODŚWIEŻ"), false,
+                                rt.colors.accent, tr("Reload themes from disk", "Odśwież motywy z dysku"),
+                                tr("Rescan Documents/VibeVolt/themes/packs/ (JSON, fonts & images)",
+                                   "Ponownie skanuj Documents/VibeVolt/themes/packs/ (JSON, czcionki i grafiki)"),
+                                [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 7.8f, true);
+    sy += 18.0;
+
+    const RectF prevThR{ix, sy, 22.0, 22.0};
+    const RectF dropThR{ix + 26.0, sy, iw - 52.0, 22.0};
+    const RectF nextThR{ix + iw - 22.0, sy, 22.0, 22.0};
+
+    auto stepTheme = [this, themeOpts, curThemeIdx](int delta) {
+      if (themeOpts.empty()) return;
+      int next = (curThemeIdx + delta) % static_cast<int>(themeOpts.size());
+      if (next < 0) next += static_cast<int>(themeOpts.size());
+      themes_.setActivePack(themeOpts[static_cast<size_t>(next)].value);
+      persistUserConfig();
+      dirty_ = true;
+    };
+
+    drawIconButton(ctx, rt, prevThR, IconKind::ChevLeft, false, hoveredId_ == "set.pack.prev", rt.colors.accent, rt.colors.text);
+    registerCustomHit(prevThR, "set.pack.prev", tr("Previous theme", "Poprzedni motyw"), "",
+                      [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(-1); });
+
+    drawDropdownTrigger(ctx, themes_, rt, dropThR, activeThemeLabel, false, hoveredId_ == "set.pack.drop", rt.colors.accent, true);
+    registerCustomHit(dropThR, "set.pack.drop", std::string(tr("Theme: ", "Motyw: ")) + activeThemeLabel,
+                      tr("Browse all built-in & custom theme packs (supports custom fonts, backgrounds & logos)",
+                         "Wybierz dowolny motyw wbudowany lub z folderu themes/packs/ (własne czcionki, tła i logo)"),
+                      [this, dropThR, themeOpts](double, double, int btn, Modifiers) {
+                        if (btn != 0) return;
+                        openDropdown(dropThR, themeOpts, themes_.activePackId(), [this](const std::string& picked) {
+                          themes_.setActivePack(picked);
+                          persistUserConfig();
+                          dirty_ = true;
+                        });
+                      });
+
+    drawIconButton(ctx, rt, nextThR, IconKind::ChevRight, false, hoveredId_ == "set.pack.next", rt.colors.accent, rt.colors.text);
+    registerCustomHit(nextThR, "set.pack.next", tr("Next theme", "Następny motyw"), "",
+                      [stepTheme](double, double, int btn, Modifiers) { if (btn == 0) stepTheme(+1); });
+    sy += 28.0;
+
+    // 1C. Font Mode (DEFAULT | SYSTEM UI) + Open Custom Themes Folder
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), tr("FONT MODE & CUSTOM PACKS FOLDER", "CZCIONKI I FOLDER MOTYWÓW"),
+             ix, sy + 5.0, iw, rt.colors.dim, TextAlign::Left);
+    sy += 16.0;
+    drawAndRegisterActionButton(ctx, rt, {ix, sy, iHalfW, 21.0}, "set.font.def", "DEFAULT (Space Grotesk)",
+                                themes_.fontMode() == FontMode::Default, rt.colors.accent, tr("Studio fonts", "Czcionki studyjne"),
+                                "Space Grotesk + JetBrains Mono",
+                                [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 8.4f);
+    drawAndRegisterActionButton(ctx, rt, {ix + iHalfW + 6.0, sy, iHalfW, 21.0}, "set.font.sys", "SYSTEM UI",
+                                themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
+                                "Segoe UI / Consolas",
+                                [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 8.4f);
+    sy += 26.0;
+
+    drawAndRegisterActionButton(ctx, rt, {ix, sy, iw, 21.0}, "set.dir.themes",
+                                tr("OPEN CUSTOM THEMES FOLDER (FONTS & IMAGES)", "OTWÓRZ FOLDER MOTYWÓW (CZCIONKI I GRAFIKI)"),
+                                false, rt.colors.accent,
+                                tr("User themes folder", "Folder motywów użytkownika"),
+                                "Documents/VibeVolt/themes/packs/",
+                                [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openThemesFolder(); },
+                                8.0f, true);
+
+    y = subY0 + subH + 10.0;
+  }
+
+  // Section 2: Instrument Selector Position
   drawText(ctx, themes_.makeMonoFont(8.8f, true), tr("INSTRUMENT SELECTOR", "SELEKTOR INSTRUMENTÓW"),
            lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
   y += 18.0;
@@ -3606,7 +3953,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { themes_.setSidebarMode(SidebarMode::SidePanel); persistUserConfig(); dirty_ = true; }, 9.0f);
   y += 32.0;
 
-  // Section 5: Fixed Aspect Ratio Window Scale 1:1
+  // Section 3: Fixed Aspect Ratio Window Scale 1:1
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
            tr("WINDOW SCALE 1:1 (LOCKED ASPECT)", "SKALOWANIE OKNA 1:1 (STAŁA PROPORCJA)"),
            lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
@@ -3623,9 +3970,9 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   }
   y += 32.0;
 
-  // Section 6: REAL ENV (-15..55°C, 5..98% RH), Host Stop = Panic (B7) & Quick Folders
+  // Section 4: REAL ENV (-15..55°C, 5..98% RH), Host Stop = Panic (B7) & Presets Folder
   drawText(ctx, themes_.makeMonoFont(8.8f, true),
-           tr("REAL ENV, DAW TRANSPORT & FOLDERS", "REAL ENV, TRANSPORT DAW & FOLDERY"),
+           tr("REAL ENV, DAW TRANSPORT & PRESETS", "REAL ENV, TRANSPORT DAW & PRESETY"),
            lx, y + 6.0, lw, rt.colors.dim, TextAlign::Left);
   y += 18.0;
   const auto& env = model_.envImpact();
@@ -3679,19 +4026,16 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               }, 8.3f, true);
 
   y += 28.0;
-  drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.dir.presets", tr("OPEN PRESETS", "OTWÓRZ PRESETY"), false,
+  drawAndRegisterActionButton(ctx, rt, {lx, y, lw, 24.0}, "set.dir.presets", tr("OPEN USER PRESETS FOLDER", "OTWÓRZ FOLDER PRESETÓW UŻYTKOWNIKA"), false,
                               rt.colors.accent, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
-                              [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(model_.activeInstrumentId()); }, 8.8f, true);
-  drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.dir.themes", tr("OPEN THEMES", "OTWÓRZ MOTYWY"), false,
-                              rt.colors.accent, tr("User themes folder", "Folder motywów użytkownika"), "Documents/VibeVolt/themes/",
-                              [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openThemesFolder(); }, 8.8f, true);
+                              [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(model_.activeInstrumentId()); }, 8.6f, true);
 
   // Quiet, non-ostentatious version footer at bottom of Settings card
   const double fy = pop.bottom() - 26.0;
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v37 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v38 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -3699,10 +4043,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v37 · CHANGES", "v37 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v38 · CHANGES", "v38 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v37", "Wersja VibeVolt v37"),
-                    tr("Click to view version history (v28–v37)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v37)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v38", "Wersja VibeVolt v38"),
+                    tr("Click to view version history (v28–v38)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v38)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
                     });

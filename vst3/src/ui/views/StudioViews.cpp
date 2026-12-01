@@ -615,14 +615,24 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
                          dspOn ? im.accentColor : 0xFF475569u,
                          [](double v) { return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%"; });
 
-    // Bottom 4 quick controls: DSP ON/OFF | OUT ON/MUTE | SOLO | CH FX
+    // Bottom 4 quick controls: [X] UNLOAD / IDLE | OUT ON/MUTE | SOLO | CH FX
     const double botY = sr.bottom() - 88.0;
-    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY, sr.w - 10.0, 19.0}, "mix.dsp." + im.id,
-                                dspOn ? "DSP ON" : "DSP OFF", !dspOn, dspOn ? 0xFF34D399u : 0xFFEF4444u,
-                                im.name + (dspOn ? tr(" — DSP Active", " — DSP Aktywne") : tr(" — DSP Off (0% CPU)", " — DSP Wyłączone (0% CPU)")),
-                                tr("Completely disconnects module from audio graph and frees buffers", "Całkowicie odłącza moduł z obwodu audio i zwalnia pamięć buforów"),
-                                [this, id = im.id, dspOn]() { model_.setChannelDspEnabled(id, !dspOn); },
-                                7.6f, true);
+    if (dspOn) {
+      drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY, sr.w - 10.0, 19.0}, "mix.dsp." + im.id,
+                                  "× DSP", false, 0xFF94A3B8u,
+                                  im.name + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
+                                  tr("Removes module from DSP and frees buffers (auto-wakes on note/edit)",
+                                     "Usuwa moduł z DSP i zwalnia bufory (budzi się automatycznie przy nucie/edycji)"),
+                                  [this, id = im.id]() { model_.setChannelDspEnabled(id, false); },
+                                  7.6f, true);
+    } else {
+      const RectF idR{sr.x + 5.0, botY, sr.w - 10.0, 19.0};
+      ctx.set_fill_style(col(0xFF0E1117u));
+      ctx.fill_round_rect(idR.x, idR.y, idR.w, idR.h, 3.0);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 120)));
+      ctx.stroke_round_rect(idR.x + 0.5, idR.y + 0.5, idR.w - 1.0, idR.h - 1.0, 3.0);
+      drawText(ctx, themes_.makeMonoFont(7.4f, true), "IDLE", idR.cx(), idR.cy(), idR.w - 4.0, rt.colors.dim, TextAlign::Center);
+    }
     drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 21.0, sr.w - 10.0, 19.0}, "mix.out." + im.id,
                                 ch.outputEnabled ? "OUT ON" : "MUTE", ch.outputEnabled && dspOn, 0xFF10B981u,
                                 im.name + " Output", tr("Mute / unmute channel", "Włącz / wycisz kanał"),

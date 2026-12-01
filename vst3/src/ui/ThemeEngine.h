@@ -19,6 +19,7 @@ enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, Bru
 enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
+enum class KeyPressStyle { Glow, Shadow };
 
 struct Palette {
   uint32_t bg = 0xFF0E1015u;
@@ -69,6 +70,8 @@ struct UserThemePack {
   std::optional<float> panelGap;
   std::optional<bool> showSideCheeks;
   std::optional<bool> showTopVisualizers;
+  std::optional<KeyPressStyle> keyPressStyle;
+  std::optional<uint32_t> keyPressColor;
 
   float panelOpacity = 0.22f;
   std::filesystem::path fontPath;
@@ -89,6 +92,8 @@ struct ResolvedTheme {
   float faderRimWidth = 1.5f;
   float fontScale = 1.0f;
   float panelOpacity = 0.22f;
+  KeyPressStyle keyPressStyle = KeyPressStyle::Glow;
+  uint32_t keyPressColor = 0; // 0 -> use colors.accent when Glow
   const BLImage* bgImage = nullptr;
   const BLImage* panelImage = nullptr;
   const BLImage* logoImage = nullptr;

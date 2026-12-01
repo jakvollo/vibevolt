@@ -273,6 +273,13 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.showSideCheeks = parseBoolStr(v, true);
     } else if (k == "showtopvisualizers") {
       out.showTopVisualizers = parseBoolStr(v, false);
+    } else if (k == "keypressstyle") {
+      const std::string lv = lowerStr(v);
+      out.keyPressStyle = (lv.find("shadow") != std::string::npos || lv.find("depress") != std::string::npos || lv.find("minimal") != std::string::npos)
+                              ? KeyPressStyle::Shadow
+                              : KeyPressStyle::Glow;
+    } else if (k == "keypresscolor") {
+      setCol(out.keyPressColor);
     }
   };
 
@@ -312,62 +319,90 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
 
-  // 1. Midnight Amber — warm walnut console with amber/copper accents and soft rounded geometry
+  // 1. Obsidian Studio — ultra-clean neutral charcoal pro-VST faceplate, warm tungsten accent & physical shadow keybed
   {
     UserThemePack p;
-    p.id = "builtin-midnight-amber";
-    p.name = "Midnight Amber";
-    p.author = "VibeVolt Built-in";
-    p.bg = 0xFF110E0Bu;
-    p.panel = 0xFF1B1510u;
-    p.sectionBg = 0xFF15100Cu;
-    p.header = 0xFF0D0A08u;
-    p.border = 0xFF3E2F22u;
-    p.cheek = 0xFF4A2B16u;
+    p.id = "builtin-obsidian-studio";
+    p.name = "Obsidian Studio";
+    p.author = "Pro VST · Shadow Keys";
+    p.bg = 0xFF121417u;
+    p.panel = 0xFF1A1D22u;
+    p.sectionBg = 0xFF16191Eu;
+    p.header = 0xFF0E1013u;
+    p.border = 0xFF2D323Bu;
+    p.cheek = 0xFF23272Fu;
     p.accent = 0xFFF59E0Bu;
-    p.accent2 = 0xFFFB7185u;
-    p.text = 0xFFFEF3C7u;
-    p.dim = 0xFFB8A286u;
-    p.lcdBg = 0xFF120C06u;
+    p.accent2 = 0xFF38BDF8u;
+    p.text = 0xFFF3F5F8u;
+    p.dim = 0xFF8B93A1u;
+    p.lcdBg = 0xFF090B0Eu;
     p.lcdText = 0xFFFBBF24u;
     p.knobStyle = KnobStyle::TonalMatte;
     p.faderStyle = FaderStyle::MatteBlock;
-    p.borderRadius = 8.0f;
-    p.showSideCheeks = true;
+    p.borderRadius = 3.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Shadow;
     userPacks_.push_back(std::move(p));
   }
 
-  // 2. Nordic Lab — cool Scandinavian steel-slate precision aesthetic with Dual-Deck rings & LED faders
+  // 2. Bakelite 1974 — rich walnut/copper console with 10-flute bakelite knobs, concave console faders & shadow keys
   {
     UserThemePack p;
-    p.id = "builtin-nordic-lab";
-    p.name = "Nordic Lab";
-    p.author = "VibeVolt Built-in";
-    p.bg = 0xFF0D131Au;
-    p.panel = 0xFF151E28u;
-    p.sectionBg = 0xFF101821u;
-    p.header = 0xFF0A1016u;
-    p.border = 0xFF2B3D4Fu;
-    p.cheek = 0xFF1E293Bu;
-    p.accent = 0xFF38BDF8u;
-    p.accent2 = 0xFF34D399u;
-    p.text = 0xFFF0F9FFu;
-    p.dim = 0xFF8DA6BCu;
-    p.lcdBg = 0xFF07121Au;
-    p.lcdText = 0xFF67E8F9u;
-    p.knobStyle = KnobStyle::DualDeckRing;
-    p.faderStyle = FaderStyle::LedBar;
-    p.borderRadius = 2.0f;
-    p.showSideCheeks = false;
+    p.id = "builtin-bakelite-1974";
+    p.name = "Bakelite 1974";
+    p.author = "Fluted Knobs · Walnut Console";
+    p.bg = 0xFF14110Eu;
+    p.panel = 0xFF1F1A15u;
+    p.sectionBg = 0xFF181410u;
+    p.header = 0xFF0F0C09u;
+    p.border = 0xFF473A2Cu;
+    p.cheek = 0xFF5C3317u;
+    p.accent = 0xFFD97706u;
+    p.accent2 = 0xFF38BDF8u;
+    p.text = 0xFFFAF3E6u;
+    p.dim = 0xFFB8A994u;
+    p.lcdBg = 0xFF120E0Au;
+    p.lcdText = 0xFFF59E0Bu;
+    p.knobStyle = KnobStyle::VintageFluted;
+    p.faderStyle = FaderStyle::VintageConsole;
+    p.borderRadius = 4.0f;
+    p.showSideCheeks = true;
+    p.keyPressStyle = KeyPressStyle::Shadow;
     userPacks_.push_back(std::move(p));
   }
 
-  // 3. Phosphor CRT — retro P31 green oscilloscope instrumentation with razor-sharp corners
+  // 3. Silver Hi-Fi — industrial CNC machined aluminum knobs, anodized steel chassis, vermilion accents & shadow keys
+  {
+    UserThemePack p;
+    p.id = "builtin-silver-hifi";
+    p.name = "Silver Hi-Fi";
+    p.author = "CNC Aluminum · Console";
+    p.bg = 0xFF15181Du;
+    p.panel = 0xFF1F242Cu;
+    p.sectionBg = 0xFF191E25u;
+    p.header = 0xFF101318u;
+    p.border = 0xFF3C4552u;
+    p.cheek = 0xFF2B323Du;
+    p.accent = 0xFFF97316u;
+    p.accent2 = 0xFF94A3B8u;
+    p.text = 0xFFF8FAFCu;
+    p.dim = 0xFF9CA3AFu;
+    p.lcdBg = 0xFF0D1117u;
+    p.lcdText = 0xFFFDBA74u;
+    p.knobStyle = KnobStyle::BrushedSilver;
+    p.faderStyle = FaderStyle::VintageConsole;
+    p.borderRadius = 3.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Shadow;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 4. Phosphor CRT — retro P31 green oscilloscope instrumentation, OLED rings, LED ladders & green glow keybed
   {
     UserThemePack p;
     p.id = "builtin-phosphor-crt";
     p.name = "Phosphor CRT";
-    p.author = "VibeVolt Built-in";
+    p.author = "P31 Green · OLED Ring";
     p.bg = 0xFF060C08u;
     p.panel = 0xFF0B160Fu;
     p.sectionBg = 0xFF08110Bu;
@@ -381,118 +416,20 @@ void ThemeEngine::loadBuiltInPacks() {
     p.lcdBg = 0xFF030A05u;
     p.lcdText = 0xFF4ADE80u;
     p.knobStyle = KnobStyle::DualDeckRing;
-    p.faderStyle = FaderStyle::LedBar;
-    p.borderRadius = 1.0f;
+    p.faderStyle = FaderStyle::SegmentedVu;
+    p.borderRadius = 2.0f;
     p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFF22C55Eu;
     userPacks_.push_back(std::move(p));
   }
 
-  // 4. Synthwave Dusk — twilight indigo-plum console with neon magenta & sunset gold
-  {
-    UserThemePack p;
-    p.id = "builtin-synthwave-dusk";
-    p.name = "Synthwave Dusk";
-    p.author = "VibeVolt Built-in";
-    p.bg = 0xFF120D1Eu;
-    p.panel = 0xFF1C142Eu;
-    p.sectionBg = 0xFF161025u;
-    p.header = 0xFF0D0916u;
-    p.border = 0xFF3E2D60u;
-    p.cheek = 0xFF341A47u;
-    p.accent = 0xFFEC4899u;
-    p.accent2 = 0xFFF59E0Bu;
-    p.text = 0xFFF5F3FFu;
-    p.dim = 0xFFA78BFAu;
-    p.lcdBg = 0xFF0B0617u;
-    p.lcdText = 0xFFF472B6u;
-    p.knobStyle = KnobStyle::DualDeckRing;
-    p.faderStyle = FaderStyle::LedBar;
-    p.borderRadius = 6.0f;
-    p.showSideCheeks = true;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 5. Bakelite 1974 — vintage walnut/copper desk with 10-flute bakelite knobs & concave console faders
-  {
-    UserThemePack p;
-    p.id = "builtin-bakelite-1974";
-    p.name = "Bakelite 1974";
-    p.author = "Fluted Knobs · Console Faders";
-    p.bg = 0xFF14110Eu;
-    p.panel = 0xFF1F1A15u;
-    p.sectionBg = 0xFF181410u;
-    p.header = 0xFF0F0C09u;
-    p.border = 0xFF473A2Cu;
-    p.cheek = 0xFF543018u;
-    p.accent = 0xFFD97706u;
-    p.accent2 = 0xFF38BDF8u;
-    p.text = 0xFFFAF3E6u;
-    p.dim = 0xFFB8A994u;
-    p.lcdBg = 0xFF120E0Au;
-    p.lcdText = 0xFFF59E0Bu;
-    p.knobStyle = KnobStyle::VintageFluted;
-    p.faderStyle = FaderStyle::VintageConsole;
-    p.borderRadius = 4.0f;
-    p.showSideCheeks = true;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 6. Silver Hi-Fi — industrial machined aluminum knobs, slate steel chassis & vermilion accents
-  {
-    UserThemePack p;
-    p.id = "builtin-silver-hifi";
-    p.name = "Silver Hi-Fi";
-    p.author = "Brushed Aluminum · Console";
-    p.bg = 0xFF15181Du;
-    p.panel = 0xFF1E232Au;
-    p.sectionBg = 0xFF191D24u;
-    p.header = 0xFF101318u;
-    p.border = 0xFF3A424Eu;
-    p.cheek = 0xFF282E38u;
-    p.accent = 0xFFF97316u;
-    p.accent2 = 0xFF94A3B8u;
-    p.text = 0xFFF8FAFCu;
-    p.dim = 0xFF9CA3AFu;
-    p.lcdBg = 0xFF0D1117u;
-    p.lcdText = 0xFFFDBA74u;
-    p.knobStyle = KnobStyle::BrushedSilver;
-    p.faderStyle = FaderStyle::VintageConsole;
-    p.borderRadius = 3.0f;
-    p.showSideCheeks = false;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 7. Tweed Valve — boutique studio amp aesthetic with chicken-head pointer knobs & warm gold glow
-  {
-    UserThemePack p;
-    p.id = "builtin-tweed-valve";
-    p.name = "Tweed Valve";
-    p.author = "Chicken-Head · Console";
-    p.bg = 0xFF16120Cu;
-    p.panel = 0xFF241D14u;
-    p.sectionBg = 0xFF1C160Fu;
-    p.header = 0xFF110D09u;
-    p.border = 0xFF57442Du;
-    p.cheek = 0xFF6B4423u;
-    p.accent = 0xFFEAB308u;
-    p.accent2 = 0xFFEF4444u;
-    p.text = 0xFFFEF9E7u;
-    p.dim = 0xFFC2AE8Eu;
-    p.lcdBg = 0xFF140F08u;
-    p.lcdText = 0xFFFDE047u;
-    p.knobStyle = KnobStyle::ChickenHead;
-    p.faderStyle = FaderStyle::VintageConsole;
-    p.borderRadius = 5.0f;
-    p.showSideCheeks = true;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 8. Cyber Matrix LED — modular obsidian rack with dual-deck vector rings & segmented LED fader ladders
+  // 5. Cyber Matrix LED — modular obsidian rack with OLED rings, segmented LED ladders & cyan/magenta glow keybed
   {
     UserThemePack p;
     p.id = "builtin-cyber-matrix";
     p.name = "Cyber Matrix LED";
-    p.author = "Vector Ring · LED Ladder";
+    p.author = "OLED Ring · LED Ladder";
     p.bg = 0xFF070A10u;
     p.panel = 0xFF0E1420u;
     p.sectionBg = 0xFF0A0F18u;
@@ -509,6 +446,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.faderStyle = FaderStyle::SegmentedVu;
     p.borderRadius = 2.0f;
     p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFF06B6D4u;
     userPacks_.push_back(std::move(p));
   }
 }
@@ -651,6 +590,8 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.showSideCheeks) out.showSideCheeks = *p.showSideCheeks;
       if (p.showTopVisualizers) out.showTopVisualizers = *p.showTopVisualizers;
       if (p.fontScale) out.fontScale = *p.fontScale;
+      if (p.keyPressStyle) out.keyPressStyle = *p.keyPressStyle;
+      if (p.keyPressColor) out.keyPressColor = *p.keyPressColor;
       out.panelOpacity = p.panelOpacity;
       if (hasPackBg_) out.bgImage = &packBgImg_;
       if (hasPackPanel_) out.panelImage = &packPanelImg_;

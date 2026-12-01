@@ -20,7 +20,7 @@ namespace VibeVolt::Ui {
 
 enum class WorkspaceTab { Synth, FxRack, Mixer };
 
-enum class KeyboardMode { Full, Mini, Hidden };
+enum class KeyboardMode { Full, Hidden };
 
 enum class OverlayKind {
   None,
@@ -90,6 +90,7 @@ public:
   KeyboardMode keyboardMode() const noexcept { return kbdMode_; }
   void setMacroDrawerOpen(bool open);
   void setOverlay(OverlayKind ov);
+  void setSettingsAppearanceOpen(bool open) noexcept { settingsAppearanceOpen_ = open; dirty_ = true; }
   void openParamContextMenu(double lx, double ly, const std::string& canonicalId);
   void openDropdown(const RectF& anchor,
                     const std::vector<DropdownOption>& options,
@@ -308,6 +309,7 @@ private:
   bool macroDrawerOpen_ = false;
   double macroScrollX_ = 0.0;
   double macroMaxScrollX_ = 0.0;
+  std::unordered_map<std::string, double> macroCardScrollY_;
 
   // Pointer & tooltip tracking
   double mouseX_ = -100.0;
@@ -407,6 +409,7 @@ private:
   std::string vdsvMidiLearnPad_;
   uint32_t lastSeenMidiSeq_ = 0;
   bool settingsChangelogOpen_ = false;
+  bool settingsAppearanceOpen_ = false;
 
   // Lemons VDS-V drag-and-drop pad reordering state (C5)
   std::string vdsvDragPadId_;

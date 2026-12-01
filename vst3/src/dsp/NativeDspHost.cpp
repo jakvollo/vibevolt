@@ -637,7 +637,8 @@ void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetI
   }
   const std::string& id = targetId.empty() ? activeId_ : targetId;
   auto* ch = findChannel(id);
-  if (!ch || !ch->dspEnabled) return;
+  if (!ch) return;
+  if (!ch->dspEnabled) setChannelDspEnabled(*ch, true);
   ch->heldNotes.insert(midi);
   syncHeldNotesTelemetry();
   wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
@@ -1138,13 +1139,16 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
         }
       }
     } else if (type == "drumPad") {
-      if (auto* ch = findChannel(msg.value("id", "")); ch && ch->dspEnabled && ch->drum) {
-        wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
-        const double vel = msg.value("velocity", 0.9);
-        const double effVel = velocityEnabled_ ? clamp(vel, 0.0, 1.0) : 1.0;
-        applyVelocityForNoteOn(vel);
-        const std::string padId = msg.contains("padId") ? msg["padId"].get<std::string>() : msg.value("voice", "bd");
-        ch->drum->triggerPad(padId, effVel);
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        if (!ch->dspEnabled) setChannelDspEnabled(*ch, true);
+        if (ch->drum) {
+          wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+          const double vel = msg.value("velocity", 0.9);
+          const double effVel = velocityEnabled_ ? clamp(vel, 0.0, 1.0) : 1.0;
+          applyVelocityForNoteOn(vel);
+          const std::string padId = msg.contains("padId") ? msg["padId"].get<std::string>() : msg.value("voice", "bd");
+          ch->drum->triggerPad(padId, effVel);
+        }
       }
     } else if (type == "drumStep") {
       const std::string id = msg.value("id", "");
@@ -1197,15 +1201,18 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       }
     } else if (type == "drumSeq") {
       const std::string id = msg.value("id", "");
-      if (auto* ch = findChannel(id); ch && ch->dspEnabled && ch->drum) {
+      if (auto* ch = findChannel(id)) {
         const bool playing = msg.value("playing", false);
-        ch->seqActive = playing;
-        if (playing) wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
-        const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
-        const double effBpm = synced ? hostBpm_ : clamp(msg.value("bpm", 120.0), 40.0, 240.0);
-        ch->paramMirror["bpm"] = ParamVal::fromNumber(effBpm);
-        ch->drum->setSequencerState(playing, effBpm);
-        if (playing && synced) alignSyncedToReference(*ch);
+        if (playing && !ch->dspEnabled) setChannelDspEnabled(*ch, true);
+        if (ch->dspEnabled && ch->drum) {
+          ch->seqActive = playing;
+          if (playing) wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
+          const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+          const double effBpm = synced ? hostBpm_ : clamp(msg.value("bpm", 120.0), 40.0, 240.0);
+          ch->paramMirror["bpm"] = ParamVal::fromNumber(effBpm);
+          ch->drum->setSequencerState(playing, effBpm);
+          if (playing && synced) alignSyncedToReference(*ch);
+        }
       }
     } else if (type == "setHostTransport") {
       const double bpm = msg.value("bpm", hostBpm_);
