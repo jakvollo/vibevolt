@@ -326,54 +326,56 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
 
-  // 0A. Obsidian 3D — Recessed brushed obsidian anodized steel, CNC 3D PBR knobs/faders & per-instrument additive LED zones
+  // 0A. Obsidian 3D — Recessed brushed obsidian anodized steel, bold anodized color-zone headers & baked 3D PBR CNC controls
   {
     UserThemePack p;
     p.id = "builtin-obsidian-3d";
     p.name = "Obsidian 3D";
     p.author = "3D PBR · Per-Synth LED Zones";
-    p.bg = 0xFF0A0C10u;
-    p.panel = 0xFF13171Fu;
-    p.sectionBg = 0xFF0E1117u;
-    p.header = 0xFF080A0Eu;
-    p.border = 0xFF2D3544u;
-    p.cheek = 0xFF1A1F28u;
+    p.bg = 0xFF1A1E26u;        // Brushed dark steel outer chassis bezel (strong step down into recessed bays!)
+    p.panel = 0xFF212630u;     // Raised anodized chassis frame
+    p.sectionBg = 0xFF101319u; // Deeply carved milled recessed bay well
+    p.header = 0xFF0E1117u;
+    p.border = 0xFF3A4354u;
+    p.cheek = 0xFF222730u;
     // Intentionally leave accent/accent2 unset so each instrument preserves its authentic LED color zones!
     p.text = 0xFFF3F6FAu;
-    p.dim = 0xFF8C96A8u;
-    p.lcdBg = 0xFF06080Cu;
+    p.dim = 0xFF939EB2u;
+    p.lcdBg = 0xFF07090Du;
     p.lcdText = 0xFF7DD3FCu;
     p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::ObsidianZones;
     p.knobStyle = KnobStyle::MachinedPbr3D;
     p.faderStyle = FaderStyle::RecessedPbr3D;
-    p.borderRadius = 5.0f;
+    p.borderRadius = 6.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
     userPacks_.push_back(std::move(p));
   }
 
-  // 0B. Satin Gunmetal 3D — Brushed titanium-graphite console with milled 3D bays, tungsten amber & ice-cyan LED accents
+  // 0B. Satin Gunmetal 3D — Bright brushed titanium-gunmetal chassis, warm bronze bevel frames & CNC silver aluminum knobs
   {
     UserThemePack p;
     p.id = "builtin-gunmetal-3d";
     p.name = "Satin Gunmetal 3D";
     p.author = "3D PBR · Brushed Titanium";
-    p.bg = 0xFF151920u;
-    p.panel = 0xFF1E242Eu;
-    p.sectionBg = 0xFF171C24u;
-    p.header = 0xFF10141Au;
-    p.border = 0xFF3E4858u;
-    p.cheek = 0xFF272E3Au;
+    p.bg = 0xFF303742u;        // Bright satin brushed titanium-gunmetal outer chassis
+    p.panel = 0xFF3A424Fu;     // Machined gunmetal outer frame
+    p.sectionBg = 0xFF1C2129u; // Deeply recessed slate-graphite module well
+    p.header = 0xFF161B22u;
+    p.border = 0xFF636E80u;
+    p.cheek = 0xFF2A303Bu;
     p.accent = 0xFFF59E0Bu;
-    p.accent2 = 0xFF38BDF8u;
+    p.accent2 = 0xFF2DD4BFu;
     p.text = 0xFFF4F7FBu;
-    p.dim = 0xFF97A3B8u;
-    p.lcdBg = 0xFF0B0E14u;
-    p.lcdText = 0xFFFBBF24u;
+    p.dim = 0xFFA5B0C2u;
+    p.lcdBg = 0xFF0D1117u;
+    p.lcdText = 0xFF5EEAD4u;
     p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::SatinGunmetal;
     p.knobStyle = KnobStyle::MachinedPbr3D;
     p.faderStyle = FaderStyle::RecessedPbr3D;
-    p.borderRadius = 5.0f;
+    p.borderRadius = 6.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
     userPacks_.push_back(std::move(p));
@@ -662,6 +664,7 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.knobStyle) out.knobStyle = *p.knobStyle;
       if (p.faderStyle) out.faderStyle = *p.faderStyle;
       if (p.panelStyle) out.panelStyle = *p.panelStyle;
+      if (p.pbrFinish) out.pbrFinish = *p.pbrFinish;
       if (p.faderRimWidth) out.faderRimWidth = *p.faderRimWidth;
       if (p.borderRadius) out.borderRadius = *p.borderRadius;
       if (p.panelGap) out.panelGap = *p.panelGap;

@@ -1371,13 +1371,15 @@ void UiApp::drawAndRegisterFader(BLContext& ctx,
   if (vertical) {
     const double valZoneH = spec.showValueAbove ? 14.5 : 0.0;
     const double lblZoneH = (spec.showLabelBelow && !spec.label.empty()) ? 15.0 : 0.0;
-    const bool isConsoleOrPbr = (rt.faderStyle == FaderStyle::VintageConsole || rt.faderStyle == FaderStyle::RecessedPbr3D);
+    const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
+    const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
     const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
-    const double capH = isConsoleOrPbr ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0));
+    const double capH = isPbr ? 16.0 : (isConsole ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0)));
     tStart = r.y + valZoneH + 3.0 + capH * 0.5;
     tEnd = std::max(tStart + 12.0, r.bottom() - lblZoneH - 3.0 - capH * 0.5);
   } else {
-    const double capW = 12.0;
+    const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
+    const double capW = isPbr ? 14.0 : 12.0;
     tStart = r.x + capW * 0.5 + 1.0;
     tEnd = std::max(tStart + 8.0, r.right() - capW * 0.5 - 1.0);
   }
@@ -1650,14 +1652,37 @@ void UiApp::render(BLImage& target) {
 
   // Base background with subtle top-down studio gradient + cached brushed metal / micro-grain
   {
-    BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
-    bgGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.bg, 1.08f)));
-    bgGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.bg, 0.90f)));
-    ctx.set_fill_style(bgGrad);
-    ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
     if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
-      drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, 0.042f);
+      const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+      BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
+      if (isGunmetal) {
+        bgGrad.add_stop(0.00, col(0xFF47505Eu));
+        bgGrad.add_stop(0.25, col(0xFF39414Eu));
+        bgGrad.add_stop(0.85, col(0xFF2B323Du));
+        bgGrad.add_stop(1.00, col(0xFF20252Eu));
+      } else {
+        bgGrad.add_stop(0.00, col(0xFF272C36u));
+        bgGrad.add_stop(0.30, col(0xFF1F242Du));
+        bgGrad.add_stop(0.85, col(0xFF171B23u));
+        bgGrad.add_stop(1.00, col(0xFF11141Bu));
+      }
+      ctx.set_fill_style(bgGrad);
+      ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+      // Visible directional brushed anodized steel/titanium chassis texture!
+      drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, isGunmetal ? 0.52f : 0.44f, isGunmetal);
+      // Overhead softbox studio lighting falloff across entire metal chassis
+      BLGradient studioLight(BLRadialGradientValues(kDesignW * 0.5, 40.0, kDesignW * 0.5, 40.0, kDesignW * 0.72));
+      studioLight.add_stop(0.0, col(isGunmetal ? 0x26FFFFFFu : 0x16FFFFFFu));
+      studioLight.add_stop(0.65, col(0x00000000u));
+      studioLight.add_stop(1.0, col(0x3C000000u));
+      ctx.set_fill_style(studioLight);
+      ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
     } else {
+      BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
+      bgGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.bg, 1.08f)));
+      bgGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.bg, 0.90f)));
+      ctx.set_fill_style(bgGrad);
+      ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
       drawMicroGrain(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, 0.024f);
     }
   }
@@ -2352,11 +2377,21 @@ void UiApp::renderMainStage(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
 void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
   // Recessed chassis base + milled top groove
+  const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
+  const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
   BLGradient dkGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
-  dkGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.header, 0.92f)));
-  dkGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.header, 0.72f)));
+  if (isPbr) {
+    dkGrad.add_stop(0.0, col(isGunmetal ? 0xFF2B323Eu : 0xFF171B23u));
+    dkGrad.add_stop(1.0, col(isGunmetal ? 0xFF1A1F28u : 0xFF0C0F15u));
+  } else {
+    dkGrad.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.header, 0.92f)));
+    dkGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.header, 0.72f)));
+  }
   ctx.set_fill_style(dkGrad);
   ctx.fill_rect(r.x, r.y, r.w, r.h);
+  if (isPbr) {
+    drawBrushedMetal(ctx, themes_, r, isGunmetal ? 0.36f : 0.30f, isGunmetal);
+  }
   drawMilledGroove(ctx, r.x, r.y, r.right());
 
   auto shiftOct = [this](int delta) {
@@ -3706,6 +3741,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.1",
+         "True Baked-In 3D PBR Sprite Engine (Obsidian 3D & Satin Gunmetal 3D)",
+         "Prawdziwy silnik wypalanych grafik 3D PBR (Obsidian 3D & Satin Gunmetal 3D)",
+         "• 2x2 SSAA ray-shaded 3D PBR sprites: anisotropic brushed knobs, concave fader caps & hex screws.",
+         "• Wypalane sprite'y 3D PBR (2x2 SSAA): anizotropowe gałki CNC, wklęsłe suwaki i śruby imbusowe.",
+         "• Bold anodized color-zone headers (Obsidian 3D) & bronze-beveled titanium bays (Satin Gunmetal 3D).",
+         "• Wyraziste strefy kolorystyczne (Obsidian 3D) i tytanowe wnęki z brązowym frezem (Gunmetal 3D).",
+         "• 4-layer soft radial LED bloom, wide carved fader troughs, 16-tick ladders & 3D recessed switches.",
+         "• 4-warstwowy miękki bloom LED, szerokie koryta suwaków, skale 16-kreskowe i wpuszczane przełączniki."},
         {"v41",
          "3D PBR Themes, In-Track MIN–MAX, Settings & Strina V 1:1",
          "Motywy 3D PBR, Wskaźniki MIN–MAX, Ustawienia i Strina V 1:1",
@@ -3862,7 +3906,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41");
+      const bool isCur = (std::string(rn.ver) == "v41.1");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3909,7 +3953,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.1 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4357,7 +4401,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4365,10 +4409,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41 · CHANGES", "v41 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.1 · CHANGES", "v41.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41", "Wersja VibeVolt v41"),
-                    tr("Click to view version history (v28–v41)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.1", "Wersja VibeVolt v41.1"),
+                    tr("Click to view version history (v28–v41.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.1)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

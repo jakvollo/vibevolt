@@ -141,11 +141,17 @@ int main(int argc, char** argv) {
   app.themes().setActivePack("builtin-obsidian-3d");
   if (renderPng(app, W, H, outDir / "view_theme_obsidian3d.png")) ++saved;
 
+  app.model().setActiveInstrument("strina");
+  if (renderPng(app, W, H, outDir / "view_theme_obsidian3d_strina.png")) ++saved;
+
   app.model().setActiveInstrument("modelv");
   if (renderPng(app, W, H, outDir / "view_theme_obsidian3d_modelv.png")) ++saved;
 
-  app.model().setActiveInstrument("xpanda");
+  app.model().setActiveInstrument("modelv");
   app.themes().setActivePack("builtin-gunmetal-3d");
+  if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d_modelv.png")) ++saved;
+
+  app.model().setActiveInstrument("xpanda");
   if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d.png")) ++saved;
 
   // Classic 5 Flagship Themes

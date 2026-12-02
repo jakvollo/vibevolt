@@ -333,43 +333,48 @@ void drawMicroGrain(BLContext& ctx, const ThemeEngine& themes, const RectF& r, f
   ctx.restore();
 }
 
-void drawBrushedMetal(BLContext& ctx, const ThemeEngine& themes, const RectF& r, float alpha) {
+void drawBrushedMetal(BLContext& ctx, const ThemeEngine& themes, const RectF& r, float alpha, bool gunmetal) {
   if (alpha <= 0.001f || r.w <= 1.0 || r.h <= 1.0) return;
   ctx.save();
   ctx.clip_to_rect(BLRect(r.x, r.y, r.w, r.h));
   ctx.set_global_alpha(static_cast<double>(alpha));
-  BLPattern pat(themes.brushedMetalTile(), BL_EXTEND_MODE_REPEAT);
+  const BLImage& tile = gunmetal ? themes.pbrSprites().brushedGunmetalTile()
+                                 : themes.pbrSprites().brushedObsidianTile();
+  BLPattern pat(tile, BL_EXTEND_MODE_REPEAT);
   ctx.set_fill_style(pat);
   ctx.fill_rect(r.x, r.y, r.w, r.h);
   ctx.restore();
 }
 
 void drawCornerScrew(BLContext& ctx, double cx, double cy, double r) {
-  // Countersunk machined socket
   ctx.set_fill_style(col(0xAA030407u));
   ctx.fill_circle(cx, cy + 0.4, r + 1.0);
   ctx.set_stroke_style(col(0x1EFFFFFFu));
   ctx.set_stroke_width(0.65);
   ctx.stroke_circle(cx, cy + 0.3, r + 0.9);
-  // Anodized dark steel screw head (top-down directional specular)
   BLGradient sg(BLLinearGradientValues(cx, cy - r, cx, cy + r));
   sg.add_stop(0.0, col(0xFF475060u));
   sg.add_stop(0.45, col(0xFF232832u));
   sg.add_stop(1.0, col(0xFF101319u));
   ctx.set_fill_style(sg);
   ctx.fill_circle(cx, cy, r);
-  // Crisp hex/slot indent
   ctx.set_stroke_style(col(0xCC05070Au));
   ctx.set_stroke_width(0.85);
   ctx.stroke_line(cx - r * 0.52, cy - r * 0.35, cx + r * 0.52, cy + r * 0.35);
 }
 
+void drawPbrHexScrew(BLContext& ctx, const ThemeEngine& themes, double cx, double cy, double radius, bool silver) {
+  const BLImage& img = themes.pbrSprites().hexScrew(silver);
+  const double d = radius * 2.4;
+  ctx.blit_image(BLRect(cx - d * 0.5, cy - d * 0.5, d, d), img);
+}
+
 void drawMilledGroove(BLContext& ctx, double x0, double y, double x1) {
-  ctx.set_stroke_style(col(0x8A000000u));
-  ctx.set_stroke_width(1.0);
+  ctx.set_stroke_style(col(0x9A000000u));
+  ctx.set_stroke_width(1.1);
   ctx.stroke_line(x0, y, x1, y);
-  ctx.set_stroke_style(col(0x12FFFFFFu));
-  ctx.stroke_line(x0, y + 1.0, x1, y + 1.0);
+  ctx.set_stroke_style(col(0x1EFFFFFFu));
+  ctx.stroke_line(x0, y + 1.1, x1, y + 1.1);
 }
 
 void drawSectionCard(BLContext& ctx,
@@ -379,88 +384,173 @@ void drawSectionCard(BLContext& ctx,
                      const std::string& title,
                      uint32_t accentOverride) {
   const uint32_t accent = accentOverride ? accentOverride : rt.colors.accent;
-  const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 6.0);
+  const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
 
   if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
-    // 3D PBR Recessed Machined Chassis Bay:
-    // 1. Subtle outer milled bevel rim (catches top light along bottom edge of recess)
-    ctx.set_stroke_style(col(0x20FFFFFFu));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(r.x + 0.5, r.y + 1.2, r.w - 1.0, r.h - 0.6, rad);
+    const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+    const double hdrH = 22.0;
 
-    // 2. Deep anodized brushed-metal recess fill
+    // 1. OUTER MACHINED BEVEL STEP (Strong bright catch-light along bottom/right edge of carved recess!)
+    ctx.set_fill_style(col(isGunmetal ? 0xFF0A0D12u : 0xFF05070Au));
+    ctx.fill_round_rect(r.x - 1.2, r.y - 1.2, r.w + 2.4, r.h + 2.4, rad + 1.2);
+    // Crisp specular highlight along the lower & right machined chamfer edge where studio light hits the bezel wall
+    ctx.set_stroke_style(col(isGunmetal ? 0x52FFFFFFu : 0x2CFFFFFFu));
+    ctx.set_stroke_width(1.15);
+    ctx.stroke_line(r.x + rad, r.bottom() + 1.3, r.right() - rad, r.bottom() + 1.3);
+    ctx.set_stroke_style(col(isGunmetal ? 0x2EFFFFFFu : 0x18FFFFFFu));
+    ctx.stroke_line(r.right() + 1.2, r.y + rad, r.right() + 1.2, r.bottom() - rad);
+
+    // 2. DEEPLY RECESSED ANODIZED BRUSHED-METAL WELL
     BLGradient wellBg(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
-    wellBg.add_stop(0.0, col(ThemeEngine::brighten(rt.colors.sectionBg, 0.78f)));
-    wellBg.add_stop(0.14, col(ThemeEngine::brighten(rt.colors.sectionBg, 0.96f)));
-    wellBg.add_stop(0.88, col(ThemeEngine::brighten(rt.colors.sectionBg, 1.06f)));
-    wellBg.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.sectionBg, 1.15f)));
+    if (isGunmetal) {
+      wellBg.add_stop(0.00, col(0xFF151A22u));
+      wellBg.add_stop(0.18, col(0xFF1D232Cu));
+      wellBg.add_stop(0.84, col(0xFF232934u));
+      wellBg.add_stop(1.00, col(0xFF2A313Du));
+    } else {
+      wellBg.add_stop(0.00, col(0xFF0B0E14u));
+      wellBg.add_stop(0.16, col(0xFF11151Du));
+      wellBg.add_stop(0.86, col(0xFF161B24u));
+      wellBg.add_stop(1.00, col(0xFF1B212Cu));
+    }
     ctx.set_fill_style(wellBg);
     ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
 
-    // 3. Horizontal brushed anodized steel grain inside clipped bay
+    // 3. CLIPPED INTERIOR: Visible brushed metal plate + deep carved top/side shadows + zone finish!
     ctx.save();
-    ctx.clip_to_rect(BLRect(r.x + 1.0, r.y + 1.0, std::max(0.0, r.w - 2.0), std::max(0.0, r.h - 2.0)));
-    drawBrushedMetal(ctx, themes, r, 0.048f);
+    BLPath clipP;
+    clipP.add_round_rect(BLRoundRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0), rad));
+    ctx.clip_to_rect(BLRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0)));
 
-    // Deep recessed top & side cast shadows (top-down studio light creates strong upper lip shadow)
-    BLGradient topSh(BLLinearGradientValues(r.x, r.y, r.x, r.y + 12.0));
-    topSh.add_stop(0.0, col(0xAA000000u));
-    topSh.add_stop(0.45, col(0x38000000u));
+    // Tactile brushed anodized steel/titanium texture (actually visible!)
+    drawBrushedMetal(ctx, themes, r, isGunmetal ? 0.36f : 0.32f, isGunmetal);
+
+    // Subtle colored ambient wash inside Obsidian 3D zone bays (like real anodized tinted panels!)
+    if (!isGunmetal) {
+      BLGradient wash(BLLinearGradientValues(r.x, r.y + hdrH, r.x, r.bottom()));
+      wash.add_stop(0.0, col(ThemeEngine::withAlpha(accent, 34)));
+      wash.add_stop(0.35, col(ThemeEngine::withAlpha(accent, 12)));
+      wash.add_stop(1.0, col(0x00000000u));
+      ctx.set_fill_style(wash);
+      ctx.fill_rect(r.x, r.y, r.w, r.h);
+    }
+
+    // Deep multi-layer carved inner wall shadows (TOP 15px & LEFT/RIGHT 7px -> physical 3D recess depth!)
+    const double shadowStartY = (!isGunmetal && !title.empty()) ? (r.y + hdrH) : r.y;
+    BLGradient topSh(BLLinearGradientValues(r.x, shadowStartY, r.x, shadowStartY + 16.0));
+    topSh.add_stop(0.0, col(0xCC000000u));
+    topSh.add_stop(0.35, col(0x55000000u));
     topSh.add_stop(1.0, col(0x00000000u));
     ctx.set_fill_style(topSh);
-    ctx.fill_rect(r.x, r.y, r.w, 12.0);
+    ctx.fill_rect(r.x, shadowStartY, r.w, 16.0);
 
-    // Subtle colored zone header strip & additive LED accent bloom
+    BLGradient leftSh(BLLinearGradientValues(r.x, r.y, r.x + 8.0, r.y));
+    leftSh.add_stop(0.0, col(0x88000000u));
+    leftSh.add_stop(1.0, col(0x00000000u));
+    ctx.set_fill_style(leftSh);
+    ctx.fill_rect(r.x, r.y, 8.0, r.h);
+
+    BLGradient rightSh(BLLinearGradientValues(r.right(), r.y, r.right() - 7.0, r.y));
+    rightSh.add_stop(0.0, col(0x66000000u));
+    rightSh.add_stop(1.0, col(0x00000000u));
+    ctx.set_fill_style(rightSh);
+    ctx.fill_rect(r.right() - 7.0, r.y, 7.0, r.h);
+
     if (!title.empty()) {
-      const double hdrH = 22.0;
-      BLGradient hdrBg(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
-      hdrBg.add_stop(0.0, col(ThemeEngine::withAlpha(accent, 34)));
-      hdrBg.add_stop(0.55, col(ThemeEngine::withAlpha(accent, 14)));
-      hdrBg.add_stop(1.0, col(0x24000000u));
-      ctx.set_fill_style(hdrBg);
-      ctx.fill_rect(r.x, r.y, r.w, hdrH);
-
-      // Additive LED zone top hairline glow
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 85)));
-      ctx.fill_rect(r.x + rad, r.y + 1.0, std::max(0.0, r.w - 2.0 * rad), 1.6);
-      ctx.restore();
+      if (!isGunmetal) {
+        // OBSIDIAN 3D: BOLD SOLID ANODIZED COLOR-ZONE HEADER BAR (1:1 with Vuno-106 3D Zones mockup!)
+        BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
+        hdrGrad.add_stop(0.00, col(ThemeEngine::brighten(accent, 1.18f)));
+        hdrGrad.add_stop(0.14, col(ThemeEngine::brighten(accent, 1.02f)));
+        hdrGrad.add_stop(0.86, col(ThemeEngine::brighten(accent, 0.78f)));
+        hdrGrad.add_stop(1.00, col(ThemeEngine::brighten(accent, 0.64f)));
+        ctx.set_fill_style(hdrGrad);
+        ctx.fill_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, hdrH, rad - 0.5);
+        // Square off bottom corners of header strip cleanly
+        ctx.fill_rect(r.x + 0.5, r.y + hdrH * 0.5, r.w - 1.0, hdrH * 0.5);
+        // Subtle brushed anodized sheen across colored header plate
+        drawBrushedMetal(ctx, themes, {r.x, r.y, r.w, hdrH}, 0.14f, true);
+        // Bright studio top chamfer catch-light on header bar
+        ctx.set_stroke_style(col(0x68FFFFFFu));
+        ctx.set_stroke_width(1.0);
+        ctx.stroke_line(r.x + rad, r.y + 1.2, r.right() - rad, r.y + 1.2);
+        // Deep dark shadow crease below colored header bar
+        ctx.set_fill_style(col(0xCC030508u));
+        ctx.fill_rect(r.x, r.y + hdrH, r.w, 1.5);
+      } else {
+        // SATIN GUNMETAL 3D: Deep recessed dark anodized header strip (1:1 with West-Coast Gunmetal 3D mockup!)
+        BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
+        hdrGrad.add_stop(0.0, col(0xFF0E1218u));
+        hdrGrad.add_stop(0.5, col(0xFF151A22u));
+        hdrGrad.add_stop(1.0, col(0xFF11151Cu));
+        ctx.set_fill_style(hdrGrad);
+        ctx.fill_rect(r.x, r.y, r.w, hdrH);
+        // Warm bronze/gunmetal separator rule under header
+        ctx.set_stroke_style(col(0xAA000000u));
+        ctx.set_stroke_width(1.2);
+        ctx.stroke_line(r.x + 2.0, r.y + hdrH, r.right() - 2.0, r.y + hdrH);
+        ctx.set_stroke_style(col(0x28F59E0Bu));
+        ctx.set_stroke_width(0.8);
+        ctx.stroke_line(r.x + 2.0, r.y + hdrH + 1.1, r.right() - 2.0, r.y + hdrH + 1.1);
+      }
     }
     ctx.restore();
 
-    // 4. Crisp dark inner recess border + bottom lip highlight
-    ctx.set_stroke_style(col(0xC8030407u));
-    ctx.set_stroke_width(1.1);
-    ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 130)));
-    ctx.set_stroke_width(0.8);
-    ctx.stroke_round_rect(r.x + 1.4, r.y + 1.4, r.w - 2.8, r.h - 2.8, std::max(1.0, rad - 1.0));
-
-    // Precision hex screws on larger bays (subtle hardware realism without cluttering small cards)
-    if (r.w >= 135.0 && r.h >= 96.0) {
-      drawCornerScrew(ctx, r.right() - 8.5, r.y + 11.0, 2.3);
-      drawCornerScrew(ctx, r.x + 8.5, r.bottom() - 8.5, 2.1);
-      drawCornerScrew(ctx, r.right() - 8.5, r.bottom() - 8.5, 2.1);
+    // 4. SCULPTED PERIMETER BEVEL FRAME
+    if (isGunmetal) {
+      // Iconic Satin Gunmetal 3D double-bevel warm bronze/copper anodized perimeter trim!
+      ctx.set_stroke_style(col(0xD8080B10u));
+      ctx.set_stroke_width(2.2);
+      ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
+      BLGradient rimGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+      rimGrad.add_stop(0.0, col(0xFFD0985Cu)); // Warm satin anodized bronze top catch-light
+      rimGrad.add_stop(0.5, col(0xFF8C6B4Au)); // Muted gunmetal-bronze mid-bevel
+      rimGrad.add_stop(1.0, col(0xFFAE8254u)); // Warm bottom rim highlight
+      ctx.set_stroke_style(rimGrad);
+      ctx.set_stroke_width(1.35);
+      ctx.stroke_round_rect(r.x + 1.4, r.y + 1.4, r.w - 2.8, r.h - 2.8, std::max(1.5, rad - 1.0));
+    } else {
+      // Obsidian 3D crisp anodized colored zone perimeter frame (matches Vuno-106 3D Zones mockup!)
+      ctx.set_stroke_style(col(0xCC030508u));
+      ctx.set_stroke_width(1.6);
+      ctx.stroke_round_rect(r.x, r.y, r.w, r.h, rad);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 195)));
+      ctx.set_stroke_width(1.25);
+      ctx.stroke_round_rect(r.x + 0.9, r.y + 0.9, r.w - 1.8, r.h - 1.8, std::max(1.5, rad - 0.6));
     }
 
+    // 5. BAKED-IN 3D COUNTERSUNK HEX SOCKET SCREWS
+    if (r.w >= 135.0 && r.h >= 96.0) {
+      drawPbrHexScrew(ctx, themes, r.x + 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
+      drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
+      if (isGunmetal && !title.empty()) {
+        drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.y + 11.0, 3.4, true);
+      }
+    }
+
+    // 6. CRISP ENGRAVED HARDWARE TITLE
     if (!title.empty()) {
-      const double hdrY = r.y + 22.0;
-      drawMilledGroove(ctx, r.x + 3.0, hdrY, r.right() - 3.0);
+      const BLFont f = themes.makeSansFont(10.8f, true);
+      if (!isGunmetal) {
+        // Bold dark engraved typography centered inside the anodized colored header banner!
+        drawText(ctx, f, title, r.cx(), r.y + hdrH * 0.5 + 0.5, std::max(24.0, r.w - 18.0),
+                 0x55FFFFFFu, TextAlign::Center);
+        drawText(ctx, f, title, r.cx(), r.y + hdrH * 0.5 - 0.3, std::max(24.0, r.w - 18.0),
+                 0xFF0A0D13u, TextAlign::Center);
+      } else {
+        // Satin Gunmetal 3D glowing LED pill + bold light titanium title
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 140)));
+        ctx.fill_round_rect(r.x + 6.5, r.y + 5.2, 6.5, 11.6, 2.5);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::brighten(accent, 1.35f)));
+        ctx.fill_round_rect(r.x + 8.0, r.y + 6.8, 3.4, 8.4, 1.4);
 
-      // Additive glowing LED status pip
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 115)));
-      ctx.fill_round_rect(r.x + 6.0, r.y + 5.8, 6.2, 10.6, 2.5);
-      ctx.restore();
-      ctx.set_fill_style(col(ThemeEngine::brighten(accent, 1.25f)));
-      ctx.fill_round_rect(r.x + 7.6, r.y + 7.2, 3.0, 7.8, 1.2);
-
-      const BLFont f = themes.makeSansFont(10.2f, true);
-      const double titleRightPad = (r.w >= 135.0 && r.h >= 96.0) ? 28.0 : 18.0;
-      drawText(ctx, f, title, r.x + 16.0, r.y + 11.2, std::max(20.0, r.w - titleRightPad),
-               ThemeEngine::blendColor(accent, 0xFFF8FAFCu, 0.62f), TextAlign::Left);
+        const double titleRightPad = (r.w >= 135.0 && r.h >= 96.0) ? 30.0 : 18.0;
+        drawText(ctx, f, title, r.x + 17.0, r.y + hdrH * 0.5, std::max(24.0, r.w - titleRightPad),
+                 0xFFE6ECF5u, TextAlign::Left);
+      }
     }
     return;
   }
@@ -544,18 +634,18 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
   if (!isRing) {
     const bool isPbr = (rt.knobStyle == KnobStyle::MachinedPbr3D);
-    const double trackR = r + (isPbr ? 4.0 : 3.6);
+    const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+    const double trackR = r + (isPbr ? 4.4 : 3.6);
 
-    // Deeply recessed circular knob socket for 3D PBR style
+    // Deeply recessed circular LED channel ring for 3D PBR style
     if (isPbr) {
-      ctx.set_fill_style(col(0xCC04060Au));
-      ctx.fill_circle(cx, cy, trackR + 2.4);
-      ctx.set_stroke_style(col(0x1EFFFFFFu));
-      ctx.set_stroke_width(0.85);
-      drawArcStroke(ctx, cx, cy, trackR + 2.5, 0.15 * kPi, 0.70 * kPi, 0.85, 0x22FFFFFFu);
-      ctx.set_stroke_style(col(0xB8000000u));
-      ctx.set_stroke_width(1.1);
-      ctx.stroke_circle(cx, cy, trackR + 2.0);
+      ctx.set_fill_style(col(0xDD04060Au));
+      ctx.fill_circle(cx, cy, trackR + 2.8);
+      // Lower bright chamfer catch-light around circular cutout
+      drawArcStroke(ctx, cx, cy, trackR + 3.0, 0.14 * kPi, 0.72 * kPi, 1.0, isGunmetal ? 0x46FFFFFFu : 0x28FFFFFFu);
+      ctx.set_stroke_style(col(0xCC000000u));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_circle(cx, cy, trackR + 2.2);
     }
 
     // Recessed channel / calibrated dial ticks
@@ -569,26 +659,44 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
                         cx + std::cos(ta) * (trackR + 1.8), cy + std::sin(ta) * (trackR + 1.8));
       }
     } else {
-      // Milled dark channel under value arc + subtle tick marks at min/mid/max
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 3.8 : 3.2, 0xBB030508u);
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.8, isPbr ? 0x18FFFFFFu : 0x1EFFFFFFu);
-      ctx.set_stroke_style(col(isPbr ? 0x48FFFFFFu : 0x38FFFFFFu));
-      ctx.set_stroke_width(0.9);
-      for (int t : {0, 5, 10}) {
-        const double ta = startA + (sweepA * t) / 10.0;
-        ctx.stroke_line(cx + std::cos(ta) * (trackR + 1.6), cy + std::sin(ta) * (trackR + 1.6),
-                        cx + std::cos(ta) * (trackR + 3.1), cy + std::sin(ta) * (trackR + 3.1));
+      // Milled dark channel under value arc + crisp studio dial dots/ticks
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 4.2 : 3.2, 0xCC020407u);
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.8, isPbr ? 0x1AFFFFFFu : 0x1EFFFFFFu);
+      if (isPbr) {
+        // 11 precision calibrated radial dial marks (0..10) around socket
+        for (int t = 0; t <= 10; ++t) {
+          const double ta = startA + (sweepA * t) / 10.0;
+          const bool maj = (t == 0 || t == 5 || t == 10);
+          ctx.set_stroke_style(col(maj ? 0x64FFFFFFu : 0x2CFFFFFFu));
+          ctx.set_stroke_width(maj ? 1.0 : 0.75);
+          ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.6), cy + std::sin(ta) * (trackR + 2.6),
+                          cx + std::cos(ta) * (trackR + (maj ? 4.4 : 3.6)), cy + std::sin(ta) * (trackR + (maj ? 4.4 : 3.6)));
+        }
+      } else {
+        ctx.set_stroke_style(col(0x38FFFFFFu));
+        ctx.set_stroke_width(0.9);
+        for (int t : {0, 5, 10}) {
+          const double ta = startA + (sweepA * t) / 10.0;
+          ctx.stroke_line(cx + std::cos(ta) * (trackR + 1.6), cy + std::sin(ta) * (trackR + 1.6),
+                          cx + std::cos(ta) * (trackR + 3.1), cy + std::sin(ta) * (trackR + 3.1));
+        }
       }
     }
 
-    // Bipolar center tick & focused active arc (separate additive LED glow in 3D PBR!)
+    // Bipolar center tick & focused active arc (4-layer real soft LED light bloom in 3D PBR!)
     auto drawValueArc = [&](double a0, double sw) {
       if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 6.2 : 5.0, ThemeEngine::withAlpha(accent, active ? 95 : 64));
+        // Layer 1: Wide atmospheric LED light spill onto brushed metal bezel
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 13.0 : 10.5, ThemeEngine::withAlpha(accent, active ? 36 : 24));
+        // Layer 2: Soft medium radial bloom
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 8.0 : 6.4, ThemeEngine::withAlpha(accent, active ? 76 : 54));
+        // Layer 3: Tight intense inner glow
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.0, ThemeEngine::withAlpha(accent, active ? 145 : 115));
         ctx.restore();
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.4, ThemeEngine::brighten(accent, active ? 1.20f : 1.06f));
+        // Layer 4: Hot white-accented LED filament core
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.2, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
       } else {
         if (active) drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.4, ThemeEngine::withAlpha(accent, 55));
         drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.3, accent);
@@ -613,7 +721,7 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       const double modR = trackR + 0.3;
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      drawArcStroke(ctx, cx, cy, modR, a0, std::max(0.03, a1 - a0), 4.4, 0x4838BDF8u);
+      drawArcStroke(ctx, cx, cy, modR, a0, std::max(0.03, a1 - a0), 5.6, 0x5238BDF8u);
       ctx.restore();
       drawArcStroke(ctx, cx, cy, modR, a0, std::max(0.03, a1 - a0), 2.1, 0xEE38BDF8u);
 
@@ -637,85 +745,57 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.fill_circle(cx + std::cos(curA) * modR, cy + std::sin(curA) * modR, 2.0);
     }
 
-    // Soft top-down directional cast shadow (ALWAYS fixed top-down, never rotates with knob!)
-    ctx.set_fill_style(col(isPbr ? 0x70000000u : 0x52000000u));
-    ctx.fill_circle(cx, cy + (isPbr ? 3.8 : 3.2), r + (isPbr ? 1.1 : 0.6));
-    ctx.set_fill_style(col(isPbr ? 0xA8000000u : 0x8C000000u));
-    ctx.fill_circle(cx, cy + 1.9, r + (isPbr ? 0.3 : 0.0));
-
     if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
-      // Flagship 3D PBR CNC Machined Anodized Metal Knob:
-      // 1. Dark beveled tapered base skirt with fixed directional top-down studio light
-      BLGradient skirt(BLLinearGradientValues(cx, cy - r, cx, cy + r));
-      skirt.add_stop(0.0, col(0xFF434C5Cu));
-      skirt.add_stop(0.35, col(0xFF20252Eu));
-      skirt.add_stop(0.78, col(0xFF101319u));
-      skirt.add_stop(1.0, col(0xFF07090Du));
-      ctx.set_fill_style(skirt);
-      ctx.fill_circle(cx, cy, r);
+      // BAKED-IN 160x160 3D PBR RAY-SHADED CNC KNOB SPRITE (2x2 SSAA, Anisotropic Radial Sheen, Real Gaussian Shadow!)
+      // Sprite geometry: 160x160, knob center=(80, 74), outer skirt radius=54.0
+      const BLImage& knobImg = isGunmetal ? themes.pbrSprites().knobSilver()
+                                          : themes.pbrSprites().knobObsidian();
+      const double sc = r / 54.0;
+      ctx.blit_image(BLRect(cx - 80.0 * sc, cy - 74.0 * sc, 160.0 * sc, 160.0 * sc), knobImg);
 
-      // 2. Micro-knurled machined rim (subtle 20-flute texture around outer skirt, rotates with valA)
-      ctx.set_stroke_style(col(0x20FFFFFFu));
-      ctx.set_stroke_width(0.75);
-      for (int k = 0; k < 20; ++k) {
-        const double ka = valA + (2.0 * kPi * k) / 20.0;
-        ctx.stroke_line(cx + std::cos(ka) * (r * 0.80), cy + std::sin(ka) * (r * 0.80),
-                        cx + std::cos(ka) * (r * 0.96), cy + std::sin(ka) * (r * 0.96));
+      if (active) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 140)));
+        ctx.set_stroke_width(1.4);
+        ctx.stroke_circle(cx, cy, r - 0.3);
+        ctx.restore();
       }
 
-      // 3. Crisp outer chamfer rim (top bright specular, bottom dark shadow — FIXED lighting!)
-      drawArcStroke(ctx, cx, cy, r - 0.5, -0.88 * kPi, 0.76 * kPi, 1.0, 0x48FFFFFFu);
-      drawArcStroke(ctx, cx, cy, r - 0.5, 0.12 * kPi, 0.76 * kPi, 1.0, 0x88000000u);
-      if (active || s.mod.active) {
-        ctx.set_stroke_style(col(active ? ThemeEngine::withAlpha(accent, 210) : 0xCC38BDF8u));
-        ctx.set_stroke_width(1.1);
-        ctx.stroke_circle(cx, cy, r - 0.2);
-      }
-
-      // 4. Inner raised machined crown with anisotropic radial sheen
-      const double capR = r * 0.74;
-      BLGradient crown(BLConicGradientValues(cx, cy, -0.55));
-      crown.add_stop(0.00, col(0xFF232832u));
-      crown.add_stop(0.18, col(0xFF475060u));
-      crown.add_stop(0.45, col(0xFF191D25u));
-      crown.add_stop(0.72, col(0xFF3E4756u));
-      crown.add_stop(1.00, col(0xFF232832u));
-      ctx.set_fill_style(crown);
-      ctx.fill_circle(cx, cy, capR);
-
-      // Fixed top-down radial dome highlight across the satin cap
-      BLGradient dome(BLRadialGradientValues(cx, cy - capR * 0.38, cx, cy, capR * 1.15));
-      dome.add_stop(0.0, col(0x36FFFFFFu));
-      dome.add_stop(0.55, col(0x00FFFFFFu));
-      dome.add_stop(1.0, col(0x52000000u));
-      ctx.set_fill_style(dome);
-      ctx.fill_circle(cx, cy, capR);
-
-      // Crisp chamfer ring between skirt and crown
-      ctx.set_stroke_style(col(0x88000000u));
-      ctx.set_stroke_width(1.0);
-      ctx.stroke_circle(cx, cy, capR + 0.6);
-      drawArcStroke(ctx, cx, cy, capR, -0.85 * kPi, 0.70 * kPi, 0.9, 0x58FFFFFFu);
-
-      // 5. Milled pointer channel + bright LED-accented indicator needle
-      const double p0 = r * 0.22;
-      const double p1 = r * 0.88;
-      ctx.set_stroke_style(col(0xCC04060Au));
-      ctx.set_stroke_width(3.4);
+      // Precision rotated engraved indicator notch + bright LED-lit pointer line
+      const double p0 = r * 0.24;
+      const double p1 = r * 0.72;
+      ctx.set_stroke_style(col(0xDD04060Au));
+      ctx.set_stroke_width(3.2);
       ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
       ctx.stroke_line(cx + std::cos(valA) * p0, cy + std::sin(valA) * p0,
-                      cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
-      ctx.set_stroke_style(col(active ? ThemeEngine::brighten(accent, 1.30f) : 0xFFF8FAFCu));
-      ctx.set_stroke_width(1.8);
+                      cx + std::cos(valA) * (p1 + 1.2), cy + std::sin(valA) * (p1 + 1.2));
+
+      const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.50f)
+                                     : (isGunmetal ? 0xFF0E131Cu : 0xFFF8FAFCu);
+      ctx.set_stroke_style(col(ptrCol));
+      ctx.set_stroke_width(1.85);
       ctx.stroke_line(cx + std::cos(valA) * (r * 0.28), cy + std::sin(valA) * (r * 0.28),
-                      cx + std::cos(valA) * (r * 0.85), cy + std::sin(valA) * (r * 0.85));
-      // Glowing accent tip bead
+                      cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
+
+      // Glowing accent indicator pip near chamfer edge (matches Vuno-106 3D & Gunmetal 3D mockups!)
+      const double tipX = cx + std::cos(valA) * (r * 0.76);
+      const double tipY = cy + std::sin(valA) * (r * 0.76);
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 125)));
-      ctx.fill_circle(cx + std::cos(valA) * (r * 0.82), cy + std::sin(valA) * (r * 0.82), 2.6);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 190 : 135)));
+      ctx.fill_circle(tipX, tipY, 3.4);
       ctx.restore();
-    } else if (rt.knobStyle == KnobStyle::VintageFluted) {
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.55f)));
+      ctx.fill_circle(tipX, tipY, 1.5);
+    } else {
+      // Soft top-down directional cast shadow for non-PBR 2.5D styles
+      ctx.set_fill_style(col(0x52000000u));
+      ctx.fill_circle(cx, cy + 3.2, r + 0.6);
+      ctx.set_fill_style(col(0x8C000000u));
+      ctx.fill_circle(cx, cy + 1.9, r);
+
+    if (rt.knobStyle == KnobStyle::VintageFluted) {
       // Classic 10-flute dark bakelite skirt + conical machined aluminum insert
       BLPath flute;
       const int lobes = 10;
@@ -857,6 +937,7 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.stroke_line(cx + std::cos(valA) * (r * 0.24), cy + std::sin(valA) * (r * 0.24),
                       cx + std::cos(valA) * (r * 0.86), cy + std::sin(valA) * (r * 0.86));
     }
+    }
 
     // Recessed OLED/LCD value slot strictly below knob
     const double pillY = cy + r + 2.5;
@@ -957,8 +1038,9 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
     const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
     const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
-    const double capW = std::min(s.rect.w - 4.0, (isConsole || isPbr) ? 23.0 : (isSegVu ? 16.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 22.0 : 18.0)));
-    const double capH = (isConsole || isPbr) ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0));
+    const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+    const double capW = std::min(s.rect.w - 3.0, isPbr ? 25.0 : (isConsole ? 23.0 : (isSegVu ? 16.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 22.0 : 18.0))));
+    const double capH = isPbr ? 16.0 : (isConsole ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0)));
 
     const double trackTop = s.rect.y + valZoneH + 3.0 + capH * 0.5;
     const double trackBot = s.rect.bottom() - lblZoneH - 3.0 - capH * 0.5;
@@ -973,17 +1055,32 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
                active ? 0xFFFFFFFFu : 0xFFC5CFD9u, TextAlign::Center);
     }
 
-    // 2. Calibrated studio scale ticks along both sides
-    const int nTicks = 8;
-    for (int t = 0; t <= nTicks; ++t) {
-      const bool major = (t == 0 || t == nTicks / 2 || t == nTicks);
-      ctx.set_stroke_style(col(major ? (isPbr ? 0x56FFFFFFu : 0x42FFFFFFu) : (isPbr ? 0x26FFFFFFu : 0x20FFFFFFu)));
-      ctx.set_stroke_width(major ? 1.0 : 0.75);
-      const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
-      const double tickLen = major ? 5.5 : 3.0;
-      const double innerOff = isPbr ? 5.8 : 5.2;
-      ctx.stroke_line(cx - innerOff - tickLen, ty, cx - innerOff, ty);
-      ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+    // 2. Calibrated studio scale ruler ticks along both sides
+    if (isPbr) {
+      const int nTicks = 16;
+      const double innerOff = 9.2;
+      for (int t = 0; t <= nTicks; ++t) {
+        const bool major = (t == 0 || t == nTicks / 2 || t == nTicks);
+        const bool mid = (!major && (t % 4 == 0));
+        ctx.set_stroke_style(col(major ? 0x82FFFFFFu : (mid ? 0x4EFFFFFFu : 0x26FFFFFFu)));
+        ctx.set_stroke_width(major ? 1.05 : 0.75);
+        const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
+        const double tickLen = major ? 6.2 : (mid ? 4.4 : 2.6);
+        ctx.stroke_line(cx - innerOff - tickLen, ty, cx - innerOff, ty);
+        ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+      }
+    } else {
+      const int nTicks = 8;
+      for (int t = 0; t <= nTicks; ++t) {
+        const bool major = (t == 0 || t == nTicks / 2 || t == nTicks);
+        ctx.set_stroke_style(col(major ? 0x42FFFFFFu : 0x20FFFFFFu));
+        ctx.set_stroke_width(major ? 1.0 : 0.75);
+        const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
+        const double tickLen = major ? 5.5 : 3.0;
+        const double innerOff = 5.2;
+        ctx.stroke_line(cx - innerOff - tickLen, ty, cx - innerOff, ty);
+        ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+      }
     }
 
     if (isSegVu) {
@@ -1000,30 +1097,65 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.fill_round_rect(cx - 5.5, sy, 11.0, segH, 1.0);
       }
     } else if (isPbr) {
-      // 3D PBR Deeply Milled Recessed Fader Channel
-      ctx.set_fill_style(col(0xFF030407u));
-      ctx.fill_round_rect(cx - 3.6, trackTop - 3.2, 7.2, trackH + 6.4, 3.0);
-      // Outer recessed chamfer: top/left dark shadow, bottom/right bright specular lip
-      ctx.set_stroke_style(col(0xCC000000u));
-      ctx.set_stroke_width(1.1);
-      ctx.stroke_round_rect(cx - 3.2, trackTop - 2.8, 6.4, trackH + 5.6, 2.6);
-      ctx.set_stroke_style(col(0x26FFFFFFu));
-      ctx.set_stroke_width(0.8);
-      ctx.stroke_line(cx + 3.6, trackTop - 1.5, cx + 3.6, trackBot + 2.5);
-      ctx.stroke_line(cx - 2.0, trackBot + 3.3, cx + 2.5, trackBot + 3.3);
-      // Inner center mechanical rail slit
-      ctx.set_fill_style(col(0xFF000000u));
-      ctx.fill_rect(cx - 1.0, trackTop - 1.5, 2.0, trackH + 3.0);
+      // 3D PBR WIDE DEEPLY CARVED PILL-SHAPED RECESSED FADER TROUGH (1:1 with Vuno-106 3D & Gunmetal 3D mockups!)
+      const double wellW = 14.0;
+      const double wellX = cx - wellW * 0.5;
+      const double wellY = trackTop - 5.0;
+      const double wellH = trackH + 10.0;
+      const double wellR = 5.5;
 
-      // Subtle additive LED value fill inside trough
+      // Outer bottom/right machined chamfer specular lip catching overhead light
+      ctx.set_stroke_style(col(isGunmetal ? 0x4EFFFFFFu : 0x2AFFFFFFu));
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_round_rect(wellX + 0.5, wellY + 1.0, wellW - 0.5, wellH - 0.5, wellR);
+
+      // Deep carved recessed well interior (tinted subtly with zone accent on Obsidian 3D!)
+      BLGradient troughBg(BLLinearGradientValues(wellX, wellY, wellX + wellW, wellY));
+      if (!isGunmetal) {
+        const uint32_t tintDark = ThemeEngine::blendColor(0xFF04060Au, accent, 0.26f);
+        const uint32_t tintMid = ThemeEngine::blendColor(0xFF0A0E16u, accent, 0.34f);
+        troughBg.add_stop(0.00, col(0xFF030407u));
+        troughBg.add_stop(0.24, col(tintDark));
+        troughBg.add_stop(0.50, col(tintMid));
+        troughBg.add_stop(0.80, col(tintDark));
+        troughBg.add_stop(1.00, col(0xFF06080Du));
+      } else {
+        troughBg.add_stop(0.00, col(0xFF05070Au));
+        troughBg.add_stop(0.30, col(0xFF0E1218u));
+        troughBg.add_stop(0.65, col(0xFF131820u));
+        troughBg.add_stop(1.00, col(0xFF090C11u));
+      }
+      ctx.set_fill_style(troughBg);
+      ctx.fill_round_rect(wellX, wellY, wellW, wellH, wellR);
+
+      // Strong top inner carved wall shadow inside pill trough
+      ctx.save();
+      ctx.clip_to_rect(BLRect(wellX, wellY, wellW, wellH));
+      BLGradient tSh(BLLinearGradientValues(wellX, wellY, wellX, wellY + 9.0));
+      tSh.add_stop(0.0, col(0xDD000000u));
+      tSh.add_stop(1.0, col(0x00000000u));
+      ctx.set_fill_style(tSh);
+      ctx.fill_rect(wellX, wellY, wellW, 9.0);
+      ctx.restore();
+
+      // Crisp dark carved perimeter outline
+      ctx.set_stroke_style(col(0xE0020306u));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_round_rect(wellX + 0.5, wellY + 0.5, wellW - 1.0, wellH - 1.0, wellR);
+
+      // Deep black physical mechanical center slot
+      ctx.set_fill_style(col(0xFF010204u));
+      ctx.fill_round_rect(cx - 2.0, trackTop - 2.0, 4.0, trackH + 4.0, 1.8);
+
+      // Luminous additive LED signal rail inside center slot (below cap)
       if (norm > 0.005) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 75)));
-        ctx.fill_round_rect(cx - 2.4, thumbY, 4.8, trackBot - thumbY + 1.5, 1.8);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 92)));
+        ctx.fill_round_rect(cx - 3.6, thumbY, 7.2, trackBot - thumbY + 1.5, 2.2);
         ctx.restore();
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 215)));
-        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.22f)));
+        ctx.fill_round_rect(cx - 1.6, thumbY, 3.2, trackBot - thumbY + 1.0, 1.3);
       }
     } else {
       // Deep milled recessed fader trough (outer bevel + dark interior + inset shadow)
@@ -1032,12 +1164,10 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.set_stroke_style(col(0xAA000000u));
       ctx.set_stroke_width(1.0);
       ctx.stroke_round_rect(cx - 2.3, trackTop - 2.0, 4.6, trackH + 4.0, 1.8);
-      // Subtle catch light on right/bottom rim of recessed slot
       ctx.set_stroke_style(col(0x18FFFFFFu));
       ctx.set_stroke_width(0.75);
       ctx.stroke_round_rect(cx - 3.0, trackTop - 2.5, 6.0, trackH + 5.0, 2.4);
 
-      // Active signal fill bar inside trough
       if (norm > 0.005) {
         ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, rt.faderStyle == FaderStyle::LedBar ? 240 : 185)));
         ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
@@ -1049,79 +1179,62 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
       const double rangeH = std::max(2.0, yLo - yHi);
-      const double capHalfW = 6.5;
+      const double capHalfW = isPbr ? 7.8 : 6.5;
 
       // Translucent additive LED glow centered strictly on slot axis
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(0x5238BDF8u));
-      ctx.fill_round_rect(cx - 2.8, yHi, 5.6, rangeH, 1.8);
+      ctx.set_fill_style(col(0x6238BDF8u));
+      ctx.fill_round_rect(cx - 3.2, yHi, 6.4, rangeH, 1.8);
       ctx.restore();
 
       // Crisp centered modulation span rail inside trough
-      ctx.set_fill_style(col(0xEB38BDF8u));
-      ctx.fill_round_rect(cx - 1.7, yHi, 3.4, rangeH, 1.2);
+      ctx.set_fill_style(col(0xF238BDF8u));
+      ctx.fill_round_rect(cx - 1.8, yHi, 3.6, rangeH, 1.2);
 
       // Sharp, symmetrical MIN & MAX horizontal boundary bars across slot
       for (double by : {yHi, yLo}) {
         ctx.set_fill_style(col(0xD804070Cu));
-        ctx.fill_round_rect(cx - capHalfW - 0.8, by - 1.5, (capHalfW + 0.8) * 2.0, 3.0, 1.0);
+        ctx.fill_round_rect(cx - capHalfW - 0.8, by - 1.6, (capHalfW + 0.8) * 2.0, 3.2, 1.0);
         ctx.set_fill_style(col(0xFFBAE6FDu));
-        ctx.fill_round_rect(cx - capHalfW, by - 0.85, capHalfW * 2.0, 1.7, 0.7);
+        ctx.fill_round_rect(cx - capHalfW, by - 0.9, capHalfW * 2.0, 1.8, 0.7);
       }
 
       // Live modulated value marker along center axis
       const double curY = trackBot - s.mod.currentNorm * trackH;
       ctx.set_fill_style(col(0xFFFFFFFFu));
-      ctx.fill_circle(cx, curY, 2.2);
+      ctx.fill_circle(cx, curY, 2.3);
     }
 
-    // Sculpted 2.5D / 3D PBR Fader cap
+    // Sculpted 2.5D / Baked-In 3D PBR Fader Cap
     const double capX = cx - capW * 0.5;
     const double capY = thumbY - capH * 0.5;
 
     if (isPbr) {
-      // Flagship 3D PBR Machined Anodized Concave Fader Cap with Glowing LED Center Slit
-      ctx.set_fill_style(col(0x66000000u));
-      ctx.fill_round_rect(capX - 0.5, capY + 3.4, capW + 1.0, capH, 2.6);
-      ctx.set_fill_style(col(0xB0000000u));
-      ctx.fill_round_rect(capX, capY + 1.8, capW, capH, 2.3);
+      // BAKED-IN 96x72 3D SCULPTED CONCAVE FADER CAP SPRITE (Real Gaussian Cast Shadow + Concave Scoop!)
+      // Sprite geometry: 96x72, cap body 70x42 centered at (48, 30)
+      const BLImage& capImg = themes.pbrSprites().faderCapVert(isGunmetal);
+      const double sx = capW / 70.0;
+      const double sy = capH / 42.0;
+      ctx.blit_image(BLRect(cx - 48.0 * sx, thumbY - 30.0 * sy, 96.0 * sx, 72.0 * sy), capImg);
 
-      // Concave dual-bevel machined aluminum/graphite gradient (fixed top-down light)
-      BLGradient cGrad(BLLinearGradientValues(capX, capY, capX, capY + capH));
-      cGrad.add_stop(0.00, col(active ? 0xFF5A6577u : 0xFF475060u));
-      cGrad.add_stop(0.18, col(0xFF282E38u));
-      cGrad.add_stop(0.46, col(0xFF101319u));
-      cGrad.add_stop(0.54, col(0xFF0E1117u));
-      cGrad.add_stop(0.84, col(0xFF2A303Bu));
-      cGrad.add_stop(1.00, col(active ? 0xFF4D5666u : 0xFF39414Eu));
-      ctx.set_fill_style(cGrad);
-      ctx.fill_round_rect(capX, capY, capW, capH, 2.2);
+      if (active || s.mod.active) {
+        ctx.set_stroke_style(col(active ? ThemeEngine::brighten(accent, 1.25f) : 0xCC38BDF8u));
+        ctx.set_stroke_width(1.1);
+        ctx.stroke_round_rect(capX + 0.4, capY + 0.4, capW - 0.8, capH - 0.8, 2.0);
+      }
 
-      // Sharp top & bottom chamfer specular edges
-      ctx.set_stroke_style(col(0x52FFFFFFu));
-      ctx.set_stroke_width(0.85);
-      ctx.stroke_line(capX + 2.0, capY + 0.9, capX + capW - 2.0, capY + 0.9);
-      ctx.set_stroke_style(col(0x28FFFFFFu));
-      ctx.stroke_line(capX + 2.0, capY + capH - 1.2, capX + capW - 2.0, capY + capH - 1.2);
-
-      // Outer precision housing stroke
-      ctx.set_stroke_style(col(active ? ThemeEngine::brighten(accent, 1.25f)
-                                      : (s.mod.active ? 0xDD38BDF8u : 0xAA05070Au)));
-      ctx.set_stroke_width(active || s.mod.active ? 1.15 : 0.95);
-      ctx.stroke_round_rect(capX + 0.5, capY + 0.5, capW - 1.0, capH - 1.0, 2.2);
-
-      // Central illuminated LED slit with additive glow
-      const uint32_t slitCol = active ? 0xFFFFFFFFu : ThemeEngine::brighten(accent, 1.25f);
+      // 3-layer glowing additive LED slit nestled inside the concave valley!
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 150 : 105)));
-      ctx.fill_round_rect(capX + 2.0, thumbY - 2.1, capW - 4.0, 4.2, 1.6);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 95 : 64)));
+      ctx.fill_round_rect(capX + 1.5, thumbY - 4.0, capW - 3.0, 8.0, 2.8);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 185 : 135)));
+      ctx.fill_round_rect(capX + 2.5, thumbY - 2.0, capW - 5.0, 4.0, 1.5);
       ctx.restore();
-      ctx.set_fill_style(col(slitCol));
-      ctx.fill_round_rect(capX + 3.0, thumbY - 0.9, capW - 6.0, 1.8, 0.8);
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.65f : 0.42f)));
+      ctx.fill_round_rect(capX + 3.4, thumbY - 0.95, capW - 6.8, 1.9, 0.8);
     } else if (isConsole) {
-      // Classic mixing-console sculpted concave dual-ridge fader cap
       ctx.set_fill_style(col(0xAA000000u));
       ctx.fill_round_rect(capX, capY + 2.4, capW, capH, 2.2);
       BLGradient cGrad(BLLinearGradientValues(capX, capY, capX, capY + capH));
@@ -1131,18 +1244,15 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       cGrad.add_stop(1.0, col(active ? 0xFF454D5Au : 0xFF2D333Eu));
       ctx.set_fill_style(cGrad);
       ctx.fill_round_rect(capX, capY, capW, capH, 2.0);
-      // Top specular edge
       ctx.set_stroke_style(col(0x36FFFFFFu));
       ctx.set_stroke_width(0.8);
       ctx.stroke_line(capX + 2.0, capY + 0.8, capX + capW - 2.0, capY + 0.8);
       ctx.set_stroke_style(col(active ? accent : 0x44FFFFFFu));
       ctx.set_stroke_width(active ? 1.2 : 0.85);
       ctx.stroke_round_rect(capX + 0.5, capY + 0.5, capW - 1.0, capH - 1.0, 2.0);
-      // Ivory console pointer line
       ctx.set_fill_style(col(active ? accent : 0xFFF8FAFCu));
       ctx.fill_rect(capX + 2.0, thumbY - 0.9, capW - 4.0, 1.8);
     } else if (isSegVu) {
-      // Ultra-slim glowing hairline slider handle
       ctx.set_fill_style(col(0x88000000u));
       ctx.fill_round_rect(capX, capY + 1.4, capW, capH, 2.0);
       ctx.set_fill_style(col(active ? 0xFFFFFFFFu : accent));
@@ -1150,7 +1260,6 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.set_fill_style(col(0xFF090C11u));
       ctx.fill_rect(capX + 2.5, thumbY - 0.6, capW - 5.0, 1.2);
     } else {
-      // Pro-VST sculpted concave anodized cap with cast shadow + specular top lip
       ctx.set_fill_style(col(0x55000000u));
       ctx.fill_round_rect(capX, capY + 3.0, capW, capH, 2.2);
       ctx.set_fill_style(col(0x99000000u));
@@ -1164,19 +1273,16 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.set_fill_style(capGrad);
       ctx.fill_round_rect(capX, capY, capW, capH, 2.0);
 
-      // Top 1px specular catch-light
       ctx.set_stroke_style(col(0x32FFFFFFu));
       ctx.set_stroke_width(0.8);
       ctx.stroke_line(capX + 2.0, capY + 1.0, capX + capW - 2.0, capY + 1.0);
 
-      // Colored precision rim border
       const uint32_t rimCol = active ? ThemeEngine::brighten(accent, 1.22f)
                                      : (s.mod.active ? 0xFF38BDF8u : ThemeEngine::withAlpha(accent, 195));
       ctx.set_stroke_style(col(rimCol));
       ctx.set_stroke_width(active ? rt.faderRimWidth + 0.25 : std::max(1.0f, rt.faderRimWidth - 0.2f));
       ctx.stroke_round_rect(capX + 0.5, capY + 0.5, capW - 1.0, capH - 1.0, 2.0);
 
-      // Center indicator hairline across concave grip
       ctx.set_fill_style(col(active ? 0xFFFFFFFFu : 0xFFE6ECF4u));
       ctx.fill_round_rect(capX + 3.0, thumbY - 0.8, capW - 6.0, 1.6, 0.75);
     }
@@ -1188,30 +1294,42 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
                active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
     }
   } else {
-    // Horizontal 2.5D / 3D PBR Milled Fader
+    // Horizontal 2.5D / Baked-In 3D PBR Milled Fader
     const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
-    const double capW = 12.0;
-    const double capH = std::min(s.rect.h - 2.0, isPbr ? 14.0 : 13.0);
+    const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+    const double capW = isPbr ? 14.0 : 12.0;
+    const double capH = std::min(s.rect.h - 2.0, isPbr ? 16.0 : 13.0);
     const double cy = s.rect.cy();
     const double x0 = s.rect.x + capW * 0.5 + 1.0;
     const double x1 = s.rect.right() - capW * 0.5 - 1.0;
     const double span = std::max(8.0, x1 - x0);
     const double thumbX = x0 + norm * span;
 
-    // Recessed trough
-    ctx.set_fill_style(col(isPbr ? 0xFF030407u : 0xFF05070Au));
-    ctx.fill_round_rect(x0 - 2.5, cy - (isPbr ? 3.2 : 2.6), span + 5.0, isPbr ? 6.4 : 5.2, 2.6);
-    ctx.set_stroke_style(col(isPbr ? 0x26FFFFFFu : 0x20FFFFFFu));
-    ctx.set_stroke_width(0.75);
-    ctx.stroke_round_rect(x0 - 2.5, cy - (isPbr ? 3.2 : 2.6), span + 5.0, isPbr ? 6.4 : 5.2, 2.6);
+    // Wide recessed trough
+    if (isPbr) {
+      ctx.set_stroke_style(col(isGunmetal ? 0x46FFFFFFu : 0x28FFFFFFu));
+      ctx.set_stroke_width(0.9);
+      ctx.stroke_round_rect(x0 - 3.5, cy - 3.5, span + 7.0, 8.0, 3.6);
+      ctx.set_fill_style(col(0xFF04060Au));
+      ctx.fill_round_rect(x0 - 3.5, cy - 4.0, span + 7.0, 8.0, 3.6);
+      ctx.set_stroke_style(col(0xCC000000u));
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_round_rect(x0 - 3.0, cy - 3.5, span + 6.0, 7.0, 3.2);
+    } else {
+      ctx.set_fill_style(col(0xFF05070Au));
+      ctx.fill_round_rect(x0 - 2.5, cy - 2.6, span + 5.0, 5.2, 2.6);
+      ctx.set_stroke_style(col(0x20FFFFFFu));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_round_rect(x0 - 2.5, cy - 2.6, span + 5.0, 5.2, 2.6);
+    }
 
     // Active fill
     if (norm > 0.005) {
       if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 75)));
-        ctx.fill_round_rect(x0 - 1.5, cy - 2.4, (thumbX - x0) + 1.5, 4.8, 2.0);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 95)));
+        ctx.fill_round_rect(x0 - 1.5, cy - 2.8, (thumbX - x0) + 1.5, 5.6, 2.2);
         ctx.restore();
       }
       ctx.set_fill_style(col(accent));
@@ -1245,22 +1363,36 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.fill_circle(curX, cy, 2.1);
     }
 
-    // Sculpted 2.5D / 3D PBR thumb
+    // Sculpted 2.5D / Baked-In 3D PBR horizontal thumb
     const double cx0 = thumbX - capW * 0.5;
     const double cy0 = cy - capH * 0.5;
-    ctx.set_fill_style(col(isPbr ? 0xAA000000u : 0x88000000u));
-    ctx.fill_round_rect(cx0, cy0 + (isPbr ? 2.0 : 1.4), capW, capH, 2.2);
-    BLGradient tg(BLLinearGradientValues(cx0, cy0, cx0, cy0 + capH));
-    tg.add_stop(0.0, col(isPbr ? 0xFF4D5666u : 0xFF333944u));
-    tg.add_stop(0.5, col(isPbr ? 0xFF181C24u : 0xFF222730u));
-    tg.add_stop(1.0, col(isPbr ? 0xFF2C3340u : 0xFF171B22u));
-    ctx.set_fill_style(tg);
-    ctx.fill_round_rect(cx0, cy0, capW, capH, 2.2);
-    ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : (s.mod.active ? 0xFF38BDF8u : accent)));
-    ctx.set_stroke_width(1.15);
-    ctx.stroke_round_rect(cx0 + 0.5, cy0 + 0.5, capW - 1.0, capH - 1.0, 2.2);
-    ctx.set_fill_style(col(isPbr ? ThemeEngine::brighten(accent, 1.3f) : 0xFFE6ECF4u));
-    ctx.fill_rect(thumbX - 0.7, cy0 + 2.5, 1.4, capH - 5.0);
+    if (isPbr) {
+      const BLImage& capImg = themes.pbrSprites().faderCapHoriz(isGunmetal);
+      const double sx = capW / 42.0;
+      const double sy = capH / 70.0;
+      ctx.blit_image(BLRect(thumbX - 36.0 * sx, cy - 44.0 * sy, 72.0 * sx, 96.0 * sy), capImg);
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 175 : 120)));
+      ctx.fill_round_rect(thumbX - 1.8, cy0 + 2.0, 3.6, capH - 4.0, 1.4);
+      ctx.restore();
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.45f)));
+      ctx.fill_round_rect(thumbX - 0.8, cy0 + 2.5, 1.6, capH - 5.0, 0.7);
+    } else {
+      ctx.set_fill_style(col(0x88000000u));
+      ctx.fill_round_rect(cx0, cy0 + 1.4, capW, capH, 2.2);
+      BLGradient tg(BLLinearGradientValues(cx0, cy0, cx0, cy0 + capH));
+      tg.add_stop(0.0, col(0xFF333944u));
+      tg.add_stop(0.5, col(0xFF222730u));
+      tg.add_stop(1.0, col(0xFF171B22u));
+      ctx.set_fill_style(tg);
+      ctx.fill_round_rect(cx0, cy0, capW, capH, 2.2);
+      ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : (s.mod.active ? 0xFF38BDF8u : accent)));
+      ctx.set_stroke_width(1.15);
+      ctx.stroke_round_rect(cx0 + 0.5, cy0 + 0.5, capW - 1.0, capH - 1.0, 2.2);
+      ctx.set_fill_style(col(0xFFE6ECF4u));
+      ctx.fill_rect(thumbX - 0.7, cy0 + 2.5, 1.4, capH - 5.0);
+    }
   }
 }
 
@@ -1274,36 +1406,46 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const RectF b{s.rect.cx() - btnW * 0.5, s.rect.y + 2.0, btnW, btnH};
 
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
+  const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
   if (isPbr) {
-    // Countersunk machined switch socket
-    ctx.set_fill_style(col(0xCC04060Au));
-    ctx.fill_round_rect(b.x - 1.5, b.y - 1.5, b.w + 3.0, b.h + 3.0, 4.0);
-    ctx.set_stroke_style(col(0x20FFFFFFu));
-    ctx.set_stroke_width(0.75);
-    ctx.stroke_line(b.x, b.bottom() + 1.5, b.right(), b.bottom() + 1.5);
+    // Deep countersunk machined switch bezel housing + bottom specular rim
+    ctx.set_fill_style(col(0xEE04060Au));
+    ctx.fill_round_rect(b.x - 2.2, b.y - 2.2, b.w + 4.4, b.h + 4.4, 4.8);
+    ctx.set_stroke_style(col(isGunmetal ? 0x42FFFFFFu : 0x26FFFFFFu));
+    ctx.set_stroke_width(0.95);
+    ctx.stroke_line(b.x + 1.0, b.bottom() + 2.3, b.right() - 1.0, b.bottom() + 2.3);
+    // Raised 3D keycap cast drop shadow inside recess
+    ctx.set_fill_style(col(0xCC000000u));
+    ctx.fill_round_rect(b.x, b.y + 2.0, b.w, b.h, 3.2);
   } else {
-    // Contact drop shadow
     ctx.set_fill_style(col(0x66000000u));
     ctx.fill_round_rect(b.x, b.y + 1.4, b.w, b.h, 3.0);
   }
 
   if (s.on) {
     if (isPbr) {
-      // Dark anodized machined switch cap with glowing LED bar/core (keeps hardware realism!)
+      // Sculpted 3D anodized push-button cap with overhead specular bevel & glowing internal LED spill
       BLGradient g(BLLinearGradientValues(b.x, b.y, b.x, b.bottom()));
-      g.add_stop(0.0, col(ThemeEngine::blendColor(0xFF28303Du, activeCol, 0.28f)));
-      g.add_stop(1.0, col(ThemeEngine::blendColor(0xFF141820u, activeCol, 0.22f)));
+      g.add_stop(0.00, col(ThemeEngine::blendColor(isGunmetal ? 0xFF475160u : 0xFF343D4Du, activeCol, 0.30f)));
+      g.add_stop(0.18, col(ThemeEngine::blendColor(isGunmetal ? 0xFF2D3542u : 0xFF202631u, activeCol, 0.25f)));
+      g.add_stop(0.85, col(ThemeEngine::blendColor(0xFF141820u, activeCol, 0.20f)));
+      g.add_stop(1.00, col(ThemeEngine::blendColor(0xFF0C0F15u, activeCol, 0.16f)));
       ctx.set_fill_style(g);
-      ctx.fill_round_rect(b.x, b.y, b.w, b.h, 3.0);
+      ctx.fill_round_rect(b.x, b.y, b.w, b.h, 3.2);
+      // Bright overhead chamfer catch-light
+      ctx.set_stroke_style(col(0x5EFFFFFFu));
+      ctx.set_stroke_width(0.9);
+      ctx.stroke_line(b.x + 3.0, b.y + 1.0, b.right() - 3.0, b.y + 1.0);
+      // Additive LED edge bloom
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_stroke_style(col(ThemeEngine::withAlpha(activeCol, 120)));
-      ctx.set_stroke_width(2.0);
-      ctx.stroke_round_rect(b.x + 0.6, b.y + 0.6, b.w - 1.2, b.h - 1.2, 3.0);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(activeCol, 130)));
+      ctx.set_stroke_width(2.4);
+      ctx.stroke_round_rect(b.x + 0.6, b.y + 0.6, b.w - 1.2, b.h - 1.2, 3.2);
       ctx.restore();
       ctx.set_stroke_style(col(s.hovered ? 0xFFFFFFFFu : ThemeEngine::brighten(activeCol, 1.25f)));
-      ctx.set_stroke_width(1.0);
-      ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 3.0);
+      ctx.set_stroke_width(1.05);
+      ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 3.2);
     } else {
       BLGradient g(BLLinearGradientValues(b.x, b.y, b.x, b.bottom()));
       g.add_stop(0.0, col(ThemeEngine::brighten(activeCol, 1.15f)));
@@ -1319,31 +1461,37 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     }
   } else {
     BLGradient g(BLLinearGradientValues(b.x, b.y, b.x, b.bottom()));
-    g.add_stop(0.0, col(s.hovered ? 0xFF282E3Au : (isPbr ? 0xFF232833u : 0xFF1E232Cu)));
-    g.add_stop(1.0, col(s.hovered ? 0xFF1D222Bu : (isPbr ? 0xFF12161Du : 0xFF13161Du)));
+    g.add_stop(0.00, col(s.hovered ? 0xFF394252u : (isPbr ? (isGunmetal ? 0xFF424B5Au : 0xFF303746u) : 0xFF1E232Cu)));
+    g.add_stop(0.22, col(s.hovered ? 0xFF282F3Bu : (isPbr ? (isGunmetal ? 0xFF2B323Eu : 0xFF1F242Eu) : 0xFF191D25u)));
+    g.add_stop(1.00, col(s.hovered ? 0xFF1A1F28u : (isPbr ? 0xFF12161Eu : 0xFF13161Du)));
     ctx.set_fill_style(g);
-    ctx.fill_round_rect(b.x, b.y, b.w, b.h, 3.0);
-    ctx.set_stroke_style(col(isPbr ? 0x28FFFFFFu : 0x1CFFFFFFu));
-    ctx.set_stroke_width(0.8);
-    ctx.stroke_line(b.x + 2.5, b.y + 0.9, b.right() - 2.5, b.y + 0.9);
-    ctx.set_stroke_style(col(s.hovered ? ThemeEngine::withAlpha(activeCol, 175) : ThemeEngine::withAlpha(rt.colors.border, 175)));
+    ctx.fill_round_rect(b.x, b.y, b.w, b.h, 3.2);
+    ctx.set_stroke_style(col(isPbr ? 0x42FFFFFFu : 0x1CFFFFFFu));
+    ctx.set_stroke_width(0.85);
+    ctx.stroke_line(b.x + 2.8, b.y + 1.0, b.right() - 2.8, b.y + 1.0);
+    ctx.set_stroke_style(col(s.hovered ? ThemeEngine::withAlpha(activeCol, 185) : (isPbr ? 0xCC06080Du : ThemeEngine::withAlpha(rt.colors.border, 175))));
     ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 3.0);
+    ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 3.2);
   }
 
   double textCenterX = b.cx();
   double textMaxW = b.w - 10.0;
   if (s.ledStyle && b.w >= 42.0) {
-    const double ledX = b.x + 9.0;
+    const double ledX = b.x + 9.5;
     if (s.on) {
       if (isPbr) {
+        // 4-layer recessed glowing LED jewel (spills light onto surrounding machined cap!)
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(activeCol, 160)));
-        ctx.fill_circle(ledX, b.cy(), 4.6);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(activeCol, 42)));
+        ctx.fill_circle(ledX, b.cy(), 8.0);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(activeCol, 115)));
+        ctx.fill_circle(ledX, b.cy(), 5.0);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(activeCol, 200)));
+        ctx.fill_circle(ledX, b.cy(), 2.8);
         ctx.restore();
-        ctx.set_fill_style(col(ThemeEngine::brighten(activeCol, 1.35f)));
-        ctx.fill_circle(ledX, b.cy(), 2.3);
+        ctx.set_fill_style(col(ThemeEngine::blendColor(activeCol, 0xFFFFFFFFu, 0.70f)));
+        ctx.fill_circle(ledX, b.cy(), 1.6);
       } else {
         ctx.set_fill_style(col(0x66FFFFFFu));
         ctx.fill_circle(ledX, b.cy(), 3.6);
@@ -1351,13 +1499,13 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
         ctx.fill_circle(ledX, b.cy(), 2.1);
       }
     } else {
-      ctx.set_fill_style(col(0xFF0B0D12u));
-      ctx.fill_circle(ledX, b.cy(), 2.6);
+      ctx.set_fill_style(col(0xFF07090Du));
+      ctx.fill_circle(ledX, b.cy(), 2.8);
       ctx.set_fill_style(col(0xFF3E4756u));
-      ctx.fill_circle(ledX, b.cy(), 1.8);
+      ctx.fill_circle(ledX, b.cy(), 1.7);
     }
-    textCenterX = b.x + 15.0 + (b.w - 19.0) * 0.5;
-    textMaxW = b.w - 20.0;
+    textCenterX = b.x + 15.5 + (b.w - 19.5) * 0.5;
+    textMaxW = b.w - 20.5;
   }
 
   const BLFont f = themes.makeSansFont(9.6f, true);
@@ -1376,6 +1524,8 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
   const int n = static_cast<int>(s.options.size());
   if (n <= 0) return;
 
+  const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
+  const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
   const double lblH = s.label.empty() ? 0.0 : 13.5;
   RectF box{s.rect.x + 1.0, s.rect.y + lblH, s.rect.w - 2.0, std::max(16.0, s.rect.h - lblH)};
 
@@ -1385,15 +1535,26 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
   }
 
   // Deep recessed selector well
-  ctx.set_fill_style(col(0xFF080A0Fu));
-  ctx.fill_round_rect(box.x, box.y, box.w, box.h, 3.0);
-  // Top inset shadow + bottom rim
-  ctx.set_stroke_style(col(0xAA000000u));
-  ctx.set_stroke_width(1.0);
-  ctx.stroke_line(box.x + 2.0, box.y + 0.8, box.right() - 2.0, box.y + 0.8);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 155)));
-  ctx.set_stroke_width(1.0);
-  ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 3.0);
+  if (isPbr) {
+    // Countersunk machined cutout + bottom specular catch-light
+    ctx.set_fill_style(col(0xEE04060Au));
+    ctx.fill_round_rect(box.x - 1.0, box.y - 1.0, box.w + 2.0, box.h + 2.0, 4.0);
+    ctx.set_stroke_style(col(isGunmetal ? 0x42FFFFFFu : 0x26FFFFFFu));
+    ctx.set_stroke_width(0.9);
+    ctx.stroke_line(box.x + 2.0, box.bottom() + 1.1, box.right() - 2.0, box.bottom() + 1.1);
+    ctx.set_stroke_style(col(0xCC000000u));
+    ctx.set_stroke_width(1.1);
+    ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 3.2);
+  } else {
+    ctx.set_fill_style(col(0xFF080A0Fu));
+    ctx.fill_round_rect(box.x, box.y, box.w, box.h, 3.0);
+    ctx.set_stroke_style(col(0xAA000000u));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_line(box.x + 2.0, box.y + 0.8, box.right() - 2.0, box.y + 0.8);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 155)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 3.0);
+  }
 
   const int cols = std::max(1, s.columns);
   const int rows = (cols > 1) ? ((n + cols - 1) / cols) : (s.vertical ? n : 1);
@@ -1416,11 +1577,43 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
     const bool sel = (i == s.selectedIndex);
     const bool hov = (i == s.hoveredIndex);
     if (sel) {
-      BLGradient sg(BLLinearGradientValues(cell.x, cell.y, cell.x, cell.bottom()));
-      sg.add_stop(0.0, col(ThemeEngine::brighten(accent, 1.12f)));
-      sg.add_stop(1.0, col(ThemeEngine::brighten(accent, 0.85f)));
-      ctx.set_fill_style(sg);
-      ctx.fill_round_rect(cell.x + 0.5, cell.y + 0.5, cell.w - 1.0, cell.h - 1.0, 2.0);
+      if (isPbr) {
+        // Raised 3D beveled illuminated hardware segment cap with additive LED halo
+        ctx.set_fill_style(col(0xAA000000u));
+        ctx.fill_round_rect(cell.x + 0.5, cell.y + 1.5, cell.w - 1.0, cell.h - 0.5, 2.4);
+        BLGradient sg(BLLinearGradientValues(cell.x, cell.y, cell.x, cell.bottom()));
+        sg.add_stop(0.00, col(ThemeEngine::brighten(accent, 1.24f)));
+        sg.add_stop(0.22, col(ThemeEngine::brighten(accent, 1.04f)));
+        sg.add_stop(0.85, col(ThemeEngine::brighten(accent, 0.80f)));
+        sg.add_stop(1.00, col(ThemeEngine::brighten(accent, 0.66f)));
+        ctx.set_fill_style(sg);
+        ctx.fill_round_rect(cell.x + 0.6, cell.y + 0.5, cell.w - 1.2, cell.h - 1.2, 2.4);
+        ctx.set_stroke_style(col(0x66FFFFFFu));
+        ctx.set_stroke_width(0.85);
+        ctx.stroke_line(cell.x + 2.2, cell.y + 1.1, cell.right() - 2.2, cell.y + 1.1);
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 125)));
+        ctx.set_stroke_width(1.6);
+        ctx.stroke_round_rect(cell.x + 0.6, cell.y + 0.5, cell.w - 1.2, cell.h - 1.2, 2.4);
+        ctx.restore();
+      } else {
+        BLGradient sg(BLLinearGradientValues(cell.x, cell.y, cell.x, cell.bottom()));
+        sg.add_stop(0.0, col(ThemeEngine::brighten(accent, 1.12f)));
+        sg.add_stop(1.0, col(ThemeEngine::brighten(accent, 0.85f)));
+        ctx.set_fill_style(sg);
+        ctx.fill_round_rect(cell.x + 0.5, cell.y + 0.5, cell.w - 1.0, cell.h - 1.0, 2.0);
+      }
+    } else if (isPbr) {
+      // Unselected dark machined keycap sitting cleanly inside recess
+      BLGradient ug(BLLinearGradientValues(cell.x, cell.y, cell.x, cell.bottom()));
+      ug.add_stop(0.0, col(hov ? 0xFF2D3544u : (isGunmetal ? 0xFF252B36u : 0xFF1A1F29u)));
+      ug.add_stop(1.0, col(hov ? 0xFF1A1F28u : 0xFF0E1219u));
+      ctx.set_fill_style(ug);
+      ctx.fill_round_rect(cell.x + 0.8, cell.y + 0.8, cell.w - 1.6, cell.h - 1.6, 2.0);
+      ctx.set_stroke_style(col(hov ? 0x32FFFFFFu : 0x18FFFFFFu));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_line(cell.x + 2.2, cell.y + 1.2, cell.right() - 2.2, cell.y + 1.2);
     } else if (hov) {
       ctx.set_fill_style(col(0x1EFFFFFFu));
       ctx.fill_round_rect(cell.x + 0.5, cell.y + 0.5, cell.w - 1.0, cell.h - 1.0, 2.0);

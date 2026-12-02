@@ -1,0 +1,76 @@
+#pragma once
+
+#include <blend2d/blend2d.h>
+
+namespace VibeVolt::Ui {
+
+// Instance-owned procedural 3D PBR sprite baker.
+// Generates high-resolution, supersampled, physically shaded 3D hardware sprites
+// (knobs, sculpted concave fader caps, countersunk hex screws, and brushed metal plates)
+// with real 3D heightfield surface normals, anisotropic radial brushed metal, GGX specular,
+// ambient occlusion, and true Gaussian-blurred downward cast shadows.
+//
+// CRITICAL: Strictly instance-owned inside ThemeEngine (NEVER static BLImage) so Windows
+// DLL unload / DAW reload (FreeLibrary) never hits a static Blend2D teardown race.
+class PbrSpriteBank {
+public:
+  PbrSpriteBank() = default;
+
+  // 160x160 baked 3D PBR CNC knob sprites (center at 80, 76; knob body radius 54px; full shadow + socket)
+  const BLImage& knobObsidian() const;
+  const BLImage& knobSilver() const;
+
+  // 96x72 baked 3D sculpted concave vertical fader cap (body centered at 48, 30; soft downward cast shadow)
+  const BLImage& faderCapVert(bool silver) const;
+
+  // 72x96 baked 3D sculpted concave horizontal fader cap (body centered at 36, 44; soft downward cast shadow)
+  const BLImage& faderCapHoriz(bool silver) const;
+
+  // 48x48 baked 3D countersunk Allen hex socket screw
+  const BLImage& hexScrew(bool silver) const;
+
+  // 512x256 seamless high-definition directional brushed anodized metal textures
+  const BLImage& brushedObsidianTile() const;
+  const BLImage& brushedGunmetalTile() const;
+
+  // Soft 128x128 radial LED bloom sprite (white premultiplied Gaussian halo, tinted via mask/fill)
+  const BLImage& softGlowSprite() const;
+
+private:
+  void bakeKnob(BLImage& out, bool silverCap) const;
+  void bakeFaderCapVert(BLImage& out, bool silver) const;
+  void bakeFaderCapHoriz(BLImage& out, bool silver) const;
+  void bakeHexScrew(BLImage& out, bool silver) const;
+  void bakeBrushedMetalTile(BLImage& out, bool gunmetal) const;
+  void bakeSoftGlow(BLImage& out) const;
+
+  mutable BLImage knobObsidian_;
+  mutable bool hasKnobObsidian_ = false;
+  mutable BLImage knobSilver_;
+  mutable bool hasKnobSilver_ = false;
+
+  mutable BLImage faderVertDark_;
+  mutable bool hasFaderVertDark_ = false;
+  mutable BLImage faderVertSilver_;
+  mutable bool hasFaderVertSilver_ = false;
+
+  mutable BLImage faderHorizDark_;
+  mutable bool hasFaderHorizDark_ = false;
+  mutable BLImage faderHorizSilver_;
+  mutable bool hasFaderHorizSilver_ = false;
+
+  mutable BLImage screwDark_;
+  mutable bool hasScrewDark_ = false;
+  mutable BLImage screwSilver_;
+  mutable bool hasScrewSilver_ = false;
+
+  mutable BLImage brushedObsidian_;
+  mutable bool hasBrushedObsidian_ = false;
+  mutable BLImage brushedGunmetal_;
+  mutable bool hasBrushedGunmetal_ = false;
+
+  mutable BLImage softGlow_;
+  mutable bool hasSoftGlow_ = false;
+};
+
+} // namespace VibeVolt::Ui

@@ -79,6 +79,8 @@ add_library(vibevolt_ui STATIC
   src/ui/StudioModel.cpp
   src/ui/ThemeEngine.h
   src/ui/ThemeEngine.cpp
+  src/ui/PbrSpriteBank.h
+  src/ui/PbrSpriteBank.cpp
   src/ui/Widgets.h
   src/ui/Widgets.cpp
   src/ui/UiApp.h
