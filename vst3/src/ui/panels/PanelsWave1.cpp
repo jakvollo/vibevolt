@@ -268,7 +268,8 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
                          tr("LFO rate", "Częstotliwość LFO"), true, vunoBlue,
                          [synced](double v) { return synced ? formatBpmDivision(v) : formatLfoHzRange(v, 0.2, 16.0); });
     drawAndRegisterFader(ctx, rt, {in.x + fw, in.y + 26.0, fw, in.h - 32.0}, id + ".lfoDelay", "DELAY",
-                         tr("LFO fade-in delay", "Opóźnienie narastania LFO"), true, vunoBlue);
+                         tr("LFO fade-in delay", "Opóźnienie narastania LFO"), true, vunoBlue,
+                         [](double v) { return v <= 0.005 ? std::string("0ms") : formatMsExp(v, 0.0, 3.0); });
   }
 
   // --- DCO ---

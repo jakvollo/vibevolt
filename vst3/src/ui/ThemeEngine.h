@@ -127,6 +127,7 @@ public:
   // Blend2D fonts (logical pixel size; automatically applies active fontScale)
   BLFont makeSansFont(float logicalSize, bool bold = false, bool medium = false) const;
   BLFont makeMonoFont(float logicalSize, bool bold = false) const;
+  const BLImage& microGrainTile() const;
 
   static uint32_t parseColor(const std::string& raw, uint32_t fallback);
   static uint32_t withAlpha(uint32_t argb, uint8_t alpha);
@@ -181,6 +182,10 @@ private:
   bool hasPackBg_ = false;
   bool hasPackPanel_ = false;
   bool hasPackLogo_ = false;
+
+  // Instance-owned procedural micro-grain tile (never static BLImage — safe across DLL FreeLibrary!)
+  mutable BLImage microGrainTile_;
+  mutable bool hasMicroGrain_ = false;
 };
 
 } // namespace VibeVolt::Ui

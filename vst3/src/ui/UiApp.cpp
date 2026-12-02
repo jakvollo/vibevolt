@@ -1653,7 +1653,7 @@ void UiApp::render(BLImage& target) {
     bgGrad.add_stop(1.0, col(ThemeEngine::brighten(rt.colors.bg, 0.90f)));
     ctx.set_fill_style(bgGrad);
     ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
-    drawMicroGrain(ctx, {0.0, 0.0, kDesignW, kDesignH}, 0.024f);
+    drawMicroGrain(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, 0.024f);
   }
 
   // Optional custom background image from User Theme Pack
@@ -2366,6 +2366,21 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   };
 
   // RIGHT CLUSTER: [MACROS (N)] + [FULL | HIDE]
+  const int activeInstRouteCount = [&]() {
+    const std::string& aid = model_.activeInstrumentId();
+    const std::string pInst = aid + ".";
+    const std::string pChFx = "fx." + aid + ".";
+    const std::string pMix = "mixer." + aid + ".";
+    int cnt = 0;
+    for (const auto& rtItem : model_.modRoutes()) {
+      const auto& t = rtItem.target;
+      if (t.rfind(pInst, 0) == 0 || t.rfind(pChFx, 0) == 0 ||
+          t.rfind(pMix, 0) == 0 || t.rfind("fx.global.", 0) == 0) {
+        ++cnt;
+      }
+    }
+    return cnt;
+  }();
   double rx = r.right() - 8.0;
   const bool isHidden = (kbdMode_ == KeyboardMode::Hidden);
 
@@ -2391,7 +2406,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
 
     // MACROS button
     {
-      const int rCnt = static_cast<int>(model_.modRoutes().size());
+      const int rCnt = activeInstRouteCount;
       const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
       const double mw = rCnt > 0 ? 94.0 : 78.0;
       const RectF mr{rx - mw, btnY, mw, btnH};
@@ -2464,7 +2479,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   const double rightBayX = r.right() - rightBayW - 8.0;
   rx = rightBayX - 8.0;
   {
-    const int rCnt = static_cast<int>(model_.modRoutes().size());
+    const int rCnt = activeInstRouteCount;
     const std::string mLbl = rCnt > 0 ? ("MACROS (" + std::to_string(rCnt) + ")") : "MACROS";
     const RectF mr{rightBayX, r.y + 14.0, rightBayW, 30.0};
     const bool hov = (hoveredId_ == "dock.macros");
@@ -2934,21 +2949,34 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_width(1.2);
   ctx.stroke_round_rect(dr.x + 0.5, dr.y + 0.5, dr.w - 1.0, dr.h - 1.0, 8.0);
 
+  const std::string activeInst = model_.activeInstrumentId();
+  const std::string pInst = activeInst + ".";
+  const std::string pChFx = "fx." + activeInst + ".";
+  const std::string pMix = "mixer." + activeInst + ".";
+  auto routeBelongsToActive = [&](const std::string& target) -> bool {
+    return target.rfind(pInst, 0) == 0 || target.rfind(pChFx, 0) == 0 ||
+           target.rfind(pMix, 0) == 0 || target.rfind("fx.global.", 0) == 0;
+  };
+  size_t activeRouteCount = 0;
+  for (const auto& r : model_.modRoutes()) {
+    if (routeBelongsToActive(r.target)) ++activeRouteCount;
+  }
+
   // Header bar
   const RectF hdr{dr.x + 10.0, dr.y + 6.0, dr.w - 20.0, 24.0};
   ctx.set_fill_style(col(0xFF38BDF8u));
   ctx.fill_round_rect(hdr.x, hdr.y + 3.0, 62.0, 18.0, 3.0);
   drawText(ctx, themes_.makeMonoFont(9.0f, true), "MACROS", hdr.x + 31.0, hdr.cy(), 58.0, 0xFF081018u, TextAlign::Center);
   drawText(ctx, themes_.makeSansFont(10.0f, true),
-           std::string(tr("MODULATION  ·  ", "MODULACJA  ·  ")) + std::to_string(model_.modRoutes().size()) + std::string(tr(" routes  ·  Click Macro name to rename", " tras  ·  Kliknij nazwę Makra aby zmienić")),
+           std::string(tr("MODULATION  ·  ", "MODULACJA  ·  ")) + std::to_string(activeRouteCount) + std::string(tr(" routes  ·  Click Macro name to rename", " tras  ·  Kliknij nazwę Makra aby zmienić")),
            hdr.x + 72.0, hdr.cy(), 520.0, rt.colors.text, TextAlign::Left);
 
   // + ADD MACRO & Close buttons
   drawAndRegisterActionButton(ctx, rt, {hdr.right() - 134.0, hdr.y + 2.0, 104.0, 20.0}, "macro.addslot",
                               tr("+ ADD MACRO", "+ DODAJ MAKRO"), true, 0xFFF59E0Bu, tr("Add another Macro (1–8)", "Dodaj kolejne Makro (1–8)"),
-                              tr("Reveals next Macro slot (DAW automatable)", "Odsłania kolejny slot Makra (automatyzowalny w DAW)"),
-                              [this]() {
-                                int nid = model_.addNextVisibleMacro();
+                              tr("Reveals next Macro slot for this preset (DAW automatable)", "Odsłania kolejny slot Makra dla tego presetu (automatyzowalny w DAW)"),
+                              [this, activeInst]() {
+                                int nid = model_.addNextVisibleMacroForInstrument(activeInst);
                                 if (nid > 0) macroScrollX_ = macroMaxScrollX_ + 320.0;
                               }, 8.8f, true);
   drawIconButton(ctx, rt, {hdr.right() - 22.0, hdr.y + 2.0, 22.0, 20.0}, IconKind::Close, false,
@@ -2956,7 +2984,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   registerCustomHit({hdr.right() - 22.0, hdr.y + 2.0, 22.0, 20.0}, "macro.close", tr("Close MACROS drawer", "Zamknij panel MACROS"), "",
                     [this](double, double, int btn, Modifiers) { if (btn == 0) setMacroDrawerOpen(false); });
 
-  // Build ordered list of visible cards: MOD WHEEL, VELOCITY, visible MACRO 1..8
+  // Build ordered list of visible cards: MOD WHEEL, VELOCITY, and per-preset MACRO 1..8 relevant to active instrument
   struct CardInfo {
     std::string sourceId;
     std::string title;
@@ -2972,7 +3000,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   cards.push_back({"velocity", "VELOCITY", "studio.velocity", 0xFF22D3EEu, model_.velocityValue(),
                    model_.isModSourceEnabled("velocity"), 0});
   for (const auto& m : model_.macros()) {
-    if (!m.visible) continue;
+    if (!model_.isMacroRelevantToInstrument(m.id, activeInst)) continue;
     cards.push_back({"macro" + std::to_string(m.id), m.name, "studio.macro" + std::to_string(m.id),
                      0xFFF59E0Bu, m.value, m.enabled, m.id});
   }
@@ -3117,10 +3145,10 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       }
     }
 
-    // Routes list on right of card body (unlimited targets with independent per-macro vertical scrollbar!)
+    // Routes list on right of card body (active instrument & global FX targets with independent per-macro scrollbar!)
     std::vector<ModRouteUi> routes;
     for (const auto& rtItem : model_.modRoutes()) {
-      if (rtItem.source == c.sourceId) routes.push_back(rtItem);
+      if (rtItem.source == c.sourceId && routeBelongsToActive(rtItem.target)) routes.push_back(rtItem);
     }
     const double rx0 = cr.x + 73.0;
     const double rw = cr.w - 79.0;
@@ -3671,6 +3699,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v40.1",
+         "DAW Reload Stability, West 259 200-Series Redesign, Auto-Saving Seq Slots & Per-Preset Macros",
+         "Stabilność przeładowania w DAW, Rework West 259 (seria 200), Auto-zapis slotów i Makra per-preset",
+         "• Fixed Win32 DLL HINSTANCE/UnregisterClassW & Blend2D static cleanup on DAW project reload/reinstall.",
+         "• Naprawiono HINSTANCE/UnregisterClassW i statyczny Blend2D przy przeładowaniu projektów w DAW.",
+         "• 3s DSP tail hysteresis (zero LPG/reverb chop & zero top-bar strobe) + clean voice reset on preset load.",
+         "• Histereza 3s DSP (brak ucinania ogonów LPG/Reverb i brak stroboskopu) + czysty reset głosów presetu.",
+         "• Auto-saving A–D seq slots (ON/OFF, Swap, Copy menu), per-preset Macros, ADSR in ms/s & authentic West 259 UI.",
+         "• Auto-zapis slotów A–D (menu ON/OFF, Swap, Kopiuj), Makra per-preset, ADSR w ms/s i wierny panel West 259."},
         {"v40",
          "16 Instruments: Strina V, West 259, X-Panda Deep Rework & -9 dB Headroom",
          "16 Instrumentów: Strina V, West 259, Przebudowa X-Panda i Headroom -9 dB",
@@ -3809,7 +3846,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v40");
+      const bool isCur = (std::string(rn.ver) == "v40.1");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3856,7 +3893,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v40 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v40.1 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4144,18 +4181,18 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v40 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v40.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
-  const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
+  const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
   ctx.set_fill_style(col(verHov ? 0xFF1A202Eu : 0x00000000u));
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v40 · CHANGES", "v40 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v40.1 · CHANGES", "v40.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v40", "Wersja VibeVolt v40"),
-                    tr("Click to view version history (v28–v40)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v40)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v40.1", "Wersja VibeVolt v40.1"),
+                    tr("Click to view version history (v28–v40.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v40.1)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

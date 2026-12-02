@@ -139,7 +139,7 @@ void drawText(BLContext& ctx,
               TextAlign align = TextAlign::Left);
 
 // Vector primitives & widgets
-void drawMicroGrain(BLContext& ctx, const RectF& r, float alpha = 0.025f);
+void drawMicroGrain(BLContext& ctx, const ThemeEngine& themes, const RectF& r, float alpha = 0.025f);
 void drawMilledGroove(BLContext& ctx, double x0, double y, double x1);
 void drawIcon(BLContext& ctx, IconKind kind, double cx, double cy, double size, uint32_t argb);
 void drawSectionCard(BLContext& ctx,

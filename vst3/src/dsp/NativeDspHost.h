@@ -105,6 +105,7 @@ private:
     double peakR = 0.0;
     bool seqActive = false;
     int awakeFrames = 0;
+    int uiActiveHoldFrames = 0;
     std::unordered_set<int> heldNotes;
     MasterFxRack fx;
     ParamMap paramMirror;

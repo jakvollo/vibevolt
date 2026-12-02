@@ -704,18 +704,18 @@ double MasterFxRack::computeMaxTailSec() const noexcept {
         ? syncedDelaySec(syncBpm, (clamp(delayTimeR, 0.01, 1.5) - 0.01) / 1.49, 4.2)
         : delayTimeR;
     const double t = std::max(effL, effR);
-    const double repeats = std::min(28.0, 3.0 / std::max(0.03, 1.0 - fb));
-    tailSec = std::max(tailSec, t * repeats + 0.5);
+    const double repeats = std::min(48.0, 4.5 / std::max(0.025, 1.0 - fb));
+    tailSec = std::max(tailSec, t * repeats + 1.5);
   }
   if (reverbEnabled && reverbMix > 0.001) {
-    const double decSec = 0.5 + std::pow(clamp(reverbDecay, 0.0, 1.0), 2.15) * 18.0;
+    const double decSec = 0.8 + std::pow(clamp(reverbDecay, 0.0, 1.0), 2.15) * 32.0;
     const double mult = (reverbModel == ReverbModelId::ShimmerVerb)
-                            ? 1.55
-                            : (reverbModel == ReverbModelId::SpringTank3 ? 0.65 : 1.15);
+                            ? 1.65
+                            : (reverbModel == ReverbModelId::SpringTank3 ? 0.85 : 1.25);
     tailSec = std::max(tailSec, reverbPreDelay + decSec * mult);
   }
   if (modEnabled && modMix > 0.001) {
-    tailSec = std::max(tailSec, 0.35);
+    tailSec = std::max(tailSec, 0.65);
   }
   return tailSec;
 }
@@ -1863,19 +1863,19 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
   }
 
   lastTailPeak_ = maxOutPeak;
-  if (inPeak > 1e-5) {
+  if (inPeak > 1e-6) {
     const double tailSec = computeMaxTailSec();
     tailFramesRemaining_ = tailSec > 0.0 ? jsRoundToInt64(sampleRate * tailSec) : 0;
     quietTailSamples_ = 0;
   } else if (tailFramesRemaining_ > 0) {
     tailFramesRemaining_ = std::max<int64_t>(0, tailFramesRemaining_ - static_cast<int64_t>(numSamples));
-    if (maxOutPeak < 3e-6) {
+    if (maxOutPeak < 3e-7) {
       quietTailSamples_ += static_cast<int64_t>(numSamples);
       const double singleTapGapSec = std::max(
           std::max(delayEnabled ? std::max(delayTimeL, delayTimeR) : 0.0,
                    reverbEnabled ? reverbPreDelay : 0.0),
-          0.18);
-      if (quietTailSamples_ > jsRoundToInt64(sampleRate * (singleTapGapSec + 0.15))) {
+          2.15);
+      if (quietTailSamples_ > jsRoundToInt64(sampleRate * (singleTapGapSec + 0.35))) {
         tailFramesRemaining_ = 0;
         lastTailPeak_ = 0.0;
       }

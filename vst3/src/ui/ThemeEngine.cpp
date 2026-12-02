@@ -672,6 +672,27 @@ BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
   return f;
 }
 
+const BLImage& ThemeEngine::microGrainTile() const {
+  if (!hasMicroGrain_) {
+    hasMicroGrain_ = true;
+    constexpr int kS = 128;
+    microGrainTile_.create(kS, kS, BL_FORMAT_PRGB32);
+    BLImageData data{};
+    if (microGrainTile_.make_mutable(&data) == BL_SUCCESS) {
+      uint32_t rng = 0x9E3779B9u;
+      for (int y = 0; y < kS; ++y) {
+        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+        for (int x = 0; x < kS; ++x) {
+          rng = rng * 1664525u + 1013904223u;
+          const uint32_t v = (rng >> 24) & 0xFFu;
+          row[x] = 0xFF000000u | (v << 16) | (v << 8) | v;
+        }
+      }
+    }
+  }
+  return microGrainTile_;
+}
+
 void ThemeEngine::loadSettingsFromDisk() {
   if (!presetManager_) return;
   const fs::path p = presetManager_->getBaseDir() / "ui-settings.json";

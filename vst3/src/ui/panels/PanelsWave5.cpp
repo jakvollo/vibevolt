@@ -140,7 +140,8 @@ void UiApp::renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawAndRegisterKnob(ctx, rt, {in.x + cw3, ky, cw3, 96.0}, id + ".vibDepth", "DEPTH",
                         tr("Vibrato pitch depth", "Głębokość vibrato"), false, strAmber);
     drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, ky, cw3, 96.0}, id + ".vibDelay", "DELAY",
-                        tr("Vibrato fade-in delay", "Opóźnienie wejścia vibrato"), false, strAmber);
+                        tr("Vibrato fade-in delay", "Opóźnienie wejścia vibrato"), false, strAmber,
+                        [](double v) { return v <= 0.005 ? std::string("0ms") : formatMsExp(v, 0.0, 2.5); });
   }
 
   // --- ENSEMBLE CHORUS (3-Phase 120° Dual-LFO Triple-BBD) ---
@@ -190,196 +191,323 @@ void UiApp::renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
 }
 
 // ============================================================================
-// 16. Bucha · West 259 (1975 Complex Oscillator + Wavefolder + Vactrol LPG)
+// 16. Bucha · West 259 (1975 200-Series Aluminum Modular Skiff: 259 · 292 · 281 · 266)
 // ============================================================================
 
 void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
   const std::string id = "wc259";
-  const uint32_t wcBlue = 0xFF38BDF8u;
-  const uint32_t wcGold = 0xFFFACC15u;
-  const uint32_t wcCoral = 0xFFFB7185u;
-  const double gap = rt.panelGap;
-  const double topH = (r.h - gap) * 0.48;
-  const double botH = r.h - gap - topH;
 
-  // TOP ROW: PRINCIPAL OSC & WAVEFOLDER (44%) | MODULATION OSC & TZ-FM (56%)
-  const double tw = r.w - gap;
-  const double wPri = tw * 0.44;
-  const double wMod = tw - wPri;
-  const RectF cPri{r.x, r.y, wPri, topH};
-  const RectF cMod{cPri.right() + gap, r.y, wMod, topH};
+  // Authentic 1975 200-Series color-coded skirted knob caps
+  const uint32_t capBlue   = 0xFF2563EBu; // Pitch / Frequency / Wave Morph
+  const uint32_t capRed    = 0xFFDC2626u; // Wavefolder Timbre / Symmetry / FM / Strike
+  const uint32_t capTeal   = 0xFF0D9488u; // 292 Low-Pass Gate
+  const uint32_t capYellow = 0xFFD97706u; // 281 Function & 266 Uncertainty
+  const uint32_t capDark   = 0xFF334155u; // Utility / Output
 
-  // --- PRINCIPAL OSCILLATOR & WAVEFOLDER ---
-  drawSectionWithTip(ctx, rt, cPri, "PRINCIPAL OSC & WAVEFOLDER",
-                     tr("West-Coast complex oscillator core with 2× oversampled 5/7-stage analog diode wavefolder", "Główny oscylator West-Coast z 2× nadpróbkowanym diodowym wavefolderem 5/7-stopniowym"), wcBlue);
+  // Build authentic brushed-anodized silver 200-series sub-theme for the modular boat
+  // (keeps outer header/chrome dark & crisp while module faceplates match real 1975 silver aluminum!)
+  ResolvedTheme alRt = rt;
+  alRt.colors.panel     = 0xFFC5CCD6u;
+  alRt.colors.sectionBg = 0xFFD2D8E0u;
+  alRt.colors.border    = 0xFF7A8596u;
+  alRt.colors.text      = 0xFF141B26u;
+  alRt.colors.dim       = 0xFF334155u;
+  alRt.colors.lcdBg     = 0xFF0C121Cu;
+  alRt.colors.lcdText   = 0xFFF59E0Bu;
+  alRt.knobStyle        = KnobStyle::BrushedSilver;
+
+  // High-contrast theme for dark-pill selectors & switches mounted on the brushed aluminum plate
+  ResolvedTheme darkCtlRt = alRt;
+  darkCtlRt.colors.text = 0xFFF8FAFCu;
+  darkCtlRt.colors.dim  = 0xFFCBD5E1u;
+
+  auto draw200Selector = [&](const RectF& sr, const std::string& paramId, const char* title,
+                             const std::vector<DropdownOption>& opts,
+                             const char* tip, uint32_t acc) {
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.y + 5.0, sr.w, 0xFF334155u, TextAlign::Center);
+    drawAndRegisterSelector(ctx, darkCtlRt, {sr.x, sr.y + 11.0, sr.w, sr.h - 11.0}, paramId, "", opts, false, tip, acc);
+  };
+  auto draw200Switch = [&](const RectF& sr, const std::string& paramId, const char* title,
+                           const char* tip, uint32_t acc, const char* onLbl, const char* offLbl) {
+    drawAndRegisterSwitch(ctx, darkCtlRt, {sr.x, sr.y, sr.w, sr.h - 12.0}, paramId, "", tip, acc, onLbl, offLbl);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.bottom() - 4.0, sr.w, 0xFF334155u, TextAlign::Center);
+  };
+
+  // Brushed aluminum skiff chassis backdrop inside panel bounds
   {
-    const RectF in = cPri.inset(8.0, 26.0);
-    const double cw4 = in.w / 4.0;
-    const double ky = in.y + 8.0;
-    const double kh = std::min(104.0, in.h - 46.0);
-    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw4, kh}, id + ".waveMorph", "MORPH",
-                        tr("Principal waveform morph: Sine → Tri → Saw → Square", "Morfing fali głównej: Sinus → Tri → Piła → Kwadrat"), false, wcBlue, fmtWaveMorph);
-    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ky, cw4, kh}, id + ".foldTimbre", "TIMBRE",
-                        tr("Analog diode wavefolder harmonic drive", "Nasycenie i składanie fali (Wavefolder Timbre)"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ky, cw4, kh}, id + ".foldSymmetry", "SYMMETRY",
-                        tr("Wavefolder DC bias symmetry (even vs odd harmonics)", "Symetria DC wavefoldera (parzyste vs nieparzyste harmoniczne)"), true, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, kh}, id + ".subLevel", "SUB SINE",
-                        tr("Clean sub-octave sine oscillator (-1 oct)", "Czysty sub-oscylator sinusoidalny (-1 okt)"), false, wcBlue);
+    BLGradient plateGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+    plateGrad.add_stop(0.0, BLRgba32(0xFFD5DCE4u));
+    plateGrad.add_stop(0.5, BLRgba32(0xFFC5CDD7u));
+    plateGrad.add_stop(1.0, BLRgba32(0xFFB5BECAu));
+    ctx.set_fill_style(plateGrad);
+    ctx.fill_round_rect(r.x, r.y, r.w, r.h, 5.0);
+    drawMicroGrain(ctx, themes_, r, 0.032f);
+    ctx.set_stroke_style(BLRgba32(0xFF5D6778u));
+    ctx.set_stroke_width(1.2);
+    ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, 5.0);
+  }
 
-    // Compact live wavefolder transfer preview strip at bottom of card
-    const RectF viz{in.x + 4.0, in.bottom() - 30.0, in.w - 8.0, 26.0};
-    ctx.set_fill_style(BLRgba32(0xFF070D17u));
-    ctx.fill_round_rect(viz.x, viz.y, viz.w, viz.h, 4.0);
-    ctx.set_stroke_style(BLRgba32(ThemeEngine::withAlpha(wcBlue, 90)));
+  // Authentic 200-series vertical module card helper (silver plate + dark silkscreen strip + 4 corner rack screws!)
+  auto draw200Module = [&](const RectF& mr, const char* modCode, const char* title, const char* tip, uint32_t stripeCol) {
+    BLGradient mg(BLLinearGradientValues(mr.x, mr.y, mr.x, mr.bottom()));
+    mg.add_stop(0.0, BLRgba32(0xFFDCE2E9u));
+    mg.add_stop(1.0, BLRgba32(0xFFC7CFD9u));
+    ctx.set_fill_style(mg);
+    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 3.0);
+
+    ctx.set_stroke_style(BLRgba32(0xFF697485u));
+    ctx.set_stroke_width(1.1);
+    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 3.0);
+
+    // Top anodized header band + color stripe
+    const double hdrH = 22.0;
+    ctx.set_fill_style(BLRgba32(0xFF1D2430u));
+    ctx.fill_round_rect(mr.x + 1.0, mr.y + 1.0, mr.w - 2.0, hdrH, 2.0);
+    ctx.set_fill_style(BLRgba32(stripeCol));
+    ctx.fill_rect(mr.x + 1.0, mr.y + hdrH - 1.5, mr.w - 2.0, 2.5);
+
+    auto drawScrew = [&](double sx, double sy) {
+      ctx.set_fill_style(BLRgba32(0xFF8C97A8u));
+      ctx.fill_circle(sx, sy, 3.0);
+      ctx.set_stroke_style(BLRgba32(0xFF3A4352u));
+      ctx.set_stroke_width(0.8);
+      ctx.stroke_circle(sx, sy, 3.0);
+      ctx.stroke_line(sx - 1.8, sy - 1.0, sx + 1.8, sy + 1.0);
+    };
+    drawScrew(mr.x + 8.0, mr.y + 11.5);
+    drawScrew(mr.right() - 8.0, mr.y + 11.5);
+    drawScrew(mr.x + 8.0, mr.bottom() - 7.5);
+    drawScrew(mr.right() - 8.0, mr.bottom() - 7.5);
+
+    drawText(ctx, themes_.makeMonoFont(9.2f, true), modCode, mr.x + 17.0, mr.y + 11.5, 36.0, stripeCol, TextAlign::Left);
+    drawText(ctx, themes_.makeSansFont(9.6f, true), title, mr.x + 48.0, mr.y + 11.5, mr.w - 66.0, 0xFFF1F5F9u, TextAlign::Left);
+
+    registerCustomHit({mr.x, mr.y, mr.w, hdrH + 2.0}, std::string("wc.hdr.") + modCode + "." + title,
+                      std::string(modCode) + " · " + title, tip, [](double, double, int, Modifiers) {});
+  };
+
+  // Authentic 4-column vertical 200-Series Skiff Layout:
+  // [259 MODULATION OSC (23.5%)] | [259 PRINCIPAL & TIMBRE (27%)] | [292 LOW-PASS GATE & OUT (21.5%)] | [281 FUNC / 266 RANDOM (28%)]
+  const double pad = 5.0;
+  const double mGap = 5.0;
+  const RectF inner = r.inset(pad, pad);
+  const double availW = inner.w - 3.0 * mGap;
+  const double wMod = availW * 0.235;
+  const double wPri = availW * 0.270;
+  const double wLpg = availW * 0.215;
+  const double wRgt = availW - wMod - wPri - wLpg;
+
+  const RectF mMod{inner.x, inner.y, wMod, inner.h};
+  const RectF mPri{mMod.right() + mGap, inner.y, wPri, inner.h};
+  const RectF mLpg{mPri.right() + mGap, inner.y, wLpg, inner.h};
+  const double h281 = (inner.h - mGap) * 0.62;
+  const double h266 = inner.h - mGap - h281;
+  const RectF m281{mLpg.right() + mGap, inner.y, wRgt, h281};
+  const RectF m266{m281.x, m281.bottom() + mGap, wRgt, h266};
+
+  // === MODULE 1: 259 · MODULATION OSCILLATOR (Left Half of Real 259!) ===
+  draw200Module(mMod, "259", "MODULATION OSC",
+                tr("259 Left Section: Modulation Oscillator with Track/Audio/LO modes, Thru-Zero Linear FM, AM/Ring & Mod→Timbre bus",
+                   "Lewa sekcja 259: Oscylator modulujący (Track/Audio/LO), Thru-Zero Linear FM, AM/Ring i modulacja Timbre"),
+                capBlue);
+  {
+    const RectF in{mMod.x + 8.0, mMod.y + 28.0, mMod.w - 16.0, mMod.h - 42.0};
+    draw200Selector({in.x, in.y, in.w, 34.0}, id + ".modMode", "FREQ MODE",
+                    {{"track", "TRACK"}, {"audio", "AUDIO"}, {"lo", "LO (LFO)"}},
+                    tr("Modulator frequency tracking mode", "Tryb śledzenia częstotliwości modulatora"), capBlue);
+    draw200Selector({in.x, in.y + 42.0, in.w, 34.0}, id + ".modWave", "WAVEFORM",
+                    {{"sine", "SIN"}, {"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}},
+                    tr("Modulator waveform", "Kształt fali modulatora"), capBlue);
+
+    // Big Blue Pitch knobs (Coarse + Fine)
+    const double yPitch = in.y + 88.0;
+    const double hw = in.w * 0.5;
+    drawAndRegisterKnob(ctx, alRt, {in.x, yPitch, hw, 94.0}, id + ".modCoarse", "PITCH",
+                        tr("Modulator pitch offset (-24..+24 st)", "Przesunięcie stroju modulatora (-24..+24 st)"), true, capBlue, fmtSemiW5);
+    drawAndRegisterKnob(ctx, alRt, {in.x + hw, yPitch, hw, 94.0}, id + ".modFine", "FINE",
+                        tr("Modulator fine tune / detune", "Precyzyjne strojenie modulatora"), true, capBlue, fmtFineW5);
+
+    // Hairline silkscreen divider: MODULATION INDEX BUS
+    const double divY = yPitch + 104.0;
+    ctx.set_stroke_style(BLRgba32(0xFF7D8899u));
     ctx.set_stroke_width(1.0);
+    ctx.stroke_line(in.x + 4.0, divY, in.right() - 4.0, divY);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "MODULATION INDEX", in.cx(), divY + 11.0, in.w, 0xFF334155u, TextAlign::Center);
+
+    // Red Modulation Depth knobs (TZ FM, AM/RING, MOD→FOLD)
+    const double yMod = divY + 20.0;
+    const double cw3 = in.w / 3.0;
+    const double khMod = std::min(104.0, in.bottom() - yMod);
+    drawAndRegisterKnob(ctx, alRt, {in.x, yMod, cw3, khMod}, id + ".fmIndex", "TZ FM",
+                        tr("Thru-Zero Linear FM depth (true zero-crossing phase reversal)", "Głębokość Thru-Zero Linear FM"), false, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + cw3, yMod, cw3, khMod}, id + ".amAmt", "AM/RNG",
+                        tr("Balanced amplitude / ring modulation", "Modulacja amplitudy / Ring Mod"), false, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * cw3, yMod, cw3, khMod}, id + ".modToFold", "→FOLD",
+                        tr("Modulator directly drives wavefolder timbre", "Bezpośrednia modulacja Wavefolder Timbre"), false, capRed);
+  }
+
+  // === MODULE 2: 259 · PRINCIPAL OSCILLATOR & WAVEFOLDER (Right Half of Real 259!) ===
+  draw200Module(mPri, "259", "PRINCIPAL · TIMBRE",
+                tr("259 Right Section: Principal Complex Oscillator with 2× oversampled 5/7-stage analog diode Wavefolder & Symmetry",
+                   "Prawa sekcja 259: Główny oscylator złożony z 2× nadpróbkowanym 5/7-stopniowym diodowym Wavefolderem i Symetrią"),
+                capRed);
+  {
+    const RectF in{mPri.x + 8.0, mPri.y + 28.0, mPri.w - 16.0, mPri.h - 42.0};
+    const double hw = in.w * 0.5;
+
+    // Hero Red Wavefolder knobs at top (just like the iconic 259 Timbre & Symmetry!)
+    drawAndRegisterKnob(ctx, alRt, {in.x, in.y, hw, 102.0}, id + ".foldTimbre", "TIMBRE",
+                        tr("Analog diode wavefolder harmonic drive", "Nasycenie i składanie fali (Wavefolder Timbre)"), false, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + hw, in.y, hw, 102.0}, id + ".foldSymmetry", "SYMMETRY",
+                        tr("Wavefolder DC bias symmetry (even vs odd harmonics)", "Symetria DC wavefoldera (parzyste vs nieparzyste harmoniczne)"), true, capRed);
+
+    // Recessed oscilloscope transfer preview directly beneath Timbre & Symmetry
+    const RectF viz{in.x + 4.0, in.y + 108.0, in.w - 8.0, 56.0};
+    ctx.set_fill_style(BLRgba32(0xFF0B111Bu));
+    ctx.fill_round_rect(viz.x, viz.y, viz.w, viz.h, 4.0);
+    ctx.set_stroke_style(BLRgba32(0xFF475569u));
+    ctx.set_stroke_width(1.2);
     ctx.stroke_round_rect(viz.x + 0.5, viz.y + 0.5, viz.w - 1.0, viz.h - 1.0, 4.0);
+    const double traceCy = viz.y + 33.0;
+    ctx.set_stroke_style(BLRgba32(0x2894A3B8u));
+    ctx.set_stroke_width(0.8);
+    ctx.stroke_line(viz.x + 4.0, traceCy, viz.right() - 4.0, traceCy);
+    ctx.stroke_line(viz.cx(), viz.y + 14.0, viz.cx(), viz.bottom() - 4.0);
 
     const double foldAmt = model_.getNum(id, "foldTimbre", 0.42);
     const double sym = (model_.getNum(id, "foldSymmetry", 0.5) - 0.5) * 0.9;
     const double gain = 1.0 + foldAmt * 4.5;
     BLPath wp;
-    const int pts = 72;
+    const int pts = 84;
     for (int i = 0; i <= pts; ++i) {
       const double t = static_cast<double>(i) / pts;
       double s = std::sin(t * 6.28318530718 * 2.0);
-      double v = s * gain + sym;
-      v = std::sin(v * 1.57079632679) * 0.85;
-      const double px = viz.x + 4.0 + t * (viz.w - 8.0);
-      const double py = viz.cy() - v * (viz.h * 0.38);
+      double v = std::sin((s * gain + sym) * 1.57079632679) * 0.85;
+      const double px = viz.x + 6.0 + t * (viz.w - 12.0);
+      const double py = traceCy - v * 17.5;
       if (i == 0) wp.move_to(px, py);
       else wp.line_to(px, py);
     }
-    ctx.set_stroke_style(BLRgba32(wcGold));
-    ctx.set_stroke_width(1.4);
+    ctx.set_stroke_style(BLRgba32(0xFFF59E0Bu));
+    ctx.set_stroke_width(1.7);
     ctx.stroke_path(wp);
+    drawText(ctx, themes_.makeMonoFont(7.2f, true), "2x OS WAVEFOLDER", viz.x + 7.0, viz.y + 8.5, 130.0, 0xCCF59E0Bu, TextAlign::Left);
+
+    // Lower Principal Oscillator Core (Blue Morph, Sub Sine, Glide + Poly Mode)
+    const double yCore = viz.bottom() + 10.0;
+    const double cw3 = in.w / 3.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, yCore, cw3, 94.0}, id + ".waveMorph", "MORPH",
+                        tr("Principal waveform morph: Sine → Tri → Saw → Square", "Morfing fali głównej: Sinus → Tri → Piła → Kwadrat"), false, capBlue, fmtWaveMorph);
+    drawAndRegisterKnob(ctx, alRt, {in.x + cw3, yCore, cw3, 94.0}, id + ".subLevel", "SUB SINE",
+                        tr("Clean sub-octave sine oscillator (-1 oct)", "Czysty sub-oscylator sinusoidalny (-1 okt)"), false, capBlue);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * cw3, yCore, cw3, 94.0}, id + ".glide", "GLIDE",
+                        tr("Portamento / pitch slew time", "Czas portamento / glide"), false, capBlue,
+                        [](double v) { return v <= 0.01 ? std::string("0ms") : formatMsExp(v, 0.004, 0.8, 2.0); });
+
+    draw200Selector({in.x, in.bottom() - 36.0, in.w, 34.0}, id + ".polyMode", "VOICE ASSIGN",
+                    {{"poly", "POLY 4"}, {"mono", "MONO"}, {"unison", "UNISON"}},
+                    tr("Voice allocation mode", "Tryb przydziału głosów"), capBlue);
   }
 
-  // --- MODULATION OSCILLATOR & THRU-ZERO FM ---
-  drawSectionWithTip(ctx, rt, cMod, "MODULATION OSCILLATOR · THRU-ZERO FM",
-                     tr("Dedicated complex modulator with Thru-Zero Linear FM, AM/Ring Mod & Mod→Timbre bus", "Dedykowany modulator z liniowym Thru-Zero FM, AM/Ring Mod i modulacją Timbre"), wcBlue);
+  // === MODULE 3: 292 · LOW-PASS GATE & MASTER OUTPUT ===
+  draw200Module(mLpg, "292", "LOW-PASS GATE",
+                tr("292 Organic CdS Vactrol Low-Pass Gate (BOTH / LPF / VCA) with woody decay, strike transient & -dB master",
+                   "292 Organiczny CdS Vactrol Low-Pass Gate (BOTH / LPF / VCA) z drewnianym ogonem, impulsem Strike i masterem -dB"),
+                capTeal);
   {
-    const RectF in = cMod.inset(8.0, 26.0);
-    const double hw = (in.w - 10.0) * 0.5;
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, hw, 36.0}, id + ".modMode", "MODE",
-                            {{"track", "TRACK"}, {"audio", "AUDIO"}, {"lo", "LO (LFO)"}},
-                            false, tr("Modulator frequency tracking mode", "Tryb śledzenia częstotliwości modulatora"), wcBlue);
-    drawAndRegisterSelector(ctx, rt, {in.x + hw + 10.0, in.y, hw, 36.0}, id + ".modWave", "WAVE",
-                            {{"sine", "SIN"}, {"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}},
-                            false, tr("Modulator waveform", "Kształt fali modulatora"), wcBlue);
+    const RectF in{mLpg.x + 8.0, mLpg.y + 28.0, mLpg.w - 16.0, mLpg.h - 42.0};
+    draw200Selector({in.x, in.y, in.w, 34.0}, id + ".lpgMode", "GATE MODE",
+                    {{"both", "BOTH"}, {"lpf", "LPF"}, {"vca", "VCA"}},
+                    tr("LPG Mode: BOTH (Filter+VCA), LPF, or VCA", "Tryb LPG: BOTH (Filtr+VCA), LPF lub VCA"), capTeal);
+    draw200Selector({in.x, in.y + 42.0, in.w, 34.0}, id + ".lpgSpeed", "VACTROL CELL",
+                    {{"fast", "FAST"}, {"med", "MED"}, {"slow", "SLOW"}},
+                    tr("CdS Vactrol photocell response speed", "Szybkość fotokomórki CdS Vactrol"), capTeal);
 
-    const double ky = in.y + 48.0;
-    const double kh = std::min(100.0, in.bottom() - ky);
-    const double cw5 = in.w / 5.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, kh}, id + ".modCoarse", "COARSE",
-                        tr("Modulator pitch offset (-24..+24 st)", "Przesunięcie stroju modulatora (-24..+24 st)"), true, wcBlue, fmtSemiW5);
-    drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, kh}, id + ".modFine", "FINE",
-                        tr("Modulator fine tune / detune", "Precyzyjne strojenie modulatora"), true, wcBlue, fmtFineW5);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, kh}, id + ".fmIndex", "TZ FM",
-                        tr("Thru-Zero Linear FM depth (true zero-crossing phase reversal)", "Głębokość Thru-Zero Linear FM"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, kh}, id + ".amAmt", "AM / RING",
-                        tr("Balanced amplitude / ring modulation", "Modulacja amplitudy / Ring Mod"), false, wcCoral);
-    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw5, ky, cw5, kh}, id + ".modToFold", "MOD→FOLD",
-                        tr("Modulator directly drives wavefolder timbre", "Bezpośrednia modulacja Wavefolder Timbre"), false, wcGold);
+    const double hw = in.w * 0.5;
+    const double yK1 = in.y + 86.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, yK1, hw, 88.0}, id + ".lpgOffset", "OFFSET",
+                        tr("LPG standing level / drone bias", "Otwarcie bazowe LPG (Drone / Bias)"), false, capTeal);
+    drawAndRegisterKnob(ctx, alRt, {in.x + hw, yK1, hw, 88.0}, id + ".lpgRes", "RESON",
+                        tr("LPG 12dB filter resonance", "Rezonans 12dB filtra LPG"), false, capTeal);
+
+    const double yK2 = yK1 + 90.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, yK2, hw, 88.0}, id + ".lpgDecay", "DECAY",
+                        tr("Vactrol organic ring-out tail (ms/s)", "Organiczny ogon zaniku Vactrol (ms/s)"), false, capTeal,
+                        [](double v) { return formatMsExp(v, 0.025, 2.4, 2.1); });
+    drawAndRegisterKnob(ctx, alRt, {in.x + hw, yK2, hw, 88.0}, id + ".strikeAmt", "STRIKE",
+                        tr("Percussive bongo/mallet strike transient", "Perkusyjny impuls ataku (Strike / Bongo)"), false, capRed);
+
+    // Calibrated -dB Master Volume horizontal fader with crisp dark silkscreen readout at bottom of 292
+    const double yOut = in.bottom() - 40.0;
+    ctx.set_stroke_style(BLRgba32(0xFF7D8899u));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_line(in.x + 4.0, yOut - 6.0, in.right() - 4.0, yOut - 6.0);
+    const std::string volTxt = model_.formatParamValue(id + ".masterVol", model_.getNum(id, "masterVol", 0.65));
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), "OUTPUT · " + volTxt, in.cx(), yOut + 4.0, in.w, 0xFF141B26u, TextAlign::Center);
+    drawAndRegisterFader(ctx, alRt, {in.x + 2.0, yOut + 14.0, in.w - 4.0, 24.0}, id + ".masterVol", "",
+                         tr("Master output level with -9.0 dB default headroom", "Głośność główna z domyślnym zapasem -9.0 dB"), false, capDark);
   }
 
-  // BOTTOM ROW: LOW-PASS GATE (30%) | FUNCTION GENS (36%) | RANDOM SOURCE (18%) | VOICE & OUTPUT (16%)
-  const double by = r.y + topH + gap;
-  const double bw = r.w - 3.0 * gap;
-  const double wLpg = bw * 0.30;
-  const double wFnc = bw * 0.36;
-  const double wRnd = bw * 0.18;
-  const double wOut = bw - wLpg - wFnc - wRnd;
-  const RectF cLpg{r.x, by, wLpg, botH};
-  const RectF cFnc{cLpg.right() + gap, by, wFnc, botH};
-  const RectF cRnd{cFnc.right() + gap, by, wRnd, botH};
-  const RectF cOut{cRnd.right() + gap, by, wOut, botH};
-
-  // --- VACTROL LOW-PASS GATE ---
-  drawSectionWithTip(ctx, rt, cLpg, "LOW-PASS GATE",
-                     tr("Organic CdS Vactrol Low-Pass Gate with dual-time-constant woody tail & strike impulse", "Organiczny vactrolowy Low-Pass Gate (CdS) z podwójną stałą zaniku i impulsem Strike"), wcCoral);
+  // === MODULE 4A (Top-Right): 281 · DUAL FUNCTION GENERATOR (strictly ms/s!) ===
+  draw200Module(m281, "281", "DUAL FUNCTION",
+                tr("281 Dual West-Coast Function Generators (F1 → LPG, F2 → Timbre/FM/Pitch) with Cycle/Loop mode",
+                   "281 Podwójne generatory funkcji West-Coast (F1 → LPG, F2 → Timbre/FM/Pitch) z trybem Loop"),
+                capYellow);
   {
-    const RectF in = cLpg.inset(8.0, 26.0);
-    const double hw = (in.w - 6.0) * 0.5;
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, hw, 36.0}, id + ".lpgMode", "MODE",
-                            {{"both", "BOTH"}, {"lpf", "LPF"}, {"vca", "VCA"}},
-                            false, tr("LPG Mode: BOTH (Filter+VCA), LPF, or VCA", "Tryb LPG: BOTH (Filtr+VCA), LPF lub VCA"), wcCoral);
-    drawAndRegisterSelector(ctx, rt, {in.x + hw + 6.0, in.y, hw, 36.0}, id + ".lpgSpeed", "VACTROL",
-                            {{"fast", "FAST"}, {"med", "MED"}, {"slow", "SLOW"}},
-                            false, tr("CdS Vactrol photocell response speed", "Szybkość fotokomórki CdS Vactrol"), wcCoral);
-
-    const double ky = in.y + 46.0;
-    const double kh = std::min(98.0, in.bottom() - ky);
-    const double cw4 = in.w / 4.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw4, kh}, id + ".lpgOffset", "OFFSET",
-                        tr("LPG standing level / drone bias", "Otwarcie bazowe LPG (Drone / Bias)"), false, wcCoral);
-    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ky, cw4, kh}, id + ".lpgRes", "RESON",
-                        tr("LPG 12dB filter resonance", "Rezonans 12dB filtra LPG"), false, wcCoral);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ky, cw4, kh}, id + ".lpgDecay", "DECAY",
-                        tr("Vactrol organic ring-out tail", "Organiczny ogon zaniku Vactrol"), false, wcCoral);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, kh}, id + ".strikeAmt", "STRIKE",
-                        tr("Percussive bongo/mallet strike transient", "Perkusyjny impuls ataku (Strike / Bongo)"), false, wcGold);
-  }
-
-  // --- DUAL FUNCTION GENERATORS ---
-  drawSectionWithTip(ctx, rt, cFnc, "FUNCTION GENERATORS (F1 · F2)",
-                     tr("Dual West-Coast slope generators with Loop mode & bipolar routing to Timbre, FM and Pitch", "Podwójne generatory funkcji West-Coast z trybem Loop i trasowaniem na Timbre, FM i Pitch"), wcBlue);
-  {
-    const RectF in = cFnc.inset(6.0, 24.0);
+    const RectF in{m281.x + 7.0, m281.y + 26.0, m281.w - 14.0, m281.h - 38.0};
     const double rh = in.h * 0.5;
 
-    // Row 1: Function 1 (drives LPG)
-    const double w1 = (in.w - 64.0) / 3.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y, w1, rh}, id + ".f1Attack", "F1 ATK", tr("Function 1 rise time", "Czas narastania F1"), false, wcBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + w1, in.y, w1, rh}, id + ".f1Decay", "F1 DEC", tr("Function 1 fall time", "Czas opadania F1"), false, wcBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * w1, in.y, w1, rh}, id + ".f1Curve", "CURVE", tr("Log / Exp slope curve", "Krzywa opadania Log/Exp"), false, wcBlue);
-    drawAndRegisterSwitch(ctx, rt, {in.right() - 60.0, in.y + (rh - 38.0) * 0.5, 58.0, 38.0}, id + ".f1Loop", "F1",
-                          tr("Loop Function 1 continuously", "Zapętlenie generatora F1"), wcGold, "LOOP", "1-SH");
+    // Row 1: Function 1 (LPG envelope)
+    const double w1 = (in.w - 58.0) / 3.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, in.y, w1, rh}, id + ".f1Attack", "F1 ATK",
+                        tr("Function 1 rise time", "Czas narastania F1"), false, capYellow,
+                        [](double v) { return formatMsExp(v, 0.001, 2.2, 2.2); });
+    drawAndRegisterKnob(ctx, alRt, {in.x + w1, in.y, w1, rh}, id + ".f1Decay", "F1 DEC",
+                        tr("Function 1 fall time", "Czas opadania F1"), false, capYellow,
+                        [](double v) { return formatMsExp(v, 0.025, 3.8, 2.2); });
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w1, in.y, w1, rh}, id + ".f1Curve", "CURVE",
+                        tr("Log / Exp slope curve", "Krzywa opadania Log/Exp"), false, capYellow);
+    draw200Switch({in.right() - 56.0, in.y + (rh - 38.0) * 0.5, 54.0, 38.0}, id + ".f1Loop", "F1",
+                  tr("Cycle/Loop Function 1 continuously", "Ciągłe zapętlenie generatora F1"), capYellow, "LOOP", "1-SH");
 
-    // Row 2: Function 2 (modulates Timbre / FM / Pitch)
+    // Row 2: Function 2 (Timbre / FM / Pitch modulation)
     const double y2 = in.y + rh;
-    const double w2 = (in.w - 64.0) / 5.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, y2, w2, rh}, id + ".f2Attack", "F2 ATK", tr("Function 2 rise time", "Czas narastania F2"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + w2, y2, w2, rh}, id + ".f2Decay", "F2 DEC", tr("Function 2 fall time", "Czas opadania F2"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * w2, y2, w2, rh}, id + ".f2ToFold", "→FOLD", tr("Function 2 to Wavefolder Timbre", "F2 → Wavefolder Timbre"), true, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * w2, y2, w2, rh}, id + ".f2ToFm", "→FM", tr("Function 2 to TZ-FM Index", "F2 → Indeks TZ-FM"), true, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * w2, y2, w2, rh}, id + ".f2ToPitch", "→PIT", tr("Function 2 to Principal Pitch", "F2 → Strój oscylatora"), true, wcCoral);
-    drawAndRegisterSwitch(ctx, rt, {in.right() - 60.0, y2 + (rh - 38.0) * 0.5, 58.0, 38.0}, id + ".f2Loop", "F2",
-                          tr("Loop Function 2 continuously", "Zapętlenie generatora F2"), wcGold, "LOOP", "1-SH");
+    const double w2 = (in.w - 58.0) / 5.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, y2, w2, rh}, id + ".f2Attack", "F2 ATK",
+                        tr("Function 2 rise time", "Czas narastania F2"), false, capYellow,
+                        [](double v) { return formatMsExp(v, 0.001, 2.2, 2.2); });
+    drawAndRegisterKnob(ctx, alRt, {in.x + w2, y2, w2, rh}, id + ".f2Decay", "F2 DEC",
+                        tr("Function 2 fall time", "Czas opadania F2"), false, capYellow,
+                        [](double v) { return formatMsExp(v, 0.020, 3.5, 2.2); });
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w2, y2, w2, rh}, id + ".f2ToFold", "→FOLD",
+                        tr("Function 2 to Wavefolder Timbre", "F2 → Wavefolder Timbre"), true, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * w2, y2, w2, rh}, id + ".f2ToFm", "→FM",
+                        tr("Function 2 to TZ-FM Index", "F2 → Indeks TZ-FM"), true, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 4.0 * w2, y2, w2, rh}, id + ".f2ToPitch", "→PIT",
+                        tr("Function 2 to Principal Pitch", "F2 → Strój oscylatora"), true, capBlue);
+    draw200Switch({in.right() - 56.0, y2 + (rh - 38.0) * 0.5, 54.0, 38.0}, id + ".f2Loop", "F2",
+                  tr("Cycle/Loop Function 2 continuously", "Ciągłe zapętlenie generatora F2"), capYellow, "LOOP", "1-SH");
   }
 
-  // --- RANDOM SOURCE (Source of Uncertainty) ---
-  drawSectionWithTip(ctx, rt, cRnd, "RANDOM SOURCE",
-                     tr("Fluctuating & quantized West-Coast random voltage source (0% = true stop)", "Źródło losowych napięć West-Coast (0% = całkowity stop)"), wcGold);
+  // === MODULE 4B (Bottom-Right): 266 · SOURCE OF UNCERTAINTY ===
+  draw200Module(m266, "266", "UNCERTAINTY",
+                tr("266 Fluctuating & quantized West-Coast random voltage source (0% = true stop)",
+                   "266 Źródło losowych napięć West-Coast (0% = całkowity stop)"),
+                capYellow);
   {
-    const RectF in = cRnd.inset(6.0, 24.0);
-    const double hw = in.w * 0.5;
-    const double rh = in.h * 0.5;
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, rh}, id + ".rndRate", "RATE",
-                        tr("Random clock rate (0% = stopped)", "Prędkość zegara losowego (0% = stop)"), false, wcGold,
+    const RectF in{m266.x + 7.0, m266.y + 26.0, m266.w - 14.0, m266.h - 38.0};
+    const double cw4 = in.w / 4.0;
+    const double kh = std::min(96.0, in.h);
+    const double ky = in.cy() - kh * 0.5;
+    drawAndRegisterKnob(ctx, alRt, {in.x, ky, cw4, kh}, id + ".rndRate", "RATE",
+                        tr("Random clock rate (0% = stopped)", "Prędkość zegara losowego (0% = stop)"), false, capYellow,
                         [](double v) { return formatLfoHzRange(v, 0.15, 16.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, rh}, id + ".rndSmooth", "SMOOTH",
-                        tr("0% = stepped S&H · 100% = fluctuating smooth voltage", "0% = skokowe S&H · 100% = płynne napięcie"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + rh, hw, rh}, id + ".rndToFold", "→FOLD",
-                        tr("Random voltage to Wavefolder Timbre", "Napięcie losowe → Wavefolder Timbre"), false, wcGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + rh, hw, rh}, id + ".rndToPitch", "→PIT",
-                        tr("Random voltage to quantized Pitch", "Napięcie losowe → Strój"), false, wcCoral);
-  }
-
-  // --- VOICE & OUTPUT (-dB Headroom) ---
-  drawSectionWithTip(ctx, rt, cOut, "VOICE & OUTPUT",
-                     tr("Poly/Mono/Unison assignment, glide & calibrated -9.0 dB headroom output", "Przydział głosów Poly/Mono/Unison, glide i wyjście z zapasem -9.0 dB"), wcBlue);
-  {
-    const RectF in = cOut.inset(6.0, 24.0);
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".polyMode", "ASSIGN",
-                            {{"poly", "POLY"}, {"mono", "MONO"}, {"unison", "UNI"}},
-                            false, tr("Voice allocation mode", "Tryb polifonii"), wcBlue);
-    const double ky = in.y + 44.0;
-    const double kh = std::min(100.0, in.bottom() - ky);
-    const double hw = in.w * 0.5;
-    drawAndRegisterKnob(ctx, rt, {in.x, ky, hw, kh}, id + ".glide", "GLIDE",
-                        tr("Portamento glide time", "Czas portamento"), false, wcBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, ky, hw, kh}, id + ".masterVol", "VOLUME",
-                        tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, wcGold);
+    drawAndRegisterKnob(ctx, alRt, {in.x + cw4, ky, cw4, kh}, id + ".rndSmooth", "SMOOTH",
+                        tr("Fluctuating slew vs stepped quantized random", "Płynny dryf vs schodkowe napięcie losowe"), false, capYellow);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * cw4, ky, cw4, kh}, id + ".rndToFold", "→FOLD",
+                        tr("Random voltage to Wavefolder Timbre", "Losowe napięcie → Wavefolder Timbre"), false, capRed);
+    drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * cw4, ky, cw4, kh}, id + ".rndToPitch", "→PITCH",
+                        tr("Random voltage to Principal Pitch", "Losowe napięcie → Strój oscylatora"), false, capBlue);
   }
 }
 

@@ -27,6 +27,7 @@ public:
   void pushHostParamToUi(Steinberg::Vst::ParamID vstId, double normalizedValue);
   void pushHostTempoToUi(double bpm, bool playing, bool valid);
   void requestResizeFromUi(int logicalW, int logicalH);
+  void detachController();
 
 private:
   struct Impl;

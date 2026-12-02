@@ -248,11 +248,20 @@ public:
   const std::array<SavedSequenceSlot, 4>& sequenceSlots(const std::string& instId) const;
   const PatternChainState& patternChain(const std::string& instId) const;
   void saveSequenceSlot(const std::string& instId, int slotIdx);
+  void autoSaveActiveSequenceSlot(const std::string& instId);
+  void selectSequenceSlot(const std::string& instId, int slotIdx);
   bool loadSequenceSlot(const std::string& instId, int slotIdx);
   void clearSequenceSlot(const std::string& instId, int slotIdx);
+  void swapSequenceSlots(const std::string& instId, int slotA, int slotB);
+  void copySequenceSlot(const std::string& instId, int fromIdx, int toIdx);
+  void toggleSequenceSlotInChain(const std::string& instId, int slotIdx);
   void setPatternChainEnabled(const std::string& instId, bool enabled);
   void setPatternChainSlotBars(const std::string& instId, int slotIdx, int bars);
   void advancePatternChainFromStep(const std::string& instId, int liveStep);
+
+  // Per-preset Macro visibility helpers (only show macros belonging to the active instrument/preset)
+  bool isMacroRelevantToInstrument(int macroId, const std::string& instId) const;
+  int addNextVisibleMacroForInstrument(const std::string& instId);
 
   struct VdsVPadUiInfo {
     std::string id;
@@ -364,6 +373,7 @@ private:
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;
   std::array<MacroSlotUi, 8> macros_;
+  std::unordered_map<std::string, uint8_t> userAddedMacrosByInst_;
   std::vector<ModRouteUi> modRoutes_;
   uint64_t nextRouteSeq_ = 1;
 };

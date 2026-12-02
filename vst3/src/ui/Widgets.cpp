@@ -323,31 +323,11 @@ void drawIcon(BLContext& ctx, IconKind kind, double cx, double cy, double s, uin
   }
 }
 
-void drawMicroGrain(BLContext& ctx, const RectF& r, float alpha) {
+void drawMicroGrain(BLContext& ctx, const ThemeEngine& themes, const RectF& r, float alpha) {
   if (alpha <= 0.001f || r.w <= 1.0 || r.h <= 1.0) return;
-  static BLImage grainTile;
-  static bool grainInit = false;
-  if (!grainInit) {
-    grainInit = true;
-    constexpr int kS = 128;
-    grainTile.create(kS, kS, BL_FORMAT_PRGB32);
-    BLImageData data{};
-    if (grainTile.make_mutable(&data) == BL_SUCCESS) {
-      uint32_t rng = 0x9E3779B9u;
-      for (int y = 0; y < kS; ++y) {
-        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
-        for (int x = 0; x < kS; ++x) {
-          rng = rng * 1664525u + 1013904223u;
-          // Subtle fine brushed-metal / matte studio grain
-          const uint32_t v = (rng >> 24) & 0xFFu;
-          row[x] = 0xFF000000u | (v << 16) | (v << 8) | v;
-        }
-      }
-    }
-  }
   ctx.save();
   ctx.set_global_alpha(static_cast<double>(alpha));
-  BLPattern pat(grainTile, BL_EXTEND_MODE_REPEAT);
+  BLPattern pat(themes.microGrainTile(), BL_EXTEND_MODE_REPEAT);
   ctx.set_fill_style(pat);
   ctx.fill_rect(r.x, r.y, r.w, r.h);
   ctx.restore();

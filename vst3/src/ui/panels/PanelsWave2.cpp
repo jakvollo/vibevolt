@@ -348,7 +348,8 @@ void UiApp::renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     const double ry2 = in.y + 136.0;
     drawAndRegisterKnob(ctx, rt, {in.x, ry2, cw3, 84.0}, id + ".xmod", "X-MOD", "Cross-Modulation OSC2→OSC1", false, vpAmber);
     drawAndRegisterKnob(ctx, rt, {in.x + cw3, ry2, cw3, 84.0}, id + ".pitchEnvDepth", "P-ENV AMT", tr("Pitch envelope depth", "Głębokość obwiedni pitch"), true, vpBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, ry2, cw3, 84.0}, id + ".pitchEnvDecay", "P-ENV DEC", tr("Pitch envelope time", "Czas obwiedni pitch"), false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, ry2, cw3, 84.0}, id + ".pitchEnvDecay", "P-ENV DEC", tr("Pitch envelope time", "Czas obwiedni pitch"), false, vpBlue,
+                        [](double v) { return formatMsExp(v, 0.005, 3.0); });
   }
 
   // --- OSC 2 & UNISON / PORTA ---

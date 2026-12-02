@@ -581,7 +581,8 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       const RectF in = b2.inset(6.0, 26.0);
       const double cw5 = in.w / 5.0;
       const double ky = in.cy() - 44.0;
-      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, 88.0}, id + ".eg2Hold", "HOLD", "", false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, 88.0}, id + ".eg2Hold", "HOLD", "", false, mvsGold,
+                          [](double v) { return v <= 0.005 ? std::string("0ms") : formatMsExp(v, 0.0, 2.0); });
       drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, 88.0}, id + ".eg2Attack", "ATK", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.002, 3.0); });
       drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, 88.0}, id + ".eg2Decay", "DEC", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.5); });
       drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, 88.0}, id + ".eg2Sustain", "SUS", "", false, mvsGold);
@@ -832,7 +833,8 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                             tr("Lag Processor input source (route via LAG in Matrix)", "Źródło wejściowe procesora Lag (trasa LAG w matrycy)"), xpTeal);
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 42.0, hw, 76.0}, id + ".unisonDetune", "DETUNE", "", false, xpTeal);
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 42.0, hw, 76.0}, id + ".panSpread", "SPREAD", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", tr("Lag slew / portamento time", "Czas wygładzania Lag / Portamento"), false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", tr("Lag slew / portamento time", "Czas wygładzania Lag / Portamento"), false, xpTeal,
+                        [](double v) { return formatMsExp(v, 0.001, 1.15, 2.2); });
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 122.0, hw, 76.0}, id + ".masterVol", "VOLUME", tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, xpGold);
   }
 
@@ -845,28 +847,39 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const RectF cLfo{cEnv.right() + gap, by, wLfo, botH};
   const RectF cMat{cLfo.right() + gap, by, wMat, botH};
 
-  // --- 3× ENVELOPES (ENV1, ENV2, ENV3 DADSR) ---
+  // --- 3× ENVELOPES (ENV1, ENV2, ENV3 DADSR — strictly in ms/s matching SynthsPart2 DSP!) ---
   drawSectionWithTip(ctx, rt, cEnv, "ENVELOPES (1 · 2 · 3 DADSR)",
                      tr("3 per-voice envelopes: ENV 1 (Filter), ENV 2 (VCA), ENV 3 (Delayed Matrix DADSR)", "3 obwiednie na głos: ENV 1 (Filtr), ENV 2 (VCA), ENV 3 (Opóźniona DADSR do matrycy)"), xpTeal);
   {
     const RectF in = cEnv.inset(6.0, 23.0);
     const double rh = in.h / 3.0;
-    auto drawEnvRow = [&](int row, const char* tag, const std::string& p, bool hasDelay) {
+    auto drawEnvRow = [&](int row, const char* tag, const std::string& p, bool hasDelay, double maxAtk, double maxDec) {
       const double y = in.y + row * rh;
       drawText(ctx, themes_.makeMonoFont(8.8f, true), tag, in.x + 2.0, y + rh * 0.5, 32.0, xpTeal, TextAlign::Left);
       const double rx = in.x + 34.0;
       const int cols = hasDelay ? 5 : 4;
       const double kw = (in.w - 34.0) / cols;
       int idx = 0;
-      if (hasDelay) drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Delay", "DLY", "", false, xpTeal);
-      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Attack", "ATK", "", false, xpTeal);
-      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Decay", "DEC", "", false, xpTeal);
-      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Sustain", "SUS", "", false, xpTeal);
-      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Release", "REL", "", false, xpTeal);
+      if (hasDelay) {
+        drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Delay", "DLY",
+                            tr("Envelope delay time", "Opóźnienie startu obwiedni"), false, xpTeal,
+                            [](double v) { return v <= 0.01 ? std::string("0ms") : formatMsExp(v, 0.0, 2.5, 2.0); });
+      }
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Attack", "ATK",
+                          tr("Attack time", "Czas ataku"), false, xpTeal,
+                          [maxAtk](double v) { return formatMsExp(v, 0.002, maxAtk, 2.3); });
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Decay", "DEC",
+                          tr("Decay time", "Czas opadania"), false, xpTeal,
+                          [maxDec](double v) { return formatMsExp(v, 0.006, maxDec, 2.3); });
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Sustain", "SUS",
+                          tr("Sustain level", "Poziom podtrzymania"), false, xpTeal);
+      drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Release", "REL",
+                          tr("Release time", "Czas wybrzmienia"), false, xpTeal,
+                          [](double v) { return formatMsExp(v, 0.006, 6.0, 2.3); });
     };
-    drawEnvRow(0, "ENV1", "env1", false);
-    drawEnvRow(1, "ENV2", "env2", false);
-    drawEnvRow(2, "ENV3", "env3", true);
+    drawEnvRow(0, "ENV1", "env1", false, 4.5, 6.0);
+    drawEnvRow(1, "ENV2", "env2", false, 4.0, 5.8);
+    drawEnvRow(2, "ENV3", "env3", true, 4.5, 6.0);
   }
 
   // --- LFO 1–3 · RAMP 1–2 · TRACKING GENERATOR ---
@@ -895,13 +908,17 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                                   }, 8.0f, true);
     }
 
-    // Dual Ramp Generators (RAMP 1 & RAMP 2)
+    // Dual Ramp Generators (RAMP 1 & RAMP 2 — time in ms/s!)
     const double rmpY = in.y + 108.0;
     const double hw = (in.w - 10.0) * 0.5;
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 1", in.x + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
-    drawAndRegisterFader(ctx, rt, {in.x, rmpY + 14.0, hw, 18.0}, id + ".rampTime", "", tr("Ramp 1 attack ramp time", "Czas narastania Ramp 1"), false, xpGold);
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 2", in.x + hw + 10.0 + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
-    drawAndRegisterFader(ctx, rt, {in.x + hw + 10.0, rmpY + 14.0, hw, 18.0}, id + ".ramp2Time", "", tr("Ramp 2 attack ramp time", "Czas narastania Ramp 2"), false, xpGold);
+    const std::string r1Txt = formatMsExp(model_.getNum(id, "rampTime", 0.35), 0.008, 4.2, 2.2);
+    const std::string r2Txt = formatMsExp(model_.getNum(id, "ramp2Time", 0.55), 0.008, 4.2, 2.2);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 1 · " + r1Txt, in.x + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
+    drawAndRegisterFader(ctx, rt, {in.x, rmpY + 14.0, hw, 18.0}, id + ".rampTime", "", tr("Ramp 1 attack ramp time", "Czas narastania Ramp 1"), false, xpGold,
+                         [](double v) { return formatMsExp(v, 0.008, 4.2, 2.2); });
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 2 · " + r2Txt, in.x + hw + 10.0 + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
+    drawAndRegisterFader(ctx, rt, {in.x + hw + 10.0, rmpY + 14.0, hw, 18.0}, id + ".ramp2Time", "", tr("Ramp 2 attack ramp time", "Czas narastania Ramp 2"), false, xpGold,
+                         [](double v) { return formatMsExp(v, 0.008, 4.2, 2.2); });
 
     // Tracking Generator (TRK SRC · TRK CURVE · TRK DEPTH)
     const double trkY = in.bottom() - 48.0;

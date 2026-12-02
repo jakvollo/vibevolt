@@ -622,11 +622,14 @@ void West259Synth::setParam(const std::string& key, const ParamVal& value) {
 bool West259Synth::hasActiveAudio() const {
   if (lpgOffset_ > 0.03) {
     for (const auto& v : voices_) {
-      if (v.active) return true;
+      if (v.active || v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6) return true;
     }
   }
   for (const auto& v : voices_) {
-    if (v.active || v.func1.stage != 0 || v.lpg.slowCell > 1e-4 || v.lpg.fastCell > 1e-4) return true;
+    if (v.active || v.func1.stage != 0 || (f1Loop_ && v.lpg.slowCell > 1e-6) ||
+        v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6) {
+      return true;
+    }
   }
   return false;
 }
@@ -667,7 +670,7 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
 
     for (size_t vi = 0; vi < voices_.size(); ++vi) {
       auto& v = voices_[vi];
-      if (!v.active && v.func1.stage == 0 && v.lpg.slowCell < 1e-4 && v.lpg.fastCell < 1e-4) continue;
+      if (!v.active && v.func1.stage == 0 && v.lpg.slowCell < 1e-6 && v.lpg.fastCell < 1e-6) continue;
 
       v.glidedMidi += (static_cast<double>(v.midi) - v.glidedMidi) * glideCoeff;
       const double f1 = v.func1.process(sampleRate, f1AtkSec, f1DecSec, f1Curve_, f1Loop_, v.active);

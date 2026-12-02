@@ -551,7 +551,10 @@ Steinberg::tresult PLUGIN_API VibeVoltController::initialize(Steinberg::FUnknown
 }
 
 Steinberg::tresult PLUGIN_API VibeVoltController::terminate() {
-  activeEditor_ = nullptr;
+  if (activeEditor_) {
+    activeEditor_->detachController();
+    activeEditor_ = nullptr;
+  }
   telemetry_.reset();
   return EditController::terminate();
 }

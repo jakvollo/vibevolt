@@ -486,6 +486,7 @@ bool NativeDspHost::checkContinuousDrone(const ChannelSlot& ch) const noexcept {
   if (ch.id == "shlol" && (getBool("seqPlaying") || getBool("holdOn"))) return true;
   if (ch.id == "carp2600" && getNum("vcaInitialGain") > 0.005) return true;
   if ((ch.id == "profit5" || ch.id == "ovxa") && getBool("hold")) return true;
+  if (ch.id == "wc259" && (getNum("lpgOffset") > 0.03 || getBool("f1Loop"))) return true;
   return false;
 }
 
@@ -1074,6 +1075,13 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       noteOff(msg.value("midi", 60), msg.value("id", ""));
     } else if (type == "allNotesOff") {
       allNotesOff(msg.value("id", ""));
+    } else if (type == "resetVoices") {
+      if (auto* ch = findChannel(msg.value("id", ""))) {
+        ch->heldNotes.clear();
+        if (ch->synth) ch->synth->allNotesOff();
+        if (!ch->seqActive) ch->uiActiveHoldFrames = 0;
+        syncHeldNotesTelemetry();
+      }
     } else if (type == "stopInstrument") {
       if (auto* ch = findChannel(msg.value("id", ""))) {
         ch->heldNotes.clear();
@@ -1869,6 +1877,8 @@ uint32_t NativeDspHost::processMultiBus(
     if (!ch.dspEnabled || (!ch.synth && !ch.drum)) {
       ch.peakL = 0.0;
       ch.peakR = 0.0;
+      ch.awakeFrames = 0;
+      ch.uiActiveHoldFrames = 0;
       if (telemetry_) {
         telemetry_->peakL[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
         telemetry_->peakR[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
@@ -1898,10 +1908,11 @@ uint32_t NativeDspHost::processMultiBus(
       ch.peakR *= decayMult;
       if (ch.peakL < 1e-6) ch.peakL = 0.0;
       if (ch.peakR < 1e-6) ch.peakR = 0.0;
+      ch.uiActiveHoldFrames = std::max(0, ch.uiActiveHoldFrames - numSamples);
       if (telemetry_) {
         telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
         telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
-        telemetry_->chActive[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
+        telemetry_->chActive[static_cast<size_t>(ci)].store(ch.uiActiveHoldFrames > 0 ? 1u : 0u, std::memory_order_relaxed);
         telemetry_->seqStep[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
       }
       if ((stemDirtyMask_ & (1u << ch.busIndex)) != 0u) {
@@ -1977,21 +1988,26 @@ uint32_t NativeDspHost::processMultiBus(
     ch.peakL = pL;
     ch.peakR = pR;
 
-    const bool instStillActive = ch.synth ? ch.synth->hasActiveAudio() : (ch.drum ? ch.drum->hasActiveAudio() : (blockPeak > 1e-5));
+    const bool instStillActive = ch.synth ? ch.synth->hasActiveAudio() : (ch.drum ? ch.drum->hasActiveAudio() : (blockPeak > 1e-7));
     const bool fxStillActive = ch.fx.hasTailActivity();
-    if (!ch.heldNotes.empty() || ch.seqActive || checkContinuousDrone(ch) || instStillActive || fxStillActive) {
-      ch.awakeFrames = static_cast<int>(std::llround(fs * 0.03));
-    } else if (blockPeak > 1e-6) {
-      ch.awakeFrames = std::max(ch.awakeFrames, static_cast<int>(std::llround(fs * 0.1)));
+    if (!ch.heldNotes.empty() || ch.seqActive || checkContinuousDrone(ch) || instStillActive || fxStillActive || blockPeak > 1e-7) {
+      // Generous 3.0s continuous-silence hysteresis prevents noise-gate chopping on slow waves, LPG tails, or huge reverbs
+      ch.awakeFrames = static_cast<int>(std::llround(fs * 3.0));
     } else {
       ch.awakeFrames = std::max(0, ch.awakeFrames - numSamples);
+    }
+
+    if (ch.seqActive || !ch.heldNotes.empty() || blockPeak > 1e-4 || ch.peakL > 0.002 || ch.peakR > 0.002) {
+      // 650ms UI hold hysteresis eliminates top-bar indicator stroboscoping on low-frequency waves & quiet decays
+      ch.uiActiveHoldFrames = static_cast<int>(std::llround(fs * 0.65));
+    } else {
+      ch.uiActiveHoldFrames = std::max(0, ch.uiActiveHoldFrames - numSamples);
     }
 
     if (telemetry_) {
       telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
       telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
-      telemetry_->chActive[static_cast<size_t>(ci)].store(
-          (ch.seqActive || !ch.heldNotes.empty() || blockPeak > 1e-4) ? 1u : 0u, std::memory_order_relaxed);
+      telemetry_->chActive[static_cast<size_t>(ci)].store(ch.uiActiveHoldFrames > 0 ? 1u : 0u, std::memory_order_relaxed);
       int32_t stepOut = -1;
       if (ch.seqActive) {
         if (ch.drum) {

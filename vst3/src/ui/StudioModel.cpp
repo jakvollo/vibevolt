@@ -590,7 +590,8 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         for (const char* k : {"vco1Tri", "vco1Saw", "vco1Pulse", "vco2Tri", "vco2Saw", "vco2Pulse"}) {
           setNeutral(k, Dsp::ParamVal::fromBool(false));
         }
-        for (const char* k : {"mod1Amt", "mod2Amt", "mod3Amt", "mod4Amt", "mod5Amt", "mod6Amt"}) {
+        for (const char* k : {"mod1Amt", "mod2Amt", "mod3Amt", "mod4Amt", "mod5Amt",
+                              "mod6Amt", "mod7Amt", "mod8Amt", "mod9Amt", "mod10Amt"}) {
           setNeutral(k, Dsp::ParamVal::fromNumber(0.0));
         }
       } else if (instId == "modelv") {
@@ -632,6 +633,9 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       }
 
       if (bridge_) {
+        // Silence hanging voices/envelopes/LPG tails from the previous preset before applying the new patch
+        json resetMsg = {{"type", "resetVoices"}, {"id", instId}};
+        bridge_->sendDspMessage(resetMsg.dump());
         json msg = {{"type", "setParams"}, {"id", instId}, {"params", batch}};
         bridge_->sendDspMessage(msg.dump());
       }
@@ -680,6 +684,7 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         json msg = {{"type", "shlolSeqNotes"}, {"notes", shlolNotes_}};
         bridge_->sendDspMessage(msg.dump());
       }
+      autoSaveActiveSequenceSlot("shlol");
     }
 
     if (doc.contains("drumPattern") && doc["drumPattern"].is_object()) {
@@ -704,13 +709,20 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         json msg = {{"type", "drumPattern"}, {"id", instId}, {"pattern", doc["drumPattern"]}, {"accents", acc}};
         bridge_->sendDspMessage(msg.dump());
       }
+      autoSaveActiveSequenceSlot(instId);
     }
 
-    // Replace instrument's modRoutes with preset's modRoutes (preserving other instruments' routes)
+    // Replace instrument's modRoutes with preset's modRoutes (strictly per-preset, preserving other instruments' routes)
     const std::string pfx = instId + ".";
+    const std::string fxPfx = "fx." + instId + ".";
     modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
-                                    [&](const ModRouteUi& r) { return r.target.rfind(pfx, 0) == 0; }),
+                                    [&](const ModRouteUi& r) {
+                                      return r.target.rfind(pfx, 0) == 0 || r.target.rfind(fxPfx, 0) == 0;
+                                    }),
                      modRoutes_.end());
+    userAddedMacrosByInst_[instId] = 0u;
+
+    uint8_t presetMacroMask = 0u;
     if (doc.contains("modRoutes") && doc["modRoutes"].is_array()) {
       int rIdx = 0;
       for (const auto& rt : doc["modRoutes"]) {
@@ -728,6 +740,7 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
           if (mr.source.rfind("macro", 0) == 0 && mr.source.size() == 6) {
             const int mid = mr.source[5] - '0';
             if (mid >= 1 && mid <= 8) {
+              presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
               auto& slot = macros_[static_cast<size_t>(mid - 1)];
               slot.visible = true;
               slot.enabled = true;
@@ -741,6 +754,7 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       for (const auto& mc : doc["macros"]) {
         const int mid = mc.value("id", 0);
         if (mid >= 1 && mid <= 8) {
+          presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
           auto& slot = macros_[static_cast<size_t>(mid - 1)];
           if (mc.contains("name") && mc["name"].is_string()) slot.name = mc["name"].get<std::string>();
           if (mc.contains("value") && mc["value"].is_number()) slot.value = std::clamp(mc["value"].get<double>(), 0.0, 1.0);
@@ -751,6 +765,25 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
                         {"name", slot.name}, {"visible", slot.visible}, {"enabled", slot.enabled}};
             bridge_->sendDspMessage(msg.dump());
           }
+        }
+      }
+    }
+    // Reset any macro slot not used by this preset AND not referenced by any remaining route
+    for (int mid = 1; mid <= 8; ++mid) {
+      if ((presetMacroMask & static_cast<uint8_t>(1u << (mid - 1))) != 0u) continue;
+      const std::string src = "macro" + std::to_string(mid);
+      const bool usedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
+                                             [&](const ModRouteUi& r) { return r.source == src; });
+      if (!usedElsewhere) {
+        auto& slot = macros_[static_cast<size_t>(mid - 1)];
+        slot.name = "MACRO " + std::to_string(mid);
+        slot.value = 0.0;
+        slot.visible = false;
+        slot.enabled = true;
+        if (bridge_) {
+          json msg = {{"type", "setMacro"}, {"index", mid}, {"value", 0.0},
+                      {"name", slot.name}, {"visible", false}, {"enabled", true}};
+          bridge_->sendDspMessage(msg.dump());
         }
       }
     }
@@ -1849,6 +1882,7 @@ void StudioModel::setDrumStep(const std::string& instId, const std::string& voic
     json msg = {{"type", "drumStep"}, {"id", instId}, {"step", step}, {"voiceId", voice}, {"active", on}};
     bridge_->sendDspMessage(msg.dump());
   }
+  autoSaveActiveSequenceSlot(instId);
   notifyChanged();
 }
 
@@ -1866,6 +1900,7 @@ void StudioModel::setDrumAccent(const std::string& instId, int step, bool on) {
     json msg = {{"type", "drumStep"}, {"id", instId}, {"step", step}, {"accentOnly", true}, {"accent", on}};
     bridge_->sendDspMessage(msg.dump());
   }
+  autoSaveActiveSequenceSlot(instId);
   notifyChanged();
 }
 
@@ -1890,6 +1925,7 @@ void StudioModel::clearDrumAllPatterns(const std::string& instId) {
     json msg = {{"type", "drumPattern"}, {"id", instId}, {"pattern", patJson}, {"accents", zeroAcc}};
     bridge_->sendDspMessage(msg.dump());
   }
+  autoSaveActiveSequenceSlot(instId);
   syncStateToHostNow();
   notifyChanged();
 }
@@ -1906,8 +1942,10 @@ const StudioModel::PatternChainState& StudioModel::patternChain(const std::strin
   return kEmpty;
 }
 
-void StudioModel::saveSequenceSlot(const std::string& instId, int slotIdx) {
-  if (slotIdx < 0 || slotIdx >= 4) return;
+void StudioModel::autoSaveActiveSequenceSlot(const std::string& instId) {
+  auto& chain = patternChains_[instId];
+  const int slotIdx = std::clamp(chain.activeSlot, 0, 3);
+  chain.activeSlot = slotIdx;
   auto& slot = sequenceSlots_[instId][static_cast<size_t>(slotIdx)];
   slot.version = 1;
   slot.populated = true;
@@ -1924,13 +1962,53 @@ void StudioModel::saveSequenceSlot(const std::string& instId, int slotIdx) {
       }
     }
   }
+}
+
+void StudioModel::saveSequenceSlot(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
   auto& chain = patternChains_[instId];
   chain.activeSlot = slotIdx;
+  autoSaveActiveSequenceSlot(instId);
   if (chain.repeatCounts[static_cast<size_t>(slotIdx)] <= 0) {
     chain.repeatCounts[static_cast<size_t>(slotIdx)] = 1;
   }
   syncStateToHostNow();
   notifyChanged();
+}
+
+void StudioModel::selectSequenceSlot(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  // Always auto-save current edits into the currently active slot before switching so nothing is ever lost!
+  autoSaveActiveSequenceSlot(instId);
+  auto& chain = patternChains_[instId];
+  if (chain.activeSlot == slotIdx) return;
+
+  auto& slots = sequenceSlots_[instId];
+  auto& target = slots[static_cast<size_t>(slotIdx)];
+  if (!target.populated) {
+    // Initialize a clean, editable new slot (keeps memory persistent & enables it in Chain by default)
+    target = SavedSequenceSlot{};
+    target.version = 1;
+    target.populated = true;
+    target.label = std::string(1, static_cast<char>('A' + slotIdx));
+    if (instId == "shlol") {
+      target.shlolNotes.fill(0);
+    } else {
+      for (const auto& [vk, _] : drumPatterns_[instId]) {
+        target.drumPattern[vk].fill(false);
+      }
+      target.drumAccents.fill(false);
+      if (instId == "vdsv") {
+        for (const auto& p : vdsvActivePads()) {
+          target.vdsvPadCards.push_back(SequencePadCard{p.id, p.name, p.midiNote, p.isMetal});
+        }
+      }
+    }
+    if (chain.repeatCounts[static_cast<size_t>(slotIdx)] <= 0) {
+      chain.repeatCounts[static_cast<size_t>(slotIdx)] = 1;
+    }
+  }
+  loadSequenceSlot(instId, slotIdx);
 }
 
 bool StudioModel::loadSequenceSlot(const std::string& instId, int slotIdx) {
@@ -1940,8 +2018,18 @@ bool StudioModel::loadSequenceSlot(const std::string& instId, int slotIdx) {
   const auto& slot = it->second[static_cast<size_t>(slotIdx)];
   if (!slot.populated) return false;
 
+  // Set activeSlot BEFORE pushing notes so auto-save targets the newly loaded slot
+  patternChains_[instId].activeSlot = slotIdx;
+
   if (instId == "shlol") {
-    setShLolNotes(slot.shlolNotes);
+    for (size_t i = 0; i < 16; ++i) {
+      const int v = slot.shlolNotes[i];
+      shlolNotes_[i] = (v < 0) ? -1 : (v == 0 ? 0 : std::clamp(v, 24, 84));
+    }
+    if (bridge_) {
+      json msg = {{"type", "shlolSeqNotes"}, {"notes", shlolNotes_}};
+      bridge_->sendDspMessage(msg.dump());
+    }
   } else {
     // Missing-pad safety for VDS-V: re-activate any pad referenced by this saved sequence using its saved card
     if (instId == "vdsv" && !slot.vdsvPadCards.empty()) {
@@ -1973,7 +2061,6 @@ bool StudioModel::loadSequenceSlot(const std::string& instId, int slotIdx) {
       bridge_->sendDspMessage(msg.dump());
     }
   }
-  patternChains_[instId].activeSlot = slotIdx;
   syncStateToHostNow();
   notifyChanged();
   return true;
@@ -1981,10 +2068,83 @@ bool StudioModel::loadSequenceSlot(const std::string& instId, int slotIdx) {
 
 void StudioModel::clearSequenceSlot(const std::string& instId, int slotIdx) {
   if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& chain = patternChains_[instId];
   auto& slot = sequenceSlots_[instId][static_cast<size_t>(slotIdx)];
   slot = SavedSequenceSlot{};
+  slot.version = 1;
+  slot.label = std::string(1, static_cast<char>('A' + slotIdx));
+  if (chain.activeSlot == slotIdx) {
+    slot.populated = true;
+    if (instId == "shlol") {
+      shlolNotes_.fill(0);
+      slot.shlolNotes.fill(0);
+      if (bridge_) {
+        json msg = {{"type", "shlolSeqNotes"}, {"notes", shlolNotes_}};
+        bridge_->sendDspMessage(msg.dump());
+      }
+    } else {
+      clearDrumAllPatterns(instId);
+    }
+  } else {
+    chain.repeatCounts[static_cast<size_t>(slotIdx)] = 0;
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::swapSequenceSlots(const std::string& instId, int slotA, int slotB) {
+  if (slotA < 0 || slotA >= 4 || slotB < 0 || slotB >= 4 || slotA == slotB) return;
+  autoSaveActiveSequenceSlot(instId);
+  auto& slots = sequenceSlots_[instId];
   auto& chain = patternChains_[instId];
-  chain.repeatCounts[static_cast<size_t>(slotIdx)] = 0;
+  std::swap(slots[static_cast<size_t>(slotA)], slots[static_cast<size_t>(slotB)]);
+  slots[static_cast<size_t>(slotA)].label = std::string(1, static_cast<char>('A' + slotA));
+  slots[static_cast<size_t>(slotB)].label = std::string(1, static_cast<char>('A' + slotB));
+  std::swap(chain.repeatCounts[static_cast<size_t>(slotA)], chain.repeatCounts[static_cast<size_t>(slotB)]);
+  if (chain.activeSlot == slotA) {
+    chain.activeSlot = slotB;
+  } else if (chain.activeSlot == slotB) {
+    chain.activeSlot = slotA;
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::copySequenceSlot(const std::string& instId, int fromIdx, int toIdx) {
+  if (fromIdx < 0 || fromIdx >= 4 || toIdx < 0 || toIdx >= 4 || fromIdx == toIdx) return;
+  autoSaveActiveSequenceSlot(instId);
+  auto& slots = sequenceSlots_[instId];
+  auto& chain = patternChains_[instId];
+  slots[static_cast<size_t>(toIdx)] = slots[static_cast<size_t>(fromIdx)];
+  slots[static_cast<size_t>(toIdx)].populated = true;
+  slots[static_cast<size_t>(toIdx)].label = std::string(1, static_cast<char>('A' + toIdx));
+  if (chain.repeatCounts[static_cast<size_t>(toIdx)] <= 0) {
+    chain.repeatCounts[static_cast<size_t>(toIdx)] = std::max(1, chain.repeatCounts[static_cast<size_t>(fromIdx)]);
+  }
+  if (chain.activeSlot == toIdx) {
+    loadSequenceSlot(instId, toIdx);
+    return;
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::toggleSequenceSlotInChain(const std::string& instId, int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  autoSaveActiveSequenceSlot(instId);
+  auto& chain = patternChains_[instId];
+  auto& slot = sequenceSlots_[instId][static_cast<size_t>(slotIdx)];
+  int& cnt = chain.repeatCounts[static_cast<size_t>(slotIdx)];
+  if (cnt > 0) {
+    cnt = 0;
+  } else {
+    cnt = 1;
+    if (!slot.populated) {
+      slot.version = 1;
+      slot.populated = true;
+      slot.label = std::string(1, static_cast<char>('A' + slotIdx));
+    }
+  }
   syncStateToHostNow();
   notifyChanged();
 }
@@ -1995,11 +2155,10 @@ void StudioModel::setPatternChainEnabled(const std::string& instId, bool enabled
   chain.barsPlayedInSlot = 0;
   chain.lastObservedStep = -1;
   if (enabled) {
-    // Auto-snapshot slot A if no slots are populated yet so chain works immediately
-    auto& slots = sequenceSlots_[instId];
-    bool anyPop = false;
-    for (const auto& sl : slots) if (sl.populated) anyPop = true;
-    if (!anyPop) saveSequenceSlot(instId, 0);
+    autoSaveActiveSequenceSlot(instId);
+    if (chain.repeatCounts[static_cast<size_t>(std::clamp(chain.activeSlot, 0, 3))] <= 0) {
+      chain.repeatCounts[static_cast<size_t>(std::clamp(chain.activeSlot, 0, 3))] = 1;
+    }
   }
   syncStateToHostNow();
   notifyChanged();
@@ -2480,6 +2639,7 @@ void StudioModel::setShLolStepNote(int step, int midi) {
     json msg = {{"type", "shlolSeqNotes"}, {"notes", shlolNotes_}};
     bridge_->sendDspMessage(msg.dump());
   }
+  autoSaveActiveSequenceSlot("shlol");
   notifyChanged();
 }
 
@@ -2492,6 +2652,7 @@ void StudioModel::setShLolNotes(const std::array<int, 16>& notes) {
     json msg = {{"type", "shlolSeqNotes"}, {"notes", shlolNotes_}};
     bridge_->sendDspMessage(msg.dump());
   }
+  autoSaveActiveSequenceSlot("shlol");
   notifyChanged();
 }
 
@@ -2555,41 +2716,95 @@ void StudioModel::renameMacro(int macroId, const std::string& name) {
   notifyChanged();
 }
 
-int StudioModel::addNextVisibleMacro() {
-  for (int i = 0; i < 8; ++i) {
-    if (!macros_[static_cast<size_t>(i)].visible) {
-      macros_[static_cast<size_t>(i)].visible = true;
-      macros_[static_cast<size_t>(i)].enabled = true;
-      const int macroId = i + 1;
-      if (bridge_) {
-        json msg = {{"type", "setMacro"},
-                    {"index", macroId},
-                    {"value", macros_[static_cast<size_t>(i)].value},
-                    {"name", macros_[static_cast<size_t>(i)].name},
-                    {"visible", true},
-                    {"enabled", true}};
-        bridge_->sendDspMessage(msg.dump());
-      }
-      notifyChanged();
-      return macroId;
+bool StudioModel::isMacroRelevantToInstrument(int macroId, const std::string& instId) const {
+  if (macroId < 1 || macroId > 8) return false;
+  const auto& slot = macros_[static_cast<size_t>(macroId - 1)];
+  if (!slot.visible) return false;
+  if (auto it = userAddedMacrosByInst_.find(instId); it != userAddedMacrosByInst_.end()) {
+    if ((it->second & static_cast<uint8_t>(1u << (macroId - 1))) != 0u) return true;
+  }
+  const std::string src = "macro" + std::to_string(macroId);
+  const std::string pInst = instId + ".";
+  const std::string pChFx = "fx." + instId + ".";
+  const std::string pMix = "mixer." + instId + ".";
+  for (const auto& r : modRoutes_) {
+    if (r.source != src) continue;
+    if (r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+        r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0) {
+      return true;
     }
   }
-  return -1;
+  return false;
+}
+
+int StudioModel::addNextVisibleMacroForInstrument(const std::string& instId) {
+  // Prefer a slot not yet relevant to this instrument (ideally completely unused first)
+  int chosen = -1;
+  for (int i = 0; i < 8; ++i) {
+    if (!macros_[static_cast<size_t>(i)].visible) {
+      chosen = i;
+      break;
+    }
+  }
+  if (chosen < 0) {
+    for (int i = 0; i < 8; ++i) {
+      if (!isMacroRelevantToInstrument(i + 1, instId)) {
+        chosen = i;
+        break;
+      }
+    }
+  }
+  if (chosen < 0) return -1;
+  const int macroId = chosen + 1;
+  auto& slot = macros_[static_cast<size_t>(chosen)];
+  slot.visible = true;
+  slot.enabled = true;
+  userAddedMacrosByInst_[instId] |= static_cast<uint8_t>(1u << chosen);
+  if (bridge_) {
+    json msg = {{"type", "setMacro"},
+                {"index", macroId},
+                {"value", slot.value},
+                {"name", slot.name},
+                {"visible", true},
+                {"enabled", true}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  notifyChanged();
+  return macroId;
+}
+
+int StudioModel::addNextVisibleMacro() {
+  return addNextVisibleMacroForInstrument(activeId_);
 }
 
 void StudioModel::removeMacroSlot(int macroId) {
   if (macroId < 1 || macroId > 8) return;
   const std::string src = "macro" + std::to_string(macroId);
-  macros_[static_cast<size_t>(macroId - 1)].visible = false;
+  const std::string pInst = activeId_ + ".";
+  const std::string pChFx = "fx." + activeId_ + ".";
+  const std::string pMix = "mixer." + activeId_ + ".";
+  userAddedMacrosByInst_[activeId_] &= static_cast<uint8_t>(~(1u << (macroId - 1)));
   modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
-                                  [&](const ModRouteUi& r) { return r.source == src; }),
+                                  [&](const ModRouteUi& r) {
+                                    if (r.source != src) return false;
+                                    return r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+                                           r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0;
+                                  }),
                    modRoutes_.end());
-  if (bridge_) {
-    json msg = {{"type", "setMacro"},
-                {"index", macroId},
-                {"value", macros_[static_cast<size_t>(macroId - 1)].value},
-                {"visible", false}};
-    bridge_->sendDspMessage(msg.dump());
+  const bool stillUsedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
+                                              [&](const ModRouteUi& r) { return r.source == src; });
+  if (!stillUsedElsewhere) {
+    macros_[static_cast<size_t>(macroId - 1)].visible = false;
+    macros_[static_cast<size_t>(macroId - 1)].name = "MACRO " + std::to_string(macroId);
+    macros_[static_cast<size_t>(macroId - 1)].value = 0.0;
+    if (bridge_) {
+      json msg = {{"type", "setMacro"},
+                  {"index", macroId},
+                  {"value", 0.0},
+                  {"name", macros_[static_cast<size_t>(macroId - 1)].name},
+                  {"visible", false}};
+      bridge_->sendDspMessage(msg.dump());
+    }
   }
   pushModRoutesToDsp();
   notifyChanged();

@@ -10,8 +10,14 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v40)
+## Highlights (v40.1)
 
+- **Stability, Authentic 200-Series Layout, Per-Preset Macros & Auto-Saving Sequencer Slots (`v40.1`):**
+  - **Rock-Solid DAW Project Reload & Plugin Update Lifecycle:** Isolated Win32 window-class registration to the plugin DLL's own `HINSTANCE` with reference-counted `UnregisterClassW` and removed static Blend2D object destructors so unloading, reloading DAW projects, or upgrading `VibeVolt.vst3` never crashes the host.
+  - **Authentic 1975 200-Series `Bucha · West 259` Redesign:** Brushed aluminum 4-column modular skiff (`259 MODULATION OSC` | `259 PRINCIPAL · TIMBRE` | `292 LOW-PASS GATE` | `281 DUAL FUNCTION` / `266 UNCERTAINTY`) with walnut side cheeks, corner screws, and color-coded 200-series knob accents.
+  - **Full Long-Tail Decay & Rock-Steady Activity Telemetry:** Switching presets cleanly resets hanging voices (`resetVoices`); extended DSP sleep hysteresis (`3.0 s` continuous silence) and Reverb/Delay tail budgeting preserve lush long tails without premature gating, while `650 ms` UI activity hold eliminates top-bar indicator flicker on low-frequency waveforms.
+  - **Strict Per-Preset Macros & Real `ms / s` Envelopes:** Macros belong exclusively to each preset (never bleeding across presets or displaying empty slots unless added via `+ ADD MACRO`); every ADSR, Ramp, Lag, Hold, and Delay envelope across all instruments displays calibrated time units (`ms / s`).
+  - **Auto-Saving `A–D` Sequencer Slots (`SH LOL` & All 4 Drum Machines):** Every step edit auto-saves live to the active slot so switching `A/B/C/D` never loses work; green/dim LEDs show Pattern Chain membership (`1x / OFF`), and right-clicking any slot opens an explicit menu (**Toggle ON/OFF in Chain**, **1x / 2x / 4x bars**, **Swap with A–D**, **Copy to A–D**, **Clear**).
 - **Two Brand-New Circuit-Faithful Instruments (16 Channels / 17 Stereo VST3 Multi-Out Buses):**
   - **`Amina · Strina V` (1974):** Divide-down 12-TOG **String Machine & Vocal Choir Ensemble** with 48+ polyphony, 6 classic registration stops (`Contra 16'`, `Cello 8'`, `Viola 8'`, `Violin 4'`, `Trumpet 8'`, `Horn 16'`), VP-33V 3-band parallel formant Vocal Choir (`Aah → Eeh → Ooh`), switchable Paraphonic/Polyphonic gating, classic 3-phase (120°) dual-LFO (`0.6 Hz + 6.0 Hz`) **Triple-BBD Stereo Ensemble**, and 6-stage analog allpass Phaser + **16 curated presets**.
   - **`Bucha · West 259` (1975):** **West-Coast Complex Oscillator** with continuous Principal wave morph (`Sine → Tri → Saw → Square`), **2× oversampled 5/7-stage analog diode Wavefolder** (`TIMBRE` + `SYMMETRY` DC bias + live curve preview), dedicated Modulation Oscillator (`TRACK / AUDIO / LO`) with **Thru-Zero Linear FM**, AM/Ring Mod, and `MOD → TIMBRE`, organic **CdS Vactrol Low-Pass Gate** (`BOTH / LPF / VCA`, `FAST / MED / SLOW`, dual-time-constant woody tail & `STRIKE`), Dual Function Generators (`F1` / `F2` with `LOOP`), and Fluctuating/Quantized Random Source (`0 Hz` true stop) + **16 curated presets**.
@@ -19,14 +25,14 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
   - Authentic per-stage `CEM3372` OTA saturation and bass-retaining resonance across all **15 analog pole-mix filter modes** (`lp4` through `notch_lp1`).
   - Expanded from 6 to a **10-Slot Modulation Matrix** (`1–5 | 6–10` bank switcher) with **14 sources** (adding **Tracking Generator**, **Lag Processor**, and **Ramp 2**) and **16 destinations** (`VCO1/2 LVL`, `NOISE`, `LFO2 RT`, `FLT ENV`), 6-curve non-linear **Tracking Generator** (`LIN / EXP / S-CRV / BELL / INV-V / STEP`), selectable **Lag Source**, and **18 flagship presets**.
 - **Calibrated `-9.0 dB` Master Headroom (`-dB` Scale) & Cleaner Pro Typography:**
-  - Every instrument's master volume slider/knob now runs on a calibrated logarithmic **`-dB` headroom scale** (`-inf` → **`-9.0 dB` default** → `0.0 dB` → `+6.0 dB`), matching modern flagship studio synths so patches sit cleanly in a mix with zero harsh clipping, while **Mixer 16** channel gains stay at clean `100%` linear unity.
+  - Every instrument's master volume slider/knob runs on a calibrated logarithmic **`-dB` headroom scale** (`-inf` → **`-9.0 dB` default** → `0.0 dB` → `+6.0 dB`), matching modern flagship studio synths so patches sit cleanly in a mix with zero harsh clipping, while **Mixer 16** channel gains stay at clean `100%` linear unity.
   - Enlarged, crisp readable typography across all knobs, faders, switches, selectors, and section headers; hardware IC/chip designations moved out of visible faceplates into clean hover tooltips (`FILTER`, `CHORUS & UNISON`, `OSCILLATOR`, `MIXER`).
 - **100% Native C++20 DSP Engine (Zero QuickJS / WebView2):**
   - ~**160 ms** plugin load time, **0.1–2.0%** RT CPU usage, zero heap allocations on the audio thread (`processMultiBus`), strict `/fp:precise` arithmetic.
   - **Sample-accurate MIDI sub-block slicing** and zero click cooldown (`WM_LBUTTONDBLCLK` routed straight to pads and keys).
   - **Physical DSP Power-Off (`[X]`) + Auto-Wake:** unloading an unused instrument releases its DSP state, outputs exact `0.0`, and consumes **0% CPU**; incoming MIDI or keyboard play automatically wakes the synth with live UI sync and full Macro/ModWheel route restoration.
 - **DSP Stability, Pro-Plugin 2.5D UI, Full Undo/Redo & Live Sequencer Workflow (v35–v39):**
-  - Pure `0%` LFO stop (`0 Hz`, zero phantom vibrato/drift when `REAL ENV: OFF`), authentic `Vuno-106` `IR3109` + `MN3009` Chorus `I/II/I+II`, 5 flagship built-in themes (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`), **`Ctrl+Z`/`Ctrl+Y`** full UI+DSP Undo/Redo, **`ALL`/`STOP`**, momentary **`REP`**, **`A–D`** sequence slots + **`CHN`** Pattern Chain, **`MULTI`** marquee, and **1333/1333 deterministic legacy VST3 parameter IDs** preserved cleanly inside **1500 total v40 parameters**.
+  - Pure `0%` LFO stop (`0 Hz`, zero phantom vibrato/drift when `REAL ENV: OFF`), authentic `Vuno-106` `IR3109` + `MN3009` Chorus `I/II/I+II`, 5 flagship built-in themes (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`), **`Ctrl+Z`/`Ctrl+Y`** full UI+DSP Undo/Redo, **`ALL`/`STOP`**, momentary **`REP`**, auto-saving **`A–D`** sequence slots + **`CHN`** Pattern Chain, **`MULTI`** marquee, and **1333/1333 deterministic legacy VST3 parameter IDs** preserved cleanly inside **1500 total v40 parameters**.
 
 ---
 
@@ -81,9 +87,9 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Interface Gallery
 
-| Bucha · West 259 (Complex Osc + Wavefolder + Vactrol LPG) | X-Panda v40 (10-Slot Matrix + Tracking Gen + Dual Ramps) |
+| Bucha · West 259 (1975 200-Series Aluminum Skiff) | X-Panda (10-Slot Matrix + Tracking Gen + Time-Calibrated ADSR) |
 |---|---|
-| ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda v40](docs/images/vibevolt-xpanda.png) |
+| ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda](docs/images/vibevolt-xpanda.png) |
 
 | Lemons VDS-V — `EXTENDED` Deck (`BASIC` + 6 blocks + `[X]`) | Mixer 16 (Multi-Out OUT 1–32 + Physical DSP Power-Off) |
 |---|---|
@@ -93,7 +99,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v40-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v40.1-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 
@@ -110,10 +116,10 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 - **Undo / Redo & `RND` Randomize:** `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) or curved arrow Undo/Redo buttons on the Compact Strip; `RND` randomizes the synth patch without altering volume, BPM, or revision.
 - **Knobs & Sliders:** vertical drag (`Shift` = fine precision), mouse wheel, double-click = reset to default; in **`MULTI`** mode, drag a blue marquee box on the panel background to multi-select controls at once.
 - **Right-click on any parameter:** opens the context menu (exact value input, canonical ID, VST3 parameter index, Macro / Velocity / Mod Wheel routing; `VELOCITY` modulates targets purely from note velocity).
-- **Sequencers (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** drag across steps to paint on/off; hold **`REP`** to repeat live (right-click cycles `1/2/4/8` steps); **`A B C D`** sequence snapshot slots (LMB load/save, RMB save, Shift+RMB clear, wheel sets **`CHN`** chain bars `0–8`); TopBar **`ALL` / `STOP`** launches/stops all DSP-active sequencers in phase.
+- **Sequencers (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** drag across steps to paint on/off; hold **`REP`** to repeat live (right-click cycles `1/2/4/8` steps); **`A B C D`** auto-saving sequence slots (LMB switches slots without losing edits; green/dim LED shows Chain status; RMB opens the slot menu for Chain ON/OFF, `1x/2x/4x` bars, Swap A–D, Copy A–D, and Clear; wheel sets **`CHN`** chain bars `0–8`); TopBar **`ALL` / `STOP`** launches/stops all DSP-active sequencers in phase.
 - **Drum Choke Groups (`808`, `909`, `LM-V`, `VDS-V`):** right-click any drum voice/pad to assign `Choke: OFF / G1–G4` (4 ms click-free fade-out).
 - **Lemons VDS-V:** `+ PAD` clones or adds from templates (up to 16 pads); **drag-and-drop pads** to reorder while keeping stable ID & 1:1 MIDI note; **right-click on a pad** for MIDI Learn, Choke Group, rename, `DRUM/METAL`, duplicate, and delete; `EXTENDED ▸` closes via **`[X]`** / `Esc`.
-- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**5 flagship built-in hardware-styled themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and scrollable version history (`v39 · CHANGES`).
+- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**5 flagship built-in hardware-styled themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and scrollable version history (`v40.1 · CHANGES`).
 
 ---
 

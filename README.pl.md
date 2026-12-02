@@ -10,8 +10,14 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v40)
+## Najważniejsze możliwości (v40.1)
 
+- **Stabilność w DAW, autentyczny panel 200-Series, makra per-preset i auto-zapis slotów sekwencera (`v40.1`):**
+  - **Stabilne przeładowywanie projektów DAW i reinstalacja wtyczki:** Rejestracja klasy okna Win32 przypisana do własnego `HINSTANCE` biblioteki DLL z zliczaniem referencji `UnregisterClassW` oraz usunięcie statycznych destruktorów Blend2D — przełączanie projektów w FL Studio lub instalacja nowszej wersji `VibeVolt.vst3` nie zamyka już DAW.
+  - **Autentyczny układ 1975 200-Series w `Bucha · West 259`:** 4-kolumnowa kaseta ze szczotkowanego aluminium (`259 MODULATION OSC` | `259 PRINCIPAL · TIMBRE` | `292 LOW-PASS GATE` | `281 DUAL FUNCTION` / `266 UNCERTAINTY`) z orzechowymi bokami, śrubkami narożnymi i kodowanymi kolorystycznie akcentami pokręteł.
+  - **Pełne długie ogony i stabilna telemetria w górnym pasku:** Zmiana presetu natychmiast wycisza wybrzmiewające głosy (`resetVoices`); wydłużona histereza uśpienia DSP (`3.0 s` ciągłej ciszy) oraz budżet ogonów Reverb/Delay nie ucinają długich wybrzmień, a `650 ms` podtrzymania aktywności UI usuwa „stroboskop” wskaźnika przy niskoczęstotliwościowych falach.
+  - **Makra ściśle per-preset i obwiednie ADSR w jednostkach czasu (`ms / s`):** Makra należą wyłącznie do aktywnego presetu (nigdy nie przenoszą się między presetami i nie pokazują pustych slotów, dopóki nie użyjesz `+ DODAJ MAKRO`); wszystkie obwiednie ADSR, Ramp, Lag, Hold i Delay wyświetlają realne jednostki czasu (`ms / s`).
+  - **Auto-zapisujące się sloty sekwencera `A–D` (`SH LOL` i wszystkie 4 automaty perkusyjne):** Każda zmiana kroku zapisuje się na żywo w bieżącym slocie, więc przełączanie `A/B/C/D` nigdy nie traci pracy; diody LED pokazują status w łańcuchu (`1x / OFF`), a kliknięcie PPM otwiera czytelne menu (**Włącz/Wyłącz w łańcuchu**, **1x / 2x / 4x takty**, **Zamień z A–D**, **Kopiuj do A–D**, **Wyczyść**).
 - **Dwa zupełnie nowe, wierne układowo instrumenty (16 kanałów / 17 par stereo Multi-Out VST3):**
   - **`Amina · Strina V` (1974):** Divide-down 12-TOG **String Machine & Vocal Choir Ensemble** z polifonią 48+ głosów, 6 klasycznymi rejestrami (`Contra 16'`, `Cello 8'`, `Viola 8'`, `Violin 4'`, `Trumpet 8'`, `Horn 16'`), 3-pasmowym równoległym chórem formantowym VP-33V (`Aah → Eeh → Ooh`), trybem parafonicznym/polifonicznym, 3-fazowym (120°) stereofonicznym modułem **Triple-BBD Ensemble** (podwójne LFO `0.6 Hz + 6.0 Hz`) i 6-stopniowym analogowym Phaserem + **16 presetów**.
   - **`Bucha · West 259` (1975):** **Zachodniobrzeski Complex Oscillator** z płynnym morfingiem fali głównej (`Sinus → Tri → Piła → Kwadrat`), **2× nadpróbkowanym 5/7-stopniowym diodowym Wavefolderem** (`TIMBRE` + `SYMMETRY` + podgląd fali na żywo), dedykowanym Modulatorem (`TRACK / AUDIO / LO`) z liniowym **Thru-Zero FM**, AM/Ring Mod i `MOD → TIMBRE`, organicznym **Vactrol Low-Pass Gate CdS** (`BOTH / LPF / VCA`, `FAST / MED / SLOW`, dwuetapowy zanik i `STRIKE`), podwójnym generatorem funkcji (`F1` / `F2` z `LOOP`) oraz źródłem losowym (`0 Hz` prawdziwy stop) + **16 presetów**.
@@ -26,7 +32,7 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
   - **Sample-accurate MIDI sub-block slicing** i brak „cooldownu” kliknięć (`WM_LBUTTONDBLCLK` przekazywany bezpośrednio na pady i klawisze).
   - **Fizyczny DSP Power-Off (`[X]`) + Auto-Wake:** wyładowanie nieużywanego instrumentu zwalnia jego instancję, daje dokładnie `0.0` na wyjściu i **0% CPU**; przychodzące MIDI lub gra z klawiatury automatycznie budzi syntezator z natychmiastową synchronizacją UI i odtworzeniem tras Makr / Mod Wheel.
 - **Stabilność DSP, interfejs 2.5D, pełne Undo/Redo i workflow sekwencerów (v35–v39):**
-  - Czyste `0%` LFO (`0 Hz`, zero dryfu przy `REAL ENV: OFF`), autentyczny `Vuno-106` (`IR3109` + `MN3009` Chorus `I/II/I+II`), 5 flagowych motywów (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`), **`Ctrl+Z`/`Ctrl+Y`** Undo/Redo, **`ALL`/`STOP`**, chwilowy **`REP`**, sloty **`A–D`** + **`CHN`** Pattern Chain, ramka **`MULTI`** oraz zachowane **1333/1333 deterministycznych ID parametrów VST3** wewnątrz **1500 parametrów v40**.
+  - Czyste `0%` LFO (`0 Hz`, zero dryfu przy `REAL ENV: OFF`), autentyczny `Vuno-106` (`IR3109` + `MN3009` Chorus `I/II/I+II`), 5 flagowych motywów (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`), **`Ctrl+Z`/`Ctrl+Y`** Undo/Redo, **`ALL`/`STOP`**, chwilowy **`REP`**, auto-zapisujące się sloty **`A–D`** + **`CHN`** Pattern Chain, ramka **`MULTI`** oraz zachowane **1333/1333 deterministycznych ID parametrów VST3** wewnątrz **1500 parametrów v40**.
 
 ---
 
@@ -81,9 +87,9 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Galeria interfejsu
 
-| Bucha · West 259 (Complex Osc + Wavefolder + Vactrol LPG) | X-Panda v40 (10-Slot Matryca + Tracking Gen + 2× Ramp) |
+| Bucha · West 259 (Kaseta aluminiowa 1975 200-Series) | X-Panda (Matryca 10-slotowa + Tracking Gen + ADSR w `ms/s`) |
 |---|---|
-| ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda v40](docs/images/vibevolt-xpanda.png) |
+| ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda](docs/images/vibevolt-xpanda.png) |
 
 | Lemons VDS-V — Tryb `EXTENDED` (`BASIC` + 6 bloków + `[X]`) | Mixer 16 (Multi-Out OUT 1–32 + DSP Power-Off) |
 |---|---|
@@ -93,7 +99,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v40-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v40.1-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
@@ -110,10 +116,10 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 - **Undo / Redo i `RND`:** `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) lub przyciski strzałek Undo/Redo na pasku kompaktowym; `RND` losuje brzmienie bez ruszania głośności, BPM i rewizji.
 - **Gałki i suwaki:** przeciąganie góra/dół (`Shift` = precyzyjna regulacja), kółko myszy, dwuklik = reset do wartości domyślnej; w trybie **`MULTI`** przeciągnij niebieską ramkę na tle panelu, aby zaznaczyć wiele kontrolek naraz.
 - **PPM na parametrze:** otwiera menu kontekstowe (ręczne wpisanie wartości, kanoniczne ID, numer parametru VST3, przypisywanie Makr / Velocity / Mod Wheel; `VELOCITY` moduluje cele wyłącznie z dynamiki nut).
-- **Sekwencery (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** przeciągaj po krokach aby malować on/off; przytrzymaj **`REP`** aby zapętlić kroki na żywo (PPM zmienia długość `1/2/4/8`); sloty **`A B C D`** (LPM wczytaj/zapisz, PPM zapisz, Shift+PPM wyczyść, kółko myszy ustawia liczbę taktów **`CHN`** `0–8`); przycisk **`ALL` / `STOP`** na TopBar uruchamia/zatrzymuje wszystkie aktywne sekwencery w fazie.
+- **Sekwencery (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** przeciągaj po krokach aby malować on/off; przytrzymaj **`REP`** aby zapętlić kroki na żywo (PPM zmienia długość `1/2/4/8`); auto-zapisujące się sloty **`A B C D`** (LPM przełącza sloty bez utraty edycji; zielona/przygaszona dioda LED pokazuje status w łańcuchu; PPM otwiera menu: Włącz/Wyłącz w łańcuchu, `1x/2x/4x` takty, Zamień A–D, Kopiuj A–D, Wyczyść; kółko myszy ustawia liczbę taktów **`CHN`** `0–8`); przycisk **`ALL` / `STOP`** na TopBar uruchamia/zatrzymuje wszystkie aktywne sekwencery w fazie.
 - **Grupy Choke (`808`, `909`, `LM-V`, `VDS-V`):** PPM na dowolnym głosie/padzie ustawia `Choke: OFF / G1–G4` (bezklikowy fade-out 4 ms).
 - **Lemons VDS-V:** `+ PAD` klonuje lub dodaje pad z szablonu (do 16 padów); **przeciąganie padów** zmienia kolejność wizualną przy stałym ID i nucie MIDI 1:1; **PPM na padzie** otwiera MIDI Learn, Choke Group, zmianę nazwy, `DRUM/METAL`, duplikację i usunięcie; `EXTENDED ▸` zamykane przez **`[X]`** / `Esc`.
-- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**5 flagowych wbudowanych motywów sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz przewijalna historia wersji (`v39 · ZMIANY`).
+- **Ustawienia (ikona koła zębatego):** wybór języka `ENGLISH (DEFAULT)` / `POLSKI (PL)`, motywu A/B, kompaktowy selektor motywów (**5 flagowych wbudowanych motywów sprzętowych** + dowolna liczba własnych paczek z dysku), skala `75–150%`, czcionka, pozycja selektora, `REAL ENV`, **`HOST STOP = PANIC`** oraz przewijalna historia wersji (`v40.1 · ZMIANY`).
 
 ---
 

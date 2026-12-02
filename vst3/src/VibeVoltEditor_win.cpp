@@ -11,20 +11,50 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <mutex>
 
 namespace VibeVolt {
 
 namespace {
 
-constexpr wchar_t kWndClassName[] = L"VibeVoltNativeBlend2DView";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerIntervalMs = 16; // ~60 Hz telemetry & smooth hover/animation
+
+// Always resolve the plugin DLL's own HINSTANCE (NEVER GetModuleHandleW(nullptr) which is FL64.exe!).
+// Registering under the host EXE's HINSTANCE leaves a dangling lpfnWndProc after FreeLibrary -> instant CTD on reload!
+HINSTANCE getPluginDllInstance() noexcept {
+  HMODULE hMod = nullptr;
+  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(&getPluginDllInstance),
+                         &hMod) &&
+      hMod) {
+    return static_cast<HINSTANCE>(hMod);
+  }
+  return GetModuleHandleW(nullptr);
+}
+
+std::wstring makeWndClassName(HINSTANCE hDll) {
+  wchar_t buf[64]{};
+  std::swprintf(buf, 64, L"VibeVoltBlend2DView_%llX",
+                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(hDll)));
+  return buf;
+}
+
+std::mutex& wndClassMutex() {
+  static std::mutex m;
+  return m;
+}
+int s_activeWndCount = 0;
 
 class VstHostBridgeWin final : public Ui::IHostBridge {
 public:
   VstHostBridgeWin(VibeVoltController* ctrl, VibeVoltEditor* ed, PresetManager* pm)
       : ctrl_(ctrl), editor_(ed), pm_(pm) {}
+
+  void detachController() noexcept { ctrl_ = nullptr; }
 
   void sendDspMessage(const std::string& msgJson) override {
     if (ctrl_) ctrl_->forwardDspMessage(msgJson);
@@ -350,17 +380,33 @@ Steinberg::tresult PLUGIN_API VibeVoltEditor::attached(void* parent, Steinberg::
   if (isPlatformTypeSupported(type) != Steinberg::kResultTrue) {
     return Steinberg::kResultFalse;
   }
+  // If re-attached without an intervening removed(), clean up prior HWND first.
+  if (impl_->childHwnd) {
+    removed();
+  }
   impl_->parentHwnd = static_cast<HWND>(parent);
 
-  HINSTANCE hInst = GetModuleHandleW(nullptr);
-  WNDCLASSEXW wc{};
-  wc.cbSize = sizeof(wc);
-  wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
-  wc.lpfnWndProc = Impl::WndProc;
-  wc.hInstance = hInst;
-  wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.lpszClassName = kWndClassName;
-  RegisterClassExW(&wc);
+  HINSTANCE hDll = getPluginDllInstance();
+  const std::wstring clsName = makeWndClassName(hDll);
+
+  {
+    std::lock_guard<std::mutex> lock(wndClassMutex());
+    if (s_activeWndCount == 0) {
+      // Defensively remove any stale registration if the OS ever reused the same DLL base address.
+      UnregisterClassW(clsName.c_str(), hDll);
+      WNDCLASSEXW wc{};
+      wc.cbSize = sizeof(wc);
+      wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
+      wc.lpfnWndProc = Impl::WndProc;
+      wc.hInstance = hDll;
+      wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+      wc.lpszClassName = clsName.c_str();
+      if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        return Steinberg::kResultFalse;
+      }
+    }
+    ++s_activeWndCount;
+  }
 
   RECT bounds{};
   GetClientRect(impl_->parentHwnd, &bounds);
@@ -370,20 +416,29 @@ Steinberg::tresult PLUGIN_API VibeVoltEditor::attached(void* parent, Steinberg::
   const int h = (rawH > 16) ? rawH : std::max(479, static_cast<int>(rect.getHeight()));
 
   impl_->childHwnd = CreateWindowExW(
-      0, kWndClassName, L"VibeVolt",
+      0, clsName.c_str(), L"VibeVolt",
       WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-      0, 0, w, h, impl_->parentHwnd, nullptr, hInst, impl_.get());
+      0, 0, w, h, impl_->parentHwnd, nullptr, hDll, impl_.get());
 
-  if (!impl_->childHwnd) return Steinberg::kResultFalse;
+  if (!impl_->childHwnd) {
+    std::lock_guard<std::mutex> lock(wndClassMutex());
+    if (s_activeWndCount > 0 && --s_activeWndCount == 0) {
+      UnregisterClassW(clsName.c_str(), hDll);
+    }
+    return Steinberg::kResultFalse;
+  }
 
   // Hydrate native UI immediately from Controller's cached studio state & DAW tempo (<1ms!)
-  if (auto* ctrlPtr = dynamic_cast<VibeVoltController*>(getController())) {
-    if (!ctrlPtr->getCachedStateJson().empty()) {
-      uiApp_->model().importStateJson(ctrlPtr->getCachedStateJson());
+  try {
+    if (auto* ctrlPtr = dynamic_cast<VibeVoltController*>(getController())) {
+      if (!ctrlPtr->getCachedStateJson().empty()) {
+        uiApp_->model().importStateJson(ctrlPtr->getCachedStateJson());
+      }
+      if (ctrlPtr->hasHostTempo()) {
+        uiApp_->model().applyHostTransport(ctrlPtr->getHostTempo(), ctrlPtr->isHostPlaying(), true);
+      }
     }
-    if (ctrlPtr->hasHostTempo()) {
-      uiApp_->model().applyHostTransport(ctrlPtr->getHostTempo(), ctrlPtr->isHostPlaying(), true);
-    }
+  } catch (...) {
   }
 
   impl_->ensureDib(w, h);
@@ -394,14 +449,31 @@ Steinberg::tresult PLUGIN_API VibeVoltEditor::attached(void* parent, Steinberg::
 }
 
 Steinberg::tresult PLUGIN_API VibeVoltEditor::removed() {
+  bool destroyed = false;
   if (impl_->childHwnd) {
     KillTimer(impl_->childHwnd, kTimerId);
+    SetWindowLongPtrW(impl_->childHwnd, GWLP_USERDATA, 0);
     DestroyWindow(impl_->childHwnd);
     impl_->childHwnd = nullptr;
+    destroyed = true;
   }
   impl_->releaseDib();
   impl_->parentHwnd = nullptr;
+  if (destroyed) {
+    HINSTANCE hDll = getPluginDllInstance();
+    const std::wstring clsName = makeWndClassName(hDll);
+    std::lock_guard<std::mutex> lock(wndClassMutex());
+    if (s_activeWndCount > 0 && --s_activeWndCount == 0) {
+      UnregisterClassW(clsName.c_str(), hDll);
+    }
+  }
   return EditorView::removed();
+}
+
+void VibeVoltEditor::detachController() {
+  if (auto* bridge = dynamic_cast<VstHostBridgeWin*>(hostBridge_.get())) {
+    bridge->detachController();
+  }
 }
 
 Steinberg::tresult PLUGIN_API VibeVoltEditor::onSize(Steinberg::ViewRect* newSize) {

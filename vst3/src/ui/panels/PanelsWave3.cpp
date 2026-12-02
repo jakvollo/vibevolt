@@ -143,39 +143,99 @@ void renderDrumSequencerBar(UiApp& app,
     x += trW + 2.0;
   }
 
-  // B5 + B6: Compact Sequence Snapshot Slots (A / B / C / D) + Bar-Quantized Pattern Chain (CHN)
+  // B5 + B6: Auto-Saving Sequence Slots (A / B / C / D) + ON/OFF Chain LED + RMB Menu (Toggle, Swap, Copy, Clear)
+  auto openSlotMenu = [&app, instId](const RectF& anchor, int si) {
+    const auto& ch = app.model().patternChain(instId);
+    const int curBars = ch.repeatCounts[static_cast<size_t>(si)];
+    const bool inChain = (curBars > 0);
+    const char lbl = static_cast<char>('A' + si);
+    std::string hdr = std::string(app.tr("SLOT ", "SLOT ")) + lbl +
+                      (inChain ? (" · " + std::to_string(curBars) + "x") : app.tr(" · OFF", " · WYŁ."));
+    std::vector<DropdownOption> opts = {
+        {"", hdr, "", true},
+        {"toggle_chain",
+         inChain ? app.tr("Exclude from Chain (OFF)", "Wyłącz z obiegu Chain (OFF)")
+                 : app.tr("Include in Chain (ON · 1x)", "Włącz do obiegu Chain (ON · 1x)"),
+         inChain ? "OFF" : "ON", false},
+        {"bars_1", app.tr("Chain length: 1 bar", "Długość w Chain: 1 takt"), "1x", false},
+        {"bars_2", app.tr("Chain length: 2 bars", "Długość w Chain: 2 takty"), "2x", false},
+        {"bars_4", app.tr("Chain length: 4 bars", "Długość w Chain: 4 takty"), "4x", false},
+        {"", app.tr("SWAP SLOT WITH...", "ZAMIEŃ SLOT Z..."), "", true},
+    };
+    for (int t = 0; t < 4; ++t) {
+      if (t == si) continue;
+      const char tl = static_cast<char>('A' + t);
+      opts.push_back({"swap_" + std::to_string(t),
+                      std::string(app.tr("Swap Slot ", "Zamień Slot ")) + lbl + " ↔ " + tl,
+                      std::string(1, lbl) + "↔" + tl, false});
+    }
+    opts.push_back({"", app.tr("COPY SLOT TO...", "SKOPIUJ SLOT DO..."), "", true});
+    for (int t = 0; t < 4; ++t) {
+      if (t == si) continue;
+      const char tl = static_cast<char>('A' + t);
+      opts.push_back({"copy_" + std::to_string(t),
+                      std::string(app.tr("Copy Slot ", "Kopiuj Slot ")) + lbl + " → " + tl,
+                      std::string(1, lbl) + "→" + tl, false});
+    }
+    opts.push_back({"clear", app.tr("Clear Slot ", "Wyczyść Slot ") + std::string(1, lbl), "CLR", false});
+
+    app.openDropdown(anchor, opts, "", [&app, instId, si](const std::string& act) {
+      app.pushUndoSnapshot();
+      if (act == "toggle_chain") {
+        app.model().toggleSequenceSlotInChain(instId, si);
+      } else if (act == "bars_1") {
+        app.model().setPatternChainSlotBars(instId, si, 1);
+      } else if (act == "bars_2") {
+        app.model().setPatternChainSlotBars(instId, si, 2);
+      } else if (act == "bars_4") {
+        app.model().setPatternChainSlotBars(instId, si, 4);
+      } else if (act.rfind("swap_", 0) == 0) {
+        app.model().swapSequenceSlots(instId, si, act[5] - '0');
+      } else if (act.rfind("copy_", 0) == 0) {
+        app.model().copySequenceSlot(instId, si, act[5] - '0');
+      } else if (act == "clear") {
+        app.model().clearSequenceSlot(instId, si);
+      }
+      app.markDirty();
+    });
+  };
+
   double rx = in.right() - rightClusterW + 6.0;
   const auto& slots = app.model().sequenceSlots(instId);
   const auto& chain = app.model().patternChain(instId);
   for (int si = 0; si < 4; ++si) {
     const RectF sr{rx, in.y, 20.0, topH};
     const bool pop = slots[static_cast<size_t>(si)].populated;
-    const bool isCur = (pop && chain.activeSlot == si);
+    const bool isCur = (chain.activeSlot == si);
     const int bars = chain.repeatCounts[static_cast<size_t>(si)];
+    const bool inChain = (bars > 0);
     const char lbl[2] = {static_cast<char>('A' + si), '\0'};
     const bool hov = app.isHovered(instId + ".seq.slot." + std::to_string(si));
-    ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? 0xFF1E293Bu : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
+    ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? (inChain ? 0xFF1E293Bu : 0xFF141821u) : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
     ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
-    ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(rt.colors.accent, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
+    ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(inChain ? rt.colors.accent : 0xFF64748Bu, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
     ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
-    drawText(ctx, app.themes().makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy() - (chain.enabled && pop ? 3.5 : 0.0), sr.w - 2.0,
-             isCur ? 0xFF090C11u : (pop ? 0xFFF8FAFCu : rt.colors.dim), TextAlign::Center);
-    if (chain.enabled && pop) {
-      drawText(ctx, app.themes().makeMonoFont(6.4f, true), std::to_string(bars) + "x", sr.cx(), sr.bottom() - 4.5, sr.w - 2.0,
-               isCur ? 0xFF090C11u : 0xFF38BDF8u, TextAlign::Center);
+    // Tiny top-right chain status dot (green = in loop, dim = bypassed)
+    ctx.set_fill_style(col(inChain ? (isCur ? 0xFF065F46u : 0xFF22C55Eu) : 0xFF475569u));
+    ctx.fill_circle(sr.right() - 3.6, sr.y + 3.6, 1.8);
+    drawText(ctx, app.themes().makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy() - (chain.enabled ? 3.5 : 0.0), sr.w - 2.0,
+             isCur ? 0xFF090C11u : (inChain ? (pop ? 0xFFF8FAFCu : rt.colors.dim) : 0xFF64748Bu), TextAlign::Center);
+    if (chain.enabled) {
+      drawText(ctx, app.themes().makeMonoFont(6.1f, true), inChain ? (std::to_string(bars) + "x") : "OFF",
+               sr.cx(), sr.bottom() - 4.3, sr.w - 2.0,
+               isCur ? 0xFF090C11u : (inChain ? 0xFF38BDF8u : 0xFF64748Bu), TextAlign::Center);
     }
     app.registerCustomHit(sr, instId + ".seq.slot." + std::to_string(si),
-                          std::string(app.tr("Pattern Slot ", "Slot sekwencji ")) + lbl + (pop ? (" (" + std::to_string(bars) + "x)") : app.tr(" (empty)", " (pusty)")),
-                          app.tr("LMB: load (or save if empty) · RMB: save snapshot · Shift+RMB: clear · Wheel: chain bars (0–8)", "LPM: wczytaj (lub zapisz gdy pusty) · PPM: zapisz · Shift+PPM: wyczyść · Kółko: takty (0–8)"),
-                          [&app, instId, si, pop](double, double, int btn, Modifiers mods) {
+                          std::string(app.tr("Pattern Slot ", "Slot sekwencji ")) + lbl +
+                              (inChain ? (" · " + std::to_string(bars) + "x") : app.tr(" · OFF in Chain", " · WYŁ. w Chain")),
+                          app.tr("Auto-saves edits · LMB: switch slot · RMB: menu (ON/OFF, Swap, Copy, Clear) · Wheel: bars",
+                                 "Auto-zapis zmian · LPM: przełącz slot · PPM: menu (ON/OFF, Swap, Kopiuj, Wyczyść) · Kółko: takty"),
+                          [&app, instId, si, sr, openSlotMenu](double, double, int btn, Modifiers) {
                             if (btn == 0) {
                               app.pushUndoSnapshot();
-                              if (pop) app.model().loadSequenceSlot(instId, si);
-                              else app.model().saveSequenceSlot(instId, si);
+                              app.model().selectSequenceSlot(instId, si);
                             } else if (btn == 1) {
-                              app.pushUndoSnapshot();
-                              if (mods.shift) app.model().clearSequenceSlot(instId, si);
-                              else app.model().saveSequenceSlot(instId, si);
+                              openSlotMenu(sr, si);
                             }
                           },
                           nullptr, nullptr, nullptr,
@@ -188,7 +248,8 @@ void renderDrumSequencerBar(UiApp& app,
 
   app.drawAndRegisterActionButton(ctx, rt, {rx, in.y, 36.0, topH}, instId + ".seq.chn", "CHN", chain.enabled, 0xFF38BDF8u,
                                   app.tr("Pattern Chain (A→B→C→D)", "Łańcuch Pattern Chain (A→B→C→D)"),
-                                  app.tr("Automatically cycles saved A–D sequence slots quantized to bar boundaries", "Automatycznie przełącza zapisane sloty A–D na granicy taktu"),
+                                  app.tr("Automatically cycles enabled A–D slots at bar boundaries (RMB any slot for ON/OFF & Swap)",
+                                         "Automatycznie przełącza włączone sloty A–D na granicy taktu (PPM na slocie: ON/OFF i Swap)"),
                                   [&app, instId, en = chain.enabled]() { app.model().setPatternChainEnabled(instId, !en); }, 7.8f, true);
   rx += 40.0;
 
@@ -1576,41 +1637,107 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 [this]() { pushUndoSnapshot(); model_.clearShLolSequence(); }, 7.8f, true);
     tx += 42.0;
 
-    // B5 + B6: Sequence Snapshot Slots A-D + CHN
+    // B5 + B6: Auto-Saving Sequence Slots (A / B / C / D) + ON/OFF Chain LED + RMB Menu (Toggle, Swap, Copy, Clear)
+    auto openShSlotMenu = [this](const RectF& anchor, int si) {
+      const auto& ch = model_.patternChain("shlol");
+      const int curBars = ch.repeatCounts[static_cast<size_t>(si)];
+      const bool inChain = (curBars > 0);
+      const char lbl = static_cast<char>('A' + si);
+      std::string hdr = std::string(tr("SLOT ", "SLOT ")) + lbl +
+                        (inChain ? (" · " + std::to_string(curBars) + "x") : tr(" · OFF", " · WYŁ."));
+      std::vector<DropdownOption> opts = {
+          {"", hdr, "", true},
+          {"toggle_chain",
+           inChain ? tr("Exclude from Chain (OFF)", "Wyłącz z obiegu Chain (OFF)")
+                   : tr("Include in Chain (ON · 1x)", "Włącz do obiegu Chain (ON · 1x)"),
+           inChain ? "OFF" : "ON", false},
+          {"bars_1", tr("Chain length: 1 bar", "Długość w Chain: 1 takt"), "1x", false},
+          {"bars_2", tr("Chain length: 2 bars", "Długość w Chain: 2 takty"), "2x", false},
+          {"bars_4", tr("Chain length: 4 bars", "Długość w Chain: 4 takty"), "4x", false},
+          {"", tr("SWAP SLOT WITH...", "ZAMIEŃ SLOT Z..."), "", true},
+      };
+      for (int t = 0; t < 4; ++t) {
+        if (t == si) continue;
+        const char tl = static_cast<char>('A' + t);
+        opts.push_back({"swap_" + std::to_string(t),
+                        std::string(tr("Swap Slot ", "Zamień Slot ")) + lbl + " ↔ " + tl,
+                        std::string(1, lbl) + "↔" + tl, false});
+      }
+      opts.push_back({"", tr("COPY SLOT TO...", "SKOPIUJ SLOT DO..."), "", true});
+      for (int t = 0; t < 4; ++t) {
+        if (t == si) continue;
+        const char tl = static_cast<char>('A' + t);
+        opts.push_back({"copy_" + std::to_string(t),
+                        std::string(tr("Copy Slot ", "Kopiuj Slot ")) + lbl + " → " + tl,
+                        std::string(1, lbl) + "→" + tl, false});
+      }
+      opts.push_back({"clear", std::string(tr("Clear Slot ", "Wyczyść Slot ")) + lbl, "CLR", false});
+
+      openDropdown(anchor, opts, "", [this, si](const std::string& act) {
+        pushUndoSnapshot();
+        if (act == "toggle_chain") {
+          model_.toggleSequenceSlotInChain("shlol", si);
+        } else if (act == "bars_1") {
+          model_.setPatternChainSlotBars("shlol", si, 1);
+        } else if (act == "bars_2") {
+          model_.setPatternChainSlotBars("shlol", si, 2);
+        } else if (act == "bars_4") {
+          model_.setPatternChainSlotBars("shlol", si, 4);
+        } else if (act.rfind("swap_", 0) == 0) {
+          model_.swapSequenceSlots("shlol", si, act[5] - '0');
+        } else if (act.rfind("copy_", 0) == 0) {
+          model_.copySequenceSlot("shlol", si, act[5] - '0');
+        } else if (act == "clear") {
+          model_.clearSequenceSlot("shlol", si);
+        }
+        markDirty();
+      });
+    };
+
     const auto& slots = model_.sequenceSlots("shlol");
     const auto& chain = model_.patternChain("shlol");
     for (int si = 0; si < 4; ++si) {
-      const RectF sr{tx, in.y, 20.0, tbH};
+      const RectF sr{tx, in.y, 22.0, tbH};
       const bool pop = slots[static_cast<size_t>(si)].populated;
-      const bool isCur = (pop && chain.activeSlot == si);
+      const bool isCur = (chain.activeSlot == si);
       const int bars = chain.repeatCounts[static_cast<size_t>(si)];
+      const bool inChain = (bars > 0);
       const char lbl[2] = {static_cast<char>('A' + si), '\0'};
-      ctx.set_fill_style(col(isCur ? shLolRed : (pop ? 0xFF1E293Bu : 0xFF10131Bu)));
+      const bool hov = isHovered("shlol.seq.slot." + std::to_string(si));
+      ctx.set_fill_style(col(isCur ? shLolRed : (pop ? (inChain ? 0xFF1E293Bu : 0xFF141821u) : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
       ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
-      ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(shLolRed, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
+      ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(inChain ? shLolRed : 0xFF64748Bu, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
       ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
-      drawText(ctx, themes_.makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy(), sr.w - 2.0,
-               isCur ? 0xFF090C11u : (pop ? 0xFFF8FAFCu : rt.colors.dim), TextAlign::Center);
+      ctx.set_fill_style(col(inChain ? (isCur ? 0xFF065F46u : 0xFF22C55Eu) : 0xFF475569u));
+      ctx.fill_circle(sr.right() - 3.6, sr.y + 3.6, 1.8);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy() - (chain.enabled ? 3.5 : 0.0), sr.w - 2.0,
+               isCur ? 0xFF090C11u : (inChain ? (pop ? 0xFFF8FAFCu : rt.colors.dim) : 0xFF64748Bu), TextAlign::Center);
+      if (chain.enabled) {
+        drawText(ctx, themes_.makeMonoFont(6.1f, true), inChain ? (std::to_string(bars) + "x") : "OFF",
+                 sr.cx(), sr.bottom() - 4.3, sr.w - 2.0,
+                 isCur ? 0xFF090C11u : (inChain ? 0xFF38BDF8u : 0xFF64748Bu), TextAlign::Center);
+      }
       registerCustomHit(sr, "shlol.seq.slot." + std::to_string(si),
-                        std::string(tr("Sequence Slot ", "Slot sekwencji ")) + lbl,
-                        tr("LMB: load/save · RMB: save · Shift+RMB: clear · Wheel: chain bars", "LPM: wczytaj/zapisz · PPM: zapisz · Shift+PPM: wyczyść · Kółko: takty"),
-                        [this, si, pop](double, double, int btn, Modifiers mods) {
+                        std::string(tr("Sequence Slot ", "Slot sekwencji ")) + lbl +
+                            (inChain ? (" · " + std::to_string(bars) + "x") : tr(" · OFF in Chain", " · WYŁ. w Chain")),
+                        tr("Auto-saves edits · LMB: switch slot · RMB: menu (ON/OFF, Swap, Copy, Clear) · Wheel: bars",
+                           "Auto-zapis zmian · LPM: przełącz slot · PPM: menu (ON/OFF, Swap, Kopiuj, Wyczyść) · Kółko: takty"),
+                        [this, si, sr, openShSlotMenu](double, double, int btn, Modifiers) {
                           if (btn == 0) {
                             pushUndoSnapshot();
-                            if (pop) model_.loadSequenceSlot("shlol", si);
-                            else model_.saveSequenceSlot("shlol", si);
+                            model_.selectSequenceSlot("shlol", si);
                           } else if (btn == 1) {
-                            pushUndoSnapshot();
-                            if (mods.shift) model_.clearSequenceSlot("shlol", si);
-                            else model_.saveSequenceSlot("shlol", si);
+                            openShSlotMenu(sr, si);
                           }
                         },
                         nullptr, nullptr, nullptr,
                         [this, si, bars](double, double dy) { model_.setPatternChainSlotBars("shlol", si, bars + (dy > 0 ? 1 : -1)); });
-      tx += 22.0;
+      tx += 24.0;
     }
     drawAndRegisterActionButton(ctx, rt, {tx + 2.0, in.y, 36.0, tbH}, "shlol.seq.chn", "CHN", chain.enabled, 0xFF38BDF8u,
-                                tr("Pattern Chain (A→B→C→D)", "Łańcuch Pattern Chain (A→B→C→D)"), "",
+                                tr("Pattern Chain (A→B→C→D)", "Łańcuch Pattern Chain (A→B→C→D)"),
+                                tr("Cycles enabled A–D slots at bar boundaries (RMB any slot for ON/OFF & Swap)",
+                                   "Przełącza włączone sloty A–D na granicy taktu (PPM na slocie: ON/OFF i Swap)"),
                                 [this, en = chain.enabled]() { model_.setPatternChainEnabled("shlol", !en); }, 7.8f, true);
     tx += 42.0;
 

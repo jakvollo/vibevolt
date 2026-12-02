@@ -53,6 +53,7 @@ void VibeVoltEditor::requestResizeFromUi(int logicalW, int logicalH) {
 void VibeVoltEditor::pushStudioStateToUi(const std::string& /*stateJson*/) {}
 void VibeVoltEditor::pushHostParamToUi(Steinberg::Vst::ParamID /*vstId*/, double /*normalizedValue*/) {}
 void VibeVoltEditor::pushHostTempoToUi(double /*bpm*/, bool /*playing*/, bool /*valid*/) {}
+void VibeVoltEditor::detachController() {}
 
 } // namespace VibeVolt
 
