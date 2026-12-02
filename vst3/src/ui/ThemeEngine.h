@@ -87,6 +87,11 @@ struct UserThemePack {
   std::filesystem::path logoImagePath;
 };
 
+enum class MultiMacroColorMode {
+  WhiteLed,
+  SplitColors,
+};
+
 struct ResolvedTheme {
   Palette colors;
   KnobStyle knobStyle = KnobStyle::TonalMatte;
@@ -121,12 +126,14 @@ public:
   const std::string& activePackId() const noexcept { return activePackId_; }
   FontMode fontMode() const noexcept { return fontMode_; }
   SidebarMode sidebarMode() const noexcept { return sidebarMode_; }
+  MultiMacroColorMode multiMacroMode() const noexcept { return multiMacroMode_; }
   float uiScale() const noexcept { return uiScale_; }
 
   void setActiveLayout(const std::string& id);
   void setActivePack(const std::string& packId); // empty = default
   void setFontMode(FontMode mode);
   void setSidebarMode(SidebarMode mode);
+  void setMultiMacroMode(MultiMacroColorMode mode);
   void setUiScale(float scale);
 
   ResolvedTheme resolve(const std::string& instrumentId) const;
@@ -166,6 +173,7 @@ private:
   std::string activePackId_;
   FontMode fontMode_ = FontMode::Default;
   SidebarMode sidebarMode_ = SidebarMode::TopRetractable;
+  MultiMacroColorMode multiMacroMode_ = MultiMacroColorMode::WhiteLed;
   float uiScale_ = 1.0f;
 
   // Embedded Space Grotesk & JetBrains Mono

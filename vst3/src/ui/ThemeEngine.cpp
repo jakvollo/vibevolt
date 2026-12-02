@@ -782,9 +782,15 @@ void ThemeEngine::loadSettingsFromDisk() {
     }
     fontMode_ = (j.value("fontMode", "default") == "system-ui") ? FontMode::SystemUi : FontMode::Default;
     sidebarMode_ = (j.value("sidebarMode", "top-retractable") == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
+    multiMacroMode_ = (j.value("multiMacroMode", "white") == "split") ? MultiMacroColorMode::SplitColors : MultiMacroColorMode::WhiteLed;
     uiScale_ = std::clamp(j.value("uiScale", 1.0f), 0.75f, 1.50f);
   } catch (...) {
   }
+}
+
+void ThemeEngine::setMultiMacroMode(MultiMacroColorMode mode) {
+  multiMacroMode_ = mode;
+  saveSettingsToDisk();
 }
 
 void ThemeEngine::saveSettingsToDisk() const {
@@ -797,6 +803,7 @@ void ThemeEngine::saveSettingsToDisk() const {
       {"pack", activePackId_},
       {"fontMode", fontMode_ == FontMode::SystemUi ? "system-ui" : "default"},
       {"sidebarMode", sidebarMode_ == SidebarMode::SidePanel ? "side-panel" : "top-retractable"},
+      {"multiMacroMode", multiMacroMode_ == MultiMacroColorMode::SplitColors ? "split" : "white"},
       {"uiScale", uiScale_},
   };
   ofs << j.dump(2);

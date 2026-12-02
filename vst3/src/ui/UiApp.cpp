@@ -159,7 +159,10 @@ void UiApp::setKeyboardMode(KeyboardMode mode) {
 
 void UiApp::setMacroDrawerOpen(bool open) {
   macroDrawerOpen_ = open;
-  if (!open) editingMacroId_ = 0;
+  if (!open) {
+    editingMacroId_ = 0;
+    colorPickerMacroId_ = 0;
+  }
   hoveredId_.clear();
   hoveredTipTitle_.clear();
   hoveredTipDetail_.clear();
@@ -1135,6 +1138,7 @@ void UiApp::onMouseLeave() {
 bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
   // Escape closes inline inputs, overlays, context menus, MACROS drawer, VDS-V EXTENDED, or MULTI mode
   if (keyCode == 27) {
+    if (colorPickerMacroId_ > 0) { colorPickerMacroId_ = 0; dirty_ = true; return true; }
     if (editingMacroId_ > 0) { editingMacroId_ = 0; editingMacroBuf_.clear(); dirty_ = true; return true; }
     if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
     if (contextMenuOpen_) { contextMenuOpen_ = false; dirty_ = true; return true; }
@@ -3046,7 +3050,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   for (const auto& m : model_.macros()) {
     if (!model_.isMacroRelevantToInstrument(m.id, activeInst)) continue;
     cards.push_back({"macro" + std::to_string(m.id), m.name, "studio.macro" + std::to_string(m.id),
-                     0xFFF59E0Bu, m.value, m.enabled, m.id});
+                     m.color, m.value, m.enabled, m.id});
   }
 
   const RectF vp{dr.x + 10.0, dr.y + 34.0, dr.w - 20.0, dr.h - 52.0};
@@ -3069,6 +3073,26 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.save();
   ctx.clip_to_rect(BLRect(vp.x, vp.y, vp.w, vp.h));
 
+  auto rgbToHsv = [](uint32_t argb, double& outH, double& outS, double& outV) {
+    const double r = static_cast<double>((argb >> 16) & 0xFFu) / 255.0;
+    const double g = static_cast<double>((argb >> 8) & 0xFFu) / 255.0;
+    const double b = static_cast<double>(argb & 0xFFu) / 255.0;
+    const double cMax = std::max({r, g, b});
+    const double cMin = std::min({r, g, b});
+    const double d = cMax - cMin;
+    outV = cMax;
+    outS = (cMax > 1e-6) ? (d / cMax) : 0.0;
+    if (d < 1e-6) {
+      outH = 0.0;
+    } else if (cMax == r) {
+      outH = 60.0 * std::fmod((g - b) / d + 6.0, 6.0);
+    } else if (cMax == g) {
+      outH = 60.0 * (((b - r) / d) + 2.0);
+    } else {
+      outH = 60.0 * (((r - g) / d) + 4.0);
+    }
+  };
+
   for (size_t ci = 0; ci < cards.size(); ++ci) {
     const auto& c = cards[ci];
     const RectF cr{vp.x + ci * (cardW + cardGap) - macroScrollX_, vp.y, cardW, vp.h};
@@ -3080,9 +3104,41 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_width(1.0);
     ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 6.0);
 
-    // Card header: inline-editable Macro title + ON/OFF bypass + [+ CEL] + [x]
+    // Card header: [Color Swatch] + inline-editable Macro title + [RND] + ON/OFF + [+ CEL] + [x]
+    double titleLeft = cr.x + 6.0;
+    if (c.macroId > 0) {
+      const RectF swR{cr.x + 7.0, cr.y + 5.5, 14.0, 14.0};
+      const bool swHov = (hoveredId_ == ("mac.col." + std::to_string(c.macroId)));
+      const bool swOpen = (colorPickerMacroId_ == c.macroId);
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(c.accent, (swHov || swOpen) ? 140 : 75)));
+      ctx.fill_circle(swR.cx(), swR.cy(), 8.0);
+      ctx.restore();
+      ctx.set_fill_style(col(c.accent));
+      ctx.fill_circle(swR.cx(), swR.cy(), 5.5);
+      ctx.set_stroke_style(col((swHov || swOpen) ? 0xFFFFFFFFu : 0xCCFFFFFFu));
+      ctx.set_stroke_width((swHov || swOpen) ? 1.5 : 1.0);
+      ctx.stroke_circle(swR.cx(), swR.cy(), 5.5);
+      registerCustomHit(swR, "mac.col." + std::to_string(c.macroId),
+                        tr("Macro LED Color (HSV Picker)", "Kolor LED Makra (Próbnik HSV)"),
+                        tr("Click to open minimalist HSV color picker", "Kliknij aby otworzyć minimalistyczny próbnik kolorów HSV"),
+                        [this, mid = c.macroId, swR, curCol = c.accent, rgbToHsv](double, double, int btn, Modifiers) {
+                          if (btn != 0) return;
+                          if (colorPickerMacroId_ == mid) {
+                            colorPickerMacroId_ = 0;
+                          } else {
+                            colorPickerMacroId_ = mid;
+                            colorPickerAnchor_ = swR;
+                            rgbToHsv(curCol, colorPickerHue_, colorPickerSat_, colorPickerVal_);
+                          }
+                          dirty_ = true;
+                        });
+      titleLeft = swR.right() + 4.0;
+    }
+
     const bool isRenaming = (c.macroId > 0 && editingMacroId_ == c.macroId);
-    const RectF titleR{cr.x + 6.0, cr.y + 4.0, 128.0, 17.0};
+    const RectF titleR{titleLeft, cr.y + 4.0, c.macroId > 0 ? 114.0 : 128.0, 17.0};
     if (isRenaming) {
       ctx.set_fill_style(col(0xFF090C12u));
       ctx.fill_round_rect(titleR.x, titleR.y, titleR.w, titleR.h, 3.0);
@@ -3095,7 +3151,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
         ctx.set_fill_style(col(0xFF1C2333u));
         ctx.fill_round_rect(titleR.x, titleR.y, titleR.w, titleR.h, 3.0);
       }
-      drawText(ctx, themes_.makeSansFont(9.6f, true), c.title, titleR.x + 4.0, titleR.cy(), titleR.w - 6.0,
+      drawText(ctx, themes_.makeSansFont(9.6f, true), c.title, titleR.x + 3.0, titleR.cy(), titleR.w - 5.0,
                c.enabled ? c.accent : rt.colors.dim, TextAlign::Left);
     }
     if (c.macroId > 0) {
@@ -3116,9 +3172,27 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       drawIconButton(ctx, rt, delR, IconKind::Close, false, hoveredId_ == "mac.del." + c.sourceId, 0xFF7F1D1Du, rt.colors.dim, 3.0f);
       registerCustomHit(delR, "mac.del." + c.sourceId, std::string(tr("Remove ", "Usuń ")) + c.title, "",
                         [this, mid = c.macroId](double, double, int btn, Modifiers) {
-                          if (btn == 0) model_.removeMacroSlot(mid);
+                          if (btn == 0) {
+                            if (colorPickerMacroId_ == mid) colorPickerMacroId_ = 0;
+                            model_.removeMacroSlot(mid);
+                          }
                         });
-      hx -= 22.0;
+      hx -= 21.0;
+
+      // Quick color randomizer button
+      const RectF rndColR{hx - 28.0, cr.y + 4.0, 28.0, 17.0};
+      drawAndRegisterActionButton(ctx, rt, rndColR, "mac.rndcol." + c.sourceId, "RND", false, c.accent,
+                                  tr("Randomize Macro Color", "Losuj kolor Makra"),
+                                  tr("Picks a fresh vivid LED color for this Macro and its range indicators", "Losuje nowy wyraźny kolor LED dla tego Makra i jego wskaźników zakresu"),
+                                  [this, mid = c.macroId, rgbToHsv]() {
+                                    model_.randomizeMacroColor(mid);
+                                    if (colorPickerMacroId_ == mid) {
+                                      rgbToHsv(model_.macros()[static_cast<size_t>(mid - 1)].color,
+                                               colorPickerHue_, colorPickerSat_, colorPickerVal_);
+                                    }
+                                    dirty_ = true;
+                                  }, 7.6f, true);
+      hx -= 31.0;
     }
 
     const RectF addR{hx - 44.0, cr.y + 4.0, 44.0, 17.0};
@@ -3388,6 +3462,151 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                       "Przewijanie poziome kart Makr", tr("Drag left / right", "Przeciągnij w lewo / prawo"),
                       [applyScroll](double lx, double, int btn, Modifiers) { if (btn == 0) applyScroll(lx); },
                       [applyScroll](double lx, double) { applyScroll(lx); });
+  }
+
+  // Minimalist Macro HSV Color Picker Popover (Mini SxV Square + Full Hue Strip + #HEX + RND)
+  if (colorPickerMacroId_ >= 1 && colorPickerMacroId_ <= 8) {
+    auto hsvToArgb = [](double h, double s, double v) -> uint32_t {
+      h = std::fmod(std::fmod(h, 360.0) + 360.0, 360.0);
+      s = std::clamp(s, 0.0, 1.0);
+      v = std::clamp(v, 0.0, 1.0);
+      const double c = v * s;
+      const double x = c * (1.0 - std::abs(std::fmod(h / 60.0, 2.0) - 1.0));
+      const double m = v - c;
+      double r = 0.0, g = 0.0, b = 0.0;
+      if (h < 60.0) { r = c; g = x; }
+      else if (h < 120.0) { r = x; g = c; }
+      else if (h < 180.0) { g = c; b = x; }
+      else if (h < 240.0) { g = x; b = c; }
+      else if (h < 300.0) { r = x; b = c; }
+      else { r = c; b = x; }
+      const uint32_t R = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((r + m) * 255.0)), 0, 255));
+      const uint32_t G = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((g + m) * 255.0)), 0, 255));
+      const uint32_t B = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((b + m) * 255.0)), 0, 255));
+      return 0xFF000000u | (R << 16) | (G << 8) | B;
+    };
+
+    const double popW = 204.0;
+    const double popH = 138.0;
+    const double px = std::clamp(colorPickerAnchor_.x - 6.0, 14.0, kDesignW - popW - 14.0);
+    const double py = std::max(14.0, dr.y - popH + 22.0);
+    const RectF pop{px, py, popW, popH};
+
+    // Click-outside catcher isn't blocking other controls, just pop backdrop consumes inside clicks
+    ctx.set_fill_style(col(0xAA000000u));
+    ctx.fill_round_rect(pop.x + 2.0, pop.y + 4.0, pop.w, pop.h, 7.0);
+    ctx.set_fill_style(col(0xFA10141Eu));
+    ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 7.0);
+    const uint32_t curArgb = model_.macros()[static_cast<size_t>(colorPickerMacroId_ - 1)].color;
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(curArgb, 200)));
+    ctx.set_stroke_width(1.2);
+    ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 7.0);
+
+    registerCustomHit(pop, "mac.cp.bg", "", "", [](double, double, int, Modifiers) {});
+
+    // Header
+    const std::string hdrTxt = model_.macros()[static_cast<size_t>(colorPickerMacroId_ - 1)].name + " · LED";
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), hdrTxt, pop.x + 9.0, pop.y + 12.0, pop.w - 34.0, curArgb, TextAlign::Left);
+    const RectF closeR{pop.right() - 20.0, pop.y + 4.0, 16.0, 16.0};
+    drawIconButton(ctx, rt, closeR, IconKind::Close, false, hoveredId_ == "mac.cp.close", 0xFF334155u, rt.colors.dim, 3.0f);
+    registerCustomHit(closeR, "mac.cp.close", tr("Close color picker", "Zamknij próbnik kolorów"), "",
+                      [this](double, double, int btn, Modifiers) { if (btn == 0) { colorPickerMacroId_ = 0; dirty_ = true; } });
+
+    // Mini HSV Square (S horizontal, V vertical)
+    const RectF svR{pop.x + 9.0, pop.y + 24.0, 128.0, 76.0};
+    const uint32_t pureHue = hsvToArgb(colorPickerHue_, 1.0, 1.0);
+    BLGradient satG(BLLinearGradientValues(svR.x, svR.y, svR.right(), svR.y));
+    satG.add_stop(0.0, col(0xFFFFFFFFu));
+    satG.add_stop(1.0, col(pureHue));
+    ctx.set_fill_style(satG);
+    ctx.fill_round_rect(svR.x, svR.y, svR.w, svR.h, 3.5);
+
+    BLGradient valG(BLLinearGradientValues(svR.x, svR.y, svR.x, svR.bottom()));
+    valG.add_stop(0.0, col(0x00000000u));
+    valG.add_stop(1.0, col(0xFF000000u));
+    ctx.set_fill_style(valG);
+    ctx.fill_round_rect(svR.x, svR.y, svR.w, svR.h, 3.5);
+
+    ctx.set_stroke_style(col(0x44FFFFFFu));
+    ctx.set_stroke_width(0.9);
+    ctx.stroke_round_rect(svR.x + 0.5, svR.y + 0.5, svR.w - 1.0, svR.h - 1.0, 3.5);
+
+    const double dotX = svR.x + std::clamp(colorPickerSat_, 0.0, 1.0) * svR.w;
+    const double dotY = svR.y + (1.0 - std::clamp(colorPickerVal_, 0.0, 1.0)) * svR.h;
+    ctx.set_stroke_style(col(0xDD000000u));
+    ctx.set_stroke_width(2.6);
+    ctx.stroke_circle(dotX, dotY, 4.5);
+    ctx.set_stroke_style(col(0xFFFFFFFFu));
+    ctx.set_stroke_width(1.4);
+    ctx.stroke_circle(dotX, dotY, 4.5);
+
+    auto applySv = [this, svR, hsvToArgb](double lx, double ly) {
+      colorPickerSat_ = std::clamp((lx - svR.x) / svR.w, 0.0, 1.0);
+      colorPickerVal_ = 1.0 - std::clamp((ly - svR.y) / svR.h, 0.0, 1.0);
+      model_.setMacroColor(colorPickerMacroId_, hsvToArgb(colorPickerHue_, colorPickerSat_, std::max(0.28, colorPickerVal_)));
+      dirty_ = true;
+    };
+    registerCustomHit(svR, "mac.cp.sv", tr("Saturation & Brightness", "Nasycenie i jasność"),
+                      tr("Click or drag inside square", "Kliknij lub przeciągnij wewnątrz kwadratu"),
+                      [applySv](double lx, double ly, int btn, Modifiers) { if (btn == 0) applySv(lx, ly); },
+                      [applySv](double lx, double ly) { applySv(lx, ly); });
+
+    // Right info column: preview chip + #HEX + RND button
+    const double rx = svR.right() + 7.0;
+    const double rw = pop.right() - rx - 8.0;
+    const RectF chipR{rx, svR.y, rw, 26.0};
+    ctx.set_fill_style(col(curArgb));
+    ctx.fill_round_rect(chipR.x, chipR.y, chipR.w, chipR.h, 4.0);
+    ctx.set_stroke_style(col(0x66FFFFFFu));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(chipR.x + 0.5, chipR.y + 0.5, chipR.w - 1.0, chipR.h - 1.0, 4.0);
+
+    char hexBuf[16];
+    std::snprintf(hexBuf, sizeof(hexBuf), "#%06X", curArgb & 0xFFFFFFu);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), hexBuf, rx + rw * 0.5, chipR.bottom() + 12.0, rw, 0xFFE2E8F0u, TextAlign::Center);
+
+    const RectF popRndR{rx, svR.bottom() - 22.0, rw, 22.0};
+    drawAndRegisterActionButton(ctx, rt, popRndR, "mac.cp.rnd", "RND", false, curArgb,
+                                tr("Randomize Color", "Losuj kolor"), "",
+                                [this, rgbToHsv]() {
+                                  model_.randomizeMacroColor(colorPickerMacroId_);
+                                  rgbToHsv(model_.macros()[static_cast<size_t>(colorPickerMacroId_ - 1)].color,
+                                           colorPickerHue_, colorPickerSat_, colorPickerVal_);
+                                  dirty_ = true;
+                                }, 8.4f, true);
+
+    // Full Spectrum HUE Strip (0..360 deg)
+    const RectF hueR{pop.x + 9.0, svR.bottom() + 10.0, pop.w - 18.0, 14.0};
+    BLGradient hueG(BLLinearGradientValues(hueR.x, hueR.y, hueR.right(), hueR.y));
+    hueG.add_stop(0.000, col(0xFFFF2A2Au));
+    hueG.add_stop(0.166, col(0xFFFFFF2Au));
+    hueG.add_stop(0.333, col(0xFF2AFF2Au));
+    hueG.add_stop(0.500, col(0xFF2AFFFFu));
+    hueG.add_stop(0.666, col(0xFF2A6BFFu));
+    hueG.add_stop(0.833, col(0xFFFF2AFFu));
+    hueG.add_stop(1.000, col(0xFFFF2A2Au));
+    ctx.set_fill_style(hueG);
+    ctx.fill_round_rect(hueR.x, hueR.y, hueR.w, hueR.h, 7.0);
+    ctx.set_stroke_style(col(0x44FFFFFFu));
+    ctx.set_stroke_width(0.9);
+    ctx.stroke_round_rect(hueR.x + 0.5, hueR.y + 0.5, hueR.w - 1.0, hueR.h - 1.0, 7.0);
+
+    const double hxPos = hueR.x + std::clamp(colorPickerHue_ / 360.0, 0.0, 1.0) * hueR.w;
+    ctx.set_fill_style(col(0xFFFFFFFFu));
+    ctx.fill_circle(hxPos, hueR.cy(), 5.5);
+    ctx.set_stroke_style(col(0xFF0A0D14u));
+    ctx.set_stroke_width(1.6);
+    ctx.stroke_circle(hxPos, hueR.cy(), 5.5);
+
+    auto applyHue = [this, hueR, hsvToArgb](double lx) {
+      colorPickerHue_ = std::clamp((lx - hueR.x) / hueR.w, 0.0, 1.0) * 359.5;
+      model_.setMacroColor(colorPickerMacroId_, hsvToArgb(colorPickerHue_, colorPickerSat_, std::max(0.28, colorPickerVal_)));
+      dirty_ = true;
+    };
+    registerCustomHit(hueR, "mac.cp.hue", tr("Hue (0–360°)", "Barwa (0–360°)"),
+                      tr("Click or drag along spectrum", "Kliknij lub przeciągnij po spektrum"),
+                      [applyHue](double lx, double, int btn, Modifiers) { if (btn == 0) applyHue(lx); },
+                      [applyHue](double lx, double) { applyHue(lx); });
   }
 }
 
@@ -3690,7 +3909,7 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
 
 void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   const double popW = 424.0;
-  const double popH = settingsChangelogOpen_ ? 610.0 : (settingsAppearanceOpen_ ? 496.0 : 498.0);
+  const double popH = settingsChangelogOpen_ ? 610.0 : (settingsAppearanceOpen_ ? 538.0 : 498.0);
   const RectF pop{kDesignW - popW - 10.0, 38.0, popW, popH};
   ctx.set_fill_style(col(0xB8000000u));
   ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 6.0);
@@ -3744,6 +3963,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.3",
+         "Pitch Wheel Fix, Strina V Split/Bass Fix, Dual-Track Knobs & Macro HSV Colors",
+         "Naprawa Pitch Wheel, Strina V Split/Bass, 2-torowe gałki i Kolory Makr HSV",
+         "• Fixed VST3 IMidiMapping Pitch Wheel & Mod Wheel + unlocked Strina V SPLIT & Contra/Cello stops.",
+         "• Naprawiono VST3 Pitch Wheel (IMidiMapping) oraz przełącznik SPLIT i rejestry Contra/Cello w Strina V.",
+         "• Dual-concentric knob modulation track (zero overlap) + always-visible colored source dots.",
+         "• 2 koncentryczne tory na gałkach (zero kolizji z wartością) + zawsze widoczne kropki źródeł.",
+         "• Custom Macro HSV color picker + RND button & Appearance option: White LED vs 1/N Split Colors.",
+         "• Próbnik kolorów HSV + RND dla każdego Makra oraz wybór w Wyglądzie: Biały LED vs Podział 1/N."},
         {"v41.2",
          "Translucent MIN–MAX Glow, Clean Knobs, MVS20 Spacing & Monolith Matte",
          "Przezroczysta poświata MIN–MAX, Czyste gałki, MVS20 i Monolith Matte",
@@ -3918,7 +4146,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41.2");
+      const bool isCur = (std::string(rn.ver) == "v41.3");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3965,7 +4193,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.2 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.3 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4153,6 +4381,24 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                 themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
                                 "Segoe UI / Consolas",
                                 [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 8.4f);
+    y += 32.0;
+
+    // Multi-Macro Range Color Mode (WHITE LED | SPLIT 1/N)
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("MULTI-MACRO RANGE (2+ SOURCES)", "ZAKRES MULTI-MACRO (2+ ŹRÓDŁA)"),
+             lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
+    y += 16.0;
+    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.mm.white",
+                                tr("WHITE LED + DOTS", "BIAŁY LED + KROPKI"),
+                                themes_.multiMacroMode() == MultiMacroColorMode::WhiteLed, rt.colors.accent,
+                                tr("White LED with colored dots", "Biały LED + kolorowe kropki"),
+                                tr("2+ macros turn the range bar clean white; colored micro-dots always show assigned macros", "Przy 2+ makrach zakres świeci na biało; kolorowe kropki pod etykietą zawsze pokazują źródła"),
+                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::WhiteLed); dirty_ = true; }, 8.2f);
+    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.mm.split",
+                                tr("SPLIT COLORS (1/N)", "PODZIAŁ KOLORÓW (1/N)"),
+                                themes_.multiMacroMode() == MultiMacroColorMode::SplitColors, rt.colors.accent,
+                                tr("Split range into 1/N macro colors", "Podział zakresu na 1/N kolorów makr"),
+                                tr("Splits the modulation bar equally into 1/2, 1/3, 1/4... in each macro's custom color", "Dzieli zakres modulacji równo na 1/2, 1/3, 1/4... w kolorach przypisanych makr"),
+                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::SplitColors); dirty_ = true; }, 8.2f);
 
     const double fy = pop.bottom() - 22.0;
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
@@ -4413,7 +4659,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.2 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.3 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4421,10 +4667,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.2 · CHANGES", "v41.2 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.3 · CHANGES", "v41.3 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.2", "Wersja VibeVolt v41.2"),
-                    tr("Click to view version history (v28–v41.2)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.2)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.3", "Wersja VibeVolt v41.3"),
+                    tr("Click to view version history (v28–v41.3)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.3)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

@@ -333,7 +333,7 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
     dsp_->handleMessageJson(m);
   }
 
-  // 2. Apply DAW parameter automation changes
+  // 2. Apply DAW parameter automation changes (and IMidiMapping Pitch Bend / CC#1 Mod Wheel)
   if (data.inputParameterChanges) {
     const Steinberg::int32 numParamsChanged = data.inputParameterChanges->getParameterCount();
     for (Steinberg::int32 i = 0; i < numParamsChanged; ++i) {
@@ -342,7 +342,14 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
         Steinberg::Vst::ParamValue value = 0.0;
         Steinberg::int32 sampleOffset = 0;
         if (numPoints > 0 && paramQueue->getPoint(numPoints - 1, sampleOffset, value) == Steinberg::kResultTrue) {
-          dsp_->setParamByVstId(paramQueue->getParameterId(), value);
+          const Steinberg::Vst::ParamID pid = paramQueue->getParameterId();
+          if (pid == kInternalPitchBendParamId) {
+            dsp_->pitchBend(value * 2.0 - 1.0);
+          } else if (pid == kInternalModWheelParamId) {
+            dsp_->modWheel(value);
+          } else {
+            dsp_->setParamByVstId(pid, value);
+          }
         }
       }
     }
@@ -547,7 +554,37 @@ Steinberg::tresult PLUGIN_API VibeVoltController::initialize(Steinberg::FUnknown
     }
   }
 
+  // Register hidden non-automatable parameters for VST3 IMidiMapping (Pitch Bend & CC#1 Mod Wheel)
+  {
+    Steinberg::Vst::String128 pbTitle{};
+    assignUtf16(pbTitle, "MIDI Pitch Bend");
+    parameters.addParameter(new Steinberg::Vst::Parameter(
+        pbTitle, kInternalPitchBendParamId, nullptr, 0.5, 0, Steinberg::Vst::ParameterInfo::kNoFlags));
+
+    Steinberg::Vst::String128 mwTitle{};
+    assignUtf16(mwTitle, "MIDI Mod Wheel");
+    parameters.addParameter(new Steinberg::Vst::Parameter(
+        mwTitle, kInternalModWheelParamId, nullptr, 0.0, 0, Steinberg::Vst::ParameterInfo::kNoFlags));
+  }
+
   return Steinberg::kResultOk;
+}
+
+Steinberg::tresult PLUGIN_API VibeVoltController::getMidiControllerAssignment(
+    Steinberg::int32 busIndex,
+    Steinberg::int16 /*channel*/,
+    Steinberg::Vst::CtrlNumber midiControllerNumber,
+    Steinberg::Vst::ParamID& id) {
+  if (busIndex != 0) return Steinberg::kResultFalse;
+  if (midiControllerNumber == Steinberg::Vst::kPitchBend) {
+    id = kInternalPitchBendParamId;
+    return Steinberg::kResultTrue;
+  }
+  if (midiControllerNumber == Steinberg::Vst::kCtrlModWheel) {
+    id = kInternalModWheelParamId;
+    return Steinberg::kResultTrue;
+  }
+  return Steinberg::kResultFalse;
 }
 
 Steinberg::tresult PLUGIN_API VibeVoltController::terminate() {
@@ -575,7 +612,8 @@ Steinberg::tresult PLUGIN_API VibeVoltController::setParamNormalized(
     Steinberg::Vst::ParamID tag,
     Steinberg::Vst::ParamValue value) {
   auto res = EditController::setParamNormalized(tag, value);
-  if (activeEditor_ && !editingFromUi_) {
+  if (activeEditor_ && !editingFromUi_ &&
+      tag != kInternalPitchBendParamId && tag != kInternalModWheelParamId) {
     activeEditor_->pushHostParamToUi(tag, value);
   }
   return res;

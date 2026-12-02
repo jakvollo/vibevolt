@@ -72,6 +72,7 @@ struct MacroSlotUi {
   double value = 0.0;
   bool visible = false;
   bool enabled = true;
+  uint32_t color = 0xFF38BDF8u; // ARGB32 custom LED color
 };
 
 struct ChannelUiState {
@@ -296,8 +297,11 @@ public:
   // Macros & Mod Routes
   const std::array<MacroSlotUi, 8>& macros() const noexcept { return macros_; }
   const std::vector<ModRouteUi>& modRoutes() const noexcept { return modRoutes_; }
+  static uint32_t defaultMacroColor(int macroId) noexcept;
   void setMacroValue(int macroId, double norm);
   void setMacroEnabled(int macroId, bool enabled);
+  void setMacroColor(int macroId, uint32_t argb);
+  void randomizeMacroColor(int macroId);
   void renameMacro(int macroId, const std::string& name);
   int addNextVisibleMacro();
   void removeMacroSlot(int macroId);
@@ -312,6 +316,8 @@ public:
     double minNorm = 0.0;
     double maxNorm = 0.0;
     double currentNorm = 0.0;
+    std::array<uint32_t, 8> sourceColors{};
+    int sourceCount = 0;
   };
   ModVisualRange getModVisualFor(const std::string& canonicalId) const;
 

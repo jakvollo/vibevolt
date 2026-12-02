@@ -62,9 +62,25 @@ const char* kBpmInstrumentIds[5] = {"shlol", "d808", "d909", "leandrum", "vdsv"}
 
 } // namespace
 
+uint32_t StudioModel::defaultMacroColor(int macroId) noexcept {
+  static constexpr uint32_t kDefaults[8] = {
+      0xFF38BDF8u, // M1: Ice Cyan
+      0xFFF472B6u, // M2: Neon Magenta
+      0xFF34D399u, // M3: Mint Emerald
+      0xFFFBBF24u, // M4: Warm Gold
+      0xFFA78BFAu, // M5: Electric Violet
+      0xFFFB7185u, // M6: Coral Rose
+      0xFF2DD4BFu, // M7: Studio Teal
+      0xFFFB923Cu, // M8: Sunset Orange
+  };
+  const int idx = std::clamp(macroId - 1, 0, 7);
+  return kDefaults[idx];
+}
+
 StudioModel::StudioModel(IHostBridge* bridge) : bridge_(bridge) {
   for (int i = 0; i < 8; ++i) {
-    macros_[static_cast<size_t>(i)] = MacroSlotUi{i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true};
+    macros_[static_cast<size_t>(i)] =
+        MacroSlotUi{i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true, defaultMacroColor(i + 1)};
   }
   loadEmbeddedCatalog();
   resetToFactoryDefaults();
@@ -212,7 +228,7 @@ void StudioModel::loadEmbeddedCatalog() {
     ParamInfo sp;
     sp.vstId = 0;
     sp.canonicalId = "strina.bassSplit";
-    sp.scope = "inst";
+    sp.scope = "instrument";
     sp.instrumentId = "strina";
     sp.key = "bassSplit";
     sp.label = "Strina V Bass Zone Split";
@@ -778,6 +794,9 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
           if (mc.contains("value") && mc["value"].is_number()) slot.value = std::clamp(mc["value"].get<double>(), 0.0, 1.0);
           slot.visible = mc.value("visible", true);
           slot.enabled = mc.value("enabled", true);
+          if (mc.contains("color") && mc["color"].is_number_unsigned()) {
+            slot.color = mc["color"].get<uint32_t>() | 0xFF000000u;
+          }
           if (bridge_) {
             json msg = {{"type", "setMacro"}, {"index", mid}, {"value", slot.value},
                         {"name", slot.name}, {"visible", slot.visible}, {"enabled", slot.enabled}};
@@ -1085,6 +1104,11 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
         macros_[i].value = std::clamp(m.value("value", 0.0), 0.0, 1.0);
         macros_[i].visible = m.value("visible", false);
         macros_[i].enabled = m.value("enabled", true);
+        if (m.contains("color") && m["color"].is_number_unsigned()) {
+          macros_[i].color = m["color"].get<uint32_t>() | 0xFF000000u;
+        } else {
+          macros_[i].color = defaultMacroColor(static_cast<int>(i + 1));
+        }
       }
     }
     if (doc.contains("modRoutes") && doc["modRoutes"].is_array()) {
@@ -1317,6 +1341,7 @@ std::string StudioModel::exportStateJson() const {
         {"value", m.value},
         {"visible", m.visible},
         {"enabled", m.enabled},
+        {"color", m.color},
     });
   }
   doc["macros"] = std::move(macArr);
@@ -2724,6 +2749,38 @@ void StudioModel::setMacroEnabled(int macroId, bool enabled) {
   notifyChanged();
 }
 
+void StudioModel::setMacroColor(int macroId, uint32_t argb) {
+  if (macroId < 1 || macroId > 8) return;
+  macros_[static_cast<size_t>(macroId - 1)].color = (argb | 0xFF000000u);
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::randomizeMacroColor(int macroId) {
+  if (macroId < 1 || macroId > 8) return;
+  static thread_local std::mt19937 rng{std::random_device{}()};
+  std::uniform_real_distribution<double> hueDist(0.0, 360.0);
+  std::uniform_real_distribution<double> satDist(0.75, 0.96);
+  std::uniform_real_distribution<double> litDist(0.52, 0.66);
+  const double h = hueDist(rng);
+  const double s = satDist(rng);
+  const double l = litDist(rng);
+  const double c = (1.0 - std::abs(2.0 * l - 1.0)) * s;
+  const double x = c * (1.0 - std::abs(std::fmod(h / 60.0, 2.0) - 1.0));
+  const double m = l - c * 0.5;
+  double r = 0.0, g = 0.0, b = 0.0;
+  if (h < 60.0) { r = c; g = x; }
+  else if (h < 120.0) { r = x; g = c; }
+  else if (h < 180.0) { g = c; b = x; }
+  else if (h < 240.0) { g = x; b = c; }
+  else if (h < 300.0) { r = x; b = c; }
+  else { r = c; b = x; }
+  const uint32_t R = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((r + m) * 255.0)), 0, 255));
+  const uint32_t G = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((g + m) * 255.0)), 0, 255));
+  const uint32_t B = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround((b + m) * 255.0)), 0, 255));
+  setMacroColor(macroId, 0xFF000000u | (R << 16) | (G << 8) | B);
+}
+
 void StudioModel::renameMacro(int macroId, const std::string& name) {
   if (macroId < 1 || macroId > 8) return;
   auto& slot = macros_[static_cast<size_t>(macroId - 1)];
@@ -2934,17 +2991,42 @@ StudioModel::ModVisualRange StudioModel::getModVisualFor(const std::string& cano
   double curOffset = 0.0;
   bool any = false;
 
+  std::array<std::string, 8> seenSources{};
+  int seenCount = 0;
+
   for (const auto& r : modRoutes_) {
     if (r.target != canonicalId) continue;
     if (!isModSourceEnabled(r.source)) continue;
     any = true;
     double srcVal = 0.0;
-    if (r.source == "modWheel") srcVal = modWheelVal_;
-    else if (r.source == "velocity") srcVal = velocityVal_;
-    else if (r.source.rfind("macro", 0) == 0 && r.source.size() == 6) {
+    uint32_t srcColor = 0xFF38BDF8u;
+    if (r.source == "modWheel") {
+      srcVal = modWheelVal_;
+      srcColor = 0xFF38BDF8u; // Ice cyan
+    } else if (r.source == "velocity") {
+      srcVal = velocityVal_;
+      srcColor = 0xFFF59E0Bu; // Warm amber
+    } else if (r.source.rfind("macro", 0) == 0 && r.source.size() == 6) {
       int idx = r.source[5] - '1';
-      if (idx >= 0 && idx < 8) srcVal = macros_[static_cast<size_t>(idx)].value;
+      if (idx >= 0 && idx < 8) {
+        srcVal = macros_[static_cast<size_t>(idx)].value;
+        srcColor = macros_[static_cast<size_t>(idx)].color;
+      }
     }
+
+    bool alreadySeen = false;
+    for (int s = 0; s < seenCount; ++s) {
+      if (seenSources[static_cast<size_t>(s)] == r.source) {
+        alreadySeen = true;
+        break;
+      }
+    }
+    if (!alreadySeen && seenCount < 8) {
+      seenSources[static_cast<size_t>(seenCount)] = r.source;
+      out.sourceColors[static_cast<size_t>(seenCount)] = srcColor;
+      ++seenCount;
+    }
+
     const double span = std::max(0.0, r.max - r.min);
     const double effDepth = r.depth * span;
     if (r.bipolar) {
@@ -2964,6 +3046,7 @@ StudioModel::ModVisualRange StudioModel::getModVisualFor(const std::string& cano
   out.minNorm = lo;
   out.maxNorm = hi;
   out.currentNorm = std::clamp(base + curOffset, 0.0, 1.0);
+  out.sourceCount = seenCount;
   return out;
 }
 

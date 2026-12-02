@@ -10,8 +10,13 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v41.2)
+## Najważniejsze możliwości (v41.3)
 
+- **Naprawa Pitch Wheel, `Strina V` Split/Bass, 2-torowe gałki i Kolory Makr HSV (`v41.3`):**
+  - **VST3 `IMidiMapping` dla Pitch Wheel i Mod Wheel:** Dodano `IMidiMapping::getMidiControllerAssignment()` (`kPitchBend` + `kCtrlModWheel` na wewnętrznych ID, bez naruszania 1500 ID automatyzacji VST3) oraz spójne rozsyłanie `NativeDspHost::pitchBend()` na wszystkie aktywne syntezatory.
+  - **Naprawa `Strina V` (`SPLIT` + `CONTRA` i `CELLO`):** Poprawiono scope parametru `strina.bassSplit` (`"instrument"`), dzięki czemu przełącznik `SPLIT C2–G3` ↔ `FULL RANGE` działa natychmiast, oraz odblokowano rejestry `CONTRA` (16') i `CELLO` (8') tak, by grały zawsze po podniesieniu ich suwaków (nawet przy `BASS = 0%`).
+  - **2 Koncentryczne Tory na pokrętłach (bez kolizji) i kolorowe mikro-kropki źródeł:** Wartość pokrętła leży na torze wewnętrznym, a zakres modulacji `MIN–MAX` w osobnym zewnętrznym kanale LED; kolorowe mikro-kropki przypisanych Makr są zawsze widoczne pod etykietą gałek i suwaków.
+  - **Minimalistyczny Color Picker HSV dla Makr + `RND` i opcja `ZAKRES MULTI-MACRO`:** Każde Makro (`1–8`) ma własny zapisywany kolor LED (mini kwadrat HSV + pasek `HUE` + `#HEX` + `RND` w szufladzie `MACROS`), a w `Motywy i Wygląd` można przełączać zachowanie przy 2+ Makrach: **`BIAŁY LED + KROPKI`** lub **`PODZIAŁ KOLORÓW (1/N)`** (`1/2`, `1/3`, `1/4`…).
 - **Szlif UI PBR, półprzezroczysta poświata LED zakresu `MIN–MAX` i nowy motyw `Monolith Matte` (`v41.2`):**
   - **Półprzezroczysta poświata LED zakresu `MIN–MAX` (gałki i suwaki):** Zamiast kryjących pasków zasłaniających suwak, zakres modulacji świeci teraz miękką, naturalnie rozchodzącą się poświatą **pod** głównym paskiem/łukiem wartości z automatycznym kontrastem barwy (ciepły złoto-bursztyn na niebieskich kontrolkach, lodowy błękit na ciepłych/czerwonych) oraz ostrymi kreskami granicznymi `MIN` i `MAX`.
   - **Czyste wskazówki pokręteł i poprawiona geometria `MVS20`:** Usunięto kolorową kropkę z końca wskazówki pokręteł PBR (zachowując eleganckie podświetlenie samej kreski i obwódki po najechaniu) oraz poprawiono marginesy gniazd pokręteł i sekcji `MVS20`, eliminując nachodzenie na nagłówki i brzegi paneli.

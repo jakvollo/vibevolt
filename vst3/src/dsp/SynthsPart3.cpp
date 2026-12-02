@@ -342,14 +342,16 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       }
 
       // Full-keyboard polyphonic Bass when bassSplit_ == false
-      if (!bassSplit_ && bassLevel_ > 0.005) {
+      const bool bassSectionActive = (bassLevel_ > 0.005 || contraLevel_ > 0.005 || celloLevel_ > 0.005);
+      if (!bassSplit_ && bassSectionActive) {
         sumContra += saw16 * kEnv;
         sumCello  += saw8  * kEnv;
       }
     }
 
     // Authentic 1974 Lower Bass Section (SPLIT mode: monophonic lowest-note priority across C2..G3)
-    if (bassSplit_ && bassLevel_ > 0.005 && bassEnv_ > 1e-5) {
+    const bool bassSectionActive = (bassLevel_ > 0.005 || contraLevel_ > 0.005 || celloLevel_ > 0.005);
+    if (bassSplit_ && bassSectionActive && bassEnv_ > 1e-5) {
       anyActiveKey = true;
       double phB16 = 0.0, dtB16 = 0.0;
       double phB8 = 0.0, dtB8 = 0.0;
@@ -406,7 +408,7 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
 
     // 5 & 6. Lower Bass Section: Contra Bass 16' & Cello 8' (bypasses Triple-BBD, rock-solid center!)
     double outBass = 0.0;
-    if (bassLevel_ > 0.005) {
+    if (bassSectionActive) {
       const double cScale = bassSplit_ ? 0.42 : (normVoices * 0.95);
       double outContra = 0.0;
       if (effContra > 0.005) {
@@ -424,7 +426,9 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
         const double clLp = celloLp_.processLowpass(clIn * 0.45 + cl1 * 0.58 + cl2 * 0.62, 2200.0, 0.78, sampleRate);
         outCello = clLp * effCello;
       }
-      outBass = (outContra + outCello) * bassLevel_;
+      // Contra & Cello always sound when raised (even with BASS=0); BASS boosts/reinforces the lower section
+      const double effBassGain = hasExplicitBassStop ? (0.78 + bassLevel_ * 0.55) : bassLevel_;
+      outBass = (outContra + outCello) * effBassGain;
     }
 
     // Vocal Choir 3-band formant bank (VP-33V)

@@ -716,9 +716,13 @@ void NativeDspHost::allNotesOff(const std::string& targetId) {
 }
 
 void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
-  const std::string& id = targetId.empty() ? activeId_ : targetId;
-  if (auto* ch = findChannel(id); ch && ch->dspEnabled) {
-    if (ch->synth) ch->synth->setPitchBend(norm);
+  const double pb = clamp(norm, -1.0, 1.0);
+  if (targetId.empty()) {
+    for (auto& ch : channels_) {
+      if (ch.dspEnabled && ch.synth) ch.synth->setPitchBend(pb);
+    }
+  } else if (auto* ch = findChannel(targetId); ch && ch->dspEnabled) {
+    if (ch->synth) ch->synth->setPitchBend(pb);
   }
 }
 

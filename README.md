@@ -10,8 +10,13 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v41.2)
+## Highlights (v41.3)
 
+- **Pitch Wheel Fix, `Strina V` Split/Bass Fix, Dual-Concentric Knob Modulation & Custom Macro HSV Colors (`v41.3`):**
+  - **VST3 `IMidiMapping` Pitch Wheel & Mod Wheel:** Implemented `IMidiMapping::getMidiControllerAssignment()` (`kPitchBend` + `kCtrlModWheel` on internal non-automatable IDs, preserving all 1500 VST3 parameter IDs) and unified `NativeDspHost::pitchBend()` across all active melodic synths.
+  - **`Strina V` `SPLIT` Switch & Always-Active `CONTRA` / `CELLO`:** Fixed `strina.bassSplit` scope typo (`"instrument"`) so `SPLIT C2–G3` ↔ `FULL RANGE` toggles cleanly, and unlocked `CONTRA` (16') & `CELLO` (8') so raising either stop always sounds even when `BASS` is at `0%`.
+  - **Style 2 Dual-Concentric Knob Channels & Always-Visible Colored Source Dots:** Knobs now render active value on the inner track and `MIN–MAX` modulation on a separate outer concentric LED channel (zero collision even on 1 macro), with colored source micro-dots always displayed below the label on knobs and faders.
+  - **Minimalist Macro HSV Color Picker + `RND` & Multi-Macro Range Setting:** Every Macro (`1–8`) has a custom saved LED color editable via a compact **HSV square + Hue spectrum + `#HEX` + `RND`** popup in `MACROS`; `Themes & Appearance` adds **`MULTI-MACRO RANGE (2+ SOURCES)`** letting you switch between **`WHITE LED + DOTS`** and **`SPLIT COLORS (1/N)`** (`1/2`, `1/3`, `1/4`…).
 - **PBR UI Polish, Translucent LED Under-Glow `MIN–MAX` Modulators & `Monolith Matte` (`v41.2`):**
   - **Translucent LED Under-Glow `MIN–MAX` Range (Knobs & Faders):** Replaced solid opaque modulation bars with a soft, naturally diffusing translucent under-glow sitting **underneath** the main value fill/arc with automatic contrast color selection (warm amber-gold on blue/cyan controls, ice-cyan on warm/crimson controls) plus crisp `MIN` / `MAX` boundary lines so the slider or knob value is never obscured.
   - **Clean Knob Pointers & Fixed `MVS20` Geometry:** Removed the colored tip dot from machined PBR knob pointers (keeping the clean hover accent rim & highlighted pointer needle) and tightened PBR knob socket margins + `MVS20` card padding so knobs never overlap headers or panel borders.

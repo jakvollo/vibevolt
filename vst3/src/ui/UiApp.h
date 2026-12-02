@@ -403,9 +403,14 @@ private:
   std::string savePresetNameBuf_;
   std::string savePresetCategory_ = "User";
 
-  // Inline macro rename state
+  // Inline macro rename & HSV color picker state
   int editingMacroId_ = 0;
   std::string editingMacroBuf_;
+  int colorPickerMacroId_ = 0; // 0 = closed, 1..8 = open for MACRO N
+  RectF colorPickerAnchor_{};
+  double colorPickerHue_ = 196.0;
+  double colorPickerSat_ = 0.85;
+  double colorPickerVal_ = 0.95;
 
   // Specialized panel states
   int xd7SelectedOp_ = 1;

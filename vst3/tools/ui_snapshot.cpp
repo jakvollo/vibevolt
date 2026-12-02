@@ -137,6 +137,7 @@ int main(int argc, char** argv) {
   app.model().addModRoute("macro1", "xpanda.vcfFreq");
   app.model().addModRoute("macro1", "xpanda.vcfRes");
   app.model().addModRoute("macro1", "mvs20.lpfCutoff");
+  app.model().addModRoute("macro2", "mvs20.lpfCutoff");
   app.model().addModRoute("macro1", "mvs20.lpfPeak");
   app.model().addModRoute("macro1", "mvs20.hpfCutoff");
 
@@ -155,18 +156,22 @@ int main(int argc, char** argv) {
   if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d_modelv.png")) ++saved;
 
   app.model().setActiveInstrument("mvs20");
+  app.themes().setMultiMacroMode(VibeVolt::Ui::MultiMacroColorMode::WhiteLed);
   if (renderPng(app, W, H, outDir / "view_mvs20_gunmetal.png")) ++saved;
 
   app.model().setActiveInstrument("xpanda");
   if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d.png")) ++saved;
 
-  // v41.2 New Minimalist Candidate Theme: Monolith Matte
+  // v41.3 Monolith Matte: White LED + Dots AND 1/N Split Colors verification
   app.model().setActiveInstrument("vuno106");
   app.themes().setActivePack("builtin-monolith-matte");
+  app.themes().setMultiMacroMode(VibeVolt::Ui::MultiMacroColorMode::WhiteLed);
   if (renderPng(app, W, H, outDir / "view_theme_monolith.png")) ++saved;
 
   app.model().setActiveInstrument("mvs20");
+  app.themes().setMultiMacroMode(VibeVolt::Ui::MultiMacroColorMode::SplitColors);
   if (renderPng(app, W, H, outDir / "view_theme_monolith_mvs20.png")) ++saved;
+  app.themes().setMultiMacroMode(VibeVolt::Ui::MultiMacroColorMode::WhiteLed);
 
   // Remaining Classic Themes
   app.model().setActiveInstrument("vuno106");

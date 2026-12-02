@@ -30,6 +30,71 @@ void drawArcStroke(BLContext& ctx,
   ctx.stroke_path(path);
 }
 
+constexpr uint32_t kMultiMacroWhiteLed = 0xFFEAF2FFu;
+
+void drawArcStrokeButt(BLContext& ctx,
+                       double cx,
+                       double cy,
+                       double r,
+                       double startRad,
+                       double sweepRad,
+                       double width,
+                       uint32_t argb) {
+  if (std::abs(sweepRad) < 0.002) return;
+  BLPath path;
+  path.arc_to(cx, cy, r, r, startRad, sweepRad, true);
+  ctx.set_stroke_style(col(argb));
+  ctx.set_stroke_width(width);
+  ctx.set_stroke_caps(BL_STROKE_CAP_BUTT);
+  ctx.stroke_path(path);
+}
+
+struct ModSegmentColors {
+  std::array<uint32_t, 8> cols{};
+  int count = 1;
+};
+
+ModSegmentColors resolveModSegments(const StudioModel::ModVisualRange& mod,
+                                    const ThemeEngine& themes,
+                                    uint32_t fallbackCol) noexcept {
+  ModSegmentColors out;
+  if (mod.sourceCount <= 0) {
+    out.cols[0] = fallbackCol;
+    out.count = 1;
+    return out;
+  }
+  if (mod.sourceCount == 1) {
+    out.cols[0] = mod.sourceColors[0];
+    out.count = 1;
+    return out;
+  }
+  if (themes.multiMacroMode() == MultiMacroColorMode::SplitColors) {
+    out.count = std::min(mod.sourceCount, 8);
+    for (int i = 0; i < out.count; ++i) {
+      out.cols[static_cast<size_t>(i)] = mod.sourceColors[static_cast<size_t>(i)];
+    }
+    return out;
+  }
+  out.cols[0] = kMultiMacroWhiteLed;
+  out.count = 1;
+  return out;
+}
+
+void drawModSourceDots(BLContext& ctx, double cx, double y, const StudioModel::ModVisualRange& mod) {
+  if (!mod.active || mod.sourceCount <= 0) return;
+  const int n = std::min(mod.sourceCount, 6);
+  const double spacing = 5.8;
+  const double startX = cx - (static_cast<double>(n - 1) * spacing) * 0.5;
+  for (int i = 0; i < n; ++i) {
+    const double dx = startX + static_cast<double>(i) * spacing;
+    const uint32_t c = mod.sourceColors[static_cast<size_t>(i)];
+    ctx.set_fill_style(col(0xDD04060Au));
+    ctx.fill_circle(dx, y, 2.5);
+    ctx.set_fill_style(col(c));
+    ctx.fill_circle(dx, y, 1.85);
+  }
+}
+
 } // namespace
 
 double measureTextWidth(const BLFont& font, const std::string& text) {
@@ -637,12 +702,12 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
   const bool isPbr = (!isRing && rt.knobStyle == KnobStyle::MachinedPbr3D);
   const double labelH = s.label.empty() ? 0.0 : 13.5;
   const double pillH = isRing ? 0.0 : 14.5;
-  const double padTop = isPbr ? 8.0 : 4.5;
+  const double padTop = isPbr ? (s.mod.active ? 9.5 : 8.0) : (s.mod.active ? 7.5 : 4.5);
   const double availKnobH = std::max(18.0, s.rect.h - labelH - pillH - padTop - 2.0);
-  const double availKnobW = std::max(18.0, s.rect.w - (isPbr ? 14.0 : 6.0));
-  const double maxRFromH = std::max(8.5, availKnobH * 0.45);
-  const double maxRFromW = std::max(8.5, availKnobW * 0.45);
-  const double r = std::clamp(std::min(maxRFromW, maxRFromH), 8.5, 22.0);
+  const double availKnobW = std::max(18.0, s.rect.w - (isPbr ? 16.0 : 8.0));
+  const double maxRFromH = std::max(8.5, availKnobH * 0.44);
+  const double maxRFromW = std::max(8.5, availKnobW * 0.44);
+  const double r = std::clamp(std::min(maxRFromW, maxRFromH), 8.5, 21.5);
   const double cx = s.rect.cx();
   const double cy = s.rect.y + r + padTop;
 
@@ -659,19 +724,21 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
   if (!isRing) {
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
-    const double trackR = r + (isPbr ? 4.0 : 3.6);
+    const double trackR = r + (isPbr ? 3.8 : 3.4);
+    const double modR = trackR + 4.1;
 
     // Deeply recessed circular LED channel ring for PBR style
     if (isPbr) {
+      const double outerWellR = s.mod.active ? (modR + 2.4) : (trackR + 2.4);
       ctx.set_fill_style(col(0xDD04060Au));
-      ctx.fill_circle(cx, cy, trackR + 2.4);
-      drawArcStroke(ctx, cx, cy, trackR + 2.6, 0.14 * kPi, 0.72 * kPi, 0.95, isGunmetal ? 0x46FFFFFFu : 0x24FFFFFFu);
+      ctx.fill_circle(cx, cy, outerWellR);
+      drawArcStroke(ctx, cx, cy, outerWellR + 0.2, 0.14 * kPi, 0.72 * kPi, 0.95, isGunmetal ? 0x46FFFFFFu : 0x24FFFFFFu);
       ctx.set_stroke_style(col(0xCC000000u));
       ctx.set_stroke_width(1.1);
-      ctx.stroke_circle(cx, cy, trackR + 2.0);
+      ctx.stroke_circle(cx, cy, outerWellR - 0.4);
     }
 
-    // Recessed channel / calibrated dial ticks
+    // Recessed inner value channel / calibrated dial ticks
     if (rt.knobStyle == KnobStyle::ChickenHead || rt.knobStyle == KnobStyle::VintageFluted) {
       ctx.set_stroke_style(col(0x48FFFFFFu));
       ctx.set_stroke_width(1.0);
@@ -682,62 +749,50 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
                         cx + std::cos(ta) * (trackR + 1.8), cy + std::sin(ta) * (trackR + 1.8));
       }
     } else {
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 3.8 : 3.2, 0xCC020407u);
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.7, isPbr ? 0x18FFFFFFu : 0x1EFFFFFFu);
-      if (isPbr) {
-        for (int t = 0; t <= 10; ++t) {
-          const double ta = startA + (sweepA * t) / 10.0;
-          const bool maj = (t == 0 || t == 5 || t == 10);
-          ctx.set_stroke_style(col(maj ? 0x58FFFFFFu : 0x24FFFFFFu));
-          ctx.set_stroke_width(maj ? 0.95 : 0.7);
-          ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.1), cy + std::sin(ta) * (trackR + 2.1),
-                          cx + std::cos(ta) * (trackR + (maj ? 3.6 : 2.9)), cy + std::sin(ta) * (trackR + (maj ? 3.6 : 2.9)));
-        }
-      } else {
-        ctx.set_stroke_style(col(0x38FFFFFFu));
-        ctx.set_stroke_width(0.9);
-        for (int t : {0, 5, 10}) {
-          const double ta = startA + (sweepA * t) / 10.0;
-          ctx.stroke_line(cx + std::cos(ta) * (trackR + 1.6), cy + std::sin(ta) * (trackR + 1.6),
-                          cx + std::cos(ta) * (trackR + 3.1), cy + std::sin(ta) * (trackR + 3.1));
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 3.4 : 3.0, 0xCC020407u);
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.5, isPbr ? 0x18FFFFFFu : 0x1EFFFFFFu);
+      if (!s.mod.active) {
+        if (isPbr) {
+          for (int t = 0; t <= 10; ++t) {
+            const double ta = startA + (sweepA * t) / 10.0;
+            const bool maj = (t == 0 || t == 5 || t == 10);
+            ctx.set_stroke_style(col(maj ? 0x58FFFFFFu : 0x24FFFFFFu));
+            ctx.set_stroke_width(maj ? 0.95 : 0.7);
+            ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.0), cy + std::sin(ta) * (trackR + 2.0),
+                            cx + std::cos(ta) * (trackR + (maj ? 3.5 : 2.8)), cy + std::sin(ta) * (trackR + (maj ? 3.5 : 2.8)));
+          }
+        } else {
+          ctx.set_stroke_style(col(0x38FFFFFFu));
+          ctx.set_stroke_width(0.9);
+          for (int t : {0, 5, 10}) {
+            const double ta = startA + (sweepA * t) / 10.0;
+            ctx.stroke_line(cx + std::cos(ta) * (trackR + 1.6), cy + std::sin(ta) * (trackR + 1.6),
+                            cx + std::cos(ta) * (trackR + 3.1), cy + std::sin(ta) * (trackR + 3.1));
+          }
         }
       }
     }
 
-    // TRANSLUCENT UNDER-GLOW MODULATION RANGE (soft natural LED spill underneath value arc, never obscures it!)
-    const uint32_t modGlowCol = chooseModGlowColor(accent);
-    if (s.mod.active) {
-      const double a0 = startA + s.mod.minNorm * sweepA;
-      const double a1 = startA + s.mod.maxNorm * sweepA;
-      const double swMod = std::max(0.04, a1 - a0);
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 9.5, ThemeEngine::withAlpha(modGlowCol, 34));
-      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 5.2, ThemeEngine::withAlpha(modGlowCol, 64));
-      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 2.4, ThemeEngine::withAlpha(modGlowCol, 92));
-      ctx.restore();
-    }
-
-    // Bipolar center tick & focused active arc (soft radial LED light bloom in PBR)
+    // Bipolar center tick & focused INNER active value arc (never obscured by modulation!)
     auto drawValueArc = [&](double a0, double sw) {
       if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 11.5 : 9.0, ThemeEngine::withAlpha(accent, active ? 32 : 20));
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 7.0 : 5.6, ThemeEngine::withAlpha(accent, active ? 70 : 48));
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 3.6, ThemeEngine::withAlpha(accent, active ? 135 : 105));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 8.5 : 6.8, ThemeEngine::withAlpha(accent, active ? 32 : 20));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 5.2 : 4.2, ThemeEngine::withAlpha(accent, active ? 72 : 50));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.8, ThemeEngine::withAlpha(accent, active ? 135 : 105));
         ctx.restore();
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.1, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 1.9, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
       } else {
-        if (active) drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.4, ThemeEngine::withAlpha(accent, 55));
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.3, accent);
+        if (active) drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.0, ThemeEngine::withAlpha(accent, 55));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.1, accent);
       }
     };
     if (s.bipolar) {
       ctx.set_stroke_style(col(0x66FFFFFFu));
       ctx.set_stroke_width(1.1);
-      ctx.stroke_line(cx + std::cos(zeroA) * (trackR - 1.8), cy + std::sin(zeroA) * (trackR - 1.8),
-                      cx + std::cos(zeroA) * (trackR + 2.0), cy + std::sin(zeroA) * (trackR + 2.0));
+      ctx.stroke_line(cx + std::cos(zeroA) * (trackR - 1.6), cy + std::sin(zeroA) * (trackR - 1.6),
+                      cx + std::cos(zeroA) * (trackR + 1.8), cy + std::sin(zeroA) * (trackR + 1.8));
       if (std::abs(valA - zeroA) > 0.02) {
         drawValueArc(std::min(zeroA, valA), std::abs(valA - zeroA));
       }
@@ -745,27 +800,52 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       drawValueArc(startA, valA - startA);
     }
 
-    // Crisp MIN & MAX radial boundary ticks + subtle live modulated position pip
+    // STYLE 2: SEPARATE OUTER CONCENTRIC LED MODULATION CHANNEL (ZERO COLLISION WITH VALUE ARC!)
     if (s.mod.active) {
+      const auto segs = resolveModSegments(s.mod, themes, chooseModGlowColor(accent));
       const double a0 = startA + s.mod.minNorm * sweepA;
       const double a1 = startA + s.mod.maxNorm * sweepA;
-      const uint32_t tickBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.62f);
-      for (double bA : {a0, a1}) {
-        const double xIn = cx + std::cos(bA) * (trackR - 2.0);
-        const double yIn = cy + std::sin(bA) * (trackR - 2.0);
-        const double xOut = cx + std::cos(bA) * (trackR + 2.4);
-        const double yOut = cy + std::sin(bA) * (trackR + 2.4);
-        ctx.set_stroke_style(col(0xCC04070Cu));
-        ctx.set_stroke_width(2.5);
+      const double swMod = std::max(0.04, a1 - a0);
+
+      // Dedicated dark outer recessed groove
+      drawArcStroke(ctx, cx, cy, modR, startA, sweepA, 3.6, 0xCC030509u);
+      drawArcStroke(ctx, cx, cy, modR, startA, sweepA, 1.1, 0x16FFFFFFu);
+
+      // Soft translucent LED glow split cleanly into 1 or N equal 1/N segments
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      const double segSw = swMod / static_cast<double>(segs.count);
+      for (int k = 0; k < segs.count; ++k) {
+        const double sa = a0 + segSw * static_cast<double>(k);
+        const uint32_t sc = segs.cols[static_cast<size_t>(k)];
+        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 7.0, ThemeEngine::withAlpha(sc, 32));
+        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 3.6, ThemeEngine::withAlpha(sc, 82));
+        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 1.8, ThemeEngine::withAlpha(sc, 145));
+      }
+      ctx.restore();
+
+      // Crisp MIN & MAX radial boundary ticks on the outer channel + live position pip
+      const uint32_t minCol = ThemeEngine::blendColor(segs.cols[0], 0xFFFFFFFFu, 0.55f);
+      const uint32_t maxCol = ThemeEngine::blendColor(segs.cols[static_cast<size_t>(segs.count - 1)], 0xFFFFFFFFu, 0.55f);
+      const double bAngs[2] = {a0, a1};
+      const uint32_t bCols[2] = {minCol, maxCol};
+      for (int bi = 0; bi < 2; ++bi) {
+        const double bA = bAngs[bi];
+        const double xIn = cx + std::cos(bA) * (modR - 2.2);
+        const double yIn = cy + std::sin(bA) * (modR - 2.2);
+        const double xOut = cx + std::cos(bA) * (modR + 2.4);
+        const double yOut = cy + std::sin(bA) * (modR + 2.4);
+        ctx.set_stroke_style(col(0xDD04070Cu));
+        ctx.set_stroke_width(2.4);
         ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
         ctx.stroke_line(xIn, yIn, xOut, yOut);
-        ctx.set_stroke_style(col(tickBright));
-        ctx.set_stroke_width(1.3);
+        ctx.set_stroke_style(col(bCols[bi]));
+        ctx.set_stroke_width(1.35);
         ctx.stroke_line(xIn, yIn, xOut, yOut);
       }
       const double curA = startA + s.mod.currentNorm * sweepA;
-      ctx.set_fill_style(col(0xE6FFFFFFu));
-      ctx.fill_circle(cx + std::cos(curA) * trackR, cy + std::sin(curA) * trackR, 1.7);
+      ctx.set_fill_style(col(0xF0FFFFFFu));
+      ctx.fill_circle(cx + std::cos(curA) * modR, cy + std::sin(curA) * modR, 1.65);
     }
 
     if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
@@ -970,8 +1050,14 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
     if (!s.label.empty()) {
       const BLFont lf = themes.makeSansFont(9.5f, true);
-      drawText(ctx, lf, s.label, cx, pillY + pillH + 7.5, s.rect.w - 2.0,
+      const double lblY = pillY + pillH + (s.mod.active ? 6.2 : 7.5);
+      drawText(ctx, lf, s.label, cx, lblY, s.rect.w - 2.0,
                active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
+      if (s.mod.active) {
+        drawModSourceDots(ctx, cx, std::min(s.rect.bottom() - 2.0, lblY + 6.8), s.mod);
+      }
+    } else if (s.mod.active) {
+      drawModSourceDots(ctx, cx, s.rect.bottom() - 2.5, s.mod);
     }
   } else {
     // Motyw B: Pro Dual-Deck Recessed OLED Ring + Value Centered Inside
@@ -1001,19 +1087,29 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
     }
 
     if (s.mod.active) {
+      const auto segs = resolveModSegments(s.mod, themes, chooseModGlowColor(accent));
       const double a0 = startA + s.mod.minNorm * sweepA;
       const double a1 = startA + s.mod.maxNorm * sweepA;
-      const double modR = ringR + 0.4;
-      drawArcStroke(ctx, cx, dcy, modR, a0, std::max(0.03, a1 - a0), 2.1, 0xEE38BDF8u);
-      for (double bA : {a0, a1}) {
-        ctx.set_stroke_style(col(0xFFBAE6FDu));
+      const double swMod = std::max(0.03, a1 - a0);
+      const double modR = ringR + 3.8;
+      const double segSw = swMod / static_cast<double>(segs.count);
+      for (int k = 0; k < segs.count; ++k) {
+        drawArcStrokeButt(ctx, cx, dcy, modR, a0 + segSw * static_cast<double>(k), segSw, 2.2,
+                          ThemeEngine::withAlpha(segs.cols[static_cast<size_t>(k)], 225));
+      }
+      const double bAngs[2] = {a0, a1};
+      const uint32_t bCols[2] = {
+          ThemeEngine::blendColor(segs.cols[0], 0xFFFFFFFFu, 0.55f),
+          ThemeEngine::blendColor(segs.cols[static_cast<size_t>(segs.count - 1)], 0xFFFFFFFFu, 0.55f)};
+      for (int bi = 0; bi < 2; ++bi) {
+        ctx.set_stroke_style(col(bCols[bi]));
         ctx.set_stroke_width(1.4);
-        ctx.stroke_line(cx + std::cos(bA) * (modR - 2.2), dcy + std::sin(bA) * (modR - 2.2),
-                        cx + std::cos(bA) * (modR + 2.4), dcy + std::sin(bA) * (modR + 2.4));
+        ctx.stroke_line(cx + std::cos(bAngs[bi]) * (modR - 2.0), dcy + std::sin(bAngs[bi]) * (modR - 2.0),
+                        cx + std::cos(bAngs[bi]) * (modR + 2.2), dcy + std::sin(bAngs[bi]) * (modR + 2.2));
       }
       const double curA = startA + s.mod.currentNorm * sweepA;
       ctx.set_fill_style(col(0xFFFFFFFFu));
-      ctx.fill_circle(cx + std::cos(curA) * modR, dcy + std::sin(curA) * modR, 1.9);
+      ctx.fill_circle(cx + std::cos(curA) * modR, dcy + std::sin(curA) * modR, 1.8);
     }
 
     ctx.set_fill_style(col(0xFFFFFFFFu));
@@ -1024,8 +1120,11 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
     if (!s.label.empty()) {
       const BLFont lf = themes.makeSansFont(9.5f, true);
-      drawText(ctx, lf, s.label, cx, dcy + ringR + 9.2, s.rect.w - 2.0,
+      drawText(ctx, lf, s.label, cx, dcy + ringR + 8.6, s.rect.w - 2.0,
                active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
+      if (s.mod.active) {
+        drawModSourceDots(ctx, cx, std::min(s.rect.bottom() - 2.0, dcy + ringR + 15.2), s.mod);
+      }
     }
   }
 }
@@ -1161,19 +1260,25 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(cx - 3.0, trackTop - 2.5, 6.0, trackH + 5.0, 2.4);
     }
 
-    // TRANSLUCENT UNDER-GLOW MODULATION BACKLIGHT (natural soft LED diffusion underneath the fader fill!)
+    // TRANSLUCENT UNDER-GLOW MODULATION BACKLIGHT (custom Macro color, WhiteLed, or 1/N SplitColors!)
+    const auto faderModSegs = s.mod.active ? resolveModSegments(s.mod, themes, modGlowCol) : ModSegmentColors{};
     if (s.mod.active) {
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
       const double rangeH = std::max(2.0, yLo - yHi);
+      const double segH = rangeH / static_cast<double>(faderModSegs.count);
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      // Soft wide ambient LED light spill inside the carved trough
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, isPbr ? 38 : 34)));
-      ctx.fill_round_rect(cx - (isPbr ? 6.2 : 4.2), yHi - 1.0, isPbr ? 12.4 : 8.4, rangeH + 2.0, 3.0);
-      // Gentle translucent core under-glow (never an opaque solid block!)
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 68)));
-      ctx.fill_round_rect(cx - (isPbr ? 3.2 : 2.2), yHi, isPbr ? 6.4 : 4.4, rangeH, 1.6);
+      for (int k = 0; k < faderModSegs.count; ++k) {
+        // Segment 0 starts at MIN (bottom = yLo), segment N-1 reaches MAX (top = yHi)
+        const double syBot = yLo - segH * static_cast<double>(k);
+        const double syTop = syBot - segH;
+        const uint32_t sc = faderModSegs.cols[static_cast<size_t>(k)];
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, isPbr ? 38 : 34)));
+        ctx.fill_round_rect(cx - (isPbr ? 6.2 : 4.2), syTop, isPbr ? 12.4 : 8.4, segH + 0.5, 2.0);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 70)));
+        ctx.fill_round_rect(cx - (isPbr ? 3.2 : 2.2), syTop, isPbr ? 6.4 : 4.4, segH + 0.4, 1.2);
+      }
       ctx.restore();
     }
 
@@ -1198,14 +1303,20 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
       const double capHalfW = isPbr ? 7.8 : 6.4;
-      const uint32_t barBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.60f);
+      const double bYs[2] = {yLo, yHi};
+      const uint32_t bCols[2] = {
+          faderModSegs.cols[0],
+          faderModSegs.cols[static_cast<size_t>(faderModSegs.count - 1)]};
 
-      for (double by : {yHi, yLo}) {
+      for (int bi = 0; bi < 2; ++bi) {
+        const double by = bYs[bi];
+        const uint32_t bc = bCols[bi];
+        const uint32_t barBright = ThemeEngine::blendColor(bc, 0xFFFFFFFFu, 0.58f);
         ctx.set_fill_style(col(0xCC04070Cu));
         ctx.fill_round_rect(cx - capHalfW - 0.7, by - 1.5, (capHalfW + 0.7) * 2.0, 3.0, 0.9);
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 90)));
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(bc, 90)));
         ctx.fill_round_rect(cx - capHalfW, by - 1.6, capHalfW * 2.0, 3.2, 1.0);
         ctx.restore();
         ctx.set_fill_style(col(barBright));
@@ -1296,11 +1407,17 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.fill_round_rect(capX + 3.0, thumbY - 0.8, capW - 6.0, 1.6, 0.75);
     }
 
-    // 3. Label strictly below track
+    // 3. Label strictly below track + always-visible colored macro source dots when modulated
     if (s.showLabelBelow && !s.label.empty()) {
       const BLFont lf = themes.makeSansFont(9.4f, true);
-      drawText(ctx, lf, s.label, cx, s.rect.bottom() - 7.2, s.rect.w - 1.0,
+      const double lblY = s.rect.bottom() - (s.mod.active ? 8.8 : 7.2);
+      drawText(ctx, lf, s.label, cx, lblY, s.rect.w - 1.0,
                active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
+      if (s.mod.active) {
+        drawModSourceDots(ctx, cx, s.rect.bottom() - 2.2, s.mod);
+      }
+    } else if (s.mod.active) {
+      drawModSourceDots(ctx, cx, s.rect.bottom() - 2.4, s.mod);
     }
   } else {
     // Horizontal 2.5D / Baked-In PBR Milled Fader
@@ -1332,17 +1449,23 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(x0 - 2.5, cy - 2.6, span + 5.0, 5.2, 2.6);
     }
 
-    // Translucent under-glow modulation range underneath active fill
+    // Translucent under-glow modulation range underneath active fill (custom Macro color, WhiteLed, or 1/N SplitColors!)
+    const auto hSegs = s.mod.active ? resolveModSegments(s.mod, themes, modGlowCol) : ModSegmentColors{};
     if (s.mod.active) {
       const double xLo = x0 + s.mod.minNorm * span;
       const double xHi = x0 + s.mod.maxNorm * span;
       const double rangeW = std::max(2.0, xHi - xLo);
+      const double segW = rangeW / static_cast<double>(hSegs.count);
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 36)));
-      ctx.fill_round_rect(xLo - 1.0, cy - 4.6, rangeW + 2.0, 9.2, 2.4);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 68)));
-      ctx.fill_round_rect(xLo, cy - 2.4, rangeW, 4.8, 1.4);
+      for (int k = 0; k < hSegs.count; ++k) {
+        const double sx = xLo + segW * static_cast<double>(k);
+        const uint32_t sc = hSegs.cols[static_cast<size_t>(k)];
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 36)));
+        ctx.fill_round_rect(sx, cy - 4.6, segW + 0.5, 9.2, 2.0);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 70)));
+        ctx.fill_round_rect(sx, cy - 2.4, segW + 0.4, 4.8, 1.2);
+      }
       ctx.restore();
     }
 
@@ -1359,23 +1482,27 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.fill_round_rect(x0 - 1.5, cy - 1.7, (thumbX - x0) + 1.5, 3.4, 1.6);
     }
 
-    // Crisp MIN & MAX vertical boundary bars + live pip
+    // Crisp MIN & MAX vertical boundary bars + live pip + source dots
     if (s.mod.active) {
       const double xLo = x0 + s.mod.minNorm * span;
       const double xHi = x0 + s.mod.maxNorm * span;
       const double capHalfH = 5.6;
-      const uint32_t barBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.60f);
+      const double bXs[2] = {xLo, xHi};
+      const uint32_t bCols[2] = {
+          ThemeEngine::blendColor(hSegs.cols[0], 0xFFFFFFFFu, 0.58f),
+          ThemeEngine::blendColor(hSegs.cols[static_cast<size_t>(hSegs.count - 1)], 0xFFFFFFFFu, 0.58f)};
 
-      for (double bx : {xLo, xHi}) {
+      for (int bi = 0; bi < 2; ++bi) {
         ctx.set_fill_style(col(0xCC04070Cu));
-        ctx.fill_round_rect(bx - 1.5, cy - capHalfH - 0.7, 3.0, (capHalfH + 0.7) * 2.0, 0.9);
-        ctx.set_fill_style(col(barBright));
-        ctx.fill_round_rect(bx - 0.8, cy - capHalfH, 1.6, capHalfH * 2.0, 0.7);
+        ctx.fill_round_rect(bXs[bi] - 1.5, cy - capHalfH - 0.7, 3.0, (capHalfH + 0.7) * 2.0, 0.9);
+        ctx.set_fill_style(col(bCols[bi]));
+        ctx.fill_round_rect(bXs[bi] - 0.8, cy - capHalfH, 1.6, capHalfH * 2.0, 0.7);
       }
 
       const double curX = x0 + s.mod.currentNorm * span;
       ctx.set_fill_style(col(0xE8FFFFFFu));
       ctx.fill_circle(curX, cy, 1.9);
+      drawModSourceDots(ctx, s.rect.cx(), s.rect.bottom() - 1.8, s.mod);
     }
 
     // Sculpted 2.5D / Baked-In PBR horizontal thumb

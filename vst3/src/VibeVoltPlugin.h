@@ -5,6 +5,7 @@
 #include "dsp/UiTelemetry.h"
 
 #include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 
@@ -15,6 +16,11 @@
 #include <vector>
 
 namespace VibeVolt {
+
+// Internal non-automatable VST3 parameter IDs reserved strictly for IMidiMapping (Pitch Bend & CC#1 Mod Wheel).
+// Preserves all 1500 existing automation parameter IDs untouched.
+inline constexpr Steinberg::Vst::ParamID kInternalPitchBendParamId = 0x7F000001u;
+inline constexpr Steinberg::Vst::ParamID kInternalModWheelParamId  = 0x7F000002u;
 
 namespace Dsp {
 class NativeDspHost;
@@ -70,7 +76,8 @@ private:
   std::vector<Steinberg::Vst::Event> sortedEventsBuf_;
 };
 
-class VibeVoltController final : public Steinberg::Vst::EditController {
+class VibeVoltController final : public Steinberg::Vst::EditController,
+                                 public Steinberg::Vst::IMidiMapping {
 public:
   VibeVoltController();
   ~VibeVoltController() override = default;
@@ -79,11 +86,22 @@ public:
     return static_cast<Steinberg::Vst::IEditController*>(new VibeVoltController());
   }
 
+  OBJ_METHODS(VibeVoltController, Steinberg::Vst::EditController)
+  DEFINE_INTERFACES
+    DEF_INTERFACE(Steinberg::Vst::IMidiMapping)
+  END_DEFINE_INTERFACES(Steinberg::Vst::EditController)
+  DELEGATE_REFCOUNT(Steinberg::Vst::EditController)
+
   Steinberg::tresult PLUGIN_API initialize(Steinberg::FUnknown* context) override;
   Steinberg::tresult PLUGIN_API terminate() override;
   Steinberg::tresult PLUGIN_API setComponentState(Steinberg::IBStream* state) override;
   Steinberg::tresult PLUGIN_API setParamNormalized(Steinberg::Vst::ParamID tag,
                                                    Steinberg::Vst::ParamValue value) override;
+  Steinberg::tresult PLUGIN_API getMidiControllerAssignment(
+      Steinberg::int32 busIndex,
+      Steinberg::int16 channel,
+      Steinberg::Vst::CtrlNumber midiControllerNumber,
+      Steinberg::Vst::ParamID& id) override;
   Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage* message) override;
   Steinberg::IPlugView* PLUGIN_API createView(Steinberg::FIDString name) override;
   void PLUGIN_API editorDestroyed(Steinberg::Vst::EditorView* editor) override;
