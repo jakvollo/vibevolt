@@ -490,9 +490,13 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const RectF b2{b1.right() + gap, y, w, rowH};
     const RectF b3{b2.right() + gap, y, w, rowH};
 
+    auto cardInner = [](const RectF& c) -> RectF {
+      return {c.x + 6.0, c.y + 25.0, std::max(10.0, c.w - 12.0), std::max(10.0, c.h - 31.0)};
+    };
+
     drawSectionCard(ctx, themes_, rt, b1, "VCO 1", mvsGold);
     {
-      const RectF in = b1.inset(6.0, 24.0);
+      const RectF in = cardInner(b1);
       drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w * 0.5, 86.0}, id + ".vco1Wave", "WAVE", "Fala VCO 1", false, mvsGold, w1Fmt);
       drawAndRegisterKnob(ctx, rt, {in.x + in.w * 0.5, in.y, in.w * 0.5, 86.0}, id + ".vco1Pw", "PW", tr("Pulse width", "Szerokość impulsu"), false, mvsGold);
       drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.bottom() - 36.0, in.w - 4.0, 34.0}, id + ".vco1Scale", "SCALE",
@@ -501,7 +505,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
     drawSectionCard(ctx, themes_, rt, b2, "VCO 2", mvsGold);
     {
-      const RectF in = b2.inset(6.0, 24.0);
+      const RectF in = cardInner(b2);
       drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w * 0.5, 86.0}, id + ".vco2Wave", "WAVE", "Fala VCO 2 (w tym RING)", false, mvsGold, w2Fmt);
       drawAndRegisterKnob(ctx, rt, {in.x + in.w * 0.5, in.y, in.w * 0.5, 86.0}, id + ".vco2Pitch", "PITCH", tr("VCO 2 pitch (-12..+12 st)", "Strój VCO 2 (-12..+12)"), true, mvsGold);
       drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.bottom() - 36.0, in.w - 4.0, 34.0}, id + ".vco2Scale", "SCALE",
@@ -510,7 +514,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
     drawSectionCard(ctx, themes_, rt, b3, "VCO MIX & PORTA", mvsGold);
     {
-      const RectF in = b3.inset(6.0, 24.0);
+      const RectF in = cardInner(b3);
       const double hw = in.w * 0.5;
       const double kh = (in.h - 2.0) * 0.5;
       drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".vco1Level", "VCO 1", "", false, mvsGold);
@@ -531,7 +535,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     auto draw4 = [&](const RectF& cr, const char* title, const char* k1, const char* l1,
                      const char* k2, const char* l2, const char* k3, const char* l3, const char* k4, const char* l4) {
       drawSectionCard(ctx, themes_, rt, cr, title, mvsGold);
-      const RectF in = cr.inset(6.0, 24.0);
+      const RectF in{cr.x + 6.0, cr.y + 25.0, std::max(10.0, cr.w - 12.0), std::max(10.0, cr.h - 31.0)};
       const double hw = in.w * 0.5;
       const double kh = in.h * 0.5;
       drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + "." + k1, l1, "", false, mvsGold);
@@ -543,7 +547,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     draw4(b2, "LOWPASS (SALLEN-KEY)", "lpfCutoff", "CUTOFF", "lpfPeak", "PEAK", "mgFilterAmt", "MG→LPF", "eg2FilterAmt", "EG2→LPF");
 
     drawSectionCard(ctx, themes_, rt, b3, "MOD GENERATOR (MG)", mvsGold);
-    const RectF in = b3.inset(6.0, 24.0);
+    const RectF in{b3.x + 6.0, b3.y + 25.0, std::max(10.0, b3.w - 12.0), std::max(10.0, b3.h - 31.0)};
     const bool s = model_.getBool(id, "mgSync", false);
     drawAndRegisterActionButton(ctx, rt, {b3.right() - 48.0, b3.y + 3.0, 42.0, 14.0}, id + ".mgSync", "SYNC", s, mvsGold,
                                 "MG BPM Sync", "", [this, s]() { model_.setInstrumentParam("mvs20", "mgSync", Dsp::ParamVal::fromBool(!s)); }, 7.0f, true);

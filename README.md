@@ -6,15 +6,19 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
-![VibeVolt — Obsidian 3D PBR theme on Vuno-106 with centered in-track MIN–MAX modulation bars](docs/images/vibevolt-obsidian3d.png)
+![VibeVolt — Obsidian Studio PBR theme on Vuno-106 with translucent LED under-glow MIN–MAX modulation](docs/images/vibevolt-obsidian3d.png)
 
 ---
 
-## Highlights (v41.1)
+## Highlights (v41.2)
 
-- **True Baked-In 3D PBR Sprite Engine (`v41.1`):**
-  - **2×2 Supersampled Procedurally Ray-Shaded 3D PBR Hardware Sprites (`PbrSpriteBank`):** Per-pixel 3D heightfield normal-mapped CNC knobs (anisotropic radial brushed-metal bowtie sheen, 45° specular chamfer, dark knurled skirt, and real separable Gaussian downward cast shadows), sculpted concave 3D fader caps, countersunk Allen hex socket screws, and seamless 512×256 directional brushed anodized steel/titanium plates — strictly instance-owned (zero static Blend2D objects).
-  - **Two Distinct Flagship Opt-In 3D PBR Finishes (`Obsidian 3D` & `Satin Gunmetal 3D`):** **`Obsidian 3D`** pairs brushed charcoal-obsidian steel with **bold anodized color-zone header banners** preserving every synth's authentic color zones, wide carved tinted fader troughs with 16-step ruler tick ladders, and 4-layer soft radial LED light bloom; **`Satin Gunmetal 3D`** pairs bright brushed titanium-gunmetal chassis with warm anodized bronze double-bevel recessed wells and **raw CNC brushed silver aluminum knobs**.
+- **PBR UI Polish, Translucent LED Under-Glow `MIN–MAX` Modulators & `Monolith Matte` (`v41.2`):**
+  - **Translucent LED Under-Glow `MIN–MAX` Range (Knobs & Faders):** Replaced solid opaque modulation bars with a soft, naturally diffusing translucent under-glow sitting **underneath** the main value fill/arc with automatic contrast color selection (warm amber-gold on blue/cyan controls, ice-cyan on warm/crimson controls) plus crisp `MIN` / `MAX` boundary lines so the slider or knob value is never obscured.
+  - **Clean Knob Pointers & Fixed `MVS20` Geometry:** Removed the colored tip dot from machined PBR knob pointers (keeping the clean hover accent rim & highlighted pointer needle) and tightened PBR knob socket margins + `MVS20` card padding so knobs never overlap headers or panel borders.
+  - **Curated Theme Gallery & New `Monolith Matte` Theme:** Added the universal minimalist **`Monolith Matte`** PBR theme (calm brushed monochrome dark slate with color reserved for active focus points), renamed PBR packs honestly (`Obsidian Studio`, `Satin Gunmetal`, `PBR` badge), and retired redundant `Phosphor CRT` & old `Obsidian Studio` with automatic settings migration.
+- **True Baked-In PBR Sprite Engine (`v41.1`):**
+  - **2×2 Supersampled Procedurally Ray-Shaded PBR Hardware Sprites (`PbrSpriteBank`):** Per-pixel heightfield normal-mapped CNC knobs (anisotropic radial brushed-metal bowtie sheen, 45° specular chamfer, dark knurled skirt, and real separable Gaussian downward cast shadows), sculpted concave fader caps, countersunk Allen hex socket screws, and seamless 512×256 directional brushed anodized steel/titanium plates — strictly instance-owned (zero static Blend2D objects).
+  - **Three Distinct Opt-In PBR Finishes (`Monolith Matte`, `Obsidian Studio` & `Satin Gunmetal`):** **`Monolith Matte`** for calm studio minimalism; **`Obsidian Studio`** pairing brushed charcoal-obsidian steel with **bold anodized color-zone header banners**; **`Satin Gunmetal`** pairing bright brushed titanium-gunmetal chassis with warm anodized bronze double-bevel recessed wells and **raw CNC brushed silver aluminum knobs**.
 - **3D PBR Hybrid UI Layer, Centered In-Track `MIN–MAX` Modulators, Categorized Settings & 1:1 1974 `Strina V` (`v41`):**
   - **Redesigned Centered In-Track `MIN–MAX` Modulation Indicators (All Themes):** Replaced side-floating bars with a luminous centered axis band **inside every vertical and horizontal fader slot** featuring crisp symmetrical `MIN` / `MAX` end-bars and a live position pip, plus tight concentric knob modulation arcs with sharp radial `MIN` / `MAX` end-ticks.
   - **Categorized Settings, High-Impact Theme Gallery & `Master Tuning (A4)`:** Clean 4-category Settings popover (`THEMES` hero card opening a visual 2-column Theme Gallery with `3D` badges, `INTERFACE`, `AUDIO & TUNING`, and `LIBRARY`) plus persistent **`Master Tuning (A4: 415.0 – 465.0 Hz)`** with `432 / 440 / 442 Hz` quick presets applied lock-free across all melodic synths and saved in `userconfig.json`.

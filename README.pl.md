@@ -6,15 +6,19 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
-![VibeVolt — motyw Obsidian 3D PBR na Vuno-106 z osiowymi wskaźnikami modulacji MIN–MAX](docs/images/vibevolt-obsidian3d.png)
+![VibeVolt — motyw Obsidian Studio PBR na Vuno-106 z półprzezroczystą poświatą LED zakresu MIN–MAX](docs/images/vibevolt-obsidian3d.png)
 
 ---
 
-## Najważniejsze możliwości (v41.1)
+## Najważniejsze możliwości (v41.2)
 
-- **Prawdziwy silnik wypalanych grafik 3D PBR (`v41.1`):**
-  - **Wypalane sprite'y 3D PBR z nadpróbkowaniem 2×2 SSAA (`PbrSpriteBank`):** Pikselowo cieniowane z map wysokości 3D pokrętła CNC (anizotropowy promieniowy połysk szczotkowanego metalu, faza 45°, moletowany kołnierz i prawdziwe rozmyte Gaussowsko cienie rzucane w dół), wklęsłe nakładki suwaków 3D, wpuszczane śruby imbusowe Allen oraz bezszwowe tekstury szczotkowanej stali/tytanu `512×256` — wyłącznie instancyjne (zero statycznych obiektów Blend2D).
-  - **Dwa wyraziste, opcjonalne motywy sprzętowe 3D PBR (`Obsidian 3D` i `Satin Gunmetal 3D`):** **`Obsidian 3D`** łączy szczotkowaną stal obsydianową z **wyrazistymi anodowanymi belkami stref kolorystycznych** zachowującymi kolory każdego syntezatora, szerokimi frezowanymi korytami suwaków ze skalą 16-kreskową i 4-warstwowym miękkim bloomem LED; **`Satin Gunmetal 3D`** łączy jasną szczotkowaną obudowę tytanową z podwójnie frezowanymi brązowymi ramkami wnęk i **surowymi aluminiowymi pokrętłami CNC**.
+- **Szlif UI PBR, półprzezroczysta poświata LED zakresu `MIN–MAX` i nowy motyw `Monolith Matte` (`v41.2`):**
+  - **Półprzezroczysta poświata LED zakresu `MIN–MAX` (gałki i suwaki):** Zamiast kryjących pasków zasłaniających suwak, zakres modulacji świeci teraz miękką, naturalnie rozchodzącą się poświatą **pod** głównym paskiem/łukiem wartości z automatycznym kontrastem barwy (ciepły złoto-bursztyn na niebieskich kontrolkach, lodowy błękit na ciepłych/czerwonych) oraz ostrymi kreskami granicznymi `MIN` i `MAX`.
+  - **Czyste wskazówki pokręteł i poprawiona geometria `MVS20`:** Usunięto kolorową kropkę z końca wskazówki pokręteł PBR (zachowując eleganckie podświetlenie samej kreski i obwódki po najechaniu) oraz poprawiono marginesy gniazd pokręteł i sekcji `MVS20`, eliminując nachodzenie na nagłówki i brzegi paneli.
+  - **Uporządkowana Galeria Motywów i nowy `Monolith Matte`:** Dodano minimalistyczny, uniwersalny motyw PBR **`Monolith Matte`** (spokojna monochromatyczna grafitowa stal z akcentem koloru wyłącznie w focus pointach), zastąpiono mylące nazwy `"3D"` uczciwym **`PBR`** (`Obsidian Studio`, `Satin Gunmetal`) oraz usunięto redundantne `Phosphor CRT` i stare `Obsidian Studio` z automatyczną migracją zapisanych ustawień.
+- **Prawdziwy silnik wypalanych grafik PBR (`v41.1`):**
+  - **Wypalane sprite'y PBR z nadpróbkowaniem 2×2 SSAA (`PbrSpriteBank`):** Pikselowo cieniowane z map wysokości pokrętła CNC (anizotropowy promieniowy połysk szczotkowanego metalu, faza 45°, moletowany kołnierz i prawdziwe rozmyte Gaussowsko cienie rzucane w dół), wklęsłe nakładki suwaków, wpuszczane śruby imbusowe Allen oraz bezszwowe tekstury szczotkowanej stali/tytanu `512×256` — wyłącznie instancyjne (zero statycznych obiektów Blend2D).
+  - **Trzy opcjonalne motywy sprzętowe PBR (`Monolith Matte`, `Obsidian Studio` i `Satin Gunmetal`):** **`Monolith Matte`** dla minimalistycznego spokoju; **`Obsidian Studio`** łączący szczotkowaną stal obsydianową z **wyrazistymi anodowanymi belkami stref kolorystycznych**; **`Satin Gunmetal`** z jasną obudową tytanową, brązowymi wnękami i **surowymi aluminiowymi pokrętłami CNC**.
 - **Osiowe wskaźniki `MIN–MAX`, kategorie Ustawień i wierna `Strina V` 1:1 (`v41`):**
   - **Nowe osiowe wskaźniki zakresu `MIN–MAX` w torze suwaka (wszystkie motywy):** Zamiast krzywej niebieskiej linii z boku suwaka, zakres modulacji leży teraz **centralnie w rowku każdego suwaka pionowego i poziomego** z ostrymi symetrycznymi poprzeczkami `MIN` i `MAX` oraz jasnym punktem aktualnej pozycji; na gałkach zakres tworzą koncentryczne łuki z wyraźnymi promieniowymi znacznikami `MIN` i `MAX`.
   - **Skategoryzowane Ustawienia, Galeria Motywów i `Master Tuning (A4)`:** Przejrzyste 4 kategorie w Ustawieniach (wyrazista karta **`MOTYWY`** otwierająca wizualną 2-kolumnową Galerię Motywów z odznakami `3D`, **`INTERFEJS`**, **`AUDIO I STROJENIE`** oraz **`BIBLIOTEKA`**) oraz trwałe **`Strojenie Główne (A4: 415.0 – 465.0 Hz)`** z szybkimi przyciskami `432 / 440 / 442 Hz` działające bez blokad na wszystkich 12 syntezatorach i zapisywane w `userconfig.json`.

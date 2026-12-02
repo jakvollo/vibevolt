@@ -326,19 +326,47 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
 
-  // 0A. Obsidian 3D — Recessed brushed obsidian anodized steel, bold anodized color-zone headers & baked 3D PBR CNC controls
+  // 0A. Monolith Matte — Minimalist universal architectural studio console (monochrome slate + restrained focus accents)
+  {
+    UserThemePack p;
+    p.id = "builtin-monolith-matte";
+    p.name = "Monolith Matte";
+    p.author = "Minimal Studio · Focus Accents";
+    p.bg = 0xFF1A1D24u;        // Restrained satin matte graphite frame
+    p.panel = 0xFF20242Cu;     // Subtle neutral panel chassis
+    p.sectionBg = 0xFF12151Bu; // Clean recessed studio module well
+    p.header = 0xFF0E1116u;
+    p.border = 0xFF2F3643u;
+    p.cheek = 0xFF1F232Bu;
+    p.accent = 0xFFE8A44Au;    // Restrained warm studio tungsten accent (focus points only)
+    p.accent2 = 0xFF67C6E3u;   // Subtle cool ice-blue secondary focus
+    p.text = 0xFFEFF3F8u;
+    p.dim = 0xFF8C96A6u;
+    p.lcdBg = 0xFF090B10u;
+    p.lcdText = 0xFFE8A44Au;
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::MonolithMinimal;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.borderRadius = 5.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Shadow;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 0B. Obsidian Studio — Brushed obsidian anodized steel, bold anodized color-zone headers & baked PBR CNC controls
   {
     UserThemePack p;
     p.id = "builtin-obsidian-3d";
-    p.name = "Obsidian 3D";
-    p.author = "3D PBR · Per-Synth LED Zones";
-    p.bg = 0xFF1A1E26u;        // Brushed dark steel outer chassis bezel (strong step down into recessed bays!)
-    p.panel = 0xFF212630u;     // Raised anodized chassis frame
-    p.sectionBg = 0xFF101319u; // Deeply carved milled recessed bay well
+    p.name = "Obsidian Studio";
+    p.author = "Brushed Steel · Color Zones";
+    p.bg = 0xFF1A1E26u;
+    p.panel = 0xFF212630u;
+    p.sectionBg = 0xFF101319u;
     p.header = 0xFF0E1117u;
     p.border = 0xFF3A4354u;
     p.cheek = 0xFF222730u;
-    // Intentionally leave accent/accent2 unset so each instrument preserves its authentic LED color zones!
+    // Intentionally leave accent/accent2 unset so each instrument preserves its authentic color zones!
     p.text = 0xFFF3F6FAu;
     p.dim = 0xFF939EB2u;
     p.lcdBg = 0xFF07090Du;
@@ -353,15 +381,15 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 0B. Satin Gunmetal 3D — Bright brushed titanium-gunmetal chassis, warm bronze bevel frames & CNC silver aluminum knobs
+  // 0C. Satin Gunmetal — Brushed titanium-gunmetal chassis, warm bronze bevel frames & CNC silver aluminum knobs
   {
     UserThemePack p;
     p.id = "builtin-gunmetal-3d";
-    p.name = "Satin Gunmetal 3D";
-    p.author = "3D PBR · Brushed Titanium";
-    p.bg = 0xFF303742u;        // Bright satin brushed titanium-gunmetal outer chassis
-    p.panel = 0xFF3A424Fu;     // Machined gunmetal outer frame
-    p.sectionBg = 0xFF1C2129u; // Deeply recessed slate-graphite module well
+    p.name = "Satin Gunmetal";
+    p.author = "Brushed Titanium · CNC Silver";
+    p.bg = 0xFF303742u;
+    p.panel = 0xFF3A424Fu;
+    p.sectionBg = 0xFF1C2129u;
     p.header = 0xFF161B22u;
     p.border = 0xFF636E80u;
     p.cheek = 0xFF2A303Bu;
@@ -381,33 +409,7 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 1. Obsidian Studio — ultra-clean neutral charcoal pro-VST faceplate, warm tungsten accent & physical shadow keybed
-  {
-    UserThemePack p;
-    p.id = "builtin-obsidian-studio";
-    p.name = "Obsidian Studio";
-    p.author = "Pro VST · Shadow Keys";
-    p.bg = 0xFF121417u;
-    p.panel = 0xFF1A1D22u;
-    p.sectionBg = 0xFF16191Eu;
-    p.header = 0xFF0E1013u;
-    p.border = 0xFF2D323Bu;
-    p.cheek = 0xFF23272Fu;
-    p.accent = 0xFFF59E0Bu;
-    p.accent2 = 0xFF38BDF8u;
-    p.text = 0xFFF3F5F8u;
-    p.dim = 0xFF8B93A1u;
-    p.lcdBg = 0xFF090B0Eu;
-    p.lcdText = 0xFFFBBF24u;
-    p.knobStyle = KnobStyle::TonalMatte;
-    p.faderStyle = FaderStyle::MatteBlock;
-    p.borderRadius = 3.0f;
-    p.showSideCheeks = false;
-    p.keyPressStyle = KeyPressStyle::Shadow;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 2. Bakelite 1974 — rich walnut/copper console with 10-flute bakelite knobs, concave console faders & shadow keys
+  // 1. Bakelite 1974 — rich walnut/copper console with 10-flute bakelite knobs, concave console faders & shadow keys
   {
     UserThemePack p;
     p.id = "builtin-bakelite-1974";
@@ -433,7 +435,7 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 3. Silver Hi-Fi — industrial CNC machined aluminum knobs, anodized steel chassis, vermilion accents & shadow keys
+  // 2. Silver Hi-Fi — industrial CNC machined aluminum knobs, anodized steel chassis, vermilion accents & shadow keys
   {
     UserThemePack p;
     p.id = "builtin-silver-hifi";
@@ -459,34 +461,7 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 4. Phosphor CRT — retro P31 green oscilloscope instrumentation, OLED rings, LED ladders & green glow keybed
-  {
-    UserThemePack p;
-    p.id = "builtin-phosphor-crt";
-    p.name = "Phosphor CRT";
-    p.author = "P31 Green · OLED Ring";
-    p.bg = 0xFF060C08u;
-    p.panel = 0xFF0B160Fu;
-    p.sectionBg = 0xFF08110Bu;
-    p.header = 0xFF040906u;
-    p.border = 0xFF1E3E28u;
-    p.cheek = 0xFF0D2014u;
-    p.accent = 0xFF22C55Eu;
-    p.accent2 = 0xFF86EFACu;
-    p.text = 0xFFDCFCE7u;
-    p.dim = 0xFF6EA37Fu;
-    p.lcdBg = 0xFF030A05u;
-    p.lcdText = 0xFF4ADE80u;
-    p.knobStyle = KnobStyle::DualDeckRing;
-    p.faderStyle = FaderStyle::SegmentedVu;
-    p.borderRadius = 2.0f;
-    p.showSideCheeks = false;
-    p.keyPressStyle = KeyPressStyle::Glow;
-    p.keyPressColor = 0xFF22C55Eu;
-    userPacks_.push_back(std::move(p));
-  }
-
-  // 5. Cyber Matrix LED — modular obsidian rack with OLED rings, segmented LED ladders & cyan/magenta glow keybed
+  // 3. Cyber Matrix LED — modular obsidian rack with OLED rings, segmented LED ladders & cyan/magenta glow keybed
   {
     UserThemePack p;
     p.id = "builtin-cyber-matrix";
@@ -794,9 +769,9 @@ void ThemeEngine::loadSettingsFromDisk() {
     json j = json::parse(ifs);
     activeLayoutId_ = j.value("layout", activeLayoutId_);
     activePackId_ = j.value("pack", activePackId_);
-    if (activePackId_ == "builtin-midnight-amber") activePackId_ = "builtin-obsidian-studio";
+    if (activePackId_ == "builtin-midnight-amber" || activePackId_ == "builtin-obsidian-studio") activePackId_ = "builtin-obsidian-3d";
     else if (activePackId_ == "builtin-nordic-lab") activePackId_ = "builtin-silver-hifi";
-    else if (activePackId_ == "builtin-synthwave-dusk") activePackId_ = "builtin-cyber-matrix";
+    else if (activePackId_ == "builtin-synthwave-dusk" || activePackId_ == "builtin-phosphor-crt") activePackId_ = "builtin-cyber-matrix";
     else if (activePackId_ == "builtin-tweed-valve") activePackId_ = "builtin-bakelite-1974";
     if (!activePackId_.empty()) {
       bool found = false;

@@ -20,7 +20,7 @@ namespace VibeVolt::Ui {
 enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D };
 enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D };
 enum class PanelStyle { FlatVector, RecessedPbr3D };
-enum class PbrFinish { None, ObsidianZones, SatinGunmetal };
+enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
 enum class KeyPressStyle { Glow, Shadow };

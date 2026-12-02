@@ -1654,12 +1654,17 @@ void UiApp::render(BLImage& target) {
   {
     if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
       const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+      const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
       BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
       if (isGunmetal) {
         bgGrad.add_stop(0.00, col(0xFF47505Eu));
         bgGrad.add_stop(0.25, col(0xFF39414Eu));
         bgGrad.add_stop(0.85, col(0xFF2B323Du));
         bgGrad.add_stop(1.00, col(0xFF20252Eu));
+      } else if (isMinimal) {
+        bgGrad.add_stop(0.00, col(0xFF22262Fu));
+        bgGrad.add_stop(0.35, col(0xFF1B1F27u));
+        bgGrad.add_stop(1.00, col(0xFF14171Eu));
       } else {
         bgGrad.add_stop(0.00, col(0xFF272C36u));
         bgGrad.add_stop(0.30, col(0xFF1F242Du));
@@ -1668,13 +1673,11 @@ void UiApp::render(BLImage& target) {
       }
       ctx.set_fill_style(bgGrad);
       ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
-      // Visible directional brushed anodized steel/titanium chassis texture!
-      drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, isGunmetal ? 0.52f : 0.44f, isGunmetal);
-      // Overhead softbox studio lighting falloff across entire metal chassis
+      drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, isGunmetal ? 0.52f : (isMinimal ? 0.24f : 0.44f), isGunmetal);
       BLGradient studioLight(BLRadialGradientValues(kDesignW * 0.5, 40.0, kDesignW * 0.5, 40.0, kDesignW * 0.72));
-      studioLight.add_stop(0.0, col(isGunmetal ? 0x26FFFFFFu : 0x16FFFFFFu));
+      studioLight.add_stop(0.0, col(isGunmetal ? 0x26FFFFFFu : (isMinimal ? 0x10FFFFFFu : 0x16FFFFFFu)));
       studioLight.add_stop(0.65, col(0x00000000u));
-      studioLight.add_stop(1.0, col(0x3C000000u));
+      studioLight.add_stop(1.0, col(0x36000000u));
       ctx.set_fill_style(studioLight);
       ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
     } else {
@@ -3741,6 +3744,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.2",
+         "Translucent MIN–MAX Glow, Clean Knobs, MVS20 Spacing & Monolith Matte",
+         "Przezroczysta poświata MIN–MAX, Czyste gałki, MVS20 i Monolith Matte",
+         "• Soft translucent contrast-aware MIN–MAX LED under-glow on faders & knobs + removed knob tip dot.",
+         "• Miękka przezroczysta poświata LED MIN–MAX pod suwakami i gałkami + usunięta kropka na wskazówce.",
+         "• Fixed MVS20 knob/header spacing; added minimalist Monolith Matte theme; removed redundant CRT/Obsidian.",
+         "• Naprawiono nachodzenie gałek MVS20; dodano minimalistyczny Monolith Matte; usunięto zbędne CRT/Obsidian.",
+         "• Renamed PBR hardware themes honestly (dropped misleading 3D badge -> PBR).",
+         "• Uczciwe nazwy motywów sprzętowych (usunięto mylące 3D -> PBR)."},
         {"v41.1",
          "True Baked-In 3D PBR Sprite Engine (Obsidian 3D & Satin Gunmetal 3D)",
          "Prawdziwy silnik wypalanych grafik 3D PBR (Obsidian 3D & Satin Gunmetal 3D)",
@@ -3906,7 +3918,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41.1");
+      const bool isCur = (std::string(rn.ver) == "v41.2");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3953,7 +3965,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.1 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.2 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3992,7 +4004,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       std::string name;
       std::string sub;
       uint32_t c1, c2, c3;
-      bool is3D = false;
+      bool isPbr = false;
     };
     std::vector<ThemeCardItem> builtInCards;
     builtInCards.push_back({"", tr("Default", "Domyślny"), tr("Per-synth palette", "Paleta instrumentu"),
@@ -4000,19 +4012,19 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     std::vector<DropdownOption> customDiskOpts;
     for (const auto& pk : packs) {
       if (pk.id.rfind("builtin-", 0) == 0) {
-        const bool is3d = (pk.panelStyle && *pk.panelStyle == PanelStyle::RecessedPbr3D);
+        const bool isPbr = (pk.panelStyle && *pk.panelStyle == PanelStyle::RecessedPbr3D);
         builtInCards.push_back({pk.id, pk.name, pk.author,
                                 pk.bg.value_or(0xFF0E1117u),
                                 pk.panel.value_or(0xFF1B202Au),
                                 pk.accent.value_or(rt.colors.accent),
-                                is3d});
+                                isPbr});
       } else {
         customDiskOpts.push_back({pk.id, pk.name, pk.author, false});
       }
     }
 
     drawText(ctx, themes_.makeMonoFont(8.4f, true),
-             tr("BUILTIN HARDWARE & 3D PBR THEMES", "WBUDOWANE MOTYWY SPRZĘTOWE I 3D PBR"),
+             tr("BUILTIN HARDWARE & PBR STUDIO THEMES", "WBUDOWANE MOTYWY SPRZĘTOWE I PBR"),
              lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
     y += 16.0;
 
@@ -4049,19 +4061,19 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       ctx.stroke_round_rect(swR.x, swR.y, swR.w, swR.h, 2.0);
 
       const double tx = cr.x + 25.0;
-      const double nameMaxW = tc.is3D ? (cr.w - 60.0) : (cr.w - 32.0);
+      const double nameMaxW = tc.isPbr ? (cr.w - 64.0) : (cr.w - 32.0);
       drawText(ctx, themes_.makeSansFont(10.0f, true), tc.name, tx, cr.y + 16.0, nameMaxW,
                active ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
       drawText(ctx, themes_.makeMonoFont(7.4f, false), tc.sub, tx, cr.y + 33.0, cr.w - 32.0,
                rt.colors.dim, TextAlign::Left);
-      if (tc.is3D) {
-        const RectF badge{cr.right() - 30.0, cr.y + 8.0, 23.0, 14.0};
+      if (tc.isPbr) {
+        const RectF badge{cr.right() - 34.0, cr.y + 8.0, 27.0, 14.0};
         ctx.set_fill_style(col(active ? tc.c3 : 0xFF1F2937u));
         ctx.fill_round_rect(badge.x, badge.y, badge.w, badge.h, 3.0);
         ctx.set_stroke_style(col(tc.c3));
         ctx.set_stroke_width(0.8);
         ctx.stroke_round_rect(badge.x + 0.4, badge.y + 0.4, badge.w - 0.8, badge.h - 0.8, 3.0);
-        drawText(ctx, themes_.makeMonoFont(7.6f, true), "3D", badge.cx(), badge.cy(), badge.w - 2.0,
+        drawText(ctx, themes_.makeMonoFont(7.4f, true), "PBR", badge.cx(), badge.cy(), badge.w - 2.0,
                  active ? 0xFF090C11u : 0xFF7DD3FCu, TextAlign::Center);
       }
 
@@ -4147,7 +4159,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
     drawText(ctx, themes_.makeMonoFont(7.8f, false),
-             tr("Tip: Try Obsidian 3D or Satin Gunmetal 3D · saved automatically", "Wskazówka: Wypróbuj Obsidian 3D lub Satin Gunmetal 3D · zapis automatyczny"),
+             tr("Tip: Try Monolith Matte, Obsidian Studio or Satin Gunmetal", "Wskazówka: Wypróbuj Monolith Matte, Obsidian Studio lub Satin Gunmetal"),
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
     return;
   }
@@ -4208,18 +4220,18 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     drawText(ctx, themes_.makeMonoFont(8.4f, true), activeThemeLabel,
              hero.x + 52.0, hero.y + 32.5, hero.w - 138.0, rt.colors.accent, TextAlign::Left);
 
-    const RectF pill3d{hero.right() - 80.0, hero.cy() - 10.0, 50.0, 20.0};
+    const RectF pillPbr{hero.right() - 74.0, hero.cy() - 10.0, 44.0, 20.0};
     ctx.set_fill_style(col(0xFF0E1420u));
-    ctx.fill_round_rect(pill3d.x, pill3d.y, pill3d.w, pill3d.h, 4.0);
+    ctx.fill_round_rect(pillPbr.x, pillPbr.y, pillPbr.w, pillPbr.h, 4.0);
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent2, 165)));
     ctx.set_stroke_width(0.9);
-    ctx.stroke_round_rect(pill3d.x + 0.5, pill3d.y + 0.5, pill3d.w - 1.0, pill3d.h - 1.0, 4.0);
-    drawText(ctx, themes_.makeMonoFont(8.0f, true), "3D PBR", pill3d.cx(), pill3d.cy(), pill3d.w - 4.0,
+    ctx.stroke_round_rect(pillPbr.x + 0.5, pillPbr.y + 0.5, pillPbr.w - 1.0, pillPbr.h - 1.0, 4.0);
+    drawText(ctx, themes_.makeMonoFont(8.0f, true), "PBR", pillPbr.cx(), pillPbr.cy(), pillPbr.w - 4.0,
              0xFF7DD3FCu, TextAlign::Center);
     drawIcon(ctx, IconKind::ChevRight, hero.right() - 16.0, hero.cy(), 11.0, hov ? 0xFFFFFFFFu : rt.colors.accent);
 
     registerCustomHit(hero, "set.appearance.toggle", tr("Themes & Appearance Gallery", "Galeria Motywów i Wyglądu"),
-                      tr("Switch between 3D PBR, hardware themes, layouts & fonts", "Przełączaj motywy 3D PBR, klasyczne, układy i czcionki"),
+                      tr("Switch between PBR studio themes, classic consoles, layouts & fonts", "Przełączaj motywy PBR, klasyczne konsole, układy i czcionki"),
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) { settingsAppearanceOpen_ = true; dirty_ = true; }
                       });
@@ -4401,7 +4413,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.2 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4409,10 +4421,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.1 · CHANGES", "v41.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.2 · CHANGES", "v41.2 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.1", "Wersja VibeVolt v41.1"),
-                    tr("Click to view version history (v28–v41.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.1)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.2", "Wersja VibeVolt v41.2"),
+                    tr("Click to view version history (v28–v41.2)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.2)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

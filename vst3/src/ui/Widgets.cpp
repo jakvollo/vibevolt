@@ -377,27 +377,36 @@ void drawMilledGroove(BLContext& ctx, double x0, double y, double x1) {
   ctx.stroke_line(x0, y + 1.1, x1, y + 1.1);
 }
 
+static uint32_t chooseModGlowColor(uint32_t baseAccent) noexcept {
+  const int r = static_cast<int>((baseAccent >> 16) & 0xFFu);
+  const int g = static_cast<int>((baseAccent >> 8) & 0xFFu);
+  const int b = static_cast<int>(baseAccent & 0xFFu);
+  // If the control itself is already blue/cyan, glow warm luminous amber-gold underneath so it never blends in!
+  if (b > r + 35 && g > 105) return 0xFFFBBF24u;
+  return 0xFF38BDF8u;
+}
+
 void drawSectionCard(BLContext& ctx,
                      const ThemeEngine& themes,
                      const ResolvedTheme& rt,
                      const RectF& r,
                      const std::string& title,
                      uint32_t accentOverride) {
-  const uint32_t accent = accentOverride ? accentOverride : rt.colors.accent;
+  const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const uint32_t accent = isMinimal ? rt.colors.accent : (accentOverride ? accentOverride : rt.colors.accent);
   const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
 
   if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
     const double hdrH = 22.0;
 
-    // 1. OUTER MACHINED BEVEL STEP (Strong bright catch-light along bottom/right edge of carved recess!)
-    ctx.set_fill_style(col(isGunmetal ? 0xFF0A0D12u : 0xFF05070Au));
+    // 1. OUTER MACHINED BEVEL STEP
+    ctx.set_fill_style(col(isGunmetal ? 0xFF0A0D12u : 0xFF07090Du));
     ctx.fill_round_rect(r.x - 1.2, r.y - 1.2, r.w + 2.4, r.h + 2.4, rad + 1.2);
-    // Crisp specular highlight along the lower & right machined chamfer edge where studio light hits the bezel wall
-    ctx.set_stroke_style(col(isGunmetal ? 0x52FFFFFFu : 0x2CFFFFFFu));
-    ctx.set_stroke_width(1.15);
+    ctx.set_stroke_style(col(isGunmetal ? 0x52FFFFFFu : (isMinimal ? 0x22FFFFFFu : 0x2CFFFFFFu)));
+    ctx.set_stroke_width(1.1);
     ctx.stroke_line(r.x + rad, r.bottom() + 1.3, r.right() - rad, r.bottom() + 1.3);
-    ctx.set_stroke_style(col(isGunmetal ? 0x2EFFFFFFu : 0x18FFFFFFu));
+    ctx.set_stroke_style(col(isGunmetal ? 0x2EFFFFFFu : 0x16FFFFFFu));
     ctx.stroke_line(r.right() + 1.2, r.y + rad, r.right() + 1.2, r.bottom() - rad);
 
     // 2. DEEPLY RECESSED ANODIZED BRUSHED-METAL WELL
@@ -407,6 +416,11 @@ void drawSectionCard(BLContext& ctx,
       wellBg.add_stop(0.18, col(0xFF1D232Cu));
       wellBg.add_stop(0.84, col(0xFF232934u));
       wellBg.add_stop(1.00, col(0xFF2A313Du));
+    } else if (isMinimal) {
+      wellBg.add_stop(0.00, col(0xFF101318u));
+      wellBg.add_stop(0.20, col(0xFF14181Fu));
+      wellBg.add_stop(0.85, col(0xFF171C24u));
+      wellBg.add_stop(1.00, col(0xFF1B2029u));
     } else {
       wellBg.add_stop(0.00, col(0xFF0B0E14u));
       wellBg.add_stop(0.16, col(0xFF11151Du));
@@ -416,17 +430,13 @@ void drawSectionCard(BLContext& ctx,
     ctx.set_fill_style(wellBg);
     ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
 
-    // 3. CLIPPED INTERIOR: Visible brushed metal plate + deep carved top/side shadows + zone finish!
+    // 3. CLIPPED INTERIOR: Brushed metal + deep carved top/side shadows + header finish
     ctx.save();
-    BLPath clipP;
-    clipP.add_round_rect(BLRoundRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0), rad));
     ctx.clip_to_rect(BLRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0)));
 
-    // Tactile brushed anodized steel/titanium texture (actually visible!)
-    drawBrushedMetal(ctx, themes, r, isGunmetal ? 0.36f : 0.32f, isGunmetal);
+    drawBrushedMetal(ctx, themes, r, isGunmetal ? 0.36f : (isMinimal ? 0.22f : 0.32f), isGunmetal);
 
-    // Subtle colored ambient wash inside Obsidian 3D zone bays (like real anodized tinted panels!)
-    if (!isGunmetal) {
+    if (!isGunmetal && !isMinimal) {
       BLGradient wash(BLLinearGradientValues(r.x, r.y + hdrH, r.x, r.bottom()));
       wash.add_stop(0.0, col(ThemeEngine::withAlpha(accent, 34)));
       wash.add_stop(0.35, col(ThemeEngine::withAlpha(accent, 12)));
@@ -435,30 +445,37 @@ void drawSectionCard(BLContext& ctx,
       ctx.fill_rect(r.x, r.y, r.w, r.h);
     }
 
-    // Deep multi-layer carved inner wall shadows (TOP 15px & LEFT/RIGHT 7px -> physical 3D recess depth!)
-    const double shadowStartY = (!isGunmetal && !title.empty()) ? (r.y + hdrH) : r.y;
-    BLGradient topSh(BLLinearGradientValues(r.x, shadowStartY, r.x, shadowStartY + 16.0));
-    topSh.add_stop(0.0, col(0xCC000000u));
-    topSh.add_stop(0.35, col(0x55000000u));
+    const double shadowStartY = (!isGunmetal && !isMinimal && !title.empty()) ? (r.y + hdrH) : r.y;
+    BLGradient topSh(BLLinearGradientValues(r.x, shadowStartY, r.x, shadowStartY + 15.0));
+    topSh.add_stop(0.0, col(isMinimal ? 0x9E000000u : 0xCC000000u));
+    topSh.add_stop(0.35, col(isMinimal ? 0x3A000000u : 0x55000000u));
     topSh.add_stop(1.0, col(0x00000000u));
     ctx.set_fill_style(topSh);
-    ctx.fill_rect(r.x, shadowStartY, r.w, 16.0);
+    ctx.fill_rect(r.x, shadowStartY, r.w, 15.0);
 
-    BLGradient leftSh(BLLinearGradientValues(r.x, r.y, r.x + 8.0, r.y));
-    leftSh.add_stop(0.0, col(0x88000000u));
+    BLGradient leftSh(BLLinearGradientValues(r.x, r.y, r.x + 7.0, r.y));
+    leftSh.add_stop(0.0, col(isMinimal ? 0x66000000u : 0x88000000u));
     leftSh.add_stop(1.0, col(0x00000000u));
     ctx.set_fill_style(leftSh);
-    ctx.fill_rect(r.x, r.y, 8.0, r.h);
+    ctx.fill_rect(r.x, r.y, 7.0, r.h);
 
-    BLGradient rightSh(BLLinearGradientValues(r.right(), r.y, r.right() - 7.0, r.y));
-    rightSh.add_stop(0.0, col(0x66000000u));
+    BLGradient rightSh(BLLinearGradientValues(r.right(), r.y, r.right() - 6.0, r.y));
+    rightSh.add_stop(0.0, col(isMinimal ? 0x48000000u : 0x66000000u));
     rightSh.add_stop(1.0, col(0x00000000u));
     ctx.set_fill_style(rightSh);
-    ctx.fill_rect(r.right() - 7.0, r.y, 7.0, r.h);
+    ctx.fill_rect(r.right() - 6.0, r.y, 6.0, r.h);
 
     if (!title.empty()) {
-      if (!isGunmetal) {
-        // OBSIDIAN 3D: BOLD SOLID ANODIZED COLOR-ZONE HEADER BAR (1:1 with Vuno-106 3D Zones mockup!)
+      if (isMinimal) {
+        // MONOLITH MATTE: Restrained architectural dark monochrome header strip (zero visual color clutter!)
+        BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
+        hdrGrad.add_stop(0.0, col(0xFF191D25u));
+        hdrGrad.add_stop(1.0, col(0xFF13161Du));
+        ctx.set_fill_style(hdrGrad);
+        ctx.fill_rect(r.x, r.y, r.w, hdrH);
+        drawMilledGroove(ctx, r.x + 2.0, r.y + hdrH, r.right() - 2.0);
+      } else if (!isGunmetal) {
+        // OBSIDIAN STUDIO: Bold solid anodized color-zone header bar
         BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
         hdrGrad.add_stop(0.00, col(ThemeEngine::brighten(accent, 1.18f)));
         hdrGrad.add_stop(0.14, col(ThemeEngine::brighten(accent, 1.02f)));
@@ -466,26 +483,21 @@ void drawSectionCard(BLContext& ctx,
         hdrGrad.add_stop(1.00, col(ThemeEngine::brighten(accent, 0.64f)));
         ctx.set_fill_style(hdrGrad);
         ctx.fill_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, hdrH, rad - 0.5);
-        // Square off bottom corners of header strip cleanly
         ctx.fill_rect(r.x + 0.5, r.y + hdrH * 0.5, r.w - 1.0, hdrH * 0.5);
-        // Subtle brushed anodized sheen across colored header plate
         drawBrushedMetal(ctx, themes, {r.x, r.y, r.w, hdrH}, 0.14f, true);
-        // Bright studio top chamfer catch-light on header bar
         ctx.set_stroke_style(col(0x68FFFFFFu));
         ctx.set_stroke_width(1.0);
         ctx.stroke_line(r.x + rad, r.y + 1.2, r.right() - rad, r.y + 1.2);
-        // Deep dark shadow crease below colored header bar
         ctx.set_fill_style(col(0xCC030508u));
         ctx.fill_rect(r.x, r.y + hdrH, r.w, 1.5);
       } else {
-        // SATIN GUNMETAL 3D: Deep recessed dark anodized header strip (1:1 with West-Coast Gunmetal 3D mockup!)
+        // SATIN GUNMETAL: Deep recessed dark anodized header strip with subtle bronze rule
         BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
         hdrGrad.add_stop(0.0, col(0xFF0E1218u));
         hdrGrad.add_stop(0.5, col(0xFF151A22u));
         hdrGrad.add_stop(1.0, col(0xFF11151Cu));
         ctx.set_fill_style(hdrGrad);
         ctx.fill_rect(r.x, r.y, r.w, hdrH);
-        // Warm bronze/gunmetal separator rule under header
         ctx.set_stroke_style(col(0xAA000000u));
         ctx.set_stroke_width(1.2);
         ctx.stroke_line(r.x + 2.0, r.y + hdrH, r.right() - 2.0, r.y + hdrH);
@@ -497,20 +509,25 @@ void drawSectionCard(BLContext& ctx,
     ctx.restore();
 
     // 4. SCULPTED PERIMETER BEVEL FRAME
-    if (isGunmetal) {
-      // Iconic Satin Gunmetal 3D double-bevel warm bronze/copper anodized perimeter trim!
+    if (isMinimal) {
+      ctx.set_stroke_style(col(0xCC07090Du));
+      ctx.set_stroke_width(1.5);
+      ctx.stroke_round_rect(r.x, r.y, r.w, r.h, rad);
+      ctx.set_stroke_style(col(0xFF313846u));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(r.x + 0.9, r.y + 0.9, r.w - 1.8, r.h - 1.8, std::max(1.5, rad - 0.6));
+    } else if (isGunmetal) {
       ctx.set_stroke_style(col(0xD8080B10u));
       ctx.set_stroke_width(2.2);
       ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
       BLGradient rimGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
-      rimGrad.add_stop(0.0, col(0xFFD0985Cu)); // Warm satin anodized bronze top catch-light
-      rimGrad.add_stop(0.5, col(0xFF8C6B4Au)); // Muted gunmetal-bronze mid-bevel
-      rimGrad.add_stop(1.0, col(0xFFAE8254u)); // Warm bottom rim highlight
+      rimGrad.add_stop(0.0, col(0xFFD0985Cu));
+      rimGrad.add_stop(0.5, col(0xFF8C6B4Au));
+      rimGrad.add_stop(1.0, col(0xFFAE8254u));
       ctx.set_stroke_style(rimGrad);
       ctx.set_stroke_width(1.35);
       ctx.stroke_round_rect(r.x + 1.4, r.y + 1.4, r.w - 2.8, r.h - 2.8, std::max(1.5, rad - 1.0));
     } else {
-      // Obsidian 3D crisp anodized colored zone perimeter frame (matches Vuno-106 3D Zones mockup!)
       ctx.set_stroke_style(col(0xCC030508u));
       ctx.set_stroke_width(1.6);
       ctx.stroke_round_rect(r.x, r.y, r.w, r.h, rad);
@@ -519,8 +536,8 @@ void drawSectionCard(BLContext& ctx,
       ctx.stroke_round_rect(r.x + 0.9, r.y + 0.9, r.w - 1.8, r.h - 1.8, std::max(1.5, rad - 0.6));
     }
 
-    // 5. BAKED-IN 3D COUNTERSUNK HEX SOCKET SCREWS
-    if (r.w >= 135.0 && r.h >= 96.0) {
+    // 5. BAKED COUNTERSUNK HEX SOCKET SCREWS (omitted on Monolith Matte for ultra-clean minimalism!)
+    if (!isMinimal && r.w >= 135.0 && r.h >= 96.0) {
       drawPbrHexScrew(ctx, themes, r.x + 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
       drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
       if (isGunmetal && !title.empty()) {
@@ -530,15 +547,18 @@ void drawSectionCard(BLContext& ctx,
 
     // 6. CRISP ENGRAVED HARDWARE TITLE
     if (!title.empty()) {
-      const BLFont f = themes.makeSansFont(10.8f, true);
-      if (!isGunmetal) {
-        // Bold dark engraved typography centered inside the anodized colored header banner!
+      const BLFont f = themes.makeSansFont(isMinimal ? 10.2f : 10.8f, true);
+      if (isMinimal) {
+        ctx.set_fill_style(col(0xFF5A6475u));
+        ctx.fill_round_rect(r.x + 8.5, r.y + 7.5, 2.8, 7.0, 1.2);
+        drawText(ctx, f, title, r.x + 16.5, r.y + hdrH * 0.5, std::max(24.0, r.w - 24.0),
+                 0xFFD8E0ECu, TextAlign::Left);
+      } else if (!isGunmetal) {
         drawText(ctx, f, title, r.cx(), r.y + hdrH * 0.5 + 0.5, std::max(24.0, r.w - 18.0),
                  0x55FFFFFFu, TextAlign::Center);
         drawText(ctx, f, title, r.cx(), r.y + hdrH * 0.5 - 0.3, std::max(24.0, r.w - 18.0),
                  0xFF0A0D13u, TextAlign::Center);
       } else {
-        // Satin Gunmetal 3D glowing LED pill + bold light titanium title
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
         ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 140)));
@@ -607,19 +627,24 @@ void drawSectionCard(BLContext& ctx,
 }
 
 void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const KnobDrawSpec& s) {
-  const uint32_t accent = s.accent ? s.accent : rt.colors.accent;
+  const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
   const double norm = std::clamp(s.norm, 0.0, 1.0);
   const bool active = s.dragging || s.hovered;
 
-  // Deterministic geometry inside rect: knob top/center, pill + label cleanly below
+  // Deterministic non-clipping geometry inside rect (guarantees PBR socket never touches headers/edges!)
   const bool isRing = (rt.knobStyle == KnobStyle::DualDeckRing);
+  const bool isPbr = (!isRing && rt.knobStyle == KnobStyle::MachinedPbr3D);
   const double labelH = s.label.empty() ? 0.0 : 13.5;
   const double pillH = isRing ? 0.0 : 14.5;
-  const double availKnobH = std::max(24.0, s.rect.h - labelH - pillH - 4.0);
-  const double availKnobW = std::max(24.0, s.rect.w - 6.0);
-  const double r = std::clamp(std::min(availKnobW, availKnobH) * 0.40, 10.0, 22.0);
+  const double padTop = isPbr ? 8.0 : 4.5;
+  const double availKnobH = std::max(18.0, s.rect.h - labelH - pillH - padTop - 2.0);
+  const double availKnobW = std::max(18.0, s.rect.w - (isPbr ? 14.0 : 6.0));
+  const double maxRFromH = std::max(8.5, availKnobH * 0.45);
+  const double maxRFromW = std::max(8.5, availKnobW * 0.45);
+  const double r = std::clamp(std::min(maxRFromW, maxRFromH), 8.5, 22.0);
   const double cx = s.rect.cx();
-  const double cy = s.rect.y + r + 5.0;
+  const double cy = s.rect.y + r + padTop;
 
   const double startA = 0.75 * kPi;
   const double sweepA = 1.50 * kPi;
@@ -633,19 +658,17 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
   }
 
   if (!isRing) {
-    const bool isPbr = (rt.knobStyle == KnobStyle::MachinedPbr3D);
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
-    const double trackR = r + (isPbr ? 4.4 : 3.6);
+    const double trackR = r + (isPbr ? 4.0 : 3.6);
 
-    // Deeply recessed circular LED channel ring for 3D PBR style
+    // Deeply recessed circular LED channel ring for PBR style
     if (isPbr) {
       ctx.set_fill_style(col(0xDD04060Au));
-      ctx.fill_circle(cx, cy, trackR + 2.8);
-      // Lower bright chamfer catch-light around circular cutout
-      drawArcStroke(ctx, cx, cy, trackR + 3.0, 0.14 * kPi, 0.72 * kPi, 1.0, isGunmetal ? 0x46FFFFFFu : 0x28FFFFFFu);
+      ctx.fill_circle(cx, cy, trackR + 2.4);
+      drawArcStroke(ctx, cx, cy, trackR + 2.6, 0.14 * kPi, 0.72 * kPi, 0.95, isGunmetal ? 0x46FFFFFFu : 0x24FFFFFFu);
       ctx.set_stroke_style(col(0xCC000000u));
-      ctx.set_stroke_width(1.2);
-      ctx.stroke_circle(cx, cy, trackR + 2.2);
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_circle(cx, cy, trackR + 2.0);
     }
 
     // Recessed channel / calibrated dial ticks
@@ -659,18 +682,16 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
                         cx + std::cos(ta) * (trackR + 1.8), cy + std::sin(ta) * (trackR + 1.8));
       }
     } else {
-      // Milled dark channel under value arc + crisp studio dial dots/ticks
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 4.2 : 3.2, 0xCC020407u);
-      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.8, isPbr ? 0x1AFFFFFFu : 0x1EFFFFFFu);
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, isPbr ? 3.8 : 3.2, 0xCC020407u);
+      drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.7, isPbr ? 0x18FFFFFFu : 0x1EFFFFFFu);
       if (isPbr) {
-        // 11 precision calibrated radial dial marks (0..10) around socket
         for (int t = 0; t <= 10; ++t) {
           const double ta = startA + (sweepA * t) / 10.0;
           const bool maj = (t == 0 || t == 5 || t == 10);
-          ctx.set_stroke_style(col(maj ? 0x64FFFFFFu : 0x2CFFFFFFu));
-          ctx.set_stroke_width(maj ? 1.0 : 0.75);
-          ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.6), cy + std::sin(ta) * (trackR + 2.6),
-                          cx + std::cos(ta) * (trackR + (maj ? 4.4 : 3.6)), cy + std::sin(ta) * (trackR + (maj ? 4.4 : 3.6)));
+          ctx.set_stroke_style(col(maj ? 0x58FFFFFFu : 0x24FFFFFFu));
+          ctx.set_stroke_width(maj ? 0.95 : 0.7);
+          ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.1), cy + std::sin(ta) * (trackR + 2.1),
+                          cx + std::cos(ta) * (trackR + (maj ? 3.6 : 2.9)), cy + std::sin(ta) * (trackR + (maj ? 3.6 : 2.9)));
         }
       } else {
         ctx.set_stroke_style(col(0x38FFFFFFu));
@@ -683,20 +704,30 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       }
     }
 
-    // Bipolar center tick & focused active arc (4-layer real soft LED light bloom in 3D PBR!)
+    // TRANSLUCENT UNDER-GLOW MODULATION RANGE (soft natural LED spill underneath value arc, never obscures it!)
+    const uint32_t modGlowCol = chooseModGlowColor(accent);
+    if (s.mod.active) {
+      const double a0 = startA + s.mod.minNorm * sweepA;
+      const double a1 = startA + s.mod.maxNorm * sweepA;
+      const double swMod = std::max(0.04, a1 - a0);
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 9.5, ThemeEngine::withAlpha(modGlowCol, 34));
+      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 5.2, ThemeEngine::withAlpha(modGlowCol, 64));
+      drawArcStroke(ctx, cx, cy, trackR, a0, swMod, 2.4, ThemeEngine::withAlpha(modGlowCol, 92));
+      ctx.restore();
+    }
+
+    // Bipolar center tick & focused active arc (soft radial LED light bloom in PBR)
     auto drawValueArc = [&](double a0, double sw) {
       if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        // Layer 1: Wide atmospheric LED light spill onto brushed metal bezel
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 13.0 : 10.5, ThemeEngine::withAlpha(accent, active ? 36 : 24));
-        // Layer 2: Soft medium radial bloom
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 8.0 : 6.4, ThemeEngine::withAlpha(accent, active ? 76 : 54));
-        // Layer 3: Tight intense inner glow
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.0, ThemeEngine::withAlpha(accent, active ? 145 : 115));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 11.5 : 9.0, ThemeEngine::withAlpha(accent, active ? 32 : 20));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 7.0 : 5.6, ThemeEngine::withAlpha(accent, active ? 70 : 48));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 3.6, ThemeEngine::withAlpha(accent, active ? 135 : 105));
         ctx.restore();
-        // Layer 4: Hot white-accented LED filament core
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.2, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.1, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
       } else {
         if (active) drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.4, ThemeEngine::withAlpha(accent, 55));
         drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.3, accent);
@@ -714,40 +745,31 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       drawValueArc(startA, valA - startA);
     }
 
-    // Integrated precision modulation range arc (hugs the dial channel + sharp radial MIN & MAX end-ticks!)
+    // Crisp MIN & MAX radial boundary ticks + subtle live modulated position pip
     if (s.mod.active) {
       const double a0 = startA + s.mod.minNorm * sweepA;
       const double a1 = startA + s.mod.maxNorm * sweepA;
-      const double modR = trackR + 0.3;
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      drawArcStroke(ctx, cx, cy, modR, a0, std::max(0.03, a1 - a0), 5.6, 0x5238BDF8u);
-      ctx.restore();
-      drawArcStroke(ctx, cx, cy, modR, a0, std::max(0.03, a1 - a0), 2.1, 0xEE38BDF8u);
-
-      // Sharp radial MIN & MAX boundary ticks
+      const uint32_t tickBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.62f);
       for (double bA : {a0, a1}) {
-        const double xIn = cx + std::cos(bA) * (modR - 2.3);
-        const double yIn = cy + std::sin(bA) * (modR - 2.3);
-        const double xOut = cx + std::cos(bA) * (modR + 2.7);
-        const double yOut = cy + std::sin(bA) * (modR + 2.7);
+        const double xIn = cx + std::cos(bA) * (trackR - 2.0);
+        const double yIn = cy + std::sin(bA) * (trackR - 2.0);
+        const double xOut = cx + std::cos(bA) * (trackR + 2.4);
+        const double yOut = cy + std::sin(bA) * (trackR + 2.4);
         ctx.set_stroke_style(col(0xCC04070Cu));
-        ctx.set_stroke_width(2.8);
+        ctx.set_stroke_width(2.5);
         ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
         ctx.stroke_line(xIn, yIn, xOut, yOut);
-        ctx.set_stroke_style(col(0xFFBAE6FDu));
-        ctx.set_stroke_width(1.45);
+        ctx.set_stroke_style(col(tickBright));
+        ctx.set_stroke_width(1.3);
         ctx.stroke_line(xIn, yIn, xOut, yOut);
       }
-
       const double curA = startA + s.mod.currentNorm * sweepA;
-      ctx.set_fill_style(col(0xFFFFFFFFu));
-      ctx.fill_circle(cx + std::cos(curA) * modR, cy + std::sin(curA) * modR, 2.0);
+      ctx.set_fill_style(col(0xE6FFFFFFu));
+      ctx.fill_circle(cx + std::cos(curA) * trackR, cy + std::sin(curA) * trackR, 1.7);
     }
 
     if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
-      // BAKED-IN 160x160 3D PBR RAY-SHADED CNC KNOB SPRITE (2x2 SSAA, Anisotropic Radial Sheen, Real Gaussian Shadow!)
-      // Sprite geometry: 160x160, knob center=(80, 74), outer skirt radius=54.0
+      // BAKED 160x160 PBR RAY-SHADED CNC KNOB SPRITE (2x2 SSAA, Anisotropic Radial Sheen, Real Gaussian Shadow)
       const BLImage& knobImg = isGunmetal ? themes.pbrSprites().knobSilver()
                                           : themes.pbrSprites().knobObsidian();
       const double sc = r / 54.0;
@@ -756,38 +778,27 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       if (active) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 140)));
-        ctx.set_stroke_width(1.4);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 130)));
+        ctx.set_stroke_width(1.3);
         ctx.stroke_circle(cx, cy, r - 0.3);
         ctx.restore();
       }
 
-      // Precision rotated engraved indicator notch + bright LED-lit pointer line
+      // Clean, uncluttered engraved pointer needle (ZERO colored tip dot!)
       const double p0 = r * 0.24;
-      const double p1 = r * 0.72;
-      ctx.set_stroke_style(col(0xDD04060Au));
-      ctx.set_stroke_width(3.2);
+      const double p1 = r * 0.78;
+      ctx.set_stroke_style(col(0xD804060Au));
+      ctx.set_stroke_width(3.0);
       ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
       ctx.stroke_line(cx + std::cos(valA) * p0, cy + std::sin(valA) * p0,
-                      cx + std::cos(valA) * (p1 + 1.2), cy + std::sin(valA) * (p1 + 1.2));
-
-      const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.50f)
-                                     : (isGunmetal ? 0xFF0E131Cu : 0xFFF8FAFCu);
-      ctx.set_stroke_style(col(ptrCol));
-      ctx.set_stroke_width(1.85);
-      ctx.stroke_line(cx + std::cos(valA) * (r * 0.28), cy + std::sin(valA) * (r * 0.28),
                       cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
 
-      // Glowing accent indicator pip near chamfer edge (matches Vuno-106 3D & Gunmetal 3D mockups!)
-      const double tipX = cx + std::cos(valA) * (r * 0.76);
-      const double tipY = cy + std::sin(valA) * (r * 0.76);
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 190 : 135)));
-      ctx.fill_circle(tipX, tipY, 3.4);
-      ctx.restore();
-      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.55f)));
-      ctx.fill_circle(tipX, tipY, 1.5);
+      const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.55f)
+                                     : (isGunmetal ? 0xFF0E131Cu : 0xFFF1F5F9u);
+      ctx.set_stroke_style(col(ptrCol));
+      ctx.set_stroke_width(1.75);
+      ctx.stroke_line(cx + std::cos(valA) * (r * 0.27), cy + std::sin(valA) * (r * 0.27),
+                      cx + std::cos(valA) * (r * 0.76), cy + std::sin(valA) * (r * 0.76));
     } else {
       // Soft top-down directional cast shadow for non-PBR 2.5D styles
       ctx.set_fill_style(col(0x52000000u));
@@ -1020,7 +1031,9 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 }
 
 void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const FaderDrawSpec& s) {
-  const uint32_t accent = s.accent ? s.accent : rt.colors.accent;
+  const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
+  const uint32_t modGlowCol = chooseModGlowColor(accent);
   const double norm = std::clamp(s.norm, 0.0, 1.0);
   const bool active = s.dragging || s.hovered;
 
@@ -1031,8 +1044,6 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
   }
 
   if (s.vertical) {
-    // STRICT 3-ZONE NON-OVERLAPPING GEOMETRY:
-    // [valueTop 14.5px] -> [trackZone with capH/2 safety margin] -> [labelBot 15px]
     const double valZoneH = s.showValueAbove ? 14.5 : 0.0;
     const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 15.0 : 0.0;
     const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
@@ -1062,7 +1073,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       for (int t = 0; t <= nTicks; ++t) {
         const bool major = (t == 0 || t == nTicks / 2 || t == nTicks);
         const bool mid = (!major && (t % 4 == 0));
-        ctx.set_stroke_style(col(major ? 0x82FFFFFFu : (mid ? 0x4EFFFFFFu : 0x26FFFFFFu)));
+        ctx.set_stroke_style(col(major ? (isMinimal ? 0x62FFFFFFu : 0x82FFFFFFu) : (mid ? 0x44FFFFFFu : 0x22FFFFFFu)));
         ctx.set_stroke_width(major ? 1.05 : 0.75);
         const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
         const double tickLen = major ? 6.2 : (mid ? 4.4 : 2.6);
@@ -1084,7 +1095,6 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     }
 
     if (isSegVu) {
-      // Discrete LED Ladder Fader Bar
       const int segs = 12;
       const double segGap = 1.6;
       const double segH = std::max(1.5, (trackH - segGap * (segs - 1)) / segs);
@@ -1097,23 +1107,20 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.fill_round_rect(cx - 5.5, sy, 11.0, segH, 1.0);
       }
     } else if (isPbr) {
-      // 3D PBR WIDE DEEPLY CARVED PILL-SHAPED RECESSED FADER TROUGH (1:1 with Vuno-106 3D & Gunmetal 3D mockups!)
       const double wellW = 14.0;
       const double wellX = cx - wellW * 0.5;
       const double wellY = trackTop - 5.0;
       const double wellH = trackH + 10.0;
       const double wellR = 5.5;
 
-      // Outer bottom/right machined chamfer specular lip catching overhead light
-      ctx.set_stroke_style(col(isGunmetal ? 0x4EFFFFFFu : 0x2AFFFFFFu));
+      ctx.set_stroke_style(col(isGunmetal ? 0x4EFFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x2AFFFFFFu)));
       ctx.set_stroke_width(1.1);
       ctx.stroke_round_rect(wellX + 0.5, wellY + 1.0, wellW - 0.5, wellH - 0.5, wellR);
 
-      // Deep carved recessed well interior (tinted subtly with zone accent on Obsidian 3D!)
       BLGradient troughBg(BLLinearGradientValues(wellX, wellY, wellX + wellW, wellY));
-      if (!isGunmetal) {
-        const uint32_t tintDark = ThemeEngine::blendColor(0xFF04060Au, accent, 0.26f);
-        const uint32_t tintMid = ThemeEngine::blendColor(0xFF0A0E16u, accent, 0.34f);
+      if (!isGunmetal && !isMinimal) {
+        const uint32_t tintDark = ThemeEngine::blendColor(0xFF04060Au, accent, 0.24f);
+        const uint32_t tintMid = ThemeEngine::blendColor(0xFF0A0E16u, accent, 0.30f);
         troughBg.add_stop(0.00, col(0xFF030407u));
         troughBg.add_stop(0.24, col(tintDark));
         troughBg.add_stop(0.50, col(tintMid));
@@ -1121,14 +1128,13 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         troughBg.add_stop(1.00, col(0xFF06080Du));
       } else {
         troughBg.add_stop(0.00, col(0xFF05070Au));
-        troughBg.add_stop(0.30, col(0xFF0E1218u));
-        troughBg.add_stop(0.65, col(0xFF131820u));
+        troughBg.add_stop(0.30, col(0xFF0D1016u));
+        troughBg.add_stop(0.65, col(0xFF12161Eu));
         troughBg.add_stop(1.00, col(0xFF090C11u));
       }
       ctx.set_fill_style(troughBg);
       ctx.fill_round_rect(wellX, wellY, wellW, wellH, wellR);
 
-      // Strong top inner carved wall shadow inside pill trough
       ctx.save();
       ctx.clip_to_rect(BLRect(wellX, wellY, wellW, wellH));
       BLGradient tSh(BLLinearGradientValues(wellX, wellY, wellX, wellY + 9.0));
@@ -1138,27 +1144,13 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.fill_rect(wellX, wellY, wellW, 9.0);
       ctx.restore();
 
-      // Crisp dark carved perimeter outline
       ctx.set_stroke_style(col(0xE0020306u));
       ctx.set_stroke_width(1.2);
       ctx.stroke_round_rect(wellX + 0.5, wellY + 0.5, wellW - 1.0, wellH - 1.0, wellR);
 
-      // Deep black physical mechanical center slot
       ctx.set_fill_style(col(0xFF010204u));
       ctx.fill_round_rect(cx - 2.0, trackTop - 2.0, 4.0, trackH + 4.0, 1.8);
-
-      // Luminous additive LED signal rail inside center slot (below cap)
-      if (norm > 0.005) {
-        ctx.save();
-        ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 92)));
-        ctx.fill_round_rect(cx - 3.6, thumbY, 7.2, trackBot - thumbY + 1.5, 2.2);
-        ctx.restore();
-        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.22f)));
-        ctx.fill_round_rect(cx - 1.6, thumbY, 3.2, trackBot - thumbY + 1.0, 1.3);
-      }
     } else {
-      // Deep milled recessed fader trough (outer bevel + dark interior + inset shadow)
       ctx.set_fill_style(col(0xFF040508u));
       ctx.fill_round_rect(cx - 2.8, trackTop - 2.5, 5.6, trackH + 5.0, 2.2);
       ctx.set_stroke_style(col(0xAA000000u));
@@ -1167,73 +1159,90 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.set_stroke_style(col(0x18FFFFFFu));
       ctx.set_stroke_width(0.75);
       ctx.stroke_round_rect(cx - 3.0, trackTop - 2.5, 6.0, trackH + 5.0, 2.4);
-
-      if (norm > 0.005) {
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, rt.faderStyle == FaderStyle::LedBar ? 240 : 185)));
-        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
-      }
     }
 
-    // IN-TRACK CENTERED MODULATION RANGE INDICATOR (strictly aligned on fader axis cx + sharp MIN & MAX end-bars!)
+    // TRANSLUCENT UNDER-GLOW MODULATION BACKLIGHT (natural soft LED diffusion underneath the fader fill!)
     if (s.mod.active) {
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
       const double rangeH = std::max(2.0, yLo - yHi);
-      const double capHalfW = isPbr ? 7.8 : 6.5;
-
-      // Translucent additive LED glow centered strictly on slot axis
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(0x6238BDF8u));
-      ctx.fill_round_rect(cx - 3.2, yHi, 6.4, rangeH, 1.8);
+      // Soft wide ambient LED light spill inside the carved trough
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, isPbr ? 38 : 34)));
+      ctx.fill_round_rect(cx - (isPbr ? 6.2 : 4.2), yHi - 1.0, isPbr ? 12.4 : 8.4, rangeH + 2.0, 3.0);
+      // Gentle translucent core under-glow (never an opaque solid block!)
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 68)));
+      ctx.fill_round_rect(cx - (isPbr ? 3.2 : 2.2), yHi, isPbr ? 6.4 : 4.4, rangeH, 1.6);
       ctx.restore();
-
-      // Crisp centered modulation span rail inside trough
-      ctx.set_fill_style(col(0xF238BDF8u));
-      ctx.fill_round_rect(cx - 1.8, yHi, 3.6, rangeH, 1.2);
-
-      // Sharp, symmetrical MIN & MAX horizontal boundary bars across slot
-      for (double by : {yHi, yLo}) {
-        ctx.set_fill_style(col(0xD804070Cu));
-        ctx.fill_round_rect(cx - capHalfW - 0.8, by - 1.6, (capHalfW + 0.8) * 2.0, 3.2, 1.0);
-        ctx.set_fill_style(col(0xFFBAE6FDu));
-        ctx.fill_round_rect(cx - capHalfW, by - 0.9, capHalfW * 2.0, 1.8, 0.7);
-      }
-
-      // Live modulated value marker along center axis
-      const double curY = trackBot - s.mod.currentNorm * trackH;
-      ctx.set_fill_style(col(0xFFFFFFFFu));
-      ctx.fill_circle(cx, curY, 2.3);
     }
 
-    // Sculpted 2.5D / Baked-In 3D PBR Fader Cap
+    // Main active LED value fill (stays cleanly legible on top of the soft mod under-glow!)
+    if (!isSegVu && norm > 0.005) {
+      if (isPbr) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 85)));
+        ctx.fill_round_rect(cx - 3.4, thumbY, 6.8, trackBot - thumbY + 1.5, 2.0);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.22f)));
+        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
+      } else {
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, rt.faderStyle == FaderStyle::LedBar ? 235 : 180)));
+        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
+      }
+    }
+
+    // Crisp, unmistakable symmetrical MIN & MAX boundary bars + subtle live-position pip
+    if (s.mod.active) {
+      const double yHi = trackBot - s.mod.maxNorm * trackH;
+      const double yLo = trackBot - s.mod.minNorm * trackH;
+      const double capHalfW = isPbr ? 7.8 : 6.4;
+      const uint32_t barBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.60f);
+
+      for (double by : {yHi, yLo}) {
+        ctx.set_fill_style(col(0xCC04070Cu));
+        ctx.fill_round_rect(cx - capHalfW - 0.7, by - 1.5, (capHalfW + 0.7) * 2.0, 3.0, 0.9);
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 90)));
+        ctx.fill_round_rect(cx - capHalfW, by - 1.6, capHalfW * 2.0, 3.2, 1.0);
+        ctx.restore();
+        ctx.set_fill_style(col(barBright));
+        ctx.fill_round_rect(cx - capHalfW, by - 0.8, capHalfW * 2.0, 1.6, 0.7);
+      }
+
+      const double curY = trackBot - s.mod.currentNorm * trackH;
+      ctx.set_fill_style(col(0xE8FFFFFFu));
+      ctx.fill_circle(cx, curY, 2.0);
+    }
+
+    // Sculpted 2.5D / Baked-In PBR Fader Cap
     const double capX = cx - capW * 0.5;
     const double capY = thumbY - capH * 0.5;
 
     if (isPbr) {
-      // BAKED-IN 96x72 3D SCULPTED CONCAVE FADER CAP SPRITE (Real Gaussian Cast Shadow + Concave Scoop!)
-      // Sprite geometry: 96x72, cap body 70x42 centered at (48, 30)
       const BLImage& capImg = themes.pbrSprites().faderCapVert(isGunmetal);
       const double sx = capW / 70.0;
       const double sy = capH / 42.0;
       ctx.blit_image(BLRect(cx - 48.0 * sx, thumbY - 30.0 * sy, 96.0 * sx, 72.0 * sy), capImg);
 
-      if (active || s.mod.active) {
-        ctx.set_stroke_style(col(active ? ThemeEngine::brighten(accent, 1.25f) : 0xCC38BDF8u));
+      if (active) {
+        ctx.set_stroke_style(col(ThemeEngine::brighten(accent, 1.25f)));
         ctx.set_stroke_width(1.1);
         ctx.stroke_round_rect(capX + 0.4, capY + 0.4, capW - 0.8, capH - 0.8, 2.0);
       }
 
-      // 3-layer glowing additive LED slit nestled inside the concave valley!
+      // 3-layer glowing additive LED slit nestled inside the concave valley
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 95 : 64)));
-      ctx.fill_round_rect(capX + 1.5, thumbY - 4.0, capW - 3.0, 8.0, 2.8);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 185 : 135)));
-      ctx.fill_round_rect(capX + 2.5, thumbY - 2.0, capW - 5.0, 4.0, 1.5);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 95 : 60)));
+      ctx.fill_round_rect(capX + 1.5, thumbY - 3.8, capW - 3.0, 7.6, 2.6);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 185 : 130)));
+      ctx.fill_round_rect(capX + 2.5, thumbY - 1.9, capW - 5.0, 3.8, 1.4);
       ctx.restore();
       ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.65f : 0.42f)));
-      ctx.fill_round_rect(capX + 3.4, thumbY - 0.95, capW - 6.8, 1.9, 0.8);
+      ctx.fill_round_rect(capX + 3.4, thumbY - 0.9, capW - 6.8, 1.8, 0.8);
     } else if (isConsole) {
       ctx.set_fill_style(col(0xAA000000u));
       ctx.fill_round_rect(capX, capY + 2.4, capW, capH, 2.2);
@@ -1278,7 +1287,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_line(capX + 2.0, capY + 1.0, capX + capW - 2.0, capY + 1.0);
 
       const uint32_t rimCol = active ? ThemeEngine::brighten(accent, 1.22f)
-                                     : (s.mod.active ? 0xFF38BDF8u : ThemeEngine::withAlpha(accent, 195));
+                                     : ThemeEngine::withAlpha(accent, 195);
       ctx.set_stroke_style(col(rimCol));
       ctx.set_stroke_width(active ? rt.faderRimWidth + 0.25 : std::max(1.0f, rt.faderRimWidth - 0.2f));
       ctx.stroke_round_rect(capX + 0.5, capY + 0.5, capW - 1.0, capH - 1.0, 2.0);
@@ -1294,7 +1303,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
                active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
     }
   } else {
-    // Horizontal 2.5D / Baked-In 3D PBR Milled Fader
+    // Horizontal 2.5D / Baked-In PBR Milled Fader
     const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
     const double capW = isPbr ? 14.0 : 12.0;
@@ -1307,7 +1316,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
     // Wide recessed trough
     if (isPbr) {
-      ctx.set_stroke_style(col(isGunmetal ? 0x46FFFFFFu : 0x28FFFFFFu));
+      ctx.set_stroke_style(col(isGunmetal ? 0x46FFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x28FFFFFFu)));
       ctx.set_stroke_width(0.9);
       ctx.stroke_round_rect(x0 - 3.5, cy - 3.5, span + 7.0, 8.0, 3.6);
       ctx.set_fill_style(col(0xFF04060Au));
@@ -1323,47 +1332,53 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(x0 - 2.5, cy - 2.6, span + 5.0, 5.2, 2.6);
     }
 
+    // Translucent under-glow modulation range underneath active fill
+    if (s.mod.active) {
+      const double xLo = x0 + s.mod.minNorm * span;
+      const double xHi = x0 + s.mod.maxNorm * span;
+      const double rangeW = std::max(2.0, xHi - xLo);
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 36)));
+      ctx.fill_round_rect(xLo - 1.0, cy - 4.6, rangeW + 2.0, 9.2, 2.4);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(modGlowCol, 68)));
+      ctx.fill_round_rect(xLo, cy - 2.4, rangeW, 4.8, 1.4);
+      ctx.restore();
+    }
+
     // Active fill
     if (norm > 0.005) {
       if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 95)));
-        ctx.fill_round_rect(x0 - 1.5, cy - 2.8, (thumbX - x0) + 1.5, 5.6, 2.2);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 90)));
+        ctx.fill_round_rect(x0 - 1.5, cy - 2.6, (thumbX - x0) + 1.5, 5.2, 2.0);
         ctx.restore();
       }
       ctx.set_fill_style(col(accent));
       ctx.fill_round_rect(x0 - 1.5, cy - 1.7, (thumbX - x0) + 1.5, 3.4, 1.6);
     }
 
-    // IN-TRACK CENTERED MODULATION RANGE INDICATOR (strictly aligned on horizontal axis cy + sharp MIN/MAX bars!)
+    // Crisp MIN & MAX vertical boundary bars + live pip
     if (s.mod.active) {
       const double xLo = x0 + s.mod.minNorm * span;
       const double xHi = x0 + s.mod.maxNorm * span;
-      const double rangeW = std::max(2.0, xHi - xLo);
       const double capHalfH = 5.6;
-
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(0x5238BDF8u));
-      ctx.fill_round_rect(xLo, cy - 2.6, rangeW, 5.2, 1.6);
-      ctx.restore();
-      ctx.set_fill_style(col(0xEB38BDF8u));
-      ctx.fill_round_rect(xLo, cy - 1.6, rangeW, 3.2, 1.1);
+      const uint32_t barBright = ThemeEngine::blendColor(modGlowCol, 0xFFFFFFFFu, 0.60f);
 
       for (double bx : {xLo, xHi}) {
-        ctx.set_fill_style(col(0xD804070Cu));
-        ctx.fill_round_rect(bx - 1.5, cy - capHalfH - 0.7, 3.0, (capHalfH + 0.7) * 2.0, 1.0);
-        ctx.set_fill_style(col(0xFFBAE6FDu));
-        ctx.fill_round_rect(bx - 0.85, cy - capHalfH, 1.7, capHalfH * 2.0, 0.7);
+        ctx.set_fill_style(col(0xCC04070Cu));
+        ctx.fill_round_rect(bx - 1.5, cy - capHalfH - 0.7, 3.0, (capHalfH + 0.7) * 2.0, 0.9);
+        ctx.set_fill_style(col(barBright));
+        ctx.fill_round_rect(bx - 0.8, cy - capHalfH, 1.6, capHalfH * 2.0, 0.7);
       }
 
       const double curX = x0 + s.mod.currentNorm * span;
-      ctx.set_fill_style(col(0xFFFFFFFFu));
-      ctx.fill_circle(curX, cy, 2.1);
+      ctx.set_fill_style(col(0xE8FFFFFFu));
+      ctx.fill_circle(curX, cy, 1.9);
     }
 
-    // Sculpted 2.5D / Baked-In 3D PBR horizontal thumb
+    // Sculpted 2.5D / Baked-In PBR horizontal thumb
     const double cx0 = thumbX - capW * 0.5;
     const double cy0 = cy - capH * 0.5;
     if (isPbr) {
@@ -1387,7 +1402,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       tg.add_stop(1.0, col(0xFF171B22u));
       ctx.set_fill_style(tg);
       ctx.fill_round_rect(cx0, cy0, capW, capH, 2.2);
-      ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : (s.mod.active ? 0xFF38BDF8u : accent)));
+      ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : accent));
       ctx.set_stroke_width(1.15);
       ctx.stroke_round_rect(cx0 + 0.5, cy0 + 0.5, capW - 1.0, capH - 1.0, 2.2);
       ctx.set_fill_style(col(0xFFE6ECF4u));
@@ -1397,7 +1412,8 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 }
 
 void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const SwitchDrawSpec& s) {
-  const uint32_t activeCol = s.activeColor ? s.activeColor : rt.colors.accent;
+  const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const uint32_t activeCol = isMinimal ? rt.colors.accent : (s.activeColor ? s.activeColor : rt.colors.accent);
   const double lblH = s.label.empty() ? 0.0 : 14.0;
   const double btnH = std::min(22.0, std::max(16.0, s.rect.h - lblH - 2.0));
   const size_t maxChars = std::max(s.onText.size(), s.offText.size());
@@ -1520,7 +1536,8 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
 }
 
 void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const SelectorDrawSpec& s) {
-  const uint32_t accent = s.accent ? s.accent : rt.colors.accent;
+  const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
   const int n = static_cast<int>(s.options.size());
   if (n <= 0) return;
 

@@ -129,13 +129,16 @@ int main(int argc, char** argv) {
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::SidePanel);
   if (renderPng(app, W, H, outDir / "view_dualdeck_sidebar.png")) ++saved;
 
-  // v41 New 3D PBR Hybrid Themes (with active centered in-track MIN-MAX modulation bars & radial ticks!)
+  // v41.2 PBR & Minimalist Themes (with translucent LED under-glow MIN-MAX modulation & crisp bounds)
   app.themes().setActiveLayout("theme-a-hardware");
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::TopRetractable);
   app.model().addModRoute("macro1", "modelv.cutoff");
   app.model().addModRoute("macro1", "modelv.emphasis");
   app.model().addModRoute("macro1", "xpanda.vcfFreq");
   app.model().addModRoute("macro1", "xpanda.vcfRes");
+  app.model().addModRoute("macro1", "mvs20.lpfCutoff");
+  app.model().addModRoute("macro1", "mvs20.lpfPeak");
+  app.model().addModRoute("macro1", "mvs20.hpfCutoff");
 
   app.model().setActiveInstrument("vuno106");
   app.themes().setActivePack("builtin-obsidian-3d");
@@ -151,19 +154,26 @@ int main(int argc, char** argv) {
   app.themes().setActivePack("builtin-gunmetal-3d");
   if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d_modelv.png")) ++saved;
 
+  app.model().setActiveInstrument("mvs20");
+  if (renderPng(app, W, H, outDir / "view_mvs20_gunmetal.png")) ++saved;
+
   app.model().setActiveInstrument("xpanda");
   if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d.png")) ++saved;
 
-  // Classic 5 Flagship Themes
+  // v41.2 New Minimalist Candidate Theme: Monolith Matte
   app.model().setActiveInstrument("vuno106");
-  app.themes().setActivePack("builtin-obsidian-studio");
-  if (renderPng(app, W, H, outDir / "view_theme_obsidian.png")) ++saved;
+  app.themes().setActivePack("builtin-monolith-matte");
+  if (renderPng(app, W, H, outDir / "view_theme_monolith.png")) ++saved;
+
+  app.model().setActiveInstrument("mvs20");
+  if (renderPng(app, W, H, outDir / "view_theme_monolith_mvs20.png")) ++saved;
+
+  // Remaining Classic Themes
+  app.model().setActiveInstrument("vuno106");
   app.themes().setActivePack("builtin-bakelite-1974");
   if (renderPng(app, W, H, outDir / "view_theme_bakelite.png")) ++saved;
   app.themes().setActivePack("builtin-silver-hifi");
   if (renderPng(app, W, H, outDir / "view_theme_silver.png")) ++saved;
-  app.themes().setActivePack("builtin-phosphor-crt");
-  if (renderPng(app, W, H, outDir / "view_theme_crt.png")) ++saved;
   app.themes().setActivePack("builtin-cyber-matrix");
   if (renderPng(app, W, H, outDir / "view_theme_cyber.png")) ++saved;
   app.themes().setActivePack("");
