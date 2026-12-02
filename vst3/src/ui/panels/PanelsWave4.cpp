@@ -938,16 +938,21 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                          tr("Tracking Generator depth (-100%..+100%)", "Głębokość Tracking Generatora (-100%..+100%)"), false, xpGold);
   }
 
-  // --- 10-SLOT MODULATION MATRIX (SLOTS 1–5 | 6–10) ---
+  // --- 10-SLOT MODULATION MATRIX (SCROLLABLE 1..10 WITH PER-SLOT ON/OFF) ---
   drawSectionWithTip(ctx, rt, cMat, "10-SLOT MODULATION MATRIX",
-                     tr("10-slot Matrix with 14 sources (incl. TRK, LAG, RAMP 2) & 16 destinations", "10-slotowa matryca z 14 źródłami (m.in. TRK, LAG, RAMP 2) i 16 celami"), xpGold);
+                     tr("10-slot scrollable Matrix with per-slot ON/OFF, 14 sources (incl. TRK, LAG, RAMP 2) & 16 destinations", "10-slotowa przewijana matryca z włącznikami ON/OFF, 14 źródłami (m.in. TRK, LAG, RAMP 2) i 16 celami"), xpGold);
   {
-    // Bank selector pills in the section header bar (SLOTS 1-5 | 6-10)
-    const bool page2 = (xpandaMatrixPage_ == 1);
-    drawAndRegisterActionButton(ctx, rt, {cMat.right() - 118.0, cMat.y + 3.0, 54.0, 15.0}, "xp.mat.p1", "1–5", !page2, xpGold,
-                                tr("Matrix Slots 1–5", "Sloty matrycy 1–5"), "", [this]() { xpandaMatrixPage_ = 0; dirty_ = true; }, 8.0f, true);
-    drawAndRegisterActionButton(ctx, rt, {cMat.right() - 60.0, cMat.y + 3.0, 54.0, 15.0}, "xp.mat.p2", "6–10", page2, xpGold,
-                                tr("Matrix Slots 6–10", "Sloty matrycy 6–10"), "", [this]() { xpandaMatrixPage_ = 1; dirty_ = true; }, 8.0f, true);
+    int activeSlotCount = 0;
+    for (int m = 1; m <= 10; ++m) {
+      const bool on = model_.getBool(id, "mod" + std::to_string(m) + "On", true);
+      const std::string src = model_.getStr(id, "mod" + std::to_string(m) + "Src", "none");
+      const double amt = model_.getNum(id, "mod" + std::to_string(m) + "Amt", 0.0);
+      if (on && src != "none" && std::abs(amt) > 0.002) ++activeSlotCount;
+    }
+    drawText(ctx, themes_.makeMonoFont(7.8f, true),
+             std::to_string(activeSlotCount) + "/10 ACTIVE",
+             cMat.right() - 10.0, cMat.y + 10.5, 90.0,
+             activeSlotCount > 0 ? xpGold : rt.colors.dim, TextAlign::Right);
 
     const RectF in = cMat.inset(8.0, 24.0);
     const std::vector<DropdownOption> srcs = {
@@ -963,24 +968,100 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
         {"lfo1Rate", "LFO1 RT"}, {"lfo2Rate", "LFO2 RT"}, {"pan", "PAN"},
         {"vco1Lvl", "VCO1 LVL"}, {"vco2Lvl", "VCO2 LVL"}, {"noiseLvl", "NOISE"}, {"fltEnvAmt", "FLT ENV"},
     };
-    const int baseSlot = page2 ? 6 : 1;
-    const double rh = in.h / 5.0;
-    for (int row = 0; row < 5; ++row) {
-      const int m = baseSlot + row;
-      const double y = in.y + row * rh;
+
+    const double sbW = 7.0;
+    const double sbGap = 5.0;
+    const RectF listVp{in.x, in.y, in.w - sbW - sbGap, in.h};
+    const double rh = listVp.h / 5.0;
+    const double totalH = rh * 10.0;
+    const double maxScrollY = std::max(0.0, totalH - listVp.h);
+    xpandaMatrixScrollY_ = std::clamp(xpandaMatrixScrollY_, 0.0, maxScrollY);
+
+    // Wheel scrolling over the entire 10-slot matrix viewport
+    registerCustomHit(listVp, "xp.mat.wheel", "", "",
+                      [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                      [this, maxScrollY](double, double dy) {
+                        xpandaMatrixScrollY_ = std::clamp(xpandaMatrixScrollY_ - dy * 36.0, 0.0, maxScrollY);
+                        dirty_ = true;
+                      });
+
+    ctx.save();
+    ctx.clip_to_rect(BLRect(listVp.x, listVp.y, listVp.w, listVp.h));
+    for (int row = 0; row < 10; ++row) {
+      const int m = row + 1;
+      const double y = listVp.y + row * rh - xpandaMatrixScrollY_;
+      if (y + rh < listVp.y - 2.0 || y > listVp.bottom() + 2.0) continue;
+
       const std::string mp = id + ".mod" + std::to_string(m);
-      drawText(ctx, themes_.makeMonoFont(9.0f, true), "M" + std::to_string(m), in.x + 2.0, y + rh * 0.5, 26.0, xpGold, TextAlign::Left);
-      const double ddW = (in.w - 160.0) * 0.5;
-      drawAndRegisterDropdown(ctx, rt, {in.x + 28.0, y + (rh - 26.0) * 0.5, ddW, 26.0}, mp + "Src", "", srcs, std::string(tr("Matrix slot source M", "Źródło slotu M")) + std::to_string(m), xpTeal);
-      drawText(ctx, themes_.makeMonoFont(9.5f, true), "→", in.x + 30.0 + ddW, y + rh * 0.5, 14.0, rt.colors.dim, TextAlign::Center);
-      drawAndRegisterDropdown(ctx, rt, {in.x + 44.0 + ddW, y + (rh - 26.0) * 0.5, ddW, 26.0}, mp + "Dst", "", dsts, std::string(tr("Matrix slot destination M", "Cel slotu M")) + std::to_string(m), xpTeal);
+      const std::string onKey = "mod" + std::to_string(m) + "On";
+      const bool slotOn = model_.getBool(id, onKey, true);
+      const double rowRight = listVp.right();
+
+      // Per-slot ON/OFF button
+      const RectF onR{listVp.x, y + (rh - 20.0) * 0.5, 30.0, 20.0};
+      drawAndRegisterActionButton(
+          ctx, rt, onR, "xp.mat.on." + std::to_string(m), slotOn ? "ON" : "OFF", slotOn,
+          slotOn ? xpGold : rt.colors.dim,
+          std::string(tr("Toggle Matrix Slot M", "Włącz/wyłącz slot matrycy M")) + std::to_string(m),
+          tr("Bypasses this modulation slot without clearing its routing", "Wyłącza ten slot modulacji bez kasowania jego ustawień"),
+          [this, id, onKey, slotOn]() {
+            model_.setInstrumentParam(id, onKey, Dsp::ParamVal::fromBool(!slotOn));
+            dirty_ = true;
+          },
+          7.4f, true);
+
+      const uint32_t lblCol = slotOn ? xpGold : ThemeEngine::withAlpha(rt.colors.dim, 160);
+      drawText(ctx, themes_.makeMonoFont(8.8f, true), "M" + std::to_string(m),
+               onR.right() + 4.0, y + rh * 0.5, 24.0, lblCol, TextAlign::Left);
+
+      const double ddStart = onR.right() + 29.0;
+      const double rightClusterW = 104.0;
+      const double arrowGap = 14.0;
+      const double ddW = std::max(54.0, (rowRight - rightClusterW - ddStart - arrowGap) * 0.5);
+      const uint32_t ddAcc = slotOn ? xpTeal : ThemeEngine::withAlpha(rt.colors.dim, 140);
+      drawAndRegisterDropdown(ctx, rt, {ddStart, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Src", "", srcs,
+                              std::string(tr("Matrix slot source M", "Źródło slotu M")) + std::to_string(m), ddAcc);
+      drawText(ctx, themes_.makeMonoFont(9.2f, true), "→", ddStart + ddW + 2.0, y + rh * 0.5, 10.0,
+               rt.colors.dim, TextAlign::Center);
+      drawAndRegisterDropdown(ctx, rt, {ddStart + ddW + arrowGap, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Dst", "", dsts,
+                              std::string(tr("Matrix slot destination M", "Cel slotu M")) + std::to_string(m), ddAcc);
+
       const double amt = model_.getNum(id, "mod" + std::to_string(m) + "Amt", 0.0);
-      const RectF ar{in.right() - 108.0, y + (rh - 18.0) * 0.5, 68.0, 18.0};
-      drawAndRegisterFader(ctx, rt, ar, mp + "Amt", "", std::string(tr("Matrix modulation depth M", "Głębokość modulacji M")) + std::to_string(m) + " (-100%..+100%)", false, xpGold);
+      const RectF ar{rowRight - 98.0, y + (rh - 18.0) * 0.5, 62.0, 18.0};
+      drawAndRegisterFader(ctx, rt, ar, mp + "Amt", "",
+                           std::string(tr("Matrix modulation depth M", "Głębokość modulacji M")) + std::to_string(m) + " (-100%..+100%)",
+                           false, slotOn ? xpGold : ThemeEngine::withAlpha(rt.colors.dim, 150));
       char aBuf[16]{};
       std::snprintf(aBuf, sizeof(aBuf), "%+d%%", static_cast<int>(std::llround(amt * 100.0)));
-      drawText(ctx, themes_.makeMonoFont(8.6f, true), aBuf, in.right() - 2.0, y + rh * 0.5, 36.0, rt.colors.text, TextAlign::Right);
+      drawText(ctx, themes_.makeMonoFont(8.2f, true), aBuf, rowRight - 1.0, y + rh * 0.5, 34.0,
+               slotOn ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 160), TextAlign::Right);
     }
+    ctx.restore();
+
+    // Vertical scrollbar track + draggable thumb (replaces 1-5 | 6-10 switcher)
+    const RectF vsb{in.right() - sbW, listVp.y, sbW, listVp.h};
+    ctx.set_fill_style(col(0xFF070A10u));
+    ctx.fill_round_rect(vsb.x, vsb.y, vsb.w, vsb.h, 3.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 120)));
+    ctx.set_stroke_width(0.8);
+    ctx.stroke_round_rect(vsb.x + 0.5, vsb.y + 0.5, vsb.w - 1.0, vsb.h - 1.0, 3.5);
+    const double thumbH = std::max(28.0, vsb.h * (listVp.h / totalH));
+    const double frac = (maxScrollY > 0.5) ? (xpandaMatrixScrollY_ / maxScrollY) : 0.0;
+    const double thumbY = vsb.y + frac * (vsb.h - thumbH);
+    const bool sbHov = (hoveredId_ == "xp.mat.vsb");
+    ctx.set_fill_style(col(sbHov ? ThemeEngine::brighten(xpGold, 1.2f) : ThemeEngine::withAlpha(xpGold, 220)));
+    ctx.fill_round_rect(vsb.x + 1.0, thumbY + 1.0, vsb.w - 2.0, thumbH - 2.0, 2.5);
+
+    auto applyVScroll = [this, vsb, thumbH, maxScrollY](double ly) {
+      double f = std::clamp((ly - vsb.y - thumbH * 0.5) / std::max(1.0, vsb.h - thumbH), 0.0, 1.0);
+      xpandaMatrixScrollY_ = f * maxScrollY;
+      dirty_ = true;
+    };
+    registerCustomHit({vsb.x - 4.0, vsb.y, vsb.w + 8.0, vsb.h}, "xp.mat.vsb",
+                      tr("Scroll 10-Slot Modulation Matrix", "Przewiń 10-slotową matrycę modulacji"),
+                      tr("Drag up/down or use mouse wheel to access slots M1–M10", "Przeciągnij w górę/dół lub użyj kółka myszy (sloty M1–M10)"),
+                      [applyVScroll](double, double ly, int btn, Modifiers) { if (btn == 0) applyVScroll(ly); },
+                      [applyVScroll](double, double ly) { applyVScroll(ly); });
   }
 }
 

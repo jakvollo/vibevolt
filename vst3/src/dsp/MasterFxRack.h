@@ -132,6 +132,22 @@ public:
   double compRatio = 1.0;
   double compMakeup = 1.0;
 
+  enum class FxStageId : uint8_t {
+    Drive = 0,
+    Mod = 1,
+    Delay = 2,
+    Reverb = 3,
+    Eq = 4,
+    Comp = 5,
+  };
+
+  std::array<FxStageId, 6> chainOrder = {
+      FxStageId::Drive, FxStageId::Mod, FxStageId::Delay,
+      FxStageId::Reverb, FxStageId::Eq, FxStageId::Comp};
+
+  static std::array<FxStageId, 6> parseChainOrder(std::string_view csv) noexcept;
+  static std::string formatChainOrder(const std::array<FxStageId, 6>& order);
+
   double masterGain = 1.0;
 
   MasterFxRack() = default;

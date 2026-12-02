@@ -458,6 +458,193 @@ void StudioModel::loadEmbeddedCatalog() {
   } catch (...) {
   }
 
+  // 3B. v41.4 Deliberate Curated Bonus Presets (Quality > Quantity, with per-channel FX & custom Signal Chains!)
+  {
+    auto addBonus = [&](const std::string& instId, const std::string& name, const std::string& cat,
+                        const json& params, const json& channelFx) {
+      json p = {
+          {"format", "vibevolt-preset"},
+          {"version", 1},
+          {"instrument", instId},
+          {"name", name},
+          {"category", cat},
+          {"author", "VibeVolt Studio"},
+          {"params", params},
+          {"channelFx", channelFx},
+      };
+      PresetEntry e;
+      e.name = name;
+      e.category = cat;
+      e.author = "VibeVolt Studio";
+      e.isUser = false;
+      e.rawJson = p.dump();
+      factoryPresets_[instId].push_back(std::move(e));
+    };
+
+    // --- X-PANDA (4 brand-new deliberate Leads showcasing 15-mode CEM3372 & Signal Chains!) ---
+    addBonus("xpanda", "CEM Saw Soloist", "Lead",
+             {{"vco1Wave","saw"},{"vco2Wave","saw"},{"vco2Detune",0.14},{"vco2Semi",0},{"vcoMix",0.50},
+              {"vcfMode","lp4"},{"vcfFreq",1850.0},{"vcfRes",0.44},{"vcfEnvAmt",0.62},{"glide",0.16},
+              {"env1Atk",0.008},{"env1Dec",0.42},{"env1Sus",0.58},{"env1Rel",0.28},
+              {"env2Atk",0.004},{"env2Dec",0.35},{"env2Sus",0.78},{"env2Rel",0.32},{"masterVol",0.65}},
+             {{"chainOrder","drive,mod,delay,reverb,eq,comp"},
+              {"driveEnabled",true},{"driveModel","tape_1073"},{"driveAmount",0.38},{"driveTone",0.65},{"driveMix",0.75},
+              {"delayEnabled",true},{"delayModel","space_vibe_201"},{"delayTimeL",0.32},{"delayTimeR",0.48},{"delayFeedback",0.36},{"delayMix",0.26},
+              {"reverbEnabled",true},{"reverbModel","hall_224"},{"reverbSize",0.62},{"reverbMix",0.24}});
+
+    addBonus("xpanda", "Formant Talk Lead", "Lead",
+             {{"vco1Wave","pulse"},{"vco1Pw",0.32},{"vco2Wave","saw"},{"vco2Semi",12},{"vcoMix",0.42},
+              {"vcfMode","bp2_lp1"},{"vcfFreq",1180.0},{"vcfRes",0.68},{"vcfEnvAmt",0.54},{"glide",0.22},
+              {"lfo1Rate",4.8},{"env1Atk",0.015},{"env1Dec",0.32},{"env1Sus",0.62},{"env1Rel",0.25},
+              {"env2Atk",0.006},{"env2Dec",0.28},{"env2Sus",0.82},{"env2Rel",0.30},{"masterVol",0.65}},
+             {{"chainOrder","mod,drive,delay,reverb,eq,comp"},
+              {"modEnabled",true},{"modMode","vutron_2phase"},{"modRate",0.34},{"modDepth",0.55},{"modMix",0.42},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.28},{"delayTimeR",0.42},{"delayFeedback",0.40},{"delayMix",0.30},
+              {"reverbEnabled",true},{"reverbModel","plate_140"},{"reverbSize",0.48},{"reverbMix",0.18}});
+
+    addBonus("xpanda", "Shoegaze Fuzz Lead", "Lead",
+             {{"vco1Wave","saw"},{"vco2Wave","saw"},{"vco2Detune",0.28},{"vco2Semi",0},{"vcoMix",0.52},
+              {"vcfMode","lp2"},{"vcfFreq",2400.0},{"vcfRes",0.34},{"vcfEnvAmt",0.48},{"glide",0.28},
+              {"env2Atk",0.025},{"env2Dec",0.60},{"env2Sus",0.85},{"env2Rel",0.65},{"masterVol",0.62}},
+             {{"chainOrder","reverb,drive,delay,mod,eq,comp"},
+              {"reverbEnabled",true},{"reverbModel","plate_140"},{"reverbSize",0.76},{"reverbDamp",0.42},{"reverbMix",0.46},
+              {"driveEnabled",true},{"driveModel","big_muv"},{"driveAmount",0.58},{"driveTone",0.58},{"driveMix",0.72},
+              {"delayEnabled",true},{"delayModel","memory_van_vvd"},{"delayTimeL",0.44},{"delayTimeR",0.44},{"delayFeedback",0.42},{"delayMix",0.28}});
+
+    addBonus("xpanda", "Acid Notch Screamer", "Lead",
+             {{"vco1Wave","saw"},{"vco2Wave","pulse"},{"vco2Semi",-12},{"vcoMix",0.45},
+              {"vcfMode","notch_lp1"},{"vcfFreq",920.0},{"vcfRes",0.76},{"vcfEnvAmt",0.74},{"glide",0.12},
+              {"env1Atk",0.003},{"env1Dec",0.26},{"env1Sus",0.30},{"env1Rel",0.18},
+              {"env2Atk",0.002},{"env2Dec",0.24},{"env2Sus",0.70},{"env2Rel",0.22},{"masterVol",0.64}},
+             {{"chainOrder","eq,drive,delay,reverb,mod,comp"},
+              {"eqHighDb",3.5},{"eqMidDb",2.5},
+              {"driveEnabled",true},{"driveModel","tar_dist"},{"driveAmount",0.52},{"driveTone",0.42},{"driveMix",0.70},
+              {"delayEnabled",true},{"delayModel","p3_evoplex"},{"delayTimeL",0.24},{"delayTimeR",0.36},{"delayFeedback",0.34},{"delayMix",0.22}});
+
+    // --- MODEL V ---
+    addBonus("modelv", "Liquid 1073 Solo", "Lead",
+             {{"osc1Wave","saw"},{"osc1Range","8'"},{"osc2On",true},{"osc2Wave","saw"},{"osc2Range","8'"},{"osc2Detune",0.14},
+              {"osc3On",true},{"osc3Wave","tri"},{"osc3Range","16'"},{"cutoff",1650.0},{"emphasis",0.38},{"contourAmt",0.58},
+              {"glide",0.24},{"attack",0.008},{"decay",0.45},{"sustain",0.72},{"release",0.32},{"masterVol",0.65}},
+             {{"chainOrder","drive,delay,reverb,mod,eq,comp"},
+              {"driveEnabled",true},{"driveModel","tape_1073"},{"driveAmount",0.46},{"driveTone",0.62},{"driveMix",0.82},
+              {"delayEnabled",true},{"delayModel","space_vibe_201"},{"delayTimeL",0.36},{"delayTimeR",0.54},{"delayFeedback",0.40},{"delayMix",0.28},
+              {"reverbEnabled",true},{"reverbModel","plate_140"},{"reverbSize",0.58},{"reverbMix",0.22}});
+
+    addBonus("modelv", "Sub-Zero Drone", "Bass",
+             {{"osc1Wave","saw"},{"osc1Range","16'"},{"osc2On",true},{"osc2Wave","square"},{"osc2Range","32'"},{"osc2Detune",0.08},
+              {"cutoff",380.0},{"emphasis",0.52},{"contourAmt",0.34},{"glide",0.35},{"attack",0.08},{"sustain",0.90},{"release",0.75},{"masterVol",0.65}},
+             {{"chainOrder","eq,drive,mod,delay,reverb,comp"},
+              {"eqLowDb",3.0},{"driveEnabled",true},{"driveModel","tube_amp"},{"driveAmount",0.36},{"driveMix",0.65},
+              {"modEnabled",true},{"modMode","chorus"},{"modRate",0.22},{"modDepth",0.40},{"modMix",0.32}});
+
+    // --- VUNO-106 ---
+    addBonus("vuno106", "Midnight Tape Pluck", "Pluck",
+             {{"dcoSaw",true},{"dcoPulse",true},{"subLevel",0.35},{"cutoff",980.0},{"resonance",0.32},{"envAmt",0.68},
+              {"attack",0.004},{"decay",0.32},{"sustain",0.12},{"release",0.28},{"chorusMode","I"},{"vcaLevel",0.65}},
+             {{"chainOrder","delay,reverb,drive,mod,eq,comp"},
+              {"delayEnabled",true},{"delayModel","memory_van_vvd"},{"delayTimeL",0.375},{"delayTimeR",0.50},{"delayFeedback",0.46},{"delayFlutter",0.32},{"delayMix",0.34},
+              {"reverbEnabled",true},{"reverbModel","vrs_room"},{"reverbSize",0.52},{"reverbMix",0.24}});
+
+    addBonus("vuno106", "Glass Shimmer Pad", "Pad",
+             {{"dcoSaw",true},{"dcoPulse",false},{"subLevel",0.20},{"cutoff",1850.0},{"resonance",0.24},{"envAmt",0.35},
+              {"attack",0.45},{"decay",0.90},{"sustain",0.82},{"release",1.40},{"chorusMode","I+II"},{"vcaLevel",0.63}},
+             {{"chainOrder","mod,reverb,delay,eq,comp,drive"},
+              {"reverbEnabled",true},{"reverbModel","shimmer_verb"},{"reverbSize",0.82},{"reverbMix",0.44},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.48},{"delayTimeR",0.72},{"delayFeedback",0.42},{"delayMix",0.22}});
+
+    // --- PROFIT-5 ---
+    addBonus("profit5", "Blade Brass Lead", "Lead",
+             {{"oscASaw",true},{"oscBSaw",true},{"oscBFine",0.18},{"cutoff",1420.0},{"resonance",0.36},{"fltEnvAmt",0.56},
+              {"fltAttack",0.045},{"fltDecay",0.55},{"fltSustain",0.55},{"ampAttack",0.03},{"ampRelease",0.48},{"masterVol",0.65}},
+             {{"chainOrder","mod,delay,reverb,drive,eq,comp"},
+              {"modEnabled",true},{"modMode","dimension_v"},{"modDepth",0.58},{"modMix",0.45},
+              {"reverbEnabled",true},{"reverbModel","hall_224"},{"reverbSize",0.78},{"reverbMix",0.36}});
+
+    addBonus("profit5", "Poly-Mod Bell Keys", "Keys",
+             {{"oscAPulse",true},{"oscBTri",true},{"polyModFreqA",0.34},{"cutoff",2600.0},{"resonance",0.28},
+              {"ampAttack",0.005},{"ampDecay",0.65},{"ampSustain",0.18},{"ampRelease",0.55},{"masterVol",0.65}},
+             {{"chainOrder","delay,reverb,eq,comp,drive,mod"},
+              {"delayEnabled",true},{"delayModel","p3_evoplex"},{"delayTimeL",0.33},{"delayTimeR",0.50},{"delayFeedback",0.38},{"delayMix",0.28},
+              {"reverbEnabled",true},{"reverbModel","plate_140"},{"reverbSize",0.62},{"reverbMix",0.26}});
+
+    // --- OV-XA ---
+    addBonus("ovxa", "Arena Detune Lead", "Lead",
+             {{"osc1Saw",true},{"osc2Saw",true},{"osc2Detune",0.24},{"cutoff",2200.0},{"resonance",0.32},{"fltEnvAmt",0.52},
+              {"glide",0.14},{"ampAttack",0.008},{"ampSustain",0.82},{"ampRelease",0.36},{"masterVol",0.65}},
+             {{"chainOrder","drive,delay,reverb,mod,eq,comp"},
+              {"driveEnabled",true},{"driveModel","alone_ventaur"},{"driveAmount",0.42},{"driveTone",0.62},{"driveMix",0.68},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.34},{"delayTimeR",0.51},{"delayFeedback",0.40},{"delayMix",0.28},
+              {"reverbEnabled",true},{"reverbModel","hall_224"},{"reverbSize",0.68},{"reverbMix",0.26}});
+
+    // --- MVS20 ---
+    addBonus("mvs20", "Industrial Sallen Lead", "Lead",
+             {{"vco1Wave","saw"},{"vco2Wave","pulse"},{"vco2Pitch",0.08},{"hpfCutoff",0.24},{"hpfPeak",0.55},
+              {"lpfCutoff",0.62},{"lpfPeak",0.64},{"eg2Lpf",0.58},{"portamento",0.14},{"masterVol",0.64}},
+             {{"chainOrder","drive,delay,reverb,eq,comp,mod"},
+              {"driveEnabled",true},{"driveModel","gross_dsv"},{"driveAmount",0.48},{"driveTone",0.55},{"driveMix",0.65},
+              {"delayEnabled",true},{"delayModel","oil_container"},{"delayTimeL",0.28},{"delayTimeR",0.42},{"delayFeedback",0.44},{"delayMix",0.26},
+              {"reverbEnabled",true},{"reverbModel","spring_tank_3"},{"reverbSize",0.54},{"reverbMix",0.22}});
+
+    // --- SH LOL ---
+    addBonus("shlol", "Berlin Dub Chord Lead", "Lead",
+             {{"sawLevel",0.78},{"pulseLevel",0.45},{"subLevel",0.40},{"cutoff",1150.0},{"resonance",0.48},{"envMod",0.62},
+              {"attack",0.006},{"decay",0.28},{"sustain",0.24},{"release",0.26},{"masterVol",0.65}},
+             {{"chainOrder","delay,reverb,drive,mod,eq,comp"},
+              {"delayEnabled",true},{"delayModel","space_vibe_201"},{"delayTimeL",0.375},{"delayTimeR",0.50},{"delayFeedback",0.58},{"delayMix",0.40},
+              {"reverbEnabled",true},{"reverbModel","spring_tank_3"},{"reverbSize",0.64},{"reverbMix",0.28}});
+
+    // --- CARP 2600 ---
+    addBonus("carp2600", "Sci-Fi Ring Lead", "Lead",
+             {{"vco1Level",0.75},{"vco2Level",0.65},{"ringModLevel",0.45},{"vcfFreq",1900.0},{"vcfRes",0.44},
+              {"adsrAtk",0.01},{"adsrDec",0.40},{"adsrSus",0.68},{"adsrRel",0.35},{"masterVol",0.64}},
+             {{"chainOrder","mod,delay,reverb,drive,eq,comp"},
+              {"modEnabled",true},{"modMode","flanger"},{"modRate",0.26},{"modDepth",0.55},{"modFeedback",0.45},{"modMix",0.40},
+              {"delayEnabled",true},{"delayModel","oil_container"},{"delayTimeL",0.32},{"delayTimeR",0.46},{"delayFeedback",0.42},{"delayMix",0.28},
+              {"reverbEnabled",true},{"reverbModel","hall_224"},{"reverbSize",0.66},{"reverbMix",0.24}});
+
+    // --- XD7 ---
+    addBonus("xd7", "Crystal FM Lead", "Lead",
+             {{"algorithm",5},{"feedback",0.48},{"op1Level",0.92},{"op2Level",0.74},{"op3Level",0.86},{"op4Level",0.68},{"masterVol",0.65}},
+             {{"chainOrder","mod,delay,reverb,eq,comp,drive"},
+              {"modEnabled",true},{"modMode","dimension_v"},{"modDepth",0.52},{"modMix",0.38},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.30},{"delayTimeR",0.45},{"delayFeedback",0.40},{"delayMix",0.28},
+              {"reverbEnabled",true},{"reverbModel","shimmer_verb"},{"reverbSize",0.72},{"reverbMix",0.28}});
+
+    // --- VP-8000 ---
+    addBonus("vp8000", "Trance Supersaw Anthem", "Lead",
+             {{"osc1Wave","supersaw"},{"osc1Detune",0.68},{"osc1Mix",0.76},{"cutoff",3400.0},{"resonance",0.26},
+              {"ampAttack",0.008},{"ampDecay",0.45},{"ampSustain",0.85},{"ampRelease",0.42},{"masterVol",0.64}},
+             {{"chainOrder","eq,drive,delay,reverb,comp,mod"},
+              {"eqHighDb",2.8},{"driveEnabled",true},{"driveModel","tape_1073"},{"driveAmount",0.32},{"driveMix",0.65},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.375},{"delayTimeR",0.50},{"delayFeedback",0.46},{"delayMix",0.32},
+              {"reverbEnabled",true},{"reverbModel","hall_224"},{"reverbSize",0.76},{"reverbMix",0.30}});
+
+    // --- STRINA V ---
+    addBonus("strina", "Cathedral Shimmer Strings", "Pad",
+             {{"violinLevel",0.78},{"violaLevel",0.72},{"celloLevel",0.55},{"contraLevel",0.45},{"bassLevel",0.35},{"bassSplit",true},
+              {"choirLevel",0.42},{"ensembleMode","ensemble"},{"attack",0.38},{"release",1.35},{"masterVol",0.64}},
+             {{"chainOrder","reverb,mod,delay,eq,comp,drive"},
+              {"reverbEnabled",true},{"reverbModel","shimmer_verb"},{"reverbSize",0.84},{"reverbMix",0.40},
+              {"modEnabled",true},{"modMode","small_stone_vaser"},{"modRate",0.18},{"modDepth",0.48},{"modMix",0.34}});
+
+    // --- WEST 259 ---
+    addBonus("wc259", "Buchla Tape Marimba", "Pluck",
+             {{"waveMorph",0.15},{"foldTimbre",0.52},{"foldSym",0.18},{"lpgMode","both"},{"lpgSpeed","med"},
+              {"f1Attack",0.003},{"f1Decay",0.26},{"masterVol",0.65}},
+             {{"chainOrder","delay,reverb,eq,comp,drive,mod"},
+              {"delayEnabled",true},{"delayModel","space_vibe_201"},{"delayTimeL",0.26},{"delayTimeR",0.39},{"delayFeedback",0.44},{"delayMix",0.32},
+              {"reverbEnabled",true},{"reverbModel","vrs_room"},{"reverbSize",0.58},{"reverbMix",0.26}});
+
+    addBonus("wc259", "Folded Obsidian Lead", "Lead",
+             {{"waveMorph",0.42},{"foldTimbre",0.78},{"foldSym",-0.24},{"modIndex",0.36},{"lpgMode","both"},{"lpgSpeed","fast"},
+              {"f1Attack",0.006},{"f1Decay",0.65},{"masterVol",0.64}},
+             {{"chainOrder","drive,delay,reverb,mod,eq,comp"},
+              {"driveEnabled",true},{"driveModel","west_fold"},{"driveAmount",0.44},{"driveTone",0.60},{"driveMix",0.58},
+              {"delayEnabled",true},{"delayModel","duck_2290"},{"delayTimeL",0.32},{"delayTimeR",0.48},{"delayFeedback",0.42},{"delayMix",0.30},
+              {"reverbEnabled",true},{"reverbModel","plate_140"},{"reverbSize",0.64},{"reverbMix",0.24}});
+  }
+
   for (const auto& m : instruments_) {
     combinedPresets_[m.id] = factoryPresets_[m.id];
     activePresetIdx_[m.id] = 0;
@@ -627,6 +814,10 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         for (const char* k : {"mod1Amt", "mod2Amt", "mod3Amt", "mod4Amt", "mod5Amt",
                               "mod6Amt", "mod7Amt", "mod8Amt", "mod9Amt", "mod10Amt"}) {
           setNeutral(k, Dsp::ParamVal::fromNumber(0.0));
+        }
+        for (const char* k : {"mod1On", "mod2On", "mod3On", "mod4On", "mod5On",
+                              "mod6On", "mod7On", "mod8On", "mod9On", "mod10On"}) {
+          setNeutral(k, Dsp::ParamVal::fromBool(true));
         }
       } else if (instId == "modelv") {
         setNeutral("glideOn", Dsp::ParamVal::fromBool(false));
@@ -824,6 +1015,13 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         }
       }
     }
+    // Reset per-instrument channel FX (zero FX bleed between presets) and apply preset channelFx if present
+    resetFxScope(instId);
+    if (doc.contains("channelFx") && doc["channelFx"].is_object()) {
+      for (auto it = doc["channelFx"].begin(); it != doc["channelFx"].end(); ++it) {
+        setFxParam(instId, it.key(), jsonToParamVal(it.value()));
+      }
+    }
     pushModRoutesToDsp();
     syncStateToHostNow();
     notifyChanged();
@@ -860,6 +1058,12 @@ std::string StudioModel::serializePresetJson(const std::string& instId,
     for (const auto& [k, v] : it->second) paramsObj[k] = paramValToJson(v);
   }
   doc["params"] = paramsObj;
+
+  if (auto fit = channelFx_.find(instId); fit != channelFx_.end() && !fit->second.empty()) {
+    json fxObj = json::object();
+    for (const auto& [k, v] : fit->second) fxObj[k] = paramValToJson(v);
+    doc["channelFx"] = std::move(fxObj);
+  }
 
   if (instId == "mvs20") {
     json arr = json::array();
@@ -1556,6 +1760,7 @@ void StudioModel::setFxParam(const std::string& scopeId, const std::string& key,
 
 void StudioModel::resetFxScope(const std::string& scopeId) {
   static const std::pair<const char*, Dsp::ParamVal> kDryDefaults[] = {
+      {"chainOrder", Dsp::ParamVal::fromString("drive,mod,delay,reverb,eq,comp")},
       {"driveEnabled", Dsp::ParamVal::fromBool(false)},
       {"driveModel", Dsp::ParamVal::fromString("tape_1073")},
       {"driveAmount", Dsp::ParamVal::fromNumber(0.25)},

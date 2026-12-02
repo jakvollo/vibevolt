@@ -290,6 +290,51 @@ void MasterFxRack::ensureReverbBufs() {
   }
 }
 
+std::array<MasterFxRack::FxStageId, 6> MasterFxRack::parseChainOrder(std::string_view csv) noexcept {
+  std::array<FxStageId, 6> out = {
+      FxStageId::Drive, FxStageId::Mod, FxStageId::Delay,
+      FxStageId::Reverb, FxStageId::Eq, FxStageId::Comp};
+  if (csv.empty()) return out;
+  std::array<bool, 6> used{};
+  int count = 0;
+  size_t pos = 0;
+  while (pos < csv.size() && count < 6) {
+    size_t comma = csv.find(',', pos);
+    std::string_view tok = (comma == std::string_view::npos) ? csv.substr(pos) : csv.substr(pos, comma - pos);
+    pos = (comma == std::string_view::npos) ? csv.size() : (comma + 1);
+    while (!tok.empty() && tok.front() == ' ') tok.remove_prefix(1);
+    while (!tok.empty() && tok.back() == ' ') tok.remove_suffix(1);
+    int id = -1;
+    if (tok == "drive") id = 0;
+    else if (tok == "mod") id = 1;
+    else if (tok == "delay") id = 2;
+    else if (tok == "reverb") id = 3;
+    else if (tok == "eq") id = 4;
+    else if (tok == "comp") id = 5;
+    if (id >= 0 && !used[static_cast<size_t>(id)]) {
+      used[static_cast<size_t>(id)] = true;
+      out[static_cast<size_t>(count++)] = static_cast<FxStageId>(id);
+    }
+  }
+  for (int id = 0; id < 6 && count < 6; ++id) {
+    if (!used[static_cast<size_t>(id)]) {
+      out[static_cast<size_t>(count++)] = static_cast<FxStageId>(id);
+    }
+  }
+  return out;
+}
+
+std::string MasterFxRack::formatChainOrder(const std::array<FxStageId, 6>& order) {
+  static constexpr const char* kNames[6] = {"drive", "mod", "delay", "reverb", "eq", "comp"};
+  std::string s;
+  s.reserve(40);
+  for (size_t i = 0; i < 6; ++i) {
+    if (i > 0) s.push_back(',');
+    s += kNames[static_cast<size_t>(order[i]) % 6];
+  }
+  return s;
+}
+
 void MasterFxRack::setParams(const ParamMap& params) {
   for (const auto& [k, v] : params) {
     setParam(k, v);
@@ -297,6 +342,10 @@ void MasterFxRack::setParams(const ParamMap& params) {
 }
 
 void MasterFxRack::setParam(const std::string& key, const ParamVal& value) {
+  if (key == "chainOrder") {
+    chainOrder = parseChainOrder(value.asString());
+    return;
+  }
   const auto& kMap = paramKeyMap();
   const auto it = kMap.find(std::string_view(key));
   if (it == kMap.end()) return;
@@ -1030,6 +1079,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
     if (!std::isfinite(l)) l = 0.0;
     if (!std::isfinite(r)) r = 0.0;
 
+    for (int stagePos = 0; stagePos < 6; ++stagePos) {
+      switch (chainOrder[static_cast<size_t>(stagePos)]) {
+        case FxStageId::Drive: {
     // ================================================================
     // 1. MULTI-CIRCUIT DRIVE / SATURATION / FUZZ / BITCRUSHER (12 CIRCUITS)
     // ================================================================
@@ -1311,7 +1363,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       l = dryL * (1.0 - driveMix) + wL * driveMix;
       r = dryR * (1.0 - driveMix) + wR * driveMix;
     }
-
+        } break;
+        case FxStageId::Mod: {
     // ================================================================
     // 2. ICONIC MODULATION (CE-V / Dim V / Volina / 2Phase / Small Stone Vaser / Flanger)
     // ================================================================
@@ -1439,7 +1492,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       l = l * (1.0 - modMix * 0.45) + mWetL * modMix * 0.72;
       r = r * (1.0 - modMix * 0.45) + mWetR * modMix * 0.72;
     }
-
+        } break;
+        case FxStageId::Delay: {
     // ================================================================
     // 3. ICONIC DELAYS (Space Vibe 201 3-Head / DMM / P3 / 2290 / Oil Container)
     // ================================================================
@@ -1526,7 +1580,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       l += fL * wetScale;
       r += fR * wetScale;
     }
-
+        } break;
+        case FxStageId::Reverb: {
     // ================================================================
     // 4. SCHEMATIC-ACCURATE REVERBS (Hall / Plate / 3-Spring / VRS / Shimmer)
     // ================================================================
@@ -1780,7 +1835,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       l = l * (1.0 - wetMix * 0.3) + (revMid + revSide) * wetMix;
       r = r * (1.0 - wetMix * 0.3) + (revMid - revSide) * wetMix;
     }
-
+        } break;
+        case FxStageId::Eq: {
     // ================================================================
     // 5. CONSOLE 3-BAND EQ (4000V / VQP1A Tube Trick / 550 Proportion V)
     // ================================================================
@@ -1805,7 +1861,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         r += eqLowR_ * gLow + eqMidLpR_ * gMid + (r - eqHighR_) * gHigh;
       }
     }
-
+        } break;
+        case FxStageId::Comp: {
     // ================================================================
     // 6. BUS COMPRESSOR (Console G / LA-VA Opto Dual-Release / V176 FET)
     // ================================================================
@@ -1837,6 +1894,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         r *= gain;
       }
     }
+        } break;
+      } // switch (chainOrder)
+    } // for (stagePos)
 
     if (!std::isfinite(l) || !std::isfinite(r)) {
       reset();

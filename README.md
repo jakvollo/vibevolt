@@ -10,8 +10,13 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v41.3)
+## Highlights (v41.4)
 
+- **Reorderable FX Signal Chain, Per-Preset Channel FX, TopBar Seq Pause & 19 Curated Bonus Presets (`v41.4`):**
+  - **Real-Time 6-Stage FX Signal Chain (`MasterFxRack` + `FX RACK`):** Reorder `DRIVE`, `MOD`, `DELAY`, `REVERB`, `EQ`, and `COMP` live per channel and on `MASTER MIX` with zero RT allocations via a compact drag-and-drop **Signal Chain bar** above the fixed FX Rack panels (plus 1-click `RST`).
+  - **Per-Instrument `channelFx` Saved Inside Presets:** Saving and loading presets now preserves the instrument's full Channel FX state and custom Signal Chain order cleanly (with automatic dry reset on preset switch to prevent FX bleed).
+  - **19 Deliberate Curated Bonus Presets (304 Factory Presets Total):** Hand-crafted, distinct patches across all melodic synths showcasing creative Signal Chains (including 4 brand-new `X-Panda` Leads: `CEM Saw Soloist`, `Formant Talk Lead`, `Shoegaze Fuzz Lead` with `REVERB → DRIVE`, and `Acid Notch Screamer`).
+  - **TopBar Sequencer Pause / Play (`||` / `▶`):** Active TopBar pills for sequencer instruments (`SH LOL`, `D-808`, `D-909`, `LeanDrum LM-V`, `Lemons VDS-V`) now include a direct Pause/Play toggle next to Mute and Kill (`[X]`).
 - **Pitch Wheel Fix, `Strina V` Split/Bass Fix, Dual-Concentric Knob Modulation & Custom Macro HSV Colors (`v41.3`):**
   - **VST3 `IMidiMapping` Pitch Wheel & Mod Wheel:** Implemented `IMidiMapping::getMidiControllerAssignment()` (`kPitchBend` + `kCtrlModWheel` on internal non-automatable IDs, preserving all 1500 VST3 parameter IDs) and unified `NativeDspHost::pitchBend()` across all active melodic synths.
   - **`Strina V` `SPLIT` Switch & Always-Active `CONTRA` / `CELLO`:** Fixed `strina.bassSplit` scope typo (`"instrument"`) so `SPLIT C2–G3` ↔ `FULL RANGE` toggles cleanly, and unlocked `CONTRA` (16') & `CELLO` (8') so raising either stop always sounds even when `BASS` is at `0%`.
@@ -97,13 +102,13 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 | **5. Console EQ (3)** | **4000V Console EQ**, **VQP1A Tube**, **550 Proportion V** | 3-band studio tonal shaping |
 | **6. Compressor & Limiter (3+1)** | **V-Bus VCA**, **LA-VA Opto Tube**, **V176 FET Limiter** + **Brickwall Limiter** | Threshold, Ratio, Makeup, Output + live scope view |
 
-![Studio FX Rack — TAR with +24dB Boost, 2290 Duck Delay LINK, and INSTRUMENT/MASTER header toggle](docs/images/vibevolt-fx-rack.png)
+![Studio FX Rack — Reorderable 6-stage Signal Chain, INSTRUMENT/MASTER header toggle, and TopBar Sequencer Pause](docs/images/vibevolt-fx-rack.png)
 
 ---
 
 ## Interface Gallery
 
-| Bucha · West 259 (1975 200-Series Aluminum Skiff) | X-Panda (10-Slot Matrix + Tracking Gen + Time-Calibrated ADSR) |
+| Bucha · West 259 (1975 200-Series Aluminum Skiff) | X-Panda (Scrollable 10-Slot Matrix with ON/OFF + Tracking Gen) |
 |---|---|
 | ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda](docs/images/vibevolt-xpanda.png) |
 
@@ -115,7 +120,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v40.1-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v41.4-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 

@@ -2184,10 +2184,10 @@ void XpandaSynth::setParam(const std::string& key, const ParamVal& value) {
   else if (key == "panSpread") panSpread_ = value.asNumber(panSpread_);
   else if (key == "masterVol") masterVol_ = value.asNumber(masterVol_);
 
-  else if (key.size() >= 7 && key.compare(0, 3, "mod") == 0) {
+  else if (key.size() >= 6 && key.compare(0, 3, "mod") == 0) {
     int idx = -1;
     size_t suffixPos = 0;
-    if (key.size() >= 8 && key[3] == '1' && key[4] == '0') {
+    if (key.size() >= 7 && key[3] == '1' && key[4] == '0') {
       idx = 9;
       suffixPos = 5;
     } else if (key[3] >= '1' && key[3] <= '9') {
@@ -2200,6 +2200,7 @@ void XpandaSynth::setParam(const std::string& key, const ParamVal& value) {
       if (suf == "Src") sl.src = parseXpandaModSource(value.asString());
       else if (suf == "Dst") sl.dst = parseXpandaModDest(value.asString());
       else if (suf == "Amt") sl.amt = clamp(value.asNumber(sl.amt), -1.0, 1.0);
+      else if (suf == "On") sl.enabled = value.asBool();
     }
   }
 }
@@ -2257,7 +2258,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
   bool hasPanMod = false;
   for (int i = 0; i < NUM_MOD_SLOTS; ++i) {
     const auto& sl = modSlots_[static_cast<size_t>(i)];
-    if (sl.src != XpandaModSource::None && std::abs(sl.amt) > 0.002) {
+    if (sl.enabled && sl.src != XpandaModSource::None && std::abs(sl.amt) > 0.002) {
       activeSlotSrcs_[static_cast<size_t>(slotCount)] = sl.src;
       activeSlotDsts_[static_cast<size_t>(slotCount)] = sl.dst;
       activeSlotAmts_[static_cast<size_t>(slotCount)] = sl.amt;

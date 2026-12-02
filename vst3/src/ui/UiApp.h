@@ -184,7 +184,7 @@ public:
   // Per-instrument UI sub-state accessors (used by specialized panels)
   int& dx7SelectedOp() noexcept { return xd7SelectedOp_; }
   int& dx7AlgBank() noexcept { return xd7AlgBank_; }
-  int& xpandaMatrixPage() noexcept { return xpandaMatrixPage_; }
+  double& xpandaMatrixScrollY() noexcept { return xpandaMatrixScrollY_; }
   std::string& drumEditVoice(const std::string& instId);
   bool& drumEditAccent(const std::string& instId);
   std::string& mvs20PendingFrom() noexcept { return mvs20PendingFrom_; }
@@ -415,7 +415,7 @@ private:
   // Specialized panel states
   int xd7SelectedOp_ = 1;
   int xd7AlgBank_ = 0;
-  int xpandaMatrixPage_ = 0;
+  double xpandaMatrixScrollY_ = 0.0;
   std::unordered_map<std::string, std::string> drumEditVoices_;
   std::unordered_map<std::string, bool> drumEditAccents_;
   std::string mvs20PendingFrom_;

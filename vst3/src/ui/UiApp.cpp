@@ -1979,10 +1979,12 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   }
 
   double px = midStart;
-  const double pillW = 104.0;
   const double pillGap = 5.0;
   size_t shown = 0;
   for (const auto* im : playingInsts) {
+    const bool hasSeq = (im->id == "shlol" || im->id == "d808" || im->id == "d909" ||
+                         im->id == "leandrum" || im->id == "vdsv");
+    const double pillW = hasSeq ? 122.0 : 104.0;
     if (px + pillW > midEnd) break;
     const auto& ch = model_.channel(im->id);
     const RectF pr{px, 6.0, pillW, 24.0};
@@ -1995,7 +1997,8 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
 
     // Live activity pulse dot + short model label (hover reveals Brand · Model!)
-    const RectF lblR{pr.x, pr.y, pr.w - 40.0, pr.h};
+    const double btnZoneW = hasSeq ? 60.0 : 40.0;
+    const RectF lblR{pr.x, pr.y, pr.w - btnZoneW, pr.h};
     ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF64748Bu));
     ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
     drawText(ctx, themes_.makeMonoFont(8.2f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
@@ -2005,6 +2008,28 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
                       [this, id = im->id](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                       });
+
+    // Sequencer Pause / Play toggle [|| / ▶] for sequencer instruments (SH LOL, D-808, D-909, LeanDrum, VDS-V)
+    if (hasSeq) {
+      const bool seqOn = model_.getBool(im->id, "seqPlaying", false);
+      const RectF seqR{pr.right() - 60.0, pr.y + 2.0, 18.0, 20.0};
+      const bool seqHov = (hoveredId_ == "top.play.seq." + im->id);
+      ctx.set_fill_style(col(seqHov ? 0xFF243044u : (seqOn ? 0xFF1A2820u : 0xFF161C28u)));
+      ctx.fill_round_rect(seqR.x, seqR.y, seqR.w, seqR.h, 3.0);
+      drawText(ctx, themes_.makeMonoFont(8.2f, true), seqOn ? "||" : "▶",
+               seqR.cx(), seqR.cy(), seqR.w - 2.0,
+               seqOn ? 0xFFFBBF24u : 0xFF4ADE80u, TextAlign::Center);
+      registerCustomHit(seqR, "top.play.seq." + im->id,
+                        im->fullBrandModel() + (seqOn ? tr(" — Pause Sequencer", " — Pauza sekwencera")
+                                                      : tr(" — Play Sequencer", " — Start sekwencera")),
+                        tr("Pauses or resumes this instrument's built-in sequencer", "Wstrzymuje lub wznawia wbudowany sekwencer tego instrumentu"),
+                        [this, id = im->id, seqOn](double, double, int btn, Modifiers) {
+                          if (btn == 0) {
+                            model_.setInstrumentParam(id, "seqPlaying", Dsp::ParamVal::fromBool(!seqOn));
+                            dirty_ = true;
+                          }
+                        });
+    }
 
     // F7: Clean Mute toggle [🔊/🔇]
     const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, 20.0};
@@ -3963,6 +3988,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.4",
+         "FX Signal Chain, Per-Preset Channel FX, TopBar Seq Pause & 19 Curated Presets",
+         "Tor Sygnału FX, Channel FX w Presetach, Pauza w TopBar i 19 Nowych Presetów",
+         "• Real-time reorderable 6-stage FX Signal Chain (drag & drop bar above fixed FX Rack panels).",
+         "• Przestawialny 6-blokowy Tor Sygnału FX (pasek drag & drop nad stałymi panelami FX Rack).",
+         "• Presets now save & restore per-instrument channelFx (including custom Signal Chain order).",
+         "• Presety zapisują i przywracają efekty przypisanego kanału (w tym kolejność Signal Chain).",
+         "• Added 19 deliberate bonus presets (4 new X-Panda Leads + curated patches) & TopBar Seq Pause.",
+         "• Dodano 19 dopracowanych presetów bonusowych (4 nowe Leady X-Panda) i Pauzę sekwencera w TopBar."},
         {"v41.3",
          "Pitch Wheel Fix, Strina V Split/Bass Fix, Dual-Track Knobs & Macro HSV Colors",
          "Naprawa Pitch Wheel, Strina V Split/Bass, 2-torowe gałki i Kolory Makr HSV",
@@ -4146,7 +4180,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41.3");
+      const bool isCur = (std::string(rn.ver) == "v41.4");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -4193,7 +4227,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.3 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.4 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4659,7 +4693,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.3 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.4 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4667,10 +4701,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.3 · CHANGES", "v41.3 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.4 · CHANGES", "v41.4 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.3", "Wersja VibeVolt v41.3"),
-                    tr("Click to view version history (v28–v41.3)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.3)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.4", "Wersja VibeVolt v41.4"),
+                    tr("Click to view version history (v28–v41.4)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.4)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

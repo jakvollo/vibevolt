@@ -10,8 +10,13 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v41.3)
+## Najważniejsze możliwości (v41.4)
 
+- **Tor Sygnału FX (Signal Chain), `channelFx` w Presetach, Pauza w TopBar i 19 Nowych Presetów (`v41.4`):**
+  - **Przestawialny 6-blokowy Tor Sygnału FX (`MasterFxRack` + `FX RACK`):** Zmiana kolejności `DRIVE`, `MOD`, `DELAY`, `REVERB`, `EQ` i `COMP` w czasie rzeczywistym osobno na każdym z 16 kanałów i na `MASTER MIX` (zero alokacji RT) przez kompaktowy pasek **Signal Chain** (drag & drop + `RST`) nad stałymi panelami FX Rack.
+  - **`channelFx` zapisywane wewnątrz presetów:** Presety zapisują i przywracają pełny stan efektów kanału danego syntezatora wraz z własną kolejnością Signal Chain (z czystym resetem między presetami, zero „duchów” FX).
+  - **19 wyselekcjonowanych presetów bonusowych (304 presety fabryczne):** Starannie zaprojektowane, unikalne brzmienia na wszystkie syntezatory z wykorzystaniem `channelFx` i Signal Chain (w tym 4 zupełnie różne nowe Leady dla `X-Panda`: `CEM Saw Soloist`, `Formant Talk Lead`, `Shoegaze Fuzz Lead` z `REVERB → DRIVE` oraz `Acid Notch Screamer`).
+  - **Pauza / Play (`||` / `▶`) na górnym pasku (TopBar):** Pigułki aktywnych instrumentów z sekwencerem (`SH LOL`, `D-808`, `D-909`, `LeanDrum LM-V`, `Lemons VDS-V`) mają teraz przycisk Pauza/Play obok Mute i Kill (`[X]`).
 - **Naprawa Pitch Wheel, `Strina V` Split/Bass, 2-torowe gałki i Kolory Makr HSV (`v41.3`):**
   - **VST3 `IMidiMapping` dla Pitch Wheel i Mod Wheel:** Dodano `IMidiMapping::getMidiControllerAssignment()` (`kPitchBend` + `kCtrlModWheel` na wewnętrznych ID, bez naruszania 1500 ID automatyzacji VST3) oraz spójne rozsyłanie `NativeDspHost::pitchBend()` na wszystkie aktywne syntezatory.
   - **Naprawa `Strina V` (`SPLIT` + `CONTRA` i `CELLO`):** Poprawiono scope parametru `strina.bassSplit` (`"instrument"`), dzięki czemu przełącznik `SPLIT C2–G3` ↔ `FULL RANGE` działa natychmiast, oraz odblokowano rejestry `CONTRA` (16') i `CELLO` (8') tak, by grały zawsze po podniesieniu ich suwaków (nawet przy `BASS = 0%`).
@@ -97,13 +102,13 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 | **5. Console EQ (3)** | **4000V Console EQ**, **VQP1A Tube**, **550 Proportion V** | 3-pasmowa korekcja studyjna |
 | **6. Compressor & Limiter (3+1)** | **V-Bus VCA**, **LA-VA Opto Tube**, **V176 FET Limiter** + **Brickwall Limiter** | Threshold, Ratio, Makeup, Output + podgląd na żywo na oscyloskopie |
 
-![Studio FX Rack — TAR z Boost +24dB, 2290 Duck Delay LINK i przełącznikiem INSTRUMENT/MASTER](docs/images/vibevolt-fx-rack.png)
+![Studio FX Rack — Przestawialny 6-stopniowy Signal Chain, przełącznik INSTRUMENT/MASTER i Pauza sekwencera w TopBarze](docs/images/vibevolt-fx-rack.png)
 
 ---
 
 ## Galeria interfejsu
 
-| Bucha · West 259 (Kaseta aluminiowa 1975 200-Series) | X-Panda (Matryca 10-slotowa + Tracking Gen + ADSR w `ms/s`) |
+| Bucha · West 259 (Kaseta aluminiowa 1975 200-Series) | X-Panda (Przewijana matryca 10-slotowa z ON/OFF + Tracking Gen) |
 |---|---|
 | ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda](docs/images/vibevolt-xpanda.png) |
 
@@ -115,7 +120,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v40.1-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v41.4-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 

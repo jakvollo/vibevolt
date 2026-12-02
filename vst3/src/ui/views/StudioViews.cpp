@@ -13,6 +13,51 @@ inline BLRgba32 col(uint32_t argb) noexcept {
   return BLRgba32(argb);
 }
 
+enum class FxChainStage : uint8_t { Drive = 0, Mod = 1, Delay = 2, Reverb = 3, Eq = 4, Comp = 5 };
+
+std::array<FxChainStage, 6> parseFxChainOrder(std::string_view csv) noexcept {
+  std::array<FxChainStage, 6> out = {
+      FxChainStage::Drive, FxChainStage::Mod, FxChainStage::Delay,
+      FxChainStage::Reverb, FxChainStage::Eq, FxChainStage::Comp};
+  if (csv.empty()) return out;
+  std::array<bool, 6> used{};
+  int count = 0;
+  size_t pos = 0;
+  while (pos < csv.size() && count < 6) {
+    size_t comma = csv.find(',', pos);
+    std::string_view tok = (comma == std::string_view::npos) ? csv.substr(pos) : csv.substr(pos, comma - pos);
+    pos = (comma == std::string_view::npos) ? csv.size() : (comma + 1);
+    while (!tok.empty() && tok.front() == ' ') tok.remove_prefix(1);
+    while (!tok.empty() && tok.back() == ' ') tok.remove_suffix(1);
+    int id = -1;
+    if (tok == "drive") id = 0;
+    else if (tok == "mod") id = 1;
+    else if (tok == "delay") id = 2;
+    else if (tok == "reverb") id = 3;
+    else if (tok == "eq") id = 4;
+    else if (tok == "comp") id = 5;
+    if (id >= 0 && !used[static_cast<size_t>(id)]) {
+      used[static_cast<size_t>(id)] = true;
+      out[static_cast<size_t>(count++)] = static_cast<FxChainStage>(id);
+    }
+  }
+  for (int id = 0; id < 6 && count < 6; ++id) {
+    if (!used[static_cast<size_t>(id)]) out[static_cast<size_t>(count++)] = static_cast<FxChainStage>(id);
+  }
+  return out;
+}
+
+std::string formatFxChainOrder(const std::array<FxChainStage, 6>& order) {
+  static constexpr const char* kNames[6] = {"drive", "mod", "delay", "reverb", "eq", "comp"};
+  std::string s;
+  s.reserve(40);
+  for (size_t i = 0; i < 6; ++i) {
+    if (i > 0) s.push_back(',');
+    s += kNames[static_cast<size_t>(order[i]) % 6];
+  }
+  return s;
+}
+
 void drawSyncMiniBtn(UiApp& app,
                      BLContext& ctx,
                      const ResolvedTheme& rt,
@@ -230,7 +275,138 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
   // CRITICAL: Channel FX canonical prefix in PARAM_MAP_JSON is "fx.<instId>." (NOT "fx.ch.<instId>.")!
   const std::string pfx = (scope == "global") ? "fx.global." : ("fx." + scope + ".");
-  const RectF grid{r.x + 10.0, bar.bottom() + 8.0, r.w - 20.0, r.bottom() - bar.bottom() - 16.0};
+
+  // Compact Interactive Signal Chain Bar (Drag & drop stages to reorder DSP routing while keeping panels fixed!)
+  const RectF chainBar{r.x + 10.0, bar.bottom() + 5.0, r.w - 20.0, 26.0};
+  {
+    ctx.set_fill_style(col(0xFF0D1119u));
+    ctx.fill_round_rect(chainBar.x, chainBar.y, chainBar.w, chainBar.h, 4.5);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 145)));
+    ctx.set_stroke_width(0.9);
+    ctx.stroke_round_rect(chainBar.x + 0.5, chainBar.y + 0.5, chainBar.w - 1.0, chainBar.h - 1.0, 4.5);
+
+    const std::string curChainCsv = model_.getFxStr(scope, "chainOrder", "drive,mod,delay,reverb,eq,comp");
+    auto order = parseFxChainOrder(curChainCsv);
+
+    drawText(ctx, themes_.makeMonoFont(7.8f, true), tr("SIGNAL CHAIN", "TOR SYGNAŁU"),
+             chainBar.x + 8.0, chainBar.cy(), 84.0, rt.colors.dim, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(7.6f, true), "IN →",
+             chainBar.x + 96.0, chainBar.cy(), 26.0, ThemeEngine::withAlpha(rt.colors.text, 160), TextAlign::Left);
+
+    const double rstW = 42.0;
+    const RectF rstR{chainBar.right() - rstW - 5.0, chainBar.y + 4.0, rstW, 18.0};
+    const bool isDefaultOrder = (curChainCsv == "drive,mod,delay,reverb,eq,comp");
+    drawAndRegisterActionButton(ctx, rt, rstR, "fx.chain.rst", "RST", false,
+                                isDefaultOrder ? rt.colors.dim : rt.colors.accent,
+                                tr("Reset Signal Chain order", "Przywróć domyślną kolejność toru"),
+                                "DRIVE → MOD → DELAY → REVERB → EQ → COMP",
+                                [this, scope]() {
+                                  model_.setFxParam(scope, "chainOrder",
+                                                    Dsp::ParamVal::fromString("drive,mod,delay,reverb,eq,comp"));
+                                }, 7.5f, true);
+
+    drawText(ctx, themes_.makeMonoFont(7.6f, true), "→ OUT",
+             rstR.x - 6.0, chainBar.cy(), 36.0, ThemeEngine::withAlpha(rt.colors.text, 160), TextAlign::Right);
+
+    const double slotsX = chainBar.x + 126.0;
+    const double slotsRight = rstR.x - 46.0;
+    const double slotsW = std::max(240.0, slotsRight - slotsX);
+    const double arrowW = 14.0;
+    const double tileW = (slotsW - 5.0 * arrowW) / 6.0;
+
+    auto stageMeta = [&](FxChainStage st, const char*& lbl, uint32_t& acc, bool& isOn) {
+      switch (st) {
+        case FxChainStage::Drive:
+          lbl = "DRIVE"; acc = 0xFFEF4444u;
+          isOn = model_.getFxBool(scope, "driveEnabled", false);
+          break;
+        case FxChainStage::Mod:
+          lbl = "MOD"; acc = 0xFF38BDF8u;
+          isOn = model_.getFxBool(scope, "modEnabled", false);
+          break;
+        case FxChainStage::Delay:
+          lbl = "DELAY"; acc = 0xFF22C55Eu;
+          isOn = model_.getFxBool(scope, "delayEnabled", false);
+          break;
+        case FxChainStage::Reverb:
+          lbl = "REVERB"; acc = 0xFFA855F7u;
+          isOn = model_.getFxBool(scope, "reverbEnabled", false);
+          break;
+        case FxChainStage::Eq:
+          lbl = "EQ"; acc = 0xFFF59E0Bu;
+          isOn = (std::abs(model_.getFxNum(scope, "eqLowDb", 0.0)) > 0.05 ||
+                  std::abs(model_.getFxNum(scope, "eqMidDb", 0.0)) > 0.05 ||
+                  std::abs(model_.getFxNum(scope, "eqHighDb", 0.0)) > 0.05);
+          break;
+        case FxChainStage::Comp:
+          lbl = "COMP"; acc = 0xFF14B8A6u;
+          isOn = (model_.getFxNum(scope, "compRatio", 1.0) > 1.05 ||
+                  std::abs(model_.getFxNum(scope, "compMakeup", 1.0) - 1.0) > 0.03);
+          break;
+      }
+    };
+
+    for (int i = 0; i < 6; ++i) {
+      const auto st = order[static_cast<size_t>(i)];
+      const char* lbl = "";
+      uint32_t acc = rt.colors.accent;
+      bool isOn = false;
+      stageMeta(st, lbl, acc, isOn);
+
+      const RectF trR{slotsX + i * (tileW + arrowW), chainBar.y + 3.5, tileW, 19.0};
+      const std::string hitId = "fx.chain.st." + std::to_string(static_cast<int>(st));
+      const bool hov = (hoveredId_ == hitId);
+
+      ctx.set_fill_style(col(isOn ? ThemeEngine::blendColor(0xFF141924u, acc, hov ? 0.34f : 0.22f)
+                                  : (hov ? 0xFF1B2230u : 0xFF121620u)));
+      ctx.fill_round_rect(trR.x, trR.y, trR.w, trR.h, 3.5);
+      ctx.set_stroke_style(col(isOn ? ThemeEngine::withAlpha(acc, hov ? 245 : 185)
+                                    : ThemeEngine::withAlpha(rt.colors.border, hov ? 200 : 120)));
+      ctx.set_stroke_width(isOn ? 1.1 : 0.85);
+      ctx.stroke_round_rect(trR.x + 0.5, trR.y + 0.5, trR.w - 1.0, trR.h - 1.0, 3.5);
+
+      ctx.set_fill_style(col(isOn ? acc : 0x4464748Bu));
+      ctx.fill_circle(trR.x + 8.0, trR.cy(), 2.4);
+
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), std::to_string(i + 1) + ". " + lbl,
+               trR.x + 14.0, trR.cy(), trR.w - 18.0,
+               isOn ? 0xFFF8FAFCu : ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Left);
+
+      registerCustomHit(trR, hitId,
+                        std::string(tr("Signal Chain Stage: ", "Blok toru sygnału: ")) + lbl,
+                        tr("Drag left/right to reorder this FX stage in the signal chain", "Przeciągnij w lewo/prawo, aby zmienić kolejność tego bloku w torze sygnału"),
+                        [](double, double, int, Modifiers) {},
+                        [this, scope, st, slotsX, tileW, arrowW](double lx, double) {
+                          const int targetPos = std::clamp(
+                              static_cast<int>(std::floor((lx - slotsX) / (tileW + arrowW))), 0, 5);
+                          auto cur = parseFxChainOrder(
+                              model_.getFxStr(scope, "chainOrder", "drive,mod,delay,reverb,eq,comp"));
+                          int curPos = -1;
+                          for (int k = 0; k < 6; ++k) {
+                            if (cur[static_cast<size_t>(k)] == st) { curPos = k; break; }
+                          }
+                          if (curPos >= 0 && curPos != targetPos) {
+                            if (curPos < targetPos) {
+                              for (int k = curPos; k < targetPos; ++k) cur[static_cast<size_t>(k)] = cur[static_cast<size_t>(k + 1)];
+                            } else {
+                              for (int k = curPos; k > targetPos; --k) cur[static_cast<size_t>(k)] = cur[static_cast<size_t>(k - 1)];
+                            }
+                            cur[static_cast<size_t>(targetPos)] = st;
+                            model_.setFxParam(scope, "chainOrder",
+                                              Dsp::ParamVal::fromString(formatFxChainOrder(cur)));
+                            dirty_ = true;
+                          }
+                        });
+
+      if (i < 5) {
+        drawText(ctx, themes_.makeMonoFont(8.4f, true), "→",
+                 trR.right() + arrowW * 0.5, chainBar.cy(), arrowW,
+                 ThemeEngine::withAlpha(rt.colors.dim, 180), TextAlign::Center);
+      }
+    }
+  }
+
+  const RectF grid{r.x + 10.0, chainBar.bottom() + 6.0, r.w - 20.0, r.bottom() - chainBar.bottom() - 14.0};
   const double gap = 8.0;
   const double colW = (grid.w - 2.0 * gap) / 3.0;
   const double rowH = (grid.h - gap) * 0.5;

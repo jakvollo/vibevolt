@@ -619,6 +619,7 @@ private:
     XpandaModSource src = XpandaModSource::None;
     XpandaModDest dst = XpandaModDest::Cutoff;
     double amt = 0.0;
+    bool enabled = true;
   };
 
   struct XpandaVoice {
