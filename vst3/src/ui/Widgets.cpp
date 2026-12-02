@@ -384,7 +384,7 @@ void drawSectionCard(BLContext& ctx,
 
   // Recessed dark header band when titled (studio rack faceplate feel)
   if (!title.empty()) {
-    const double hdrH = 19.0;
+    const double hdrH = 21.0;
     ctx.save();
     ctx.clip_to_rect(BLRect(r.x + 1.0, r.y + 1.0, r.w - 2.0, hdrH));
     BLGradient hdrBg(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
@@ -406,17 +406,17 @@ void drawSectionCard(BLContext& ctx,
   ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
 
   if (!title.empty()) {
-    const double hdrY = r.y + 19.0;
+    const double hdrY = r.y + 21.0;
     drawMilledGroove(ctx, r.x + 2.0, hdrY, r.right() - 2.0);
 
     // Focused LED status pip with specular core
     ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 75)));
-    ctx.fill_round_rect(r.x + 6.5, r.y + 5.0, 5.0, 9.5, 2.0);
+    ctx.fill_round_rect(r.x + 6.5, r.y + 5.8, 5.0, 10.0, 2.0);
     ctx.set_fill_style(col(accent));
-    ctx.fill_round_rect(r.x + 7.5, r.y + 6.2, 2.8, 7.0, 1.0);
+    ctx.fill_round_rect(r.x + 7.5, r.y + 7.0, 2.8, 7.6, 1.0);
 
-    const BLFont f = themes.makeSansFont(8.8f, true);
-    drawText(ctx, f, title, r.x + 15.0, r.y + 10.0, r.w - 22.0,
+    const BLFont f = themes.makeSansFont(10.2f, true);
+    drawText(ctx, f, title, r.x + 15.0, r.y + 10.8, r.w - 22.0,
              ThemeEngine::blendColor(accent, rt.colors.text, 0.52f), TextAlign::Left);
   }
 }
@@ -428,8 +428,8 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
   // Deterministic geometry inside rect: knob top/center, pill + label cleanly below
   const bool isRing = (rt.knobStyle == KnobStyle::DualDeckRing);
-  const double labelH = s.label.empty() ? 0.0 : 12.0;
-  const double pillH = isRing ? 0.0 : 13.0;
+  const double labelH = s.label.empty() ? 0.0 : 13.5;
+  const double pillH = isRing ? 0.0 : 14.5;
   const double availKnobH = std::max(24.0, s.rect.h - labelH - pillH - 4.0);
   const double availKnobW = std::max(24.0, s.rect.w - 6.0);
   const double r = std::clamp(std::min(availKnobW, availKnobH) * 0.40, 10.0, 22.0);
@@ -650,7 +650,7 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
     // Recessed OLED/LCD value slot strictly below knob
     const double pillY = cy + r + 2.5;
-    const double pillW = std::min(s.rect.w - 4.0, std::max(38.0, s.valueText.size() * 6.0 + 10.0));
+    const double pillW = std::min(s.rect.w - 3.0, std::max(42.0, s.valueText.size() * 6.5 + 10.0));
     const double pillX = cx - pillW * 0.5;
     ctx.set_fill_style(col(0xCC06080Cu));
     ctx.fill_round_rect(pillX, pillY, pillW, pillH, 2.0);
@@ -662,14 +662,14 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
     ctx.set_stroke_width(active ? 1.0 : 0.75);
     ctx.stroke_round_rect(pillX + 0.5, pillY + 0.5, pillW - 1.0, pillH - 1.0, 2.0);
 
-    const BLFont vf = themes.makeMonoFont(8.2f, false);
+    const BLFont vf = themes.makeMonoFont(9.4f, false);
     drawText(ctx, vf, s.valueText, cx, pillY + pillH * 0.5, pillW - 4.0,
              active ? 0xFFFFFFFFu : 0xFFC5CFD9u, TextAlign::Center);
 
     if (!s.label.empty()) {
-      const BLFont lf = themes.makeSansFont(8.4f, true);
-      drawText(ctx, lf, s.label, cx, pillY + pillH + 7.2, s.rect.w - 2.0,
-               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.28f), TextAlign::Center);
+      const BLFont lf = themes.makeSansFont(9.5f, true);
+      drawText(ctx, lf, s.label, cx, pillY + pillH + 7.5, s.rect.w - 2.0,
+               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
     }
   } else {
     // Motyw B: Pro Dual-Deck Recessed OLED Ring + Value Centered Inside
@@ -707,13 +707,13 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
     ctx.set_fill_style(col(0xFFFFFFFFu));
     ctx.fill_circle(cx + std::cos(valA) * ringR, dcy + std::sin(valA) * ringR, 2.2);
 
-    const BLFont vf = themes.makeMonoFont(s.valueText.size() >= 6 ? 7.8f : 8.5f, true);
+    const BLFont vf = themes.makeMonoFont(s.valueText.size() >= 6 ? 8.6f : 9.4f, true);
     drawText(ctx, vf, s.valueText, cx, dcy, ringR * 1.68, 0xFFF8FAFCu, TextAlign::Center);
 
     if (!s.label.empty()) {
-      const BLFont lf = themes.makeSansFont(8.4f, true);
-      drawText(ctx, lf, s.label, cx, dcy + ringR + 9.0, s.rect.w - 2.0,
-               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.28f), TextAlign::Center);
+      const BLFont lf = themes.makeSansFont(9.5f, true);
+      drawText(ctx, lf, s.label, cx, dcy + ringR + 9.2, s.rect.w - 2.0,
+               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
     }
   }
 }
@@ -731,9 +731,9 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
   if (s.vertical) {
     // STRICT 3-ZONE NON-OVERLAPPING GEOMETRY:
-    // [valueTop 13px] -> [trackZone with capH/2 safety margin] -> [labelBot 14px]
-    const double valZoneH = s.showValueAbove ? 13.0 : 0.0;
-    const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 14.0 : 0.0;
+    // [valueTop 14.5px] -> [trackZone with capH/2 safety margin] -> [labelBot 15px]
+    const double valZoneH = s.showValueAbove ? 14.5 : 0.0;
+    const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 15.0 : 0.0;
     const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
     const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
     const double capW = std::min(s.rect.w - 4.0, isConsole ? 24.0 : (isSegVu ? 16.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 22.0 : 18.0)));
@@ -747,8 +747,8 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
     // 1. Value readout strictly above track
     if (s.showValueAbove && !s.valueText.empty()) {
-      const BLFont vf = themes.makeMonoFont(8.2f, false);
-      drawText(ctx, vf, s.valueText, cx, s.rect.y + 6.5, s.rect.w - 2.0,
+      const BLFont vf = themes.makeMonoFont(9.4f, false);
+      drawText(ctx, vf, s.valueText, cx, s.rect.y + 7.2, s.rect.w - 2.0,
                active ? 0xFFFFFFFFu : 0xFFC5CFD9u, TextAlign::Center);
     }
 
@@ -872,9 +872,9 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
     // 3. Label strictly below track
     if (s.showLabelBelow && !s.label.empty()) {
-      const BLFont lf = themes.makeSansFont(8.2f, true);
-      drawText(ctx, lf, s.label, cx, s.rect.bottom() - 6.5, s.rect.w - 1.0,
-               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.28f), TextAlign::Center);
+      const BLFont lf = themes.makeSansFont(9.4f, true);
+      drawText(ctx, lf, s.label, cx, s.rect.bottom() - 7.2, s.rect.w - 1.0,
+               active ? accent : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
     }
   } else {
     // Horizontal 2.5D Milled Fader
@@ -919,10 +919,10 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
 void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const SwitchDrawSpec& s) {
   const uint32_t activeCol = s.activeColor ? s.activeColor : rt.colors.accent;
-  const double lblH = s.label.empty() ? 0.0 : 13.0;
+  const double lblH = s.label.empty() ? 0.0 : 14.0;
   const double btnH = std::min(22.0, std::max(16.0, s.rect.h - lblH - 2.0));
   const size_t maxChars = std::max(s.onText.size(), s.offText.size());
-  const double desiredW = std::max(54.0, static_cast<double>(maxChars) * 7.6 + (s.ledStyle ? 26.0 : 16.0));
+  const double desiredW = std::max(54.0, static_cast<double>(maxChars) * 7.8 + (s.ledStyle ? 26.0 : 16.0));
   const double btnW = std::min(s.rect.w - 4.0, desiredW);
   const RectF b{s.rect.cx() - btnW * 0.5, s.rect.y + 2.0, btnW, btnH};
 
@@ -975,14 +975,14 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     textMaxW = b.w - 20.0;
   }
 
-  const BLFont f = themes.makeSansFont(8.6f, true);
+  const BLFont f = themes.makeSansFont(9.6f, true);
   drawText(ctx, f, s.on ? s.onText : s.offText, textCenterX, b.cy(), textMaxW,
            s.on ? 0xFF0A0D12u : rt.colors.dim, TextAlign::Center);
 
   if (!s.label.empty()) {
-    const BLFont lf = themes.makeSansFont(8.2f, true);
+    const BLFont lf = themes.makeSansFont(9.4f, true);
     drawText(ctx, lf, s.label, s.rect.cx(), b.bottom() + 7.5, s.rect.w - 2.0,
-             s.hovered ? activeCol : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.25f), TextAlign::Center);
+             s.hovered ? activeCol : ThemeEngine::blendColor(rt.colors.text, rt.colors.dim, 0.24f), TextAlign::Center);
   }
 }
 
@@ -991,12 +991,12 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
   const int n = static_cast<int>(s.options.size());
   if (n <= 0) return;
 
-  const double lblH = s.label.empty() ? 0.0 : 12.0;
+  const double lblH = s.label.empty() ? 0.0 : 13.5;
   RectF box{s.rect.x + 1.0, s.rect.y + lblH, s.rect.w - 2.0, std::max(16.0, s.rect.h - lblH)};
 
   if (!s.label.empty()) {
-    const BLFont lf = themes.makeSansFont(8.1f, true);
-    drawText(ctx, lf, s.label, s.rect.cx(), s.rect.y + 5.5, s.rect.w - 2.0, rt.colors.dim, TextAlign::Center);
+    const BLFont lf = themes.makeSansFont(9.3f, true);
+    drawText(ctx, lf, s.label, s.rect.cx(), s.rect.y + 6.5, s.rect.w - 2.0, rt.colors.dim, TextAlign::Center);
   }
 
   // Deep recessed selector well
@@ -1012,7 +1012,7 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
 
   const int cols = std::max(1, s.columns);
   const int rows = (cols > 1) ? ((n + cols - 1) / cols) : (s.vertical ? n : 1);
-  const BLFont f = themes.makeMonoFont(cols > 1 ? 8.0f : 8.4f, true);
+  const BLFont f = themes.makeMonoFont(cols > 1 ? 8.9f : 9.4f, true);
   for (int i = 0; i < n; ++i) {
     RectF cell;
     if (cols > 1) {
@@ -1146,7 +1146,7 @@ void drawDropdownTrigger(BLContext& ctx,
   ctx.set_stroke_width(1.0);
   ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, 3.0);
 
-  const BLFont f = mono ? themes.makeMonoFont(9.8f, false) : themes.makeSansFont(10.2f, false, true);
+  const BLFont f = mono ? themes.makeMonoFont(10.2f, false) : themes.makeSansFont(10.6f, false, true);
   drawText(ctx, f, text, r.x + 9.0, r.cy(), r.w - 26.0, rt.colors.text, TextAlign::Left);
   drawIcon(ctx, IconKind::ChevDown, r.right() - 11.0, r.cy(), 8.5, open ? ac : rt.colors.dim);
 }
@@ -1180,13 +1180,13 @@ void drawTooltip(BLContext& ctx,
                  const std::string& detail) {
   if (title.empty() && detail.empty()) return;
 
-  const BLFont tf = themes.makeSansFont(10.2f, true);
-  const BLFont df = themes.makeSansFont(9.4f, false);
+  const BLFont tf = themes.makeSansFont(11.0f, true);
+  const BLFont df = themes.makeSansFont(10.0f, false);
   const double tw = measureTextWidth(tf, title);
   const double dw = measureTextWidth(df, detail);
-  const double boxW = std::clamp(std::max(tw, dw) + 20.0, 90.0, 420.0);
+  const double boxW = std::clamp(std::max(tw, dw) + 22.0, 96.0, 440.0);
   const bool hasBoth = !title.empty() && !detail.empty();
-  const double boxH = hasBoth ? 38.0 : 24.0;
+  const double boxH = hasBoth ? 42.0 : 26.0;
 
   double bx = anchorX - boxW * 0.5;
   double by = anchorY - boxH - 10.0;
@@ -1206,8 +1206,8 @@ void drawTooltip(BLContext& ctx,
   ctx.stroke_round_rect(bx + 0.5, by + 0.5, boxW - 1.0, boxH - 1.0, 5.0);
 
   if (hasBoth) {
-    drawText(ctx, tf, title, bx + 10.0, by + 12.0, boxW - 20.0, 0xFFF8FAFCu, TextAlign::Left);
-    drawText(ctx, df, detail, bx + 10.0, by + 27.0, boxW - 20.0, 0xFF94A3B8u, TextAlign::Left);
+    drawText(ctx, tf, title, bx + 10.0, by + 13.0, boxW - 20.0, 0xFFF8FAFCu, TextAlign::Left);
+    drawText(ctx, df, detail, bx + 10.0, by + 29.0, boxW - 20.0, 0xFF94A3B8u, TextAlign::Left);
   } else {
     const std::string& single = title.empty() ? detail : title;
     drawText(ctx, tf, single, bx + 10.0, by + boxH * 0.5, boxW - 20.0, 0xFFF8FAFCu, TextAlign::Left);

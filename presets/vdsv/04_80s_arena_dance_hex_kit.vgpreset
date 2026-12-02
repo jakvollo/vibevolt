@@ -10,7 +10,7 @@
     "revision": "vds7_mod",
     "bpm": 114,
     "shuffle": 0.06,
-    "masterVol": 0.9,
+    "masterVol": 0.975,
     "bdPitch": 0.32,
     "bdBend": 0.48,
     "bdDecay": 0.52,

@@ -160,6 +160,26 @@ inline double dbToGain(double db) noexcept {
   return fastExp2(db * 0.16609640474436812);
 }
 
+// Instrument Master Volume logarithmic dB taper (strictly for instrument masters, NOT Mixer):
+// norm <= 0.001 -> -inf dB (0.000)
+// norm = 0.65   -> -9.0 dB (0.3548) — Serum-style default headroom
+// norm = 0.85   ->  0.0 dB (1.0000) — unity
+// norm = 1.00   -> +6.0 dB (1.9953) — +6 dB boost
+inline double masterVolNormToDb(double norm) noexcept {
+  if (!(norm > 0.001)) return -120.0;
+  const double n = norm > 1.0 ? 1.0 : norm;
+  if (n >= 0.85) {
+    return ((n - 0.85) / 0.15) * 6.0;
+  }
+  const double u = n / 0.85;
+  return 60.0 * (std::pow(u, 0.605817156) - 1.0);
+}
+
+inline double masterVolToGain(double norm) noexcept {
+  if (!(norm > 0.001)) return 0.0;
+  return dbToGain(masterVolNormToDb(norm));
+}
+
 inline double fastTanh(double x) noexcept {
   if (x <= -3.0) return -1.0;
   if (x >= 3.0) return 1.0;

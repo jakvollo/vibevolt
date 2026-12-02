@@ -30,6 +30,6 @@
     "env2Decay": 0.46,
     "env2Sustain": 0.4,
     "env2Release": 0.45,
-    "masterVol": 0.85
+    "masterVol": 0.65
   }
 }

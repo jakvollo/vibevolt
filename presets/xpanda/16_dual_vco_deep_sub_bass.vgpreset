@@ -32,7 +32,7 @@
     "env2Decay": 0.34,
     "env2Sustain": 0.68,
     "env2Release": 0.2,
-    "masterVol": 0.86
+    "masterVol": 0.66
   },
   "modRoutes": [
     {

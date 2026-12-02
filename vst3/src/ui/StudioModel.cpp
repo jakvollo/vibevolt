@@ -2889,6 +2889,20 @@ std::string StudioModel::formatParamValue(const std::string& canonicalId, double
     std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::llround(rawVal * 100.0)));
     return buf;
   }
+  if (p->scope == "instrument" && (p->key == "masterVol" || canonicalId == "vuno106.vcaLevel")) {
+    const double span = (p->max > p->min) ? (p->max - p->min) : 1.0;
+    const double norm = std::clamp((rawVal - p->min) / span, 0.0, 1.0);
+    if (norm <= 0.001) return "-inf";
+    const double db = Dsp::masterVolNormToDb(norm);
+    if (db >= 0.05) {
+      std::snprintf(buf, sizeof(buf), "+%.1fdB", db);
+    } else if (db > -0.05) {
+      std::snprintf(buf, sizeof(buf), "0.0dB");
+    } else {
+      std::snprintf(buf, sizeof(buf), "%.1fdB", db);
+    }
+    return buf;
+  }
   if (p->kind == "int") {
     if (p->min < 0.0) {
       std::snprintf(buf, sizeof(buf), "%+d", static_cast<int>(std::llround(rawVal)));

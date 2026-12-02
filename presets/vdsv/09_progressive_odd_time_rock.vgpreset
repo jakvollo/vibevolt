@@ -10,7 +10,7 @@
     "revision": "vdsv_1981",
     "bpm": 112,
     "shuffle": 0.02,
-    "masterVol": 0.9,
+    "masterVol": 0.975,
     "bdPitch": 0.3,
     "bdBend": 0.52,
     "bdDecay": 0.46,

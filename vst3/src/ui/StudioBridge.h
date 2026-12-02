@@ -108,7 +108,7 @@ public:
 
 class StudioModel {
 public:
-  static constexpr int NUM_CHANNELS = 14;
+  static constexpr int NUM_CHANNELS = 16;
 
   explicit StudioModel(IHostBridge* bridge = nullptr);
 

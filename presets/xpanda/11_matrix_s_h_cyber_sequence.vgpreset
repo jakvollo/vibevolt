@@ -38,6 +38,9 @@
     "mod2Src": "lfo3",
     "mod2Dst": "pan",
     "mod2Amt": 0.68,
-    "masterVol": 0.84
+    "mod9Src": "lfo3",
+    "mod9Dst": "vco1Pw",
+    "mod9Amt": 0.45,
+    "masterVol": 0.65
   }
 }

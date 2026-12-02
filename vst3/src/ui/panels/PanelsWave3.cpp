@@ -485,7 +485,8 @@ void UiApp::renderLeanDrumPanel(BLContext& ctx, const ResolvedTheme& rt, const R
 
   // TOP BAR: Authentic Hardware Tuning (Bass, Snare, Tom, Conga) + HiHat Decay + Master
   const RectF cTop{r.x, r.y, r.w, topBarH};
-  drawSectionCard(ctx, themes_, rt, cTop, "CLOCK TUNING (AM6070 ZOH · CEM3320 4-POLE) · HI-HAT DECAY · MASTER", leanCyan);
+  drawSectionWithTip(ctx, rt, cTop, "TUNING · HI-HAT DECAY · MASTER",
+                     tr("AM6070 8-bit μ-Law variable-clock ZOH DAC & CEM3320 4-pole resonant VCF", "Przetwornik DAC 8-bit μ-Law AM6070 o zmiennym zegarze ZOH i 4-biegunowy filtr CEM3320"), leanCyan);
   {
     const RectF in = cTop.inset(10.0, 22.0);
     const double kw = in.w / 6.0;
@@ -942,7 +943,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
     drawAndRegisterKnob(ctx, rt, {in.x + cw4, ry1, cw4, kh}, p + "Bend", "SWEEP", tr("Pitch Bend (down / up)", "Pitch Bend (w dół / w górę)"), true, selPad->color);
     drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ry1, cw4, kh}, p + "Decay", "DECAY", tr("Decay time", "Czas wybrzmienia"), false, selPad->color,
                         [](double v) { return formatMsExp(v, 0.02, 2.6, 2.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ry1, cw4, kh}, p + "Tone", "SSM2044", tr("SSM2044 filter cutoff", "Filtr SSM2044"), false, selPad->color);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ry1, cw4, kh}, p + "Tone", "FILTER", tr("SSM2044 filter cutoff", "Odcięcie filtra SSM2044"), false, selPad->color);
 
     drawAndRegisterKnob(ctx, rt, {in.x, ry2, cw4, kh}, p + "Balance", isMetal ? "ROM/NSE" : "NOISE MIX", "Proporcja tonu i szumu", false, selPad->color);
     drawAndRegisterKnob(ctx, rt, {in.x + cw4, ry2, cw4, kh}, p + "Click", isMetal ? "BELL" : "CLICK", "Impuls ataku (Click / Bell)", false, selPad->color);
@@ -953,7 +954,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
     // Bottom Utility Row: MASTER + PSU SAG + HIT / TOM FILL / MIDI LEARN / EXTENDED DECK
     const double botY = in.bottom() - 90.0;
     const double knobW = 92.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, botY, knobW, 88.0}, id + ".masterVol", "MASTER", tr("Master volume", "Głośność główna"), false, 0xFFFFBE0Bu, fmtPctVds);
+    drawAndRegisterKnob(ctx, rt, {in.x, botY, knobW, 88.0}, id + ".masterVol", "MASTER", tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, 0xFFFFBE0Bu);
     drawAndRegisterKnob(ctx, rt, {in.x + knobW + 4.0, botY, knobW, 88.0}, id + ".psuSag", "PSU SAG",
                         tr("Shared PSU rail sag across the whole kit under heavy kick hits (0% = pure bypass)", "Przysiadanie wspólnego zasilacza całego zestawu pod ciężką stopą (0% = czysty bypass)"),
                         false, 0xFFF97316u, fmtPctVds);
@@ -1153,7 +1154,7 @@ void UiApp::renderVdsVExtendedDeck(BLContext& ctx, const ResolvedTheme& rt, cons
                         tr("Pad channel pan (Basic)", "Panorama kanału padu (Basic)"), true, acc);
 
     drawAndRegisterKnob(ctx, rt, {in.x, y4, kw2, rh5}, id + ".masterVol", "MASTER",
-                        tr("Drum machine master volume", "Głośność główna automatu"), false, 0xFFFFBE0Bu, fmtPct);
+                        tr("Drum machine master volume (-dB headroom)", "Głośność główna automatu (skala -dB)"), false, 0xFFFFBE0Bu);
     drawAndRegisterKnob(ctx, rt, {in.x + kw2, y4, kw2, rh5}, id + ".psuSag", "PSU SAG",
                         tr("Shared PSU rail sag under kick load", "Przysiadanie wspólnego zasilacza pod obciążeniem stopy"), false, 0xFFF97316u, fmtPct);
   }
@@ -1266,7 +1267,8 @@ void UiApp::renderVdsVExtendedDeck(BLContext& ctx, const ResolvedTheme& rt, cons
   // --- CARD 4 (Row 2, Col 1): 4. FILTER & EQ ---
   const double row2Y = gridY + ch + gGap;
   const RectF c4{extStartX, row2Y, cw, ch};
-  drawSectionCard(ctx, themes_, rt, c4, "4. FILTER (SSM2044 / SVF) & EQ", 0xFFA855F7u);
+  drawSectionWithTip(ctx, rt, c4, "4. FILTER & EQ",
+                     tr("SSM2044 4-pole / State-Variable Filter & 2-band tone EQ", "4-biegunowy filtr SSM2044 / State-Variable Filter i 2-pasmowy EQ"), 0xFFA855F7u);
   {
     const RectF in = c4.inset(5.0, 21.0);
     const double selH = 21.0;
@@ -1389,8 +1391,9 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                          [synced](double v) { return synced ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 18.0); });
   }
 
-  // --- VCO (CEM3340) ---
-  drawSectionCard(ctx, themes_, rt, cVco, "VCO (CEM3340)", shLolRed);
+  // --- OSCILLATOR ---
+  drawSectionWithTip(ctx, rt, cVco, "OSCILLATOR",
+                     tr("CEM3340 discrete sawtooth/pulse VCO with sub-octave divider", "Dyskretny oscylator CEM3340 (piła/impuls) z dzielnikiem sub-oktawowym"), shLolRed);
   {
     const RectF in = cVco.inset(8.0, 26.0);
     drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".range", "RANGE",
@@ -1421,8 +1424,9 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, fy, fw, fh}, id + ".noiseLevel", "NOISE", tr("Noise level", "Poziom Szumu"), true, shLolRed);
   }
 
-  // --- VCF (IR3109) ---
-  drawSectionCard(ctx, themes_, rt, cVcf, "VCF (IR3109)", shLolRed);
+  // --- FILTER ---
+  drawSectionWithTip(ctx, rt, cVcf, "FILTER",
+                     tr("IR3109 24dB/oct 4-pole resonant low-pass filter", "4-biegunowy rezonansowy filtr dolnoprzepustowy IR3109 24dB/okt"), shLolRed);
   {
     const RectF in = cVcf.inset(8.0, 26.0);
     const double fw = in.w / 5.0;

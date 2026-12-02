@@ -145,7 +145,8 @@ void UiApp::renderProfit5Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawAndRegisterKnob(ctx, rt, {in.cx() - hw * 0.5, in.y + 106.0, hw, 86.0}, id + ".noiseLevel", "NOISE", tr("Noise level", "Poziom szumu"));
   }
 
-  drawSectionCard(ctx, themes_, rt, cFl, "FILTER (SSM2040 / CEM3320) & ENVELOPE", acc);
+  drawSectionWithTip(ctx, rt, cFl, "FILTER & ENVELOPE",
+                     tr("SSM2040 Rev 2 / CEM3320 Rev 3 4-pole resonant filter & ADSR", "4-biegunowy filtr rezonansowy SSM2040 Rev 2 / CEM3320 Rev 3 i obwiednia ADSR"), acc);
   {
     const RectF in = cFl.inset(8.0, 26.0);
     const double cw4 = in.w / 4.0;
@@ -260,7 +261,8 @@ void UiApp::renderOvXaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
   const RectF cFe{cF.right() + gap, by, wFe, botH};
   const RectF cAe{cFe.right() + gap, by, wAe, botH};
 
-  drawSectionCard(ctx, themes_, rt, cF, "FILTER (CEM3320 / DISCRETE SVF)", ovBlue);
+  drawSectionWithTip(ctx, rt, cF, "FILTER",
+                     tr("CEM3320 24dB/oct / Discrete 12dB/oct State-Variable Filter", "Filtr 24dB/okt CEM3320 / dyskretny 12dB/okt State-Variable Filter"), ovBlue);
   {
     const RectF in = cF.inset(8.0, 26.0);
     const double cw4 = in.w / 4.0;
@@ -385,7 +387,8 @@ void UiApp::renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const RectF cE{cF.right() + gap, by, wE, botH};
   const RectF cFx{cE.right() + gap, by, wFx, botH};
 
-  drawSectionCard(ctx, themes_, rt, cF, "FILTER (12 / 24dB SVF)", vpBlue);
+  drawSectionWithTip(ctx, rt, cF, "FILTER",
+                     tr("12/24dB/oct multimode LP/BP/HP State-Variable Filter", "Wielomodowy filtr State-Variable 12/24dB/okt (LP/BP/HP)"), vpBlue);
   {
     const RectF in = cF.inset(8.0, 24.0);
     drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w * 0.65, 30.0}, id + ".filterType", "",

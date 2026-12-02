@@ -10,11 +10,12 @@
 
 namespace VibeVolt::Dsp {
 
-// Canonical channel index order matching NativeDspHost::kChannelOrder and VST3 multi-out buses (Bus 1..14).
+// Canonical channel index order matching NativeDspHost::kChannelOrder and VST3 multi-out buses (Bus 1..16).
 inline int telemetryChannelIndex(std::string_view id) noexcept {
-  static constexpr std::array<std::string_view, 14> kOrder = {
+  static constexpr std::array<std::string_view, 16> kOrder = {
       "modelv", "vp8000", "mvs20",  "profit5", "vuno106",  "ovxa",   "shlol",
       "xd7",    "carp2600", "d808", "d909",    "leandrum", "xpanda", "vdsv",
+      "strina", "wc259",
   };
   for (size_t i = 0; i < kOrder.size(); ++i) {
     if (kOrder[i] == id) return static_cast<int>(i);
@@ -24,7 +25,7 @@ inline int telemetryChannelIndex(std::string_view id) noexcept {
 
 // Lock-free audio-to-UI telemetry snapshot (zero heap allocations, zero mutexes on audio thread)
 struct UiTelemetry {
-  static constexpr int NUM_CHANNELS = 14;
+  static constexpr int NUM_CHANNELS = 16;
   static constexpr uint32_t SCOPE_SIZE = 256; // must remain power of 2
 
   std::array<std::atomic<float>, NUM_CHANNELS> peakL{};

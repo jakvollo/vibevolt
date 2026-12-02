@@ -112,13 +112,13 @@ int main(int argc, char** argv) {
   app.setSettingsAppearanceOpen(false);
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // FX Rack (MASTER MIX) & Mixer 14
+  // FX Rack (MASTER MIX) & Mixer 16
   app.model().setActiveInstrument("vuno106");
   app.setFxMasterMode(true);
   app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
   if (renderPng(app, W, H, outDir / "view_fx_rack.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::Mixer);
-  if (renderPng(app, W, H, outDir / "view_mixer14.png")) ++saved;
+  if (renderPng(app, W, H, outDir / "view_mixer16.png")) ++saved;
 
   // Dual-Deck Ring Theme B + Side Panel mode
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);

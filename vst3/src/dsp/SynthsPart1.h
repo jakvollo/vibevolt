@@ -88,7 +88,7 @@ private:
   double ampSustain_ = 0.75;
   bool decaySwitch_ = true;
 
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
   bool a440On_ = false;
   double a440Phase_ = 0.0;
 };
@@ -183,7 +183,7 @@ private:
   double decay_ = 0.32;
   double sustain_ = 0.45;
   double release_ = 0.2;
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
 };
 
 /**
@@ -293,7 +293,7 @@ private:
   double eg2Sustain_ = 0.7;
   double eg2Release_ = 0.28;
 
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
   std::array<CompiledCable, 12> patchCables_{};
   int cableCount_ = 0;
 };
@@ -368,7 +368,7 @@ private:
   double kbdTrack_ = 0.65;
 
   VcaMode vcaMode_ = VcaMode::Env;
-  double vcaLevel_ = 0.85;
+  double vcaLevel_ = 0.65;
   double attack_ = 0.01;
   double decay_ = 0.42;
   double sustain_ = 0.58;
@@ -486,7 +486,7 @@ private:
   bool unison_ = false;
   UnisonMode unisonMode_ = UnisonMode::Mono;
   double unisonDetune_ = 0.42;
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
 
   std::array<double, 16> panL_{};
   std::array<double, 16> panR_{};

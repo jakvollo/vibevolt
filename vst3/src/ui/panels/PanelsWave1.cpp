@@ -132,8 +132,9 @@ void UiApp::renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     }
   }
 
-  // --- COL 3: CP3 MIXER ---
-  drawSectionCard(ctx, themes_, rt, cMix, "CP3 MIXER");
+  // --- COL 3: MIXER ---
+  drawSectionWithTip(ctx, rt, cMix, "MIXER",
+                     tr("Discrete CP3-style 3-transistor asymmetric clipping mixer", "Dyskretny mikser CP3 z asymetrycznym nasyceniem 3 tranzystorów"));
   {
     const RectF in = cMix.inset(8.0, 26.0);
     const double hw = in.w * 0.5;
@@ -159,8 +160,9 @@ void UiApp::renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                             false, "Barwa generatora szumu");
   }
 
-  // --- COL 4: MODIFIERS (24dB LADDER & CONTOURS) ---
-  drawSectionCard(ctx, themes_, rt, cMod, "MODIFIERS (24dB LADDER)");
+  // --- COL 4: FILTER & CONTOURS ---
+  drawSectionWithTip(ctx, rt, cMod, "FILTER & CONTOURS",
+                     tr("24dB/oct discrete transistor ladder low-pass filter & dual contours", "Dyskretny drabinkowy filtr dolnoprzepustowy 24dB/okt i podwójne obwiednie"));
   {
     const RectF in = cMod.inset(8.0, 24.0);
     const double cw3 = in.w / 3.0;
@@ -304,8 +306,9 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
                          });
   }
 
-  // --- VCF (IR3109) ---
-  drawSectionCard(ctx, themes_, rt, cVcf, "VCF (IR3109)", vunoRed);
+  // --- FILTER ---
+  drawSectionWithTip(ctx, rt, cVcf, "FILTER",
+                     tr("IR3109 24dB/oct 4-pole OTA resonant low-pass filter", "4-biegunowy rezonansowy filtr dolnoprzepustowy OTA IR3109 24dB/okt"), vunoRed);
   {
     const RectF in = cVcf.inset(8.0, 26.0);
     const double fw = in.w / 5.0;
@@ -329,7 +332,7 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawAndRegisterSelector(ctx, rt, {in.x + 2.0, in.y, in.w - 4.0, 34.0}, id + ".vcaMode", "MODE",
                             {{"env", "ENV"}, {"gate", "GATE"}}, false, tr("VCA control: Envelope or Gate", "Sterowanie VCA: Obwiednia lub Gate"), vunoBlue);
     drawAndRegisterFader(ctx, rt, {in.cx() - 26.0, in.y + 44.0, 52.0, in.h - 50.0}, id + ".vcaLevel", "LEVEL",
-                         tr("VCA output level", "Poziom wyjściowy VCA"), true, vunoBlue);
+                         tr("VCA output level (-dB headroom)", "Poziom wyjściowy VCA (skala -dB)"), true, vunoBlue);
   }
 
   // --- ENV (4 side-by-side Matte Block faders — clean, spacious!) ---
@@ -346,9 +349,10 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
                          [](double v) { return formatMsExp(v, 0.005, 6.0); });
   }
 
-  // --- BOTTOM DECK: CHORUS (MN3009 BBD) & UNISON (100% visible, zero scroll!) ---
+  // --- BOTTOM DECK: CHORUS & UNISON (100% visible, zero scroll!) ---
   const RectF cBot{r.x, mainY + mainH + gap, r.w, botH};
-  drawSectionCard(ctx, themes_, rt, cBot, "CHORUS (MN3009 BBD) & UNISON", vunoBlue);
+  drawSectionWithTip(ctx, rt, cBot, "CHORUS & UNISON",
+                     tr("MN3009 dual analog Bucket-Brigade Delay (BBD) stereo chorus & unison", "Podwójny analogowy stereo chorus BBD MN3009 i tryb Unison"), vunoBlue);
   {
     const RectF in = cBot.inset(10.0, 22.0);
     drawAndRegisterSelector(ctx, rt, {in.x, in.y + 4.0, 290.0, 36.0}, id + ".chorusMode", "",
@@ -463,8 +467,9 @@ void UiApp::renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const 
   const RectF cBotL{r.x, botY, wMix, botH};
   const RectF cBotR{cBotL.right() + gap, botY, wEnv, botH};
 
-  // --- MIXER & VCF (4012 / 4072) ---
-  drawSectionCard(ctx, themes_, rt, cBotL, "AUDIO MIXER & VCF (4012 / 4072)", carpOrange);
+  // --- MIXER & FILTER ---
+  drawSectionWithTip(ctx, rt, cBotL, "AUDIO MIXER & FILTER",
+                     tr("4012 discrete ladder / 4072 24dB/oct resonant VCF & 5-input mixer", "Dyskretny drabinkowy 4012 / 24dB/okt rezonansowy VCF 4072 i 5-wejściowy mikser"), carpOrange);
   {
     const RectF in = cBotL.inset(8.0, 26.0);
     struct FSpec { const char* key; const char* lbl; const char* tip; };

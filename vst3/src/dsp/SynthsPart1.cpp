@@ -364,7 +364,7 @@ void ModelVSynth::process(float* outL, float* outR, int numSamples, double sampl
       hum = std::sin(humPhase_ * TWO_PI) * env1.humLevel;
     }
 
-    const double vca = softLimit((filtered * aEnv + hum) * masterVol_ * 0.88);
+    const double vca = softLimit((filtered * aEnv + hum) * masterVolToGain(masterVol_) * 0.92);
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + vca);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + vca);
   }
@@ -633,7 +633,7 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
     const bool gateActive = (seqPlaying_ || arpMode_ != ArpMode::Off) ? seqGate_ : (noteStackCount_ > 0);
     gateEnv_ += ((gateActive ? 1.0 : 0.0) - gateEnv_) * gateAlpha;
     const double vca = (vcaMode_ == VcaMode::Gate) ? gateEnv_ : envVal;
-    const double out = softLimit(filtered * vca * masterVol_ * 0.85);
+    const double out = softLimit(filtered * vca * masterVolToGain(masterVol_) * 0.90);
 
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + out);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + out);
@@ -889,7 +889,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
         sampleRate,
         isV35);
     const double vcaAmt = clamp(e2 + pVcaGain * 0.5, 0.0, 1.4);
-    const double out = softLimit(filtered * vcaAmt * masterVol_ * 0.85);
+    const double out = softLimit(filtered * vcaAmt * masterVolToGain(masterVol_) * 0.90);
 
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + out);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + out);
@@ -1194,10 +1194,10 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
 
     const double absSum = std::abs(busOut);
     if (absSum > sumPeak) sumPeak = absSum;
-    const double mono = softLimit(busOut * norm * smVcaLevel_);
+    const double mono = softLimit(busOut * norm * masterVolToGain(smVcaLevel_) * 1.05);
     chorus_.processStereo(mono, sampleRate, chorusMode_, bbdNoise_);
-    outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.85));
-    outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.85));
+    outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.90));
+    outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.90));
   }
 
   if (chorusMode_ > 0 && sumPeak > 1e-4) {
@@ -1435,7 +1435,7 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
   const double d2 = 0.5 * envF.driftMult;
   const bool uni = unison_;
   const bool uniMono = uni && (unisonMode_ == UnisonMode::Mono);
-  const double norm = (uniMono ? 0.38 : (uni ? 0.48 : 0.65)) * masterVol_;
+  const double norm = (uniMono ? 0.42 : (uni ? 0.52 : 0.72)) * masterVolToGain(masterVol_);
 
   for (int vIdx = 0; vIdx < 16; ++vIdx) {
     const double panPos = voices_[static_cast<size_t>(vIdx)].pan * panSpread_;

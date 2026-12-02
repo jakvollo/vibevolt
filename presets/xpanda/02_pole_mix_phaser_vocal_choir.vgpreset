@@ -2,10 +2,10 @@
   "format": "vibevolt-preset",
   "version": 1,
   "instrument": "xpanda",
-  "name": "CEM3372 Phaser Vocal Choir",
+  "name": "Pole-Mix Phaser Vocal Choir",
   "category": "Pad",
   "author": "Factory",
-  "filename": "02_cem3372_phaser_vocal_choir.vgpreset",
+  "filename": "02_pole_mix_phaser_vocal_choir.vgpreset",
   "params": {
     "revision": "vatrix12_mod",
     "polyMode": "poly",
@@ -38,15 +38,21 @@
     "lfo1Shape": "sine",
     "lfo2Rate": 0.34,
     "lfo2Shape": "tri",
+    "trkSrc": "kbd",
+    "trkShape": "bell",
+    "trkDepth": 0.68,
     "mod1Src": "lfo1",
     "mod1Dst": "cutoff",
-    "mod1Amt": 0.45,
+    "mod1Amt": 0.42,
     "mod2Src": "lfo2",
     "mod2Dst": "vco1Pw",
     "mod2Amt": 0.42,
     "mod3Src": "env3",
     "mod3Dst": "resonance",
-    "mod3Amt": 0.28,
-    "masterVol": 0.82
+    "mod3Amt": 0.24,
+    "mod7Src": "trk",
+    "mod7Dst": "cutoff",
+    "mod7Amt": 0.26,
+    "masterVol": 0.64
   }
 }

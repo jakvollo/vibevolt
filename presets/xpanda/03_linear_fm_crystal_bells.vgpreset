@@ -45,6 +45,9 @@
     "mod4Src": "vel",
     "mod4Dst": "fmAmt",
     "mod4Amt": 0.32,
-    "masterVol": 0.86
+    "mod8Src": "vel",
+    "mod8Dst": "vco2Lvl",
+    "mod8Amt": 0.28,
+    "masterVol": 0.66
   }
 }

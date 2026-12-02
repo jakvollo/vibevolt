@@ -5,6 +5,7 @@
 #include "MasterFxRack.h"
 #include "SynthsPart1.h"
 #include "SynthsPart2.h"
+#include "SynthsPart3.h"
 #include "UiTelemetry.h"
 
 #include <array>
@@ -52,8 +53,8 @@ struct ModRoute {
 
 class NativeDspHost {
 public:
-  static constexpr int NUM_CHANNELS = 14;
-  static constexpr int NUM_BUSES = 15; // Bus 0 = Main Mix, Bus 1..14 = Individual stems
+  static constexpr int NUM_CHANNELS = 16;
+  static constexpr int NUM_BUSES = 17; // Bus 0 = Main Mix, Bus 1..16 = Individual stems
 
   NativeDspHost();
   ~NativeDspHost() = default;
@@ -157,6 +158,8 @@ private:
   std::unique_ptr<D909DrumMachine> d909_;
   std::unique_ptr<LeanDrumMachine> leandrum_;
   std::unique_ptr<VdsVDrumMachine> vdsv_;
+  std::unique_ptr<StrinaVSynth> strina_;
+  std::unique_ptr<West259Synth> wc259_;
 
   std::array<ChannelSlot, NUM_CHANNELS> channels_;
   std::unordered_map<std::string, int> channelIndexById_;

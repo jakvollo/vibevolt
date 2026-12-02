@@ -192,7 +192,8 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
   const RectF cAlg{cGlb.right() + gap, r.y, wAlg, topH};
 
   // 16×2 Backlit Green LCD
-  drawSectionCard(ctx, themes_, rt, cLcd, "YM21280 6-OP FM · DISPLAY", xdTeal);
+  drawSectionWithTip(ctx, rt, cLcd, "6-OP FM · DISPLAY",
+                     tr("YM21280 6-operator phase-modulation FM engine & patch display", "6-operatorowy silnik FM z modulacją fazy YM21280 i wyświetlaczem patcha"), xdTeal);
   {
     const RectF lcd{cLcd.x + 10.0, cLcd.y + 28.0, cLcd.w - 20.0, cLcd.h - 38.0};
     ctx.set_fill_style(col(0xFF081A14u));
@@ -742,7 +743,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
 }
 
 // ============================================================================
-// 14. X-Panda / Vatrix-12 (15-Mode Filter + 3×DADSR + 3×LFO + 6-Slot Matrix)
+// 14. X-Panda / Vatrix-12 (15-Mode Filter + 3×DADSR + 3×LFO + Tracking + 10-Slot Matrix)
 // ============================================================================
 
 void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
@@ -753,9 +754,9 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const double topH = (r.h - gap) * 0.45;
   const double botH = r.h - gap - topH;
 
-  // TOP ROW: VCO 1 & VCO 2 (48%) | 15-MODE CEM3372 FILTER (32%) | VOICE & OUT (20%)
+  // TOP ROW: OSCILLATORS (47%) | 15-MODE FILTER (32%) | VOICE, LAG & OUT (21%)
   const double tw = r.w - 2.0 * gap;
-  const double wVco = tw * 0.48;
+  const double wVco = tw * 0.47;
   const double wFlt = tw * 0.32;
   const double wOut = tw - wVco - wFlt;
   const RectF cVco{r.x, r.y, wVco, topH};
@@ -763,7 +764,8 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const RectF cOut{cFlt.right() + gap, r.y, wOut, topH};
 
   // --- VCO 1 & VCO 2 + LINEAR FM ---
-  drawSectionCard(ctx, themes_, rt, cVco, "VCO 1 & VCO 2 (CEM3374) · LINEAR FM", xpTeal);
+  drawSectionWithTip(ctx, rt, cVco, "OSCILLATORS 1 & 2 · LINEAR FM",
+                     tr("Dual CEM3374 VCOs with simultaneous Tri/Saw/Pulse, Hard Sync & Linear FM", "Podwójne VCO CEM3374 z jednoczesnymi falami Tri/Saw/Pulse, Hard Sync i Linear FM"), xpTeal);
   {
     const RectF in = cVco.inset(8.0, 24.0);
     const double cw7 = in.w / 7.0;
@@ -787,14 +789,15 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawAndRegisterSwitch(ctx, rt, {in.x + 6.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Sync", "SYNC", "", xpGold);
 
     const double fx = in.right() - 224.0;
-    drawAndRegisterKnob(ctx, rt, {fx, ry2, 68.0, 82.0}, id + ".fmAmt", "LIN FM", "Liniowa modulacja FM", false, xpGold);
+    drawAndRegisterKnob(ctx, rt, {fx, ry2, 68.0, 82.0}, id + ".fmAmt", "LIN FM", tr("Linear FM amount", "Liniowa modulacja FM"), false, xpGold);
     drawAndRegisterSelector(ctx, rt, {fx + 72.0, ry2 + 16.0, 80.0, 38.0}, id + ".fmDest", "FM DEST",
-                            {{"vco1", "VCO1"}, {"vcf", "VCF"}}, false, "Cel Linear FM", xpGold);
+                            {{"vco1", "VCO1"}, {"vcf", "VCF"}}, false, tr("Linear FM destination", "Cel Linear FM"), xpGold);
     drawAndRegisterKnob(ctx, rt, {fx + 156.0, ry2, 68.0, 82.0}, id + ".noiseLevel", "NOISE", "", false, xpTeal);
   }
 
-  // --- CEM3372 15-MODE POLE-MIX FILTER ---
-  drawSectionCard(ctx, themes_, rt, cFlt, "CEM3372 15-MODE POLE-MIX VCF", xpTeal);
+  // --- 15-MODE MULTIMODE FILTER ---
+  drawSectionWithTip(ctx, rt, cFlt, "15-MODE MULTIMODE FILTER",
+                     tr("CEM3372 4-pole OTA pole-mixing VCF with per-stage saturation & bass-retaining resonance", "4-biegunowy filtr pole-mixing CEM3372 z nasyceniem każdego stopnia OTA i kompensacją basu"), xpTeal);
   {
     const RectF in = cFlt.inset(8.0, 24.0);
     drawAndRegisterDropdown(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".filterMode", "FILTER TOPOLOGY (15 MODES)",
@@ -816,36 +819,41 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, 96.0}, id + ".kbdTrack", "KBD TRK", "", false, xpTeal);
   }
 
-  // --- VOICE / UNISON / OUTPUT ---
-  drawSectionCard(ctx, themes_, rt, cOut, "VOICE & OUTPUT", xpGold);
+  // --- VOICE / LAG PROCESSOR / OUTPUT ---
+  drawSectionWithTip(ctx, rt, cOut, "VOICE · LAG · OUTPUT",
+                     tr("6-voice assignment, stereo pan spread, Lag Processor & calibrated -dB master", "Przydział 6 głosów, panorama stereo, procesor Lag i kalibrowany master -dB"), xpGold);
   {
     const RectF in = cOut.inset(8.0, 24.0);
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".polyMode", "ASSIGN",
-                            {{"poly", "POLY"}, {"unison", "UNISON"}}, false, tr("Polyphony mode", "Tryb polifonii"), xpGold);
     const double hw = in.w * 0.5;
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, hw - 3.0, 34.0}, id + ".polyMode", "ASSIGN",
+                            {{"poly", "POLY"}, {"unison", "UNI"}}, false, tr("Polyphony mode", "Tryb polifonii"), xpGold);
+    drawAndRegisterDropdown(ctx, rt, {in.x + hw + 3.0, in.y, hw - 3.0, 34.0}, id + ".lagSrc", "LAG SRC",
+                            {{"kbd", "KBD"}, {"lfo1", "LFO 1"}, {"env1", "ENV 1"}, {"wheel", "WHEEL"}, {"vel", "VEL"}},
+                            tr("Lag Processor input source (route via LAG in Matrix)", "Źródło wejściowe procesora Lag (trasa LAG w matrycy)"), xpTeal);
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 42.0, hw, 76.0}, id + ".unisonDetune", "DETUNE", "", false, xpTeal);
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 42.0, hw, 76.0}, id + ".panSpread", "SPREAD", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", "Portamento / Lag", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 122.0, hw, 76.0}, id + ".masterVol", "VOLUME", "", false, xpGold);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", tr("Lag slew / portamento time", "Czas wygładzania Lag / Portamento"), false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 122.0, hw, 76.0}, id + ".masterVol", "VOLUME", tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, xpGold);
   }
 
-  // BOTTOM ROW: 3× ENVELOPES (34%) | 3× LFO + RAMP (26%) | 6-SLOT MOD MATRIX (40%)
+  // BOTTOM ROW: 3× ENVELOPES (32%) | LFO 1-3 · RAMPS · TRACKING (30%) | 10-SLOT MATRIX (38%)
   const double by = r.y + topH + gap;
-  const double wEnv = tw * 0.35;
-  const double wLfo = tw * 0.25;
+  const double wEnv = tw * 0.32;
+  const double wLfo = tw * 0.30;
   const double wMat = tw - wEnv - wLfo;
   const RectF cEnv{r.x, by, wEnv, botH};
   const RectF cLfo{cEnv.right() + gap, by, wLfo, botH};
   const RectF cMat{cLfo.right() + gap, by, wMat, botH};
 
   // --- 3× ENVELOPES (ENV1, ENV2, ENV3 DADSR) ---
-  drawSectionCard(ctx, themes_, rt, cEnv, "ENVELOPES (ENV 1 · ENV 2 · ENV 3 DADSR)", xpTeal);
+  drawSectionWithTip(ctx, rt, cEnv, "ENVELOPES (1 · 2 · 3 DADSR)",
+                     tr("3 per-voice envelopes: ENV 1 (Filter), ENV 2 (VCA), ENV 3 (Delayed Matrix DADSR)", "3 obwiednie na głos: ENV 1 (Filtr), ENV 2 (VCA), ENV 3 (Opóźniona DADSR do matrycy)"), xpTeal);
   {
-    const RectF in = cEnv.inset(6.0, 22.0);
+    const RectF in = cEnv.inset(6.0, 23.0);
     const double rh = in.h / 3.0;
     auto drawEnvRow = [&](int row, const char* tag, const std::string& p, bool hasDelay) {
       const double y = in.y + row * rh;
-      drawText(ctx, themes_.makeMonoFont(8.4f, true), tag, in.x + 2.0, y + rh * 0.5, 32.0, xpTeal, TextAlign::Left);
+      drawText(ctx, themes_.makeMonoFont(8.8f, true), tag, in.x + 2.0, y + rh * 0.5, 32.0, xpTeal, TextAlign::Left);
       const double rx = in.x + 34.0;
       const int cols = hasDelay ? 5 : 4;
       const double kw = (in.w - 34.0) / cols;
@@ -861,59 +869,96 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawEnvRow(2, "ENV3", "env3", true);
   }
 
-  // --- 3× LFO + RAMP ---
-  drawSectionCard(ctx, themes_, rt, cLfo, "LFO 1–3 & RAMP", xpTeal);
+  // --- LFO 1–3 · RAMP 1–2 · TRACKING GENERATOR ---
+  drawSectionWithTip(ctx, rt, cLfo, "LFO 1–3 · RAMPS · TRACKING",
+                     tr("3 multi-wave LFOs, Dual Ramp Generators & 6-Curve Tracking Shaper", "3 wielofalowe LFO, 2 generatory Ramp oraz 6-krzywowy Tracking Generator"), xpTeal);
   {
     const RectF in = cLfo.inset(8.0, 24.0);
-    const double rh = (in.h - 68.0) / 3.0;
+    const double lfoH = 31.0;
     const std::vector<DropdownOption> shapes = {{"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}, {"sh", "S&H"}, {"sine", "SIN"}};
     for (int i = 1; i <= 3; ++i) {
-      const double y = in.y + (i - 1) * rh;
+      const double y = in.y + (i - 1) * (lfoH + 3.0);
       const std::string lp = id + ".lfo" + std::to_string(i);
       const bool s = model_.getBool(id, "lfo" + std::to_string(i) + "Sync", false);
-      drawAndRegisterKnob(ctx, rt, {in.x, y, 70.0, rh}, lp + "Rate", "LFO " + std::to_string(i), "", false, xpTeal,
-                          [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.08, 12.8); });
-      drawAndRegisterDropdown(ctx, rt, {in.x + 74.0, y + 16.0, in.w - 122.0, 26.0}, lp + "Shape", "", shapes, tr("LFO waveform", "Kształt LFO"), xpTeal);
-      drawAndRegisterActionButton(ctx, rt, {in.right() - 44.0, y + 18.0, 44.0, 22.0}, lp + "Sync", "SYNC", s, xpTeal,
+      const double rateV = model_.getNum(id, "lfo" + std::to_string(i) + "Rate", 0.3);
+      const std::string rTxt = s ? formatBpmDivision(rateV) : formatLfoHzRange(rateV, 0.08, 12.8);
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), "L" + std::to_string(i), in.x + 1.0, y + lfoH * 0.5, 18.0, xpTeal, TextAlign::Left);
+      const double fadW = std::max(56.0, in.w - 196.0);
+      drawAndRegisterFader(ctx, rt, {in.x + 20.0, y + 7.0, fadW, 17.0}, lp + "Rate", "",
+                           "LFO " + std::to_string(i) + " Rate (" + rTxt + ")", false, xpTeal,
+                           [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.08, 12.8); });
+      drawText(ctx, themes_.makeMonoFont(8.0f, false), rTxt, in.x + 22.0 + fadW, y + lfoH * 0.5, 44.0, rt.colors.dim, TextAlign::Left);
+      drawAndRegisterDropdown(ctx, rt, {in.right() - 122.0, y + 3.0, 74.0, 24.0}, lp + "Shape", "", shapes, tr("LFO waveform", "Kształt LFO"), xpTeal);
+      drawAndRegisterActionButton(ctx, rt, {in.right() - 44.0, y + 4.0, 44.0, 22.0}, lp + "Sync", "SYNC", s, xpTeal,
                                   "LFO Sync", "", [this, i, s]() {
                                     model_.setInstrumentParam("xpanda", "lfo" + std::to_string(i) + "Sync", Dsp::ParamVal::fromBool(!s));
-                                  }, 7.6f, true);
+                                  }, 8.0f, true);
     }
-    drawAndRegisterFader(ctx, rt, {in.x, in.bottom() - 36.0, in.w, 22.0}, id + ".rampTime", "", "Ramp Generator Time", false, xpGold);
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP GENERATOR TIME", in.cx(), in.bottom() - 8.0, in.w, rt.colors.dim, TextAlign::Center);
+
+    // Dual Ramp Generators (RAMP 1 & RAMP 2)
+    const double rmpY = in.y + 108.0;
+    const double hw = (in.w - 10.0) * 0.5;
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 1", in.x + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
+    drawAndRegisterFader(ctx, rt, {in.x, rmpY + 14.0, hw, 18.0}, id + ".rampTime", "", tr("Ramp 1 attack ramp time", "Czas narastania Ramp 1"), false, xpGold);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "RAMP 2", in.x + hw + 10.0 + hw * 0.5, rmpY + 6.0, hw, rt.colors.dim, TextAlign::Center);
+    drawAndRegisterFader(ctx, rt, {in.x + hw + 10.0, rmpY + 14.0, hw, 18.0}, id + ".ramp2Time", "", tr("Ramp 2 attack ramp time", "Czas narastania Ramp 2"), false, xpGold);
+
+    // Tracking Generator (TRK SRC · TRK CURVE · TRK DEPTH)
+    const double trkY = in.bottom() - 48.0;
+    const double ddW = (in.w - 76.0) * 0.5;
+    drawAndRegisterDropdown(ctx, rt, {in.x, trkY + 8.0, ddW - 3.0, 36.0}, id + ".trkSrc", "TRK SRC",
+                            {{"kbd", "KBD"}, {"vel", "VEL"}, {"lfo1", "LFO1"}, {"env1", "ENV1"}, {"wheel", "WHL"}},
+                            tr("Tracking Generator input source", "Źródło wejściowe Tracking Generatora"), xpGold);
+    drawAndRegisterDropdown(ctx, rt, {in.x + ddW + 3.0, trkY + 8.0, ddW - 3.0, 36.0}, id + ".trkShape", "CURVE",
+                            {{"linear", "LIN"}, {"exp", "EXP"}, {"s_curve", "S-CRV"}, {"bell", "BELL"}, {"inv_v", "INV-V"}, {"step", "STEP"}},
+                            tr("Non-linear Tracking Generator shaper curve", "Nieliniowa krzywa kształtująca Tracking Generatora"), xpGold);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "TRK DEPTH", in.right() - 34.0, trkY + 14.0, 68.0, rt.colors.dim, TextAlign::Center);
+    drawAndRegisterFader(ctx, rt, {in.right() - 68.0, trkY + 24.0, 68.0, 18.0}, id + ".trkDepth", "",
+                         tr("Tracking Generator depth (-100%..+100%)", "Głębokość Tracking Generatora (-100%..+100%)"), false, xpGold);
   }
 
-  // --- 6-SLOT MODULATION MATRIX ---
-  drawSectionCard(ctx, themes_, rt, cMat, "6-SLOT MODULATION MATRIX", xpGold);
+  // --- 10-SLOT MODULATION MATRIX (SLOTS 1–5 | 6–10) ---
+  drawSectionWithTip(ctx, rt, cMat, "10-SLOT MODULATION MATRIX",
+                     tr("10-slot Matrix with 14 sources (incl. TRK, LAG, RAMP 2) & 16 destinations", "10-slotowa matryca z 14 źródłami (m.in. TRK, LAG, RAMP 2) i 16 celami"), xpGold);
   {
+    // Bank selector pills in the section header bar (SLOTS 1-5 | 6-10)
+    const bool page2 = (xpandaMatrixPage_ == 1);
+    drawAndRegisterActionButton(ctx, rt, {cMat.right() - 118.0, cMat.y + 3.0, 54.0, 15.0}, "xp.mat.p1", "1–5", !page2, xpGold,
+                                tr("Matrix Slots 1–5", "Sloty matrycy 1–5"), "", [this]() { xpandaMatrixPage_ = 0; dirty_ = true; }, 8.0f, true);
+    drawAndRegisterActionButton(ctx, rt, {cMat.right() - 60.0, cMat.y + 3.0, 54.0, 15.0}, "xp.mat.p2", "6–10", page2, xpGold,
+                                tr("Matrix Slots 6–10", "Sloty matrycy 6–10"), "", [this]() { xpandaMatrixPage_ = 1; dirty_ = true; }, 8.0f, true);
+
     const RectF in = cMat.inset(8.0, 24.0);
     const std::vector<DropdownOption> srcs = {
         {"none", "OFF"}, {"env1", "ENV 1"}, {"env2", "ENV 2"}, {"env3", "ENV 3"},
         {"lfo1", "LFO 1"}, {"lfo2", "LFO 2"}, {"lfo3", "LFO 3"},
-        {"ramp", "RAMP"}, {"vel", "VEL"}, {"kbd", "KBD"}, {"wheel", "WHEEL"},
+        {"ramp", "RAMP 1"}, {"ramp2", "RAMP 2"}, {"vel", "VEL"}, {"kbd", "KBD"},
+        {"wheel", "WHEEL"}, {"trk", "TRK GEN"}, {"lag", "LAG"},
     };
     const std::vector<DropdownOption> dsts = {
         {"vco1Pitch", "VCO1 PIT"}, {"vco2Pitch", "VCO2 PIT"}, {"vco12Pitch", "VCO1+2"},
         {"vco1Pw", "VCO1 PW"}, {"vco2Pw", "VCO2 PW"}, {"fmAmt", "LIN FM"},
         {"cutoff", "CUTOFF"}, {"resonance", "RESON"}, {"vca", "VCA"},
-        {"lfo1Rate", "LFO1 RT"}, {"pan", "PAN"},
+        {"lfo1Rate", "LFO1 RT"}, {"lfo2Rate", "LFO2 RT"}, {"pan", "PAN"},
+        {"vco1Lvl", "VCO1 LVL"}, {"vco2Lvl", "VCO2 LVL"}, {"noiseLvl", "NOISE"}, {"fltEnvAmt", "FLT ENV"},
     };
-    const double rh = in.h / 6.0;
-    for (int m = 1; m <= 6; ++m) {
-      const double y = in.y + (m - 1) * rh;
+    const int baseSlot = page2 ? 6 : 1;
+    const double rh = in.h / 5.0;
+    for (int row = 0; row < 5; ++row) {
+      const int m = baseSlot + row;
+      const double y = in.y + row * rh;
       const std::string mp = id + ".mod" + std::to_string(m);
-      drawText(ctx, themes_.makeMonoFont(8.8f, true), "M" + std::to_string(m), in.x + 2.0, y + rh * 0.5, 22.0, xpGold, TextAlign::Left);
-      const double ddW = (in.w - 156.0) * 0.5;
-      drawAndRegisterDropdown(ctx, rt, {in.x + 24.0, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Src", "", srcs, std::string(tr("Matrix slot source M", "Źródło slotu M")) + std::to_string(m), xpTeal);
-      drawText(ctx, themes_.makeMonoFont(9.5f, true), "→", in.x + 28.0 + ddW, y + rh * 0.5, 14.0, rt.colors.dim, TextAlign::Center);
-      drawAndRegisterDropdown(ctx, rt, {in.x + 42.0 + ddW, y + (rh - 24.0) * 0.5, ddW, 24.0}, mp + "Dst", "", dsts, "Cel slotu M" + std::to_string(m), xpTeal);
-      // Compact horizontal bipolar depth bar + % readout
+      drawText(ctx, themes_.makeMonoFont(9.0f, true), "M" + std::to_string(m), in.x + 2.0, y + rh * 0.5, 26.0, xpGold, TextAlign::Left);
+      const double ddW = (in.w - 160.0) * 0.5;
+      drawAndRegisterDropdown(ctx, rt, {in.x + 28.0, y + (rh - 26.0) * 0.5, ddW, 26.0}, mp + "Src", "", srcs, std::string(tr("Matrix slot source M", "Źródło slotu M")) + std::to_string(m), xpTeal);
+      drawText(ctx, themes_.makeMonoFont(9.5f, true), "→", in.x + 30.0 + ddW, y + rh * 0.5, 14.0, rt.colors.dim, TextAlign::Center);
+      drawAndRegisterDropdown(ctx, rt, {in.x + 44.0 + ddW, y + (rh - 26.0) * 0.5, ddW, 26.0}, mp + "Dst", "", dsts, std::string(tr("Matrix slot destination M", "Cel slotu M")) + std::to_string(m), xpTeal);
       const double amt = model_.getNum(id, "mod" + std::to_string(m) + "Amt", 0.0);
-      const RectF ar{in.right() - 106.0, y + (rh - 18.0) * 0.5, 68.0, 18.0};
+      const RectF ar{in.right() - 108.0, y + (rh - 18.0) * 0.5, 68.0, 18.0};
       drawAndRegisterFader(ctx, rt, ar, mp + "Amt", "", std::string(tr("Matrix modulation depth M", "Głębokość modulacji M")) + std::to_string(m) + " (-100%..+100%)", false, xpGold);
       char aBuf[16]{};
       std::snprintf(aBuf, sizeof(aBuf), "%+d%%", static_cast<int>(std::llround(amt * 100.0)));
-      drawText(ctx, themes_.makeMonoFont(8.2f, true), aBuf, in.right() - 2.0, y + rh * 0.5, 34.0, rt.colors.text, TextAlign::Right);
+      drawText(ctx, themes_.makeMonoFont(8.6f, true), aBuf, in.right() - 2.0, y + rh * 0.5, 36.0, rt.colors.text, TextAlign::Right);
     }
   }
 }

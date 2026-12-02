@@ -15,9 +15,10 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::array<const char*, 14> kChannelOrder = {
+constexpr std::array<const char*, 16> kChannelOrder = {
     "modelv", "vp8000", "mvs20",    "profit5", "vuno106",  "ovxa",    "shlol",
     "xd7",      "carp2600", "d808",  "d909",    "leandrum", "xpanda", "vdsv",
+    "strina",   "wc259",
 };
 
 constexpr std::array<const char*, 5> kBpmInstrumentIds = {
@@ -116,6 +117,8 @@ NativeDspHost::NativeDspHost()
       d909_(std::make_unique<D909DrumMachine>()),
       leandrum_(std::make_unique<LeanDrumMachine>()),
       vdsv_(std::make_unique<VdsVDrumMachine>()),
+      strina_(std::make_unique<StrinaVSynth>()),
+      wc259_(std::make_unique<West259Synth>()),
       globalFxMirror_(createDefaultFxState()),
       mixL_(4096, 0.0f),
       mixR_(4096, 0.0f),
@@ -152,6 +155,8 @@ NativeDspHost::NativeDspHost()
   channels_[channelIndexById_["xd7"]].synth = xd7_.get();
   channels_[channelIndexById_["carp2600"]].synth = carp2600_.get();
   channels_[channelIndexById_["xpanda"]].synth = xpanda_.get();
+  channels_[channelIndexById_["strina"]].synth = strina_.get();
+  channels_[channelIndexById_["wc259"]].synth = wc259_.get();
 
   channels_[channelIndexById_["d808"]].drum = d808_.get();
   channels_[channelIndexById_["d909"]].drum = d909_.get();
@@ -389,6 +394,8 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
     else if (ch.id == "d909") d909_.reset();
     else if (ch.id == "leandrum") leandrum_.reset();
     else if (ch.id == "vdsv") vdsv_.reset();
+    else if (ch.id == "strina") strina_.reset();
+    else if (ch.id == "wc259") wc259_.reset();
 
     syncHeldNotesTelemetry();
     if (telemetry_ && ci >= 0 && ci < NUM_CHANNELS) {
@@ -412,6 +419,8 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
   else if (ch.id == "xd7") { xd7_ = std::make_unique<Xd7Synth>(); ch.synth = xd7_.get(); }
   else if (ch.id == "carp2600") { carp2600_ = std::make_unique<Carp2600Synth>(); ch.synth = carp2600_.get(); }
   else if (ch.id == "xpanda") { xpanda_ = std::make_unique<XpandaSynth>(); ch.synth = xpanda_.get(); }
+  else if (ch.id == "strina") { strina_ = std::make_unique<StrinaVSynth>(); ch.synth = strina_.get(); }
+  else if (ch.id == "wc259") { wc259_ = std::make_unique<West259Synth>(); ch.synth = wc259_.get(); }
   else if (ch.id == "d808") { d808_ = std::make_unique<D808DrumMachine>(); ch.drum = d808_.get(); }
   else if (ch.id == "d909") { d909_ = std::make_unique<D909DrumMachine>(); ch.drum = d909_.get(); }
   else if (ch.id == "leandrum") { leandrum_ = std::make_unique<LeanDrumMachine>(); ch.drum = leandrum_.get(); }

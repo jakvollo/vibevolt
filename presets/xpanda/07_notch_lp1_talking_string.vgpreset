@@ -41,6 +41,6 @@
     "mod3Src": "lfo2",
     "mod3Dst": "vco1Pw",
     "mod3Amt": 0.38,
-    "masterVol": 0.84
+    "masterVol": 0.65
   }
 }

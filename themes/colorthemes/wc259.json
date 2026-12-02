@@ -1,0 +1,17 @@
+{
+  "id": "wc259",
+  "name": "West 259 Cobalt & Gold",
+  "instrumentId": "wc259",
+  "bg": "#0e121a",
+  "panel": "#161c28",
+  "sectionBg": "#111620",
+  "header": "#0a0d14",
+  "border": "#2d3c56",
+  "cheek": "#1e293b",
+  "accent": "#38bdf8",
+  "accent2": "#facc15",
+  "text": "#f1f5f9",
+  "dim": "#8ca0b8",
+  "lcdBg": "#070d17",
+  "lcdText": "#38bdf8"
+}

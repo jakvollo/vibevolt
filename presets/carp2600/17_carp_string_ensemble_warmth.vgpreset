@@ -30,7 +30,7 @@
     "adsrRelease": 0.58,
     "vcaSource": "adsr",
     "springMix": 0.42,
-    "masterVol": 0.82
+    "masterVol": 0.63
   },
   "modRoutes": [
     {

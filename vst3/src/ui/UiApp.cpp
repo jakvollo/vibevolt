@@ -217,7 +217,7 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
     }
     if (p->scope == "channelFx") return "CHANNEL FX (" + shortInstrumentLabel(p->instrumentId) + ")";
     if (p->scope == "globalFx") return "GLOBAL MASTER FX";
-    if (p->scope == "mixer") return "MIXER 14";
+    if (p->scope == "mixer") return "MIXER 16";
     return "STUDIO";
   };
 
@@ -346,6 +346,8 @@ std::string UiApp::shortInstrumentLabel(const std::string& id) {
   if (id == "d909") return "909";
   if (id == "leandrum") return "LM-V";
   if (id == "vdsv") return "VDS-V";
+  if (id == "strina") return "Strina V";
+  if (id == "wc259") return "West 259";
   return id;
 }
 
@@ -1277,6 +1279,20 @@ bool UiApp::onKeyUp(int keyCode, Modifiers /*mods*/) {
 // Declarative Widget Registration Helpers
 // ============================================================================
 
+void UiApp::drawSectionWithTip(BLContext& ctx,
+                               const ResolvedTheme& rt,
+                               const RectF& r,
+                               const std::string& title,
+                               const std::string& circuitTip,
+                               uint32_t accentOverride) {
+  drawSectionCard(ctx, themes_, rt, r, title, accentOverride);
+  if (!title.empty() && !circuitTip.empty()) {
+    const RectF hdr{r.x + 2.0, r.y + 1.0, r.w - 4.0, 20.0};
+    const std::string hid = "sec." + title + "." + std::to_string(static_cast<int>(r.x)) + "." + std::to_string(static_cast<int>(r.y));
+    registerCustomHit(hdr, hid, title, circuitTip, [](double, double, int, Modifiers) {});
+  }
+}
+
 void UiApp::drawAndRegisterKnob(BLContext& ctx,
                                 const ResolvedTheme& rt,
                                 const RectF& r,
@@ -1351,8 +1367,8 @@ void UiApp::drawAndRegisterFader(BLContext& ctx,
   double tStart = 0.0;
   double tEnd = 1.0;
   if (vertical) {
-    const double valZoneH = spec.showValueAbove ? 13.0 : 0.0;
-    const double lblZoneH = (spec.showLabelBelow && !spec.label.empty()) ? 14.0 : 0.0;
+    const double valZoneH = spec.showValueAbove ? 14.5 : 0.0;
+    const double lblZoneH = (spec.showLabelBelow && !spec.label.empty()) ? 15.0 : 0.0;
     const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
     const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
     const double capH = isConsole ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0));
@@ -1775,12 +1791,12 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     x += pickR.w + 8.0;
   }
 
-  // Workspace Tabs: SYNTH | FX RACK | MIXER 14
+  // Workspace Tabs: SYNTH | FX RACK | MIXER 16
   struct TabSpec { WorkspaceTab t; const char* lbl; const char* tip; double w; };
   const TabSpec tabs[3] = {
       {WorkspaceTab::Synth, "SYNTH", tr("Active instrument front panel", "Widok panelu wybranego instrumentu"), 56.0},
       {WorkspaceTab::FxRack, "FX RACK", tr("Global & per-channel FX rack (Drive, Mod, Delay, Reverb, EQ, Comp)", "Globalny i per-kanałowy rack efektów (Drive, Mod, Delay, Reverb, EQ, Comp)"), 66.0},
-      {WorkspaceTab::Mixer, "MIXER 14", tr("14-channel mixer, stem outputs & DSP power switches", "14-kanałowy mikser, wyjścia stem oraz włączniki zasilania DSP"), 72.0},
+      {WorkspaceTab::Mixer, "MIXER 16", tr("16-channel mixer, stem outputs & DSP power switches", "16-kanałowy mikser, wyjścia stem oraz włączniki zasilania DSP"), 72.0},
   };
   for (int i = 0; i < 3; ++i) {
     const RectF tr{x, 6.0, tabs[i].w, 24.0};
@@ -1981,7 +1997,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     const RectF moreR{px, 7.0, 34.0, 22.0};
     drawAndRegisterActionButton(ctx, rt, moreR, "top.play.more",
                                 "+" + std::to_string(playingInsts.size() - shown), false, 0xFF4ADE80u,
-                                tr("More active instruments", "Więcej aktywnych instrumentów"), tr("Click to view all in MIXER 14", "Kliknij aby zobaczyć wszystkie w MIXER 14"),
+                                tr("More active instruments", "Więcej aktywnych instrumentów"), tr("Click to view all in MIXER 16", "Kliknij aby zobaczyć wszystkie w MIXER 16"),
                                 [this]() { setTab(WorkspaceTab::Mixer); }, 8.2f, true);
   }
 }
@@ -2320,6 +2336,8 @@ void UiApp::renderMainStage(BLContext& ctx, const ResolvedTheme& rt, const RectF
   else if (id == "xd7") renderXd7Panel(ctx, rt, stage);
   else if (id == "mvs20") renderMvs20Panel(ctx, rt, stage);
   else if (id == "xpanda") renderXpandaPanel(ctx, rt, stage);
+  else if (id == "strina") renderStrinaPanel(ctx, rt, stage);
+  else if (id == "wc259") renderWc259Panel(ctx, rt, stage);
 }
 
 // ============================================================================
@@ -3318,7 +3336,7 @@ void UiApp::renderOverlays(BLContext& ctx, const ResolvedTheme& rt) {
 }
 
 void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& rt) {
-  const RectF pop{94.0, 38.0, 620.0, 326.0};
+  const RectF pop{94.0, 38.0, 620.0, 368.0};
   ctx.set_fill_style(col(0x99000000u));
   ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 8.0);
   ctx.set_fill_style(col(0xFA10141Eu));
@@ -3329,7 +3347,7 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
   registerCustomHit(pop, "ov.picker.bg", "", "", [](double, double, int, Modifiers) {});
 
   auto drawGroup = [&](const char* hdr, const char* cat, double startY) {
-    drawText(ctx, themes_.makeMonoFont(9.0f, true), hdr, pop.x + 14.0, startY + 9.0, 320.0, rt.colors.dim, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(9.4f, true), hdr, pop.x + 14.0, startY + 9.0, 420.0, rt.colors.dim, TextAlign::Left);
     int idx = 0;
     const int cols = 2;
     const double cw = (pop.w - 36.0) / cols;
@@ -3356,9 +3374,9 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
       // Live activity dot (green when playing, gray when DSP OFF, accent otherwise)
       ctx.set_fill_style(col(!chState.dspEnabled ? 0xFF475569u : (playing ? 0xFF4ADE80u : im.accentColor)));
       ctx.fill_circle(cr.x + 11.0, cr.cy(), playing ? 4.0 : 3.5);
-      drawText(ctx, themes_.makeSansFont(10.5f, true), im.name, cr.x + 21.0, cr.cy(), cr.w - 108.0,
+      drawText(ctx, themes_.makeSansFont(10.8f, true), im.name, cr.x + 21.0, cr.cy(), cr.w - 108.0,
                !chState.dspEnabled ? 0xFF64748Bu : (active ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Left);
-      drawText(ctx, themes_.makeMonoFont(8.0f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
+      drawText(ctx, themes_.makeMonoFont(8.4f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
                rt.colors.dim, TextAlign::Right);
 
       // Clean Mute [🔊/🔇] & [X] Unload from DSP (only shown when active; auto-wakes on note/edit)
@@ -3400,8 +3418,8 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
     }
   };
 
-  drawGroup(tr("SYNTHESIZERS (10) · MUTE / [X] DEACTIVATE", "SYNTEZATORY (10) · MUTE / [X] WYŁĄCZ"), "synth", pop.y + 10.0);
-  drawGroup(tr("DRUM MACHINES (4)", "AUTOMATY PERKUSYJNE (4)"), "drum", pop.y + 220.0);
+  drawGroup(tr("SYNTHESIZERS (12) · MUTE / [X] DEACTIVATE", "SYNTEZATORY (12) · MUTE / [X] WYŁĄCZ"), "synth", pop.y + 10.0);
+  drawGroup(tr("DRUM MACHINES (4)", "AUTOMATY PERKUSYJNE (4)"), "drum", pop.y + 258.0);
 }
 
 void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) {
@@ -3653,6 +3671,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v40",
+         "16 Instruments: Strina V, West 259, X-Panda Deep Rework & -9 dB Headroom",
+         "16 Instrumentów: Strina V, West 259, Przebudowa X-Panda i Headroom -9 dB",
+         "• 2 new synths: Amina Strina V (TOG Strings/VP-33V Choir/BBD) & Bucha West 259 (Wavefolder/LPG).",
+         "• 2 nowe synthy: Amina Strina V (Smyczki TOG/Chór VP-33V/BBD) i Bucha West 259 (Wavefolder/LPG).",
+         "• X-Panda deep rework: 10-slot Matrix, Tracking Gen, Ramp 2, Lag Src, OTA saturation + 18 presets.",
+         "• Głęboka przebudowa X-Panda: Matryca 10-slot, Tracking Gen, Ramp 2, Lag Src, saturacja OTA.",
+         "• -9.0 dB master volume headroom (-dB scale), larger UI typography & functional headers + IC tooltips.",
+         "• Zapas głośności -9.0 dB (skala -dB na masterze), większe fonty UI i czyste nagłówki z dymkami IC."},
         {"v39",
          "DSP Stability Audit: Pure 0% LFO, Chorus I+II, Auto-Wake & UI Parity",
          "Audyt Stabilności DSP: Czyste LFO 0%, Chorus I+II, Auto-Wake i UI",
@@ -3782,7 +3809,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v39");
+      const bool isCur = (std::string(rn.ver) == "v40");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3829,7 +3856,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v39 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v40 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4027,7 +4054,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { themes_.setSidebarMode(SidebarMode::TopRetractable); persistUserConfig(); dirty_ = true; }, 9.0f);
   drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.sel.side", tr("SIDE PANEL", "PANEL BOCZNY"),
                               themes_.sidebarMode() == SidebarMode::SidePanel, rt.colors.accent,
-                              tr("Pinned left bar with all 14 instruments", "Stały lewy pasek 14 instrumentów"), "",
+                              tr("Pinned left bar with all 16 instruments", "Stały lewy pasek 16 instrumentów"), "",
                               [this]() { themes_.setSidebarMode(SidebarMode::SidePanel); persistUserConfig(); dirty_ = true; }, 9.0f);
   y += 32.0;
 
@@ -4117,7 +4144,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v39 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v40 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4125,10 +4152,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v39 · CHANGES", "v39 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v40 · CHANGES", "v40 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v39", "Wersja VibeVolt v39"),
-                    tr("Click to view version history (v28–v39)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v39)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v40", "Wersja VibeVolt v40"),
+                    tr("Click to view version history (v28–v40)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v40)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

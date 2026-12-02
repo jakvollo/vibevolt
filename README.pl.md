@@ -2,58 +2,51 @@
 
 > **Język / Language:** [English (`README.md`)](README.md) · **Polski**
 
-Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **14 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 14 kanałów i na sumie Master), **14-kanałowy mikser Multi-Out (15 par stereo)**, **251 presetów fabrycznych** oraz **1333 deterministyczne parametry automatyzacji VST3** — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
+Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **285 presetów fabrycznych** oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
-![VibeVolt — SH LOL z sekwencerem TIE/REST i paskiem aktywnych instrumentów](docs/images/vibevolt-shlol.png)
+![VibeVolt — Amina Strina V divide-down string machine i chór wokalny](docs/images/vibevolt-strina.png)
 
 ---
 
-## Najważniejsze możliwości (v39)
+## Najważniejsze możliwości (v40)
 
+- **Dwa zupełnie nowe, wierne układowo instrumenty (16 kanałów / 17 par stereo Multi-Out VST3):**
+  - **`Amina · Strina V` (1974):** Divide-down 12-TOG **String Machine & Vocal Choir Ensemble** z polifonią 48+ głosów, 6 klasycznymi rejestrami (`Contra 16'`, `Cello 8'`, `Viola 8'`, `Violin 4'`, `Trumpet 8'`, `Horn 16'`), 3-pasmowym równoległym chórem formantowym VP-33V (`Aah → Eeh → Ooh`), trybem parafonicznym/polifonicznym, 3-fazowym (120°) stereofonicznym modułem **Triple-BBD Ensemble** (podwójne LFO `0.6 Hz + 6.0 Hz`) i 6-stopniowym analogowym Phaserem + **16 presetów**.
+  - **`Bucha · West 259` (1975):** **Zachodniobrzeski Complex Oscillator** z płynnym morfingiem fali głównej (`Sinus → Tri → Piła → Kwadrat`), **2× nadpróbkowanym 5/7-stopniowym diodowym Wavefolderem** (`TIMBRE` + `SYMMETRY` + podgląd fali na żywo), dedykowanym Modulatorem (`TRACK / AUDIO / LO`) z liniowym **Thru-Zero FM**, AM/Ring Mod i `MOD → TIMBRE`, organicznym **Vactrol Low-Pass Gate CdS** (`BOTH / LPF / VCA`, `FAST / MED / SLOW`, dwuetapowy zanik i `STRIKE`), podwójnym generatorem funkcji (`F1` / `F2` z `LOOP`) oraz źródłem losowym (`0 Hz` prawdziwy stop) + **16 presetów**.
+- **Głęboka przebudowa `X-Panda`:**
+  - Autentyczna saturacja każdego stopnia OTA `CEM3372` i rezonans nieobcinający basu we wszystkich **15 trybach pole-mix** (`lp4` – `notch_lp1`).
+  - Rozbudowa matrycy z 6 do **10 slotów modulacji** (`1–5 | 6–10` w nagłówku), **14 źródeł** (dodane **Tracking Generator**, **Lag Processor** i **Ramp 2**) oraz **16 celów** (`VCO1/2 LVL`, `NOISE`, `LFO2 RT`, `FLT ENV`), 6-krzywowy nieliniowy **Tracking Generator** (`LIN / EXP / S-CRV / BELL / INV-V / STEP`), wybierane źródło **Lag** oraz **18 flagowych presetów**.
+- **Skalibrowany zapas głośności `-9.0 dB` (skala `-dB`) i czytelniejsza typografia:**
+  - Suwak/gałka głośności głównej każdego instrumentu pracuje w logarytmicznej skali **`-dB`** (`-inf` → **domyślne `-9.0 dB`** → `0.0 dB` → `+6.0 dB`), dzięki czemu instrumenty mają od startu profesjonalny headroom pod miks bez przesterowania, podczas gdy **Mixer 16** pozostaje na neutralnym `100%` unity.
+  - Powiększona, wyraźna typografia wszystkich gałek, suwaków, przełączników i nagłówków sekcji; nazwy układów IC przeniesione z paneli frontowych do dymków po najechaniu myszą (`FILTER`, `CHORUS & UNISON`, `OSCILLATOR`, `MIXER`).
 - **100% natywny silnik DSP w C++20 (zero QuickJS / WebView2):**
   - Start wtyczki w ok. **160 ms**, obciążenie RT CPU rzędu **0.1–2.0%**, zero alokacji pamięci na wątku audio (`processMultiBus`), arytmetyka `/fp:precise`.
-  - **Sample-accurate MIDI sub-block slicing** i brak „cooldownu” kliknięć (`WM_LBUTTONDBLCLK` przekazywany bezpośrednio na pady i klawisze) — szybkie granie staccato i szybkie wyzwalanie padów rejestruje 100% zdarzeń.
+  - **Sample-accurate MIDI sub-block slicing** i brak „cooldownu” kliknięć (`WM_LBUTTONDBLCLK` przekazywany bezpośrednio na pady i klawisze).
   - **Fizyczny DSP Power-Off (`[X]`) + Auto-Wake:** wyładowanie nieużywanego instrumentu zwalnia jego instancję, daje dokładnie `0.0` na wyjściu i **0% CPU**; przychodzące MIDI lub gra z klawiatury automatycznie budzi syntezator z natychmiastową synchronizacją UI i odtworzeniem tras Makr / Mod Wheel.
-- **Audyt stabilności i czystości DSP (Nowość w v39):**
-  - **Zero niepożądanego vibrato/dryfu przy `LFO = 0%`:** przy `REAL ENV: OFF` wyłączony jest okresowy dryf analogowych VCO (`driftMult = 0.0`; pełny dryf termiczny działa po włączeniu `REAL ENV: ON`), wszystkie 9 syntezatorów LFO zatrzymują się dokładnie na `0Hz` (wyjście `0.0`), a niezerowe domyślne głębokości LFO zostały wyzerowane przy zachowaniu zgodności `1333/1333` `vstId`.
-  - **Autentyczny `Vuno-106` Chorus `I+II`:** skalibrowany tryb MN3009 BBD `I+II` do płytkiego stereo shimmera `0.32 ms` (`±10.7 centa`) zamiast mocnego kołysania dopplerowskiego.
-  - **Globalny broadcast Mod Wheel + spójność UI i presetów domyślnych:** `modWheel()` czyści także nieaktywne syntezatory, `vibevolt_defaults.h` zgadza się 1:1 z `preset[0]` na wszystkich 14 instrumentach (wraz z trasami `Vuno Macro Pad`), hitboxy suwaków są zgodne 1:1 z ich główkami, starsze ID motywów migrują automatycznie, a historia zmian w Ustawieniach jest przewijalna.
-- **Przebudowa UI 2.5D, klawiatura 3D i 5 flagowych motywów (v38):**
-  - Toczone gałki 2.5D, frezowane skale suwaków, mikro-ziarno obudów, wyższa klawiatura 3D (`FULL` / `HIDE`), niezależny scrollbar dla kart makr (`>3` cele) i zwijana sekcja Motywów w Ustawieniach.
-  - **5 flagowych wbudowanych motywów sprzętowych** (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`) w kompaktowym selektorze **`< [Dropdown] >`** obsługującym dowolną liczbę paczek z `Documents/VibeVolt/themes/packs/`.
-- **Tor sygnałowy `Vuno-106` 1:1, brak retriggera przy zmianie parametrów i charakterne presety (v37):**
-  - Naprawiono retriggerowanie przytrzymanej nuty przy zmianie/puszczeniu suwaka i powtarzaniu klawiszy systemu (`WM_CAPTURECHANGED` / `WM_KEYDOWN`) oraz dodano płynne wygładzanie parametrów 3.5 ms pod automatyzację w DAW.
-  - Zrównano **`Vuno-106`** 1:1 z klasycznym torem analogowym: `DCO (skompensowany DC impulsu + mocny sub) → IR3109 24 dB OTA VCF (zakres ENV 7.2 oktawy) → BA662 VCA → globalny 4-pozycyjny HPF po VCA (+3.8 dB 125 Hz Bass Boost) → stereofoniczny MN3009 BBD Chorus (2-biegunowy filtr 9.5 kHz + komplementarna faza stereo)` + trójkątne LFO.
-  - Dopracowane presety basowe, leadowe i z makrami — w tym **`Vuno Macro Pad`**, **`Raw 106 Punch Synth Bass`**, **`Acid Sub Growl 106`** i **`Razor BBD Synth Lead`** (**251 presetów fabrycznych**).
-- **Pełne Undo/Redo UI+DSP, 6 kształtów LFO w `OV-Xa` i czysta modulacja Velocity (v36):**
-  - **`Ctrl+Z` / `Ctrl+Y` (Przyciski strzałek) UI+DSP Undo/Redo** cofa każde pokrętło, suwak, przełącznik, listę, preset, kabel, sekwencję i parametr hosta bez dopisywania samych zmian zakładek; **`OV-Xa`** ma **6 kształtów LFO** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`), płynniejsze granice modulacji PWM oraz dokładne odczyty Hz LFO; modulator **`VELOCITY`** działa wyłącznie w oparciu o dynamikę nut (bez pokrętła).
-- **Workflow sekwencerów na żywo, Mono Legato, `Host Stop = Panic`, `RND` i ramka `MULTI` (v35):**
-  - Zgrany fazowo **`ALL` / `STOP`**, chwilowy **`REP`** (`1/2/4/8` kroków), malowanie kroków przeciągnięciem, cofane **`CLR`**, 4 sloty **`A B C D`** + skwantyzowany **`CHN`** Pattern Chain, prawdziwe **`MonoNoteStack`** legato, `Host Stop = Panic`, randomizer **`RND`**, niebieska ramka **`MULTI`** oraz przebudowany silnik talerzy VDS-V (**`EXT: OFF` pozostaje w 100% bit-exact**).
-- **Lemons VDS-V & LeanDrum LM-V — wierna architektura sprzętowa:**
-  - `Lemons VDS-V`: do **16 adaptacyjnych padów** (przeciąganie, grupy Choke `G1–G4`, MIDI Learn 1:1), bit-exact układ 1981 (`EXT: OFF`), pełny deck **`EXTENDED`** zamykany przez `[X]`/`Esc` oraz 5×16 Warsztatów Talerzy.
-  - `LeanDrum LM-V`: autorskie 8-bitowe banki CCITT μ-law przez schodkowy **AM6070 ZOH** i **4-biegunowy filtr `CEM3320` (~30 ms impuls CV) na Bass, Tomy i Congi**.
-- **Trwała konfiguracja `userconfig.json`, dymki `Marka · Model` i pełne tłumaczenie `ENG / PL`:**
-  - Globalne ustawienia użytkownika poza projektami DAW (`userconfig.json`), czyste krótkie nazwy modeli na panelu z pełnym **`Marka · Model`** w dymkach podpowiedzi oraz **1333/1333 deterministycznych ID parametrów VST3** (100% wstecznej kompatybilności sesji v26–v38).
+- **Stabilność DSP, interfejs 2.5D, pełne Undo/Redo i workflow sekwencerów (v35–v39):**
+  - Czyste `0%` LFO (`0 Hz`, zero dryfu przy `REAL ENV: OFF`), autentyczny `Vuno-106` (`IR3109` + `MN3009` Chorus `I/II/I+II`), 5 flagowych motywów (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`), **`Ctrl+Z`/`Ctrl+Y`** Undo/Redo, **`ALL`/`STOP`**, chwilowy **`REP`**, sloty **`A–D`** + **`CHN`** Pattern Chain, ramka **`MULTI`** oraz zachowane **1333/1333 deterministycznych ID parametrów VST3** wewnątrz **1500 parametrów v40**.
 
 ---
 
-## Wszystkie 14 instrumentów i rewizje sprzętowe
+## Wszystkie 16 instrumentów i rewizje sprzętowe
 
-### Syntezatory melodyczne (10)
+### Syntezatory melodyczne (12)
 
 | Instrument | Rok | Przełączane rewizje sprzętowe | Architektura DSP | Presety |
 |---|---:|---|---|---:|
 | **Minimooo Model V** | 1970 | `Rev 1 (Discrete 3046)` / `Rev 2 (μA726 Heated)` | 3× VCO PolyBLEP, nieliniowy mikser CP3, 2× nadpróbkowany filtr drabinkowy ZDF 24 dB/okt | 19 |
 | **CARP 2600** | 1971 | `Rev 1 (4012 Ladder)` / `Rev 2 (4072 Filter)` | Półmodularna konsola 3× VCO, Ring Mod, Sample & Hold, filtr 4012/4072, pogłos sprężynowy | 18 |
+| **Amina · Strina V** | 1974 | `Strina 1974 (Triple-BBD)` / `VP-33V Vocal Choir` | Divide-down 12-TOG 48+ polifonii smyczków, 6 rejestrów, 3-formantowy chór, 3-fazowy Triple-BBD Ensemble, 6-stopniowy Phaser | 16 |
+| **Bucha · West 259** | 1975 | `259 Classic (Vactrol LPG)` / `259 Hot (7-Stage Fold)` | Complex Oscillator, Thru-Zero Linear FM, 2× OS 5/7-stopniowy Wavefolder, Vactrol LPG CdS, 2× Func Gen, źródło losowe | 16 |
 | **MVS20** | 1978 | `Rev 1 (Discrete V35)` / `Rev 2 (LM13600 OTA)` | Podwójny filtr Sallen-Key HPF + LPF, interaktywny Patchbay z kablami, przycisk Momentary | 19 |
 | **Profit-5** | 1978 | `Rev 2 (SSM2040)` / `Rev 3 (CEM3320/3340)` | 5 głosów, matryca Poly-Mod, Hard Sync, Unison | 19 |
-| **OV-Xa** | 1980 | `OV-Xa 12dB (CEM SVF)` / `OV-Xa 24dB` / `Discrete 12dB SVF` | 8 głosów, filtry CEM3320 / dyskretny SVF (`MORPH` i `BP`), panorama per-głos, Unison | 19 |
+| **OV-Xa** | 1980 | `OV-Xa 12dB (CEM SVF)` / `OV-Xa 24dB` / `Discrete 12dB SVF` | 8 głosów, filtry CEM3320 / dyskretny SVF (`MORPH` i `BP`), 6-falowe LFO, panorama per-głos, Unison | 19 |
 | **SH LOL** | 1982 | `Stock 1982` / `NovaMod (Sub→VCF FM)` | CEM3340 + Sub-oscylator (`-1/-2 okt`), IR3109, Arpeggiator i 16-krokowy sekwencer (`TIE`/`REST`, `RND`, `±ST`, `±OCT`, `REC`) | 19 |
 | **Yahaha XD7** | 1983 | `Mk I (BA9221 12-bit DAC)` / `Mk II (16-bit Clean DAC)` | 16 głosów, 6 operatorów FM, wszystkie 32 algorytmy YM21280 (wybierak wizualny 4×4), feedback Tomisawy | 17 |
-| **Vuno-106** | 1984 | `Vuno-106 (+3dB HPF)` / `Vuno-60 (Hot IR3109)` | 6-głosowy DCO, filtr OTA IR3109, analogowy BBD Chorus MN3009 (`I`, `II`, `I+II`) | 19 |
-| **X-Panda** | 1984 | `X-Panda (6-Voice Classic)` / `Vatrix-12 (12-Voice Spread)` | 2× CEM3374 Linear FM, 15-trybowy filtr pole-mix CEM3372, 6-slotowa matryca modulacji | 16 |
+| **Vuno-106** | 1984 | `Vuno-106 (+3dB HPF)` / `Vuno-60 (Hot IR3109)` | 6-głosowy DCO, filtr OTA IR3109, 4-pozycyjny HPF po VCA, analogowy BBD Chorus MN3009 (`I`, `II`, `I+II`) | 19 |
+| **X-Panda** | 1984 | `X-Panda (6-Voice Classic)` / `Vatrix-12 (12-Voice Spread)` | 2× CEM3374 Linear FM, 15-trybowy filtr pole-mix OTA CEM3372, 10-slotowa matryca, 6-krzywowy Tracking Gen, 2× Ramp, Lag | 18 |
 | **VP-8000** | 1997 | `VP-8000 (1997 16-bit)` / `VP-8080 (Clean Rack)` | HyperSaw (7× Saw), Feedback Oscillator, 12/24 dB SVF, wbudowany Chorus i Delay | 18 |
 
 ### Automaty perkusyjne (4)
@@ -65,17 +58,17 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 | **LeanDrum LM-V** | 1982 | `LM-V (35 kHz EPROM)` / `LM-V1 (28 kHz Crunch)` | Akustyczne 8-bit CCITT μ-law EPROM-y, **AM6070 ZOH**, **4-biegunowy `CEM3320` z ~30 ms impulsem CV** (BD/Tomy/Conga), Choke G1–G4, MIDI 1:1 | 15 |
 | **909** | 1983 | `Stock 1983` / `Overdrive Mod` | Analogowe BD/SD/Tomy/RS/CP + 6-bitowy ZOH PCM dla hi-hatów i talerzy, Choke G1–G4, MIDI 1:1 | 16 |
 
-Łącznie: **251 presetów fabrycznych** (wbudowanych w binarkę i zsynchronizowanych jako `.vgpreset` w [`presets/`](presets/)).
+Łącznie: **285 presetów fabrycznych** (wbudowanych w binarkę i zsynchronizowanych jako `.vgpreset` w [`presets/`](presets/)).
 
 ---
 
-## Studio FX Rack — 34 modele układowe (Master + 14× Channel FX)
+## Studio FX Rack — 34 modele układowe (Master + 16× Channel FX)
 
-Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i **niezależnie na każdym z 14 kanałów** — automatycznie podąża za instrumentem wybranym w głównym selektorze, z szybkim przełącznikiem **`INSTRUMENT · <NAZWA>` | `MASTER (MIX)`** bezpośrednio w nagłówku FX Racka:
+Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i **niezależnie na każdym z 16 kanałów** — automatycznie podąża za instrumentem wybranym w głównym selektorze, z szybkim przełącznikiem **`INSTRUMENT · <NAZWA>` | `MASTER (MIX)`** bezpośrednio w nagłówku FX Racka:
 
 | Sekcja FX | Modele układowe | Szczegóły |
 |---|---|---|
-| **1. Drive & Saturation (12)** | **1073 Vape**, **TAR** (`LM308` + `1N914` Si + `Ruetz`), **Ivanez VS-808**, **Big Muv**, **GROSS DS-V**, **ALONE Ventaur**, **Vuzz Face Ge**, **GROSS HM-V** (żyratory SVF `87 Hz` & `1.24 kHz`), **12AX7 Triode Tube**, **Wavefolder**, **VPC60 12-Bit**, **Bitcrusher 1–12b** | **2× oversampling** dla układów analogowych, wbudowany przełącznik pre-gain **Boost (`0 / +12 / +24 dB`, kółko ±2 dB)**, w Bitcrusherze płynna redukcja `12→1 bit` + ZOH Sample-Rate Reduction `48 kHz → 300 Hz` (Master i wszystkie 14 kanałów) |
+| **1. Drive & Saturation (12)** | **1073 Vape**, **TAR** (`LM308` + `1N914` Si + `Ruetz`), **Ivanez VS-808**, **Big Muv**, **GROSS DS-V**, **ALONE Ventaur**, **Vuzz Face Ge**, **GROSS HM-V** (żyratory SVF `87 Hz` & `1.24 kHz`), **12AX7 Triode Tube**, **Wavefolder**, **VPC60 12-Bit**, **Bitcrusher 1–12b** | **2× oversampling** dla układów analogowych, wbudowany przełącznik pre-gain **Boost (`0 / +12 / +24 dB`, kółko ±2 dB)**, w Bitcrusherze płynna redukcja `12→1 bit` + ZOH Sample-Rate Reduction `48 kHz → 300 Hz` (Master i wszystkie 16 kanałów) |
 | **2. Modulation (6)** | **GROSS CE-V Chorus**, **Dimension V**, **Volina Ensemble**, **Vutron 2Phase**, **Small Stone Vaser**, **VXR V117 Flanger** | Dokładnie skalibrowany `RATE` (`0.06–6.60 Hz`) + opcjonalna synchronizacja tempa (`SYNC` z BPM / DAW) |
 | **3. Stereo Delay (5)** | **Space Vibe 201**, **Memory Van VVD**, **P3 Evoplex**, **2290 Duck Delay**, **Oil Container** | Niezależny czas L/R + **`LINK` L/R** + `L·S` / `R·S` BPM Sync, płynne wygładzanie ~14 ms, tryb **Ping-Pong**, dynamiczny Ducking, Feedback, Hi-Cut |
 | **4. Reverb (5)** | **224 Concert Hall**, **140 Steel Plate**, **3-Spring Tank**, **VRS Wood Room**, **Shimmer** | Pre-Delay, Size, Decay, Damping, Stereo Width, Mix |
@@ -88,19 +81,19 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Galeria interfejsu
 
-| Lemons VDS-V (do 16 adaptacyjnych padów + MIDI Learn) | Lemons VDS-V — Tryb `EXTENDED` (`BASIC` + 6 bloków + `[X]`) |
+| Bucha · West 259 (Complex Osc + Wavefolder + Vactrol LPG) | X-Panda v40 (10-Slot Matryca + Tracking Gen + 2× Ramp) |
 |---|---|
-| ![Lemons VDS-V](docs/images/vibevolt-vdsv.png) | ![Lemons VDS-V EXTENDED](docs/images/vibevolt-vdsv-extended.png) |
+| ![Bucha West 259](docs/images/vibevolt-wc259.png) | ![X-Panda v40](docs/images/vibevolt-xpanda.png) |
 
-| Mixer 14 (Multi-Out + DSP Power-Off) | Motyw B: Dual-Deck Ring + Panel boczny |
+| Lemons VDS-V — Tryb `EXTENDED` (`BASIC` + 6 bloków + `[X]`) | Mixer 16 (Multi-Out OUT 1–32 + DSP Power-Off) |
 |---|---|
-| ![Mixer 14](docs/images/vibevolt-mixer14.png) | ![Motyw B: Dual-Deck Ring](docs/images/vibevolt-dualdeck.png) |
+| ![Lemons VDS-V EXTENDED](docs/images/vibevolt-vdsv-extended.png) | ![Mixer 16](docs/images/vibevolt-mixer16.png) |
 
 ---
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v39-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v40-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 

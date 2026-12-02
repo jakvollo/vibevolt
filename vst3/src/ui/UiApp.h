@@ -99,8 +99,15 @@ public:
   void simulateHover(double logicalX, double logicalY);
 
   // =========================================================================
-  // Declarative widget helpers (used by all 14 instrument panels & views)
+  // Declarative widget helpers (used by all 16 instrument panels & views)
   // =========================================================================
+  void drawSectionWithTip(BLContext& ctx,
+                          const ResolvedTheme& rt,
+                          const RectF& r,
+                          const std::string& title,
+                          const std::string& circuitTip,
+                          uint32_t accentOverride = 0);
+
   void drawAndRegisterKnob(BLContext& ctx,
                            const ResolvedTheme& rt,
                            const RectF& r,
@@ -177,6 +184,7 @@ public:
   // Per-instrument UI sub-state accessors (used by specialized panels)
   int& dx7SelectedOp() noexcept { return xd7SelectedOp_; }
   int& dx7AlgBank() noexcept { return xd7AlgBank_; }
+  int& xpandaMatrixPage() noexcept { return xpandaMatrixPage_; }
   std::string& drumEditVoice(const std::string& instId);
   bool& drumEditAccent(const std::string& instId);
   std::string& mvs20PendingFrom() noexcept { return mvs20PendingFrom_; }
@@ -275,7 +283,7 @@ private:
   void renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
 
-  // 14 Instrument Panels (Waves 1–4)
+  // 16 Instrument Panels (Waves 1–5)
   void renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
@@ -292,6 +300,8 @@ private:
   void renderXd7AlgPickerOverlay(BLContext& ctx, const ResolvedTheme& rt);
   void renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
 
   void persistUserConfig();
 
@@ -400,6 +410,7 @@ private:
   // Specialized panel states
   int xd7SelectedOp_ = 1;
   int xd7AlgBank_ = 0;
+  int xpandaMatrixPage_ = 0;
   std::unordered_map<std::string, std::string> drumEditVoices_;
   std::unordered_map<std::string, bool> drumEditAccents_;
   std::string mvs20PendingFrom_;

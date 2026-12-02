@@ -10,7 +10,7 @@
     "revision": "vds7_mod",
     "bpm": 100,
     "shuffle": 0,
-    "masterVol": 0.9,
+    "masterVol": 0.975,
     "bdActive": true,
     "bdIsMetal": true,
     "bdMidiNote": 36,

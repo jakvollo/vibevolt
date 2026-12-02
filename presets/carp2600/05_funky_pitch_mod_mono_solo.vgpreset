@@ -32,6 +32,6 @@
     "vcaSource": "adsr",
     "portamento": 0.08,
     "springMix": 0.18,
-    "masterVol": 0.84
+    "masterVol": 0.65
   }
 }

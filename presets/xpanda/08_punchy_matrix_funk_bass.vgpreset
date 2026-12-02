@@ -34,9 +34,15 @@
     "env2Decay": 0.28,
     "env2Sustain": 0.56,
     "env2Release": 0.18,
+    "trkSrc": "vel",
+    "trkShape": "exp",
+    "trkDepth": 0.75,
     "mod4Src": "vel",
     "mod4Dst": "cutoff",
-    "mod4Amt": 0.42,
-    "masterVol": 0.86
+    "mod4Amt": 0.38,
+    "mod7Src": "trk",
+    "mod7Dst": "fltEnvAmt",
+    "mod7Amt": 0.32,
+    "masterVol": 0.66
   }
 }

@@ -37,7 +37,7 @@
     "mod1Src": "lfo1",
     "mod1Dst": "vco1Pw",
     "mod1Amt": 0.35,
-    "masterVol": 0.8
+    "masterVol": 0.63
   },
   "modRoutes": [
     {

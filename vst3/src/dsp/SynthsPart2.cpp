@@ -73,6 +73,9 @@ inline XpandaModSource parseXpandaModSource(std::string_view s) noexcept {
   if (s == "vel") return XpandaModSource::Vel;
   if (s == "kbd") return XpandaModSource::Kbd;
   if (s == "wheel") return XpandaModSource::Wheel;
+  if (s == "trk") return XpandaModSource::Trk;
+  if (s == "lag") return XpandaModSource::Lag;
+  if (s == "ramp2") return XpandaModSource::Ramp2;
   return XpandaModSource::None;
 }
 
@@ -88,7 +91,22 @@ inline XpandaModDest parseXpandaModDest(std::string_view s) noexcept {
   if (s == "vca") return XpandaModDest::Vca;
   if (s == "lfo1Rate") return XpandaModDest::Lfo1Rate;
   if (s == "pan") return XpandaModDest::Pan;
+  if (s == "vco1Lvl") return XpandaModDest::Vco1Lvl;
+  if (s == "vco2Lvl") return XpandaModDest::Vco2Lvl;
+  if (s == "noiseLvl") return XpandaModDest::NoiseLvl;
+  if (s == "lfo2Rate") return XpandaModDest::Lfo2Rate;
+  if (s == "fltEnvAmt") return XpandaModDest::FltEnvAmt;
   return XpandaModDest::None;
+}
+
+inline XpandaTrkShape parseXpandaTrkShape(std::string_view s) noexcept {
+  if (s == "linear") return XpandaTrkShape::Linear;
+  if (s == "exp") return XpandaTrkShape::Exp;
+  if (s == "s_curve") return XpandaTrkShape::SCurve;
+  if (s == "bell") return XpandaTrkShape::Bell;
+  if (s == "inv_v") return XpandaTrkShape::InvV;
+  if (s == "step") return XpandaTrkShape::Step;
+  return XpandaTrkShape::SCurve;
 }
 
 inline XpandaFmDest parseXpandaFmDest(std::string_view s) noexcept {
@@ -564,8 +582,9 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
       if (asp > spPeak) spPeak = asp;
     }
 
-    const double outLVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetL * springMix_) * masterVol_ * 0.88);
-    const double outRVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetR * springMix_) * masterVol_ * 0.88);
+    const double mGain = masterVolToGain(masterVol_) * 0.92;
+    const double outLVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetL * springMix_) * mGain);
+    const double outRVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetR * springMix_) * mGain);
 
     outL[i] += static_cast<float>(outLVal);
     outR[i] += static_cast<float>(outRVal);
@@ -834,7 +853,7 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
       panR_[static_cast<size_t>(vIdx)] = std::sin(angle);
     }
   }
-  const double scaleGain = (uni ? 0.48 : 0.65) * masterVol_;
+  const double scaleGain = (uni ? 0.52 : 0.72) * masterVolToGain(masterVol_);
 
   for (int i = 0; i < numSamples; ++i) {
     const double lfoVal = lfo_.process(lfoHz, sampleRate, lfoShape_);
@@ -1229,7 +1248,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
     const double dacSample = dx7DacQuantize(voiceSum * 0.42, isMk2);
     lp16k1_ += (dacSample - lp16k1_) * rc16k;
     lp16k2_ += (lp16k1_ - lp16k2_) * rc16k;
-    const double out = softLimit(lp16k2_ * masterVol_ * 1.15);
+    const double out = softLimit(lp16k2_ * masterVolToGain(masterVol_) * 1.22);
 
     outL[i] += static_cast<float>(out);
     outR[i] += static_cast<float>(out);
@@ -1609,7 +1628,7 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
   const double dMix = clamp(delayMix_, 0.0, 1.0);
   const bool useDelay = dMix > 0.005;
   const double fb = clamp(delayFeedback_ * 0.85, 0.0, 0.88);
-  const double masterGain = 0.82 * masterVol_;
+  const double masterGain = 0.88 * masterVolToGain(masterVol_);
   const double chorusLfoInc = 0.65 / sampleRate;
   const double ssRateScale = (TWO_PI * 0.85) / sampleRate;
   const double srMax45 = sampleRate * 0.45;
@@ -1879,38 +1898,59 @@ double Cem3372MultiFilter::process(
   const double G4 = cG4_;
 
   const double r = clamp(resonance, 0.0, 1.0);
-  const double k = r * 4.25;
+  const double k = r * 4.18;
   const size_t modeIdx = static_cast<size_t>(mode) < CEM3372_MODES.size() ? static_cast<size_t>(mode) : 0u;
   const auto& w = CEM3372_MODES[modeIdx];
+  const double bassComp = (mode == XpandaFilterMode::Lp4 || mode == XpandaFilterMode::Lp3) ? (1.0 + r * 0.34) : 1.0;
 
   double out = 0.0;
   for (int os = 0; os < 2; ++os) {
     thermal_ = -thermal_;
-    const double sig = input + thermal_ * 0.5;
+    const double sig = input * bassComp + thermal_ * 0.5;
     const double S = oneMinusG * (G3 * s1_ + G2 * s2_ + G * s3_ + s4_);
     const double uRaw = (sig - k * S) / (1.0 + k * G4);
-    const double y0 = fastTanh(uRaw / 2.35) * 2.35;
+    const double y0 = fastTanh(uRaw / 2.25) * 2.25;
 
+    // Authentic CEM3372 4-stage OTA cascade with warm interstage tanh compression
     const double v1 = (y0 - s1_) * G;
-    const double y1 = v1 + s1_;
+    const double y1 = fastTanh((v1 + s1_) / 2.65) * 2.65;
     s1_ = y1 + v1;
 
     const double v2 = (y1 - s2_) * G;
-    const double y2 = v2 + s2_;
+    const double y2 = fastTanh((v2 + s2_) / 2.65) * 2.65;
     s2_ = y2 + v2;
 
     const double v3 = (y2 - s3_) * G;
-    const double y3 = v3 + s3_;
+    const double y3 = fastTanh((v3 + s3_) / 2.65) * 2.65;
     s3_ = y3 + v3;
 
     const double v4 = (y3 - s4_) * G;
-    const double y4 = v4 + s4_;
+    const double y4 = fastTanh((v4 + s4_) / 2.65) * 2.65;
     s4_ = y4 + v4;
 
     out = (w.w0 * y0 - w.w1 * y1 + w.w2 * y2 - w.w3 * y3 + w.w4 * y4) * w.normGain;
   }
 
-  return out * (1.0 + r * 0.16);
+  return out * (1.0 + r * 0.14);
+}
+
+double XpandaSynth::evalTrackingCurve(double xNorm, XpandaTrkShape shape) noexcept {
+  const double x = clamp(xNorm, 0.0, 1.0);
+  switch (shape) {
+    case XpandaTrkShape::Linear: return x * 2.0 - 1.0;
+    case XpandaTrkShape::Exp: return (x * x) * 2.0 - 1.0;
+    case XpandaTrkShape::SCurve: {
+      const double s = x * x * (3.0 - 2.0 * x);
+      return s * 2.0 - 1.0;
+    }
+    case XpandaTrkShape::Bell: {
+      const double d = (x - 0.5) * 2.0;
+      return std::exp(-d * d * 3.2) * 2.0 - 1.0;
+    }
+    case XpandaTrkShape::InvV: return std::abs(x * 2.0 - 1.0) * 2.0 - 1.0;
+    case XpandaTrkShape::Step: return (std::floor(x * 5.0) * 0.25) * 2.0 - 1.0;
+  }
+  return x * 2.0 - 1.0;
 }
 
 XpandaSynth::XpandaSynth() {
@@ -1928,9 +1968,20 @@ XpandaSynth::XpandaSynth() {
     v.vco1 = AnalogVco(1984 + idx * 17);
     v.vco2 = AnalogVco(2084 + idx * 29);
     v.rampVal = 0.0;
+    v.ramp2Val = 0.0;
+    v.lagVal = 0.0;
     v.pan = kVoicePans[static_cast<size_t>(idx)];
     v.pitchOffset = (static_cast<double>(idx % 6) - 2.5) * 0.012;
     v.cutoffOffset = kCutoffOffsets[static_cast<size_t>(idx % 6)];
+  }
+  modSlots_[0] = {XpandaModSource::Lfo1, XpandaModDest::Vco12Pitch, 0.0};
+  modSlots_[1] = {XpandaModSource::Env3, XpandaModDest::FmAmt, 0.0};
+  modSlots_[2] = {XpandaModSource::Lfo2, XpandaModDest::Vco1Pw, 0.0};
+  modSlots_[3] = {XpandaModSource::Vel, XpandaModDest::Cutoff, 0.28};
+  modSlots_[4] = {XpandaModSource::Wheel, XpandaModDest::Lfo1Rate, 0.15};
+  modSlots_[5] = {XpandaModSource::Ramp, XpandaModDest::Cutoff, 0.0};
+  for (int i = 6; i < NUM_MOD_SLOTS; ++i) {
+    modSlots_[static_cast<size_t>(i)] = {XpandaModSource::None, XpandaModDest::Cutoff, 0.0};
   }
   activeSlotSrcs_.fill(XpandaModSource::None);
   activeSlotDsts_.fill(XpandaModDest::Cutoff);
@@ -1951,11 +2002,12 @@ void XpandaSynth::triggerVoice(XpandaVoice& v, int midi, double velocity, bool f
   v.velocity = clamp(velocity, 0.1, 1.15);
   v.age = ++ageCounter_;
   v.rampVal = 0.0;
+  v.ramp2Val = 0.0;
 
   v.env1.trigger();
   v.env2.trigger();
   const double d3 = env3Delay_ > 0.01 ? safePow(env3Delay_, 2.0) * 2.5 : 0.0;
-  v.env3.trigger(d3, 48000.0);
+  v.env3.trigger(d3, lastSr_);
 }
 
 void XpandaSynth::noteOn(int midi, double velocity) {
@@ -2120,31 +2172,36 @@ void XpandaSynth::setParam(const std::string& key, const ParamVal& value) {
   else if (key == "lfo3Sync") lfo3Sync_ = value.asBool();
   else if (key == "lfo3Shape") lfo3Shape_ = parseLfoShape(value.asString());
   else if (key == "rampTime") rampTime_ = value.asNumber(rampTime_);
+  else if (key == "ramp2Time") ramp2Time_ = value.asNumber(ramp2Time_);
   else if (key == "lagRate") lagRate_ = value.asNumber(lagRate_);
+  else if (key == "lagSrc") lagSrc_ = parseXpandaModSource(value.asString());
+  else if (key == "trkSrc") trkSrc_ = parseXpandaModSource(value.asString());
+  else if (key == "trkShape") trkShape_ = parseXpandaTrkShape(value.asString());
+  else if (key == "trkDepth") trkDepth_ = clamp(value.asNumber(trkDepth_), -1.0, 1.0);
 
   else if (key == "polyMode") unisonMode_ = (value.asString() == "unison");
   else if (key == "unisonDetune") unisonDetune_ = value.asNumber(unisonDetune_);
   else if (key == "panSpread") panSpread_ = value.asNumber(panSpread_);
   else if (key == "masterVol") masterVol_ = value.asNumber(masterVol_);
 
-  else if (key == "mod1Src") mod1Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod1Dst") mod1Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod1Amt") mod1Amt_ = value.asNumber(mod1Amt_);
-  else if (key == "mod2Src") mod2Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod2Dst") mod2Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod2Amt") mod2Amt_ = value.asNumber(mod2Amt_);
-  else if (key == "mod3Src") mod3Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod3Dst") mod3Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod3Amt") mod3Amt_ = value.asNumber(mod3Amt_);
-  else if (key == "mod4Src") mod4Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod4Dst") mod4Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod4Amt") mod4Amt_ = value.asNumber(mod4Amt_);
-  else if (key == "mod5Src") mod5Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod5Dst") mod5Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod5Amt") mod5Amt_ = value.asNumber(mod5Amt_);
-  else if (key == "mod6Src") mod6Src_ = parseXpandaModSource(value.asString());
-  else if (key == "mod6Dst") mod6Dst_ = parseXpandaModDest(value.asString());
-  else if (key == "mod6Amt") mod6Amt_ = value.asNumber(mod6Amt_);
+  else if (key.size() >= 7 && key.compare(0, 3, "mod") == 0) {
+    int idx = -1;
+    size_t suffixPos = 0;
+    if (key.size() >= 8 && key[3] == '1' && key[4] == '0') {
+      idx = 9;
+      suffixPos = 5;
+    } else if (key[3] >= '1' && key[3] <= '9') {
+      idx = key[3] - '1';
+      suffixPos = 4;
+    }
+    if (idx >= 0 && idx < NUM_MOD_SLOTS) {
+      const std::string_view suf(key.data() + suffixPos, key.size() - suffixPos);
+      auto& sl = modSlots_[static_cast<size_t>(idx)];
+      if (suf == "Src") sl.src = parseXpandaModSource(value.asString());
+      else if (suf == "Dst") sl.dst = parseXpandaModDest(value.asString());
+      else if (suf == "Amt") sl.amt = clamp(value.asNumber(sl.amt), -1.0, 1.0);
+    }
+  }
 }
 
 bool XpandaSynth::hasActiveAudio() const {
@@ -2157,6 +2214,7 @@ bool XpandaSynth::hasActiveAudio() const {
 
 void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampleRate) {
   if (numSamples <= 0 || sampleRate <= 0.0) return;
+  lastSr_ = sampleRate;
 
   const bool isVatrix12 = isMatrix12_;
   const CircuitEnvFactors envF =
@@ -2166,6 +2224,8 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
   const double lagCoeff = 1.0 - std::exp(-1.0 / (lagSec * sampleRate));
   const double rampSec = 0.008 + safePow(rampTime_, 2.2) * 4.2;
   const double rampStep = 1.0 / (rampSec * sampleRate);
+  const double ramp2Sec = 0.008 + safePow(ramp2Time_, 2.2) * 4.2;
+  const double ramp2Step = 1.0 / (ramp2Sec * sampleRate);
 
   const double lfo1BaseHz = lfo1Sync_
                                 ? syncedRateHz(syncBpm_, lfo1Rate_)
@@ -2193,27 +2253,24 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
 
   int slotCount = 0;
   bool hasLfo1Mod = false;
+  bool hasLfo2Mod = false;
   bool hasPanMod = false;
-  auto pushSlot = [&](XpandaModSource src, XpandaModDest dst, double amt) {
-    if (src != XpandaModSource::None && std::abs(amt) > 0.002) {
-      activeSlotSrcs_[static_cast<size_t>(slotCount)] = src;
-      activeSlotDsts_[static_cast<size_t>(slotCount)] = dst;
-      activeSlotAmts_[static_cast<size_t>(slotCount)] = amt;
-      if (dst == XpandaModDest::Lfo1Rate) hasLfo1Mod = true;
-      if (dst == XpandaModDest::Pan) hasPanMod = true;
+  for (int i = 0; i < NUM_MOD_SLOTS; ++i) {
+    const auto& sl = modSlots_[static_cast<size_t>(i)];
+    if (sl.src != XpandaModSource::None && std::abs(sl.amt) > 0.002) {
+      activeSlotSrcs_[static_cast<size_t>(slotCount)] = sl.src;
+      activeSlotDsts_[static_cast<size_t>(slotCount)] = sl.dst;
+      activeSlotAmts_[static_cast<size_t>(slotCount)] = sl.amt;
+      if (sl.dst == XpandaModDest::Lfo1Rate) hasLfo1Mod = true;
+      if (sl.dst == XpandaModDest::Lfo2Rate) hasLfo2Mod = true;
+      if (sl.dst == XpandaModDest::Pan) hasPanMod = true;
       ++slotCount;
     }
-  };
-  pushSlot(mod1Src_, mod1Dst_, mod1Amt_);
-  pushSlot(mod2Src_, mod2Dst_, mod2Amt_);
-  pushSlot(mod3Src_, mod3Dst_, mod3Amt_);
-  pushSlot(mod4Src_, mod4Dst_, mod4Amt_);
-  pushSlot(mod5Src_, mod5Dst_, mod5Amt_);
-  pushSlot(mod6Src_, mod6Dst_, mod6Amt_);
+  }
 
   const bool isUnison = unisonMode_;
   const int poolCount = isUnison ? (isVatrix12 ? 8 : 6) : (isVatrix12 ? 12 : 6);
-  const double normGain = (isUnison ? 0.36 : 0.56) * masterVol_;
+  const double normGain = (isUnison ? 0.40 : 0.62) * masterVolToGain(masterVol_);
   const double drift = (isVatrix12 ? 0.16 : 0.35) * envF.driftMult;
   const double uniDetuneStep = 0.025 + unisonDetune_ * 0.14;
 
@@ -2237,6 +2294,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
 
       v.glidedMidi += (static_cast<double>(v.midi) - v.glidedMidi) * lagCoeff;
       v.rampVal = std::min(1.0, v.rampVal + rampStep);
+      v.ramp2Val = std::min(1.0, v.ramp2Val + ramp2Step);
 
       const double e1 = v.env1.process(sampleRate, e1Atk, e1Dec, env1Sustain_, e1Rel, false);
       const double e2 = v.env2.process(sampleRate, e2Atk, e2Dec, env2Sustain_, e2Rel, false);
@@ -2245,33 +2303,58 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
       const double kbdSig = clamp((v.glidedMidi - 60.0) * (1.0 / 36.0), -1.0, 1.0);
 
       double preLfo1Mod = 0.0;
-      if (hasLfo1Mod) {
+      double preLfo2Mod = 0.0;
+      if (hasLfo1Mod || hasLfo2Mod) {
         for (int s = 0; s < slotCount; ++s) {
-          if (activeSlotDsts_[static_cast<size_t>(s)] == XpandaModDest::Lfo1Rate) {
-            double sv = 0.0;
-            switch (activeSlotSrcs_[static_cast<size_t>(s)]) {
-              case XpandaModSource::Env1: sv = e1; break;
-              case XpandaModSource::Env2: sv = e2; break;
-              case XpandaModSource::Env3: sv = e3; break;
-              case XpandaModSource::Ramp: sv = v.rampVal; break;
-              case XpandaModSource::Vel: sv = v.velocity; break;
-              case XpandaModSource::Kbd: sv = kbdSig; break;
-              case XpandaModSource::Wheel: sv = modWheel_; break;
-              default: sv = 0.0; break;
-            }
-            preLfo1Mod += sv * activeSlotAmts_[static_cast<size_t>(s)];
+          const auto dst = activeSlotDsts_[static_cast<size_t>(s)];
+          if (dst != XpandaModDest::Lfo1Rate && dst != XpandaModDest::Lfo2Rate) continue;
+          double sv = 0.0;
+          switch (activeSlotSrcs_[static_cast<size_t>(s)]) {
+            case XpandaModSource::Env1: sv = e1; break;
+            case XpandaModSource::Env2: sv = e2; break;
+            case XpandaModSource::Env3: sv = e3; break;
+            case XpandaModSource::Ramp: sv = v.rampVal; break;
+            case XpandaModSource::Ramp2: sv = v.ramp2Val; break;
+            case XpandaModSource::Vel: sv = v.velocity; break;
+            case XpandaModSource::Kbd: sv = kbdSig; break;
+            case XpandaModSource::Wheel: sv = modWheel_; break;
+            case XpandaModSource::Lag: sv = v.lagVal; break;
+            default: sv = 0.0; break;
           }
+          if (dst == XpandaModDest::Lfo1Rate) preLfo1Mod += sv * activeSlotAmts_[static_cast<size_t>(s)];
+          else preLfo2Mod += sv * activeSlotAmts_[static_cast<size_t>(s)];
         }
       }
       const double l1 = v.lfo1.process(
           (hasLfo1Mod && lfo1BaseHz > 0.0) ? clamp(lfo1BaseHz * fastExp2(preLfo1Mod * 3.5), 0.05, 48.0) : lfo1BaseHz,
           sampleRate,
           lfo1Shape_);
-      const double l2 = v.lfo2.process(lfo2BaseHz, sampleRate, lfo2Shape_);
+      const double l2 = v.lfo2.process(
+          (hasLfo2Mod && lfo2BaseHz > 0.0) ? clamp(lfo2BaseHz * fastExp2(preLfo2Mod * 3.5), 0.05, 48.0) : lfo2BaseHz,
+          sampleRate,
+          lfo2Shape_);
       const double l3 = v.lfo3.process(lfo3BaseHz, sampleRate, lfo3Shape_);
+
+      // Lag Processor (smooths selected source via lagRate)
+      double lagIn = kbdSig;
+      if (lagSrc_ == XpandaModSource::Lfo1) lagIn = l1;
+      else if (lagSrc_ == XpandaModSource::Env1) lagIn = e1;
+      else if (lagSrc_ == XpandaModSource::Wheel) lagIn = modWheel_;
+      else if (lagSrc_ == XpandaModSource::Vel) lagIn = v.velocity;
+      v.lagVal += (lagIn - v.lagVal) * lagCoeff;
+
+      // Tracking Generator (non-linear curve shaper for KBD/VEL/LFO1/ENV1/WHEEL)
+      double trkInNorm = 0.5;
+      if (trkSrc_ == XpandaModSource::Kbd) trkInNorm = clamp((kbdSig + 1.0) * 0.5, 0.0, 1.0);
+      else if (trkSrc_ == XpandaModSource::Vel) trkInNorm = clamp(v.velocity, 0.0, 1.0);
+      else if (trkSrc_ == XpandaModSource::Lfo1) trkInNorm = clamp((l1 + 1.0) * 0.5, 0.0, 1.0);
+      else if (trkSrc_ == XpandaModSource::Env1) trkInNorm = clamp(e1, 0.0, 1.0);
+      else if (trkSrc_ == XpandaModSource::Wheel) trkInNorm = clamp(modWheel_, 0.0, 1.0);
+      const double trkSig = evalTrackingCurve(trkInNorm, trkShape_) * trkDepth_;
 
       double mVco1P = 0.0, mVco2P = 0.0, mBothP = 0.0, mPw1 = 0.0, mPw2 = 0.0;
       double mFm = 0.0, mCut = 0.0, mRes = 0.0, mVca = 0.0, mPan = 0.0;
+      double mV1Lvl = 0.0, mV2Lvl = 0.0, mNseLvl = 0.0, mFltEnv = 0.0;
 
       for (int s = 0; s < slotCount; ++s) {
         double srcVal = 0.0;
@@ -2283,9 +2366,12 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
           case XpandaModSource::Lfo2: srcVal = l2; break;
           case XpandaModSource::Lfo3: srcVal = l3; break;
           case XpandaModSource::Ramp: srcVal = v.rampVal; break;
+          case XpandaModSource::Ramp2: srcVal = v.ramp2Val; break;
           case XpandaModSource::Vel: srcVal = v.velocity; break;
           case XpandaModSource::Kbd: srcVal = kbdSig; break;
           case XpandaModSource::Wheel: srcVal = modWheel_; break;
+          case XpandaModSource::Trk: srcVal = trkSig; break;
+          case XpandaModSource::Lag: srcVal = v.lagVal; break;
           case XpandaModSource::None: break;
         }
         const double delta = srcVal * activeSlotAmts_[static_cast<size_t>(s)];
@@ -2300,7 +2386,12 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
           case XpandaModDest::Resonance: mRes += delta; break;
           case XpandaModDest::Vca: mVca += delta; break;
           case XpandaModDest::Pan: mPan += delta; break;
+          case XpandaModDest::Vco1Lvl: mV1Lvl += delta; break;
+          case XpandaModDest::Vco2Lvl: mV2Lvl += delta; break;
+          case XpandaModDest::NoiseLvl: mNseLvl += delta; break;
+          case XpandaModDest::FltEnvAmt: mFltEnv += delta; break;
           case XpandaModDest::Lfo1Rate:
+          case XpandaModDest::Lfo2Rate:
           case XpandaModDest::None:
             break;
         }
@@ -2320,7 +2411,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
 
       const double vco2PrevTri = polyBlampTri(v.vco2.phase, v.vco2.lastDt);
       const double effFmAmt = clamp(fmAmt_ + mFm, 0.0, 1.4);
-      const double fmLinVco1 = fmDest_ == XpandaFmDest::Vco1 ? (1.0 + vco2PrevTri * effFmAmt * 1.15) : 1.0;
+      const double fmLinVco1 = fmDest_ == XpandaFmDest::Vco1 ? (1.0 + vco2PrevTri * effFmAmt * 1.18) : 1.0;
       const double f1Hz = clamp(baseF1 * std::max(0.08, fmLinVco1), 8.0, sampleRate * 0.44);
 
       const double raw1 = v.vco1.processSample(f1Hz, sampleRate, WaveShape::Saw, effPw1, drift);
@@ -2349,14 +2440,15 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
       if (vco2Tri_) out2 += tri2;
       if (vco2Pulse_) out2 += bandlimitedPulse(p2, dt2, effPw2);
 
-      const double voiceMix =
-          out1 * vco1Level_ * 0.34 +
-          out2 * vco2Level_ * 0.34 +
-          nWhite * noiseLevel_ * 0.28;
+      const double effV1L = clamp(vco1Level_ + mV1Lvl, 0.0, 1.35);
+      const double effV2L = clamp(vco2Level_ + mV2Lvl, 0.0, 1.35);
+      const double effNL = clamp(noiseLevel_ + mNseLvl, 0.0, 1.2);
+      const double voiceMix = out1 * effV1L * 0.34 + out2 * effV2L * 0.34 + nWhite * effNL * 0.28;
 
       const double kbdOct = ((v.glidedMidi - 48.0) * (1.0 / 12.0)) * kbdTrack_;
       const double vcfFmOct = fmDest_ == XpandaFmDest::Vcf ? tri2 * effFmAmt * 2.8 : 0.0;
-      const double cutOct = kbdOct + e1 * fltEnvAmt_ * 5.2 + mCut * 4.5 + vcfFmOct + v.cutoffOffset;
+      const double effFltEnv = clamp(fltEnvAmt_ + mFltEnv, -1.4, 1.4);
+      const double cutOct = kbdOct + e1 * effFltEnv * 5.2 + mCut * 4.5 + vcfFmOct + v.cutoffOffset;
       const double cutHz = baseCutHz * fastExp2(cutOct);
       const double res = clamp(baseRes + mRes * 0.65, 0.0, 1.0);
 

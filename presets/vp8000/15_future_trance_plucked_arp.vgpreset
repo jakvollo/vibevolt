@@ -37,7 +37,7 @@
     "delayTime": 0.3,
     "delayFeedback": 0.38,
     "delayMix": 0.26,
-    "masterVol": 0.85
+    "masterVol": 0.65
   },
   "modRoutes": [
     {

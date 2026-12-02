@@ -25,7 +25,7 @@ namespace {
 
 constexpr const char kStateMagic[4] = {'V', 'V', 'S', 'T'};
 
-constexpr const char* kBusNames[15] = {
+constexpr const char* kBusNames[17] = {
     "Main Mix (1-2)",
     "OUT 1-2 Minimooo Model V",
     "OUT 3-4 VP-8000",
@@ -41,6 +41,8 @@ constexpr const char* kBusNames[15] = {
     "OUT 23-24 LeanDrum LM-V",
     "OUT 25-26 X-Panda",
     "OUT 27-28 Lemons VDS-V",
+    "OUT 29-30 Strina V",
+    "OUT 31-32 West 259",
 };
 
 std::string readStreamString(Steinberg::IBStream* stream) {
@@ -164,7 +166,7 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::initialize(Steinberg::FUnknown*
   assignUtf16(busName, kBusNames[0]);
   addAudioOutput(busName, Steinberg::Vst::SpeakerArr::kStereo, Steinberg::Vst::kMain, 1);
 
-  for (int i = 1; i < 15; ++i) {
+  for (int i = 1; i < Dsp::NativeDspHost::NUM_BUSES; ++i) {
     assignUtf16(busName, kBusNames[i]);
     addAudioOutput(busName, Steinberg::Vst::SpeakerArr::kStereo, Steinberg::Vst::kAux, 0);
   }
@@ -200,7 +202,7 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::setBusArrangements(
     Steinberg::int32 numIns,
     Steinberg::Vst::SpeakerArrangement* outputs,
     Steinberg::int32 numOuts) {
-  if (numIns != 0 || numOuts < 1 || numOuts > 15) return Steinberg::kResultFalse;
+  if (numIns != 0 || numOuts < 1 || numOuts > Dsp::NativeDspHost::NUM_BUSES) return Steinberg::kResultFalse;
   for (Steinberg::int32 i = 0; i < numOuts; ++i) {
     if (outputs[i] != Steinberg::Vst::SpeakerArr::kStereo) return Steinberg::kResultFalse;
   }
@@ -389,9 +391,10 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
   // 4. Render native C++20 DSP with SAMPLE-ACCURATE MIDI sub-block slicing!
   //    Ensures fast staccato notes, rapid retriggers, and drum rolls NEVER cancel within a buffer.
   if (data.numSamples > 0) {
-    const int outBusCount = std::min<int>(data.numOutputs, 15);
-    std::array<float*, 15> busL{};
-    std::array<float*, 15> busR{};
+    constexpr int kMaxBuses = Dsp::NativeDspHost::NUM_BUSES;
+    const int outBusCount = std::min<int>(data.numOutputs, kMaxBuses);
+    std::array<float*, kMaxBuses> busL{};
+    std::array<float*, kMaxBuses> busR{};
     for (int b = 0; b < outBusCount; ++b) {
       auto& bus = data.outputs[b];
       if (!bus.channelBuffers32 || bus.numChannels == 0) continue;
@@ -402,8 +405,8 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
     uint32_t busMask = 0u;
     int cursor = 0;
     const int totalSamples = data.numSamples;
-    std::array<float*, 15> sliceL{};
-    std::array<float*, 15> sliceR{};
+    std::array<float*, kMaxBuses> sliceL{};
+    std::array<float*, kMaxBuses> sliceR{};
 
     auto renderSlice = [&](int from, int to) {
       const int len = to - from;

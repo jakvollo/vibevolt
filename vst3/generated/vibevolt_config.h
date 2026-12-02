@@ -21,8 +21,10 @@ inline constexpr const char* INSTRUMENT_IDS[] = {
   "d808",
   "d909",
   "leandrum",
-  "vdsv"
+  "vdsv",
+  "strina",
+  "wc259"
 };
-inline constexpr size_t INSTRUMENT_COUNT = 14;
+inline constexpr size_t INSTRUMENT_COUNT = 16;
 
 } // namespace VibeVolt::Config

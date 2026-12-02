@@ -2,16 +2,17 @@
   "format": "vibevolt-preset",
   "version": 1,
   "instrument": "xpanda",
-  "name": "OV LP3 Creamy Lead",
+  "name": "OV LP3 Creamy Sync Lead",
   "category": "Lead",
   "author": "Factory",
-  "filename": "06_ov_lp3_creamy_lead.vgpreset",
+  "filename": "06_ov_lp3_creamy_sync_lead.vgpreset",
   "params": {
     "revision": "xpanda_1984",
     "polyMode": "unison",
     "unisonDetune": 0.32,
     "panSpread": 0.45,
     "lagRate": 0.14,
+    "lagSrc": "kbd",
     "vco1Pitch": 0,
     "vco1Tri": true,
     "vco1Saw": true,
@@ -40,6 +41,9 @@
     "mod5Src": "wheel",
     "mod5Dst": "vco12Pitch",
     "mod5Amt": 0.18,
-    "masterVol": 0.82
+    "mod7Src": "lag",
+    "mod7Dst": "cutoff",
+    "mod7Amt": 0.24,
+    "masterVol": 0.64
   }
 }

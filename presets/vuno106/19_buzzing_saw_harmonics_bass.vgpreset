@@ -21,7 +21,7 @@
     "envAmt": 0.62,
     "kbdTrack": 0.72,
     "vcaMode": "env",
-    "vcaLevel": 0.96,
+    "vcaLevel": 0.65,
     "attack": 0,
     "decay": 0.32,
     "sustain": 0.68,

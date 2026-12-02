@@ -38,6 +38,7 @@
     "env3Decay": 0.7,
     "env3Sustain": 0.75,
     "env3Release": 0.7,
+    "ramp2Time": 0.78,
     "mod2Src": "env3",
     "mod2Dst": "vco2Pitch",
     "mod2Amt": 0.015,
@@ -47,6 +48,9 @@
     "mod1Src": "lfo1",
     "mod1Dst": "pan",
     "mod1Amt": 0.55,
-    "masterVol": 0.82
+    "mod8Src": "ramp2",
+    "mod8Dst": "vco2Lvl",
+    "mod8Amt": 0.45,
+    "masterVol": 0.64
   }
 }

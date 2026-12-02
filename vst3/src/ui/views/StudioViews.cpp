@@ -520,7 +520,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
 }
 
 // ============================================================================
-// 14-Channel Multi-Bus Mixer (All 14 Strips + DSP Power-Off + WŁĄCZ WSZYSTKIE!)
+// 16-Channel Multi-Bus Mixer (All 16 Strips + DSP Power-Off + WŁĄCZ WSZYSTKIE!)
 // ============================================================================
 
 void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
@@ -538,16 +538,16 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
   for (const auto& ch : model_.channels()) {
     if (!ch.id.empty() && ch.dspEnabled) ++dspOnCnt;
   }
-  drawText(ctx, themes_.makeMonoFont(9.0f, true),
-           std::string(tr("MIXER 14 · STEM OUTPUTS (OUT 1–28) · ACTIVE DSP MODULES: ", "MIXER 14 · WYJŚCIA STEM (OUT 1–28) · AKTYWNE MODUŁY DSP: ")) + std::to_string(dspOnCnt) + "/14",
+  drawText(ctx, themes_.makeMonoFont(9.2f, true),
+           std::string(tr("MIXER 16 · STEM OUTPUTS (OUT 1–32) · ACTIVE DSP MODULES: ", "MIXER 16 · WYJŚCIA STEM (OUT 1–32) · AKTYWNE MODUŁY DSP: ")) + std::to_string(dspOnCnt) + "/16",
            bar.x + 10.0, bar.cy(), bar.w - 280.0, rt.colors.text, TextAlign::Left);
 
   drawAndRegisterActionButton(ctx, rt, {bar.right() - 126.0, bar.y + 3.0, 120.0, 22.0}, "mix.unmuteall",
                               tr("UNMUTE ALL", "WŁĄCZ WSZYSTKIE"), false, 0xFF10B981u,
-                              tr("Unmute all channels", "Odcisz wszystkie kanały"), tr("Enables all 14 channel outputs and clears SOLO", "Włącza wyjścia wszystkich 14 kanałów i zdejmuje SOLO"),
-                              [this]() { model_.unmuteAllChannels(); }, 8.2f, true);
+                              tr("Unmute all channels", "Odcisz wszystkie kanały"), tr("Enables all 16 channel outputs and clears SOLO", "Włącza wyjścia wszystkich 16 kanałów i zdejmuje SOLO"),
+                              [this]() { model_.unmuteAllChannels(); }, 8.4f, true);
 
-  if (dspOnCnt < 14) {
+  if (dspOnCnt < StudioModel::NUM_CHANNELS) {
     drawAndRegisterActionButton(ctx, rt, {bar.right() - 252.0, bar.y + 3.0, 120.0, 22.0}, "mix.dspallon",
                                 tr("WAKE ALL DSP", "OBUDŹ WSZYSTKIE DSP"), false, rt.colors.accent,
                                 tr("Wake all IDLE DSP modules", "Obudź wszystkie uśpione moduły DSP"),
@@ -556,13 +556,13 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                   for (const auto& im : model_.instruments()) {
                                     if (!model_.channel(im.id).dspEnabled) model_.setChannelDspEnabled(im.id, true);
                                   }
-                                }, 8.0f, true);
+                                }, 8.2f, true);
   }
 
   const RectF area{r.x + 8.0, bar.bottom() + 7.0, r.w - 16.0, r.bottom() - bar.bottom() - 15.0};
   const auto& insts = model_.instruments();
   const int n = static_cast<int>(insts.size());
-  const double gap = 4.0;
+  const double gap = 3.0;
   const double stripW = (area.w - (n - 1) * gap) / std::max(1, n);
 
   auto fmtPan = [](double v) -> std::string {
@@ -588,12 +588,11 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     // Top accent cap + bus index
     ctx.set_fill_style(col(dspOn ? im.accentColor : 0xFF475569u));
     ctx.fill_round_rect(sr.x + 3.0, sr.y + 3.0, sr.w - 6.0, 3.0, 1.5);
-    drawText(ctx, themes_.makeMonoFont(7.4f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
-             sr.cx(), sr.y + 14.0, sr.w - 6.0, rt.colors.dim, TextAlign::Center);
+    drawText(ctx, themes_.makeMonoFont(7.6f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
+             sr.cx(), sr.y + 14.0, sr.w - 4.0, rt.colors.dim, TextAlign::Center);
 
     // Clickable instrument name -> jumps directly to Synth tab
-    std::string shortName = im.name;
-    if (shortName == "Minimooo Model V") shortName = "Minimooo";
+    std::string shortName = shortInstrumentLabel(im.id);
     const RectF nmR{sr.x + 3.0, sr.y + 21.0, sr.w - 6.0, 21.0};
     drawAndRegisterActionButton(ctx, rt, nmR, "mix.go." + im.id, shortName, isActive, dspOn ? im.accentColor : 0xFF64748Bu,
                                 im.name, std::string(tr("Click to open panel: ", "Kliknij aby przejść do panelu ")) + im.name,

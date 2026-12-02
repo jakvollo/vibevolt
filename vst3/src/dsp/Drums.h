@@ -241,7 +241,7 @@ private:
   std::array<bool, 16> accents_{};
 
   Revision revision_ = Revision::Stock1980;
-  double masterVol_ = 0.85;
+  double masterVol_ = 0.65;
   double accentLevel_ = 0.65;
 
   double bdLevel_ = 0.92;
@@ -394,7 +394,7 @@ private:
   std::array<bool, 16> accents_{};
 
   Revision revision_ = Revision::Stock1983;
-  double masterVol_ = 0.85;
+  double masterVol_ = 0.65;
   double accentLevel_ = 0.65;
 
   double bdLevel_ = 0.92;
@@ -521,7 +521,7 @@ private:
   std::array<bool, 16> accents_{};
 
   Revision revision_ = Revision::Lmv_35kHz;
-  double masterVol_ = 0.88;
+  double masterVol_ = 0.65;
   double hiHatDecay_ = 0.45;
 
   double tuneBass_ = 0.0;
@@ -783,7 +783,7 @@ private:
   Revision revision_ = Revision::Sds5_1981;
   double bpm_ = 122.0;
   double shuffle_ = 0.06;
-  double masterVol_ = 0.88;
+  double masterVol_ = 0.975;
   double psuSag_ = 0.0;
   double psuRailEnv_ = 0.0;
 

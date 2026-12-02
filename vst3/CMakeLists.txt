@@ -88,6 +88,7 @@ add_library(vibevolt_ui STATIC
   src/ui/panels/PanelsWave2.cpp
   src/ui/panels/PanelsWave3.cpp
   src/ui/panels/PanelsWave4.cpp
+  src/ui/panels/PanelsWave5.cpp
 )
 
 target_include_directories(vibevolt_ui PUBLIC
@@ -139,6 +140,8 @@ if(VIBEVOLT_BUILD_VST3)
     src/dsp/SynthsPart1.cpp
     src/dsp/SynthsPart2.h
     src/dsp/SynthsPart2.cpp
+    src/dsp/SynthsPart3.h
+    src/dsp/SynthsPart3.cpp
     src/dsp/Drums.h
     src/dsp/Drums.cpp
     src/dsp/MasterFxRack.h

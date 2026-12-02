@@ -1,0 +1,63 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "West Coast Wooden Bongo LPG",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "01_west_coast_wooden_bongo_lpg.vgpreset",
+  "params": {
+    "waveMorph": 0.12,
+    "foldTimbre": 0.42,
+    "foldSymmetry": 0.5,
+    "subLevel": 0.2,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 0,
+    "modFine": 0,
+    "fmIndex": 0.18,
+    "amAmt": 0,
+    "modToFold": 0,
+    "lpgMode": "both",
+    "lpgSpeed": "med",
+    "lpgOffset": 0.08,
+    "lpgRes": 0.24,
+    "lpgDecay": 0.45,
+    "strikeAmt": 0.65,
+    "f1Attack": 0.005,
+    "f1Decay": 0.42,
+    "f1Curve": 0.65,
+    "f1Loop": false,
+    "f2Attack": 0.01,
+    "f2Decay": 0.32,
+    "f2Loop": false,
+    "f2ToFold": 0.48,
+    "f2ToFm": 0.15,
+    "f2ToPitch": 0,
+    "rndRate": 0,
+    "rndSmooth": 0.5,
+    "rndToFold": 0,
+    "rndToPitch": 0,
+    "polyMode": "poly",
+    "glide": 0,
+    "masterVol": 0.65
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "wc259.foldTimbre",
+      "min": 0.1,
+      "max": 0.95,
+      "depth": 0.42,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "wc259.fmIndex",
+      "min": 0,
+      "max": 0.72,
+      "depth": 0.32,
+      "bipolar": true
+    }
+  ]
+}

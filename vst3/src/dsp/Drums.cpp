@@ -1388,7 +1388,7 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
         mtOut * chokeMult_[MT] + htOut * chokeMult_[HT] + rsOut * chokeMult_[RS] +
         cpOut * chokeMult_[CP] + cbOut * chokeMult_[CB] + chOut * chokeMult_[CH] +
         ohOut * chokeMult_[OH] + cyOut * chokeMult_[CY] + hum;
-    const float finalSample = static_cast<float>(softLimit(mix * masterVol_));
+    const float finalSample = static_cast<float>(softLimit(mix * masterVolToGain(masterVol_)));
 
     outL[i] += finalSample;
     outR[i] += finalSample;
@@ -1912,7 +1912,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
         }
       }
     }
-    const float out = static_cast<float>(softLimit(mix * masterVol_));
+    const float out = static_cast<float>(softLimit(mix * masterVolToGain(masterVol_)));
 
     outL[i] += out;
     outR[i] += out;
@@ -2263,8 +2263,9 @@ void LeanDrumMachine::process(float* outL, float* outR, int numSamples, double s
       sumR += sample * voicePanR_[u];
     }
 
-    outL[i] += static_cast<float>(softLimit(sumL * masterVol_));
-    outR[i] += static_cast<float>(softLimit(sumR * masterVol_));
+    const double mGain = masterVolToGain(masterVol_);
+    outL[i] += static_cast<float>(softLimit(sumL * mGain));
+    outR[i] += static_cast<float>(softLimit(sumR * mGain));
   }
 }
 
@@ -3550,8 +3551,9 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
       railMult = clamp(1.0 - psuSag_ * 0.38 * std::min(1.0, psuRailEnv_), 0.55, 1.0);
     }
 
-    outL[i] += static_cast<float>(softLimit(mixL * 0.62 * masterVol_ * railMult));
-    outR[i] += static_cast<float>(softLimit(mixR * 0.62 * masterVol_ * railMult));
+    const double mGain = masterVolToGain(masterVol_ / 1.5);
+    outL[i] += static_cast<float>(softLimit(mixL * 0.72 * mGain * railMult));
+    outR[i] += static_cast<float>(softLimit(mixR * 0.72 * mGain * railMult));
   }
 }
 

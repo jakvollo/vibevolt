@@ -1,0 +1,17 @@
+{
+  "id": "strina",
+  "name": "Strina V Vintage Amber & Wood",
+  "instrumentId": "strina",
+  "bg": "#14100d",
+  "panel": "#1d1712",
+  "sectionBg": "#16110e",
+  "header": "#0f0b09",
+  "border": "#4a3828",
+  "cheek": "#4e2a16",
+  "accent": "#e09f3e",
+  "accent2": "#64dfdf",
+  "text": "#f7f0e6",
+  "dim": "#a3917c",
+  "lcdBg": "#120c07",
+  "lcdText": "#f4b942"
+}

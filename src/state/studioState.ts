@@ -18,6 +18,8 @@ export const CHANNEL_ORDER = [
   'leandrum',
   'xpanda',
   'vdsv',
+  'strina',
+  'wc259',
 ] as const;
 
 export const BPM_INSTRUMENT_IDS = ['shlol', 'd808', 'd909', 'leandrum', 'vdsv'] as const;

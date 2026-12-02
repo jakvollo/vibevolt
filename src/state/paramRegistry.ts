@@ -240,7 +240,7 @@ instFloat('modelv', 'ampAttack', 'Loudness Attack', 0.004);
 instFloat('modelv', 'ampDecay', 'Loudness Decay', 0.38);
 instFloat('modelv', 'ampSustain', 'Loudness Sustain', 0.75);
 instBool('modelv', 'decaySwitch', 'Decay Switch', true);
-instFloat('modelv', 'masterVol', 'Master Volume', 0.8);
+instFloat('modelv', 'masterVol', 'Master Volume', 0.65);
 instBool('modelv', 'a440On', 'A440 Calibrator', false);
 
 // ---------------------------------------------------------------------------
@@ -289,7 +289,7 @@ instFloat('vp8000', 'chorusMix', 'Chorus Mix', 0.28);
 instFloat('vp8000', 'delayTime', 'Delay Time', 0.35);
 instFloat('vp8000', 'delayFeedback', 'Delay Fbk', 0.3);
 instFloat('vp8000', 'delayMix', 'Delay Mix', 0.12);
-instFloat('vp8000', 'masterVol', 'Master Volume', 0.82);
+instFloat('vp8000', 'masterVol', 'Master Volume', 0.65);
 
 // ---------------------------------------------------------------------------
 // 4. MVS20
@@ -324,7 +324,7 @@ instFloat('mvs20', 'eg2Attack', 'EG2 Attack', 0.005);
 instFloat('mvs20', 'eg2Decay', 'EG2 Decay', 0.35);
 instFloat('mvs20', 'eg2Sustain', 'EG2 Sustain', 0.7);
 instFloat('mvs20', 'eg2Release', 'EG2 Release', 0.28);
-instFloat('mvs20', 'masterVol', 'Master Volume', 0.82);
+instFloat('mvs20', 'masterVol', 'Master Volume', 0.65);
 
 // ---------------------------------------------------------------------------
 // 5. Profit-5
@@ -373,7 +373,7 @@ instBool('profit5', 'unison', 'Unison', false);
 instEnum('profit5', 'unisonMode', 'Unison Mode', ['mono', 'poly'], 'mono');
 instFloat('profit5', 'unisonDetune', 'Unison Detune', 0.35);
 instFloat('profit5', 'glide', 'Glide', 0);
-instFloat('profit5', 'masterVol', 'Master Volume', 0.82);
+instFloat('profit5', 'masterVol', 'Master Volume', 0.65);
 
 // ---------------------------------------------------------------------------
 // 6. Vuno-106
@@ -396,7 +396,7 @@ instFloat('vuno106', 'lfoFilterAmt', 'VCF LFO', 0);
 instFloat('vuno106', 'kbdTrack', 'VCF Kybd', 0.5);
 instInt('vuno106', 'envPolarity', 'Env Polarity', 1, -1, 1);
 instEnum('vuno106', 'vcaMode', 'VCA Mode', ['env', 'gate'], 'env');
-instFloat('vuno106', 'vcaLevel', 'VCA Level', 0.85);
+instFloat('vuno106', 'vcaLevel', 'VCA Level', 0.65);
 instFloat('vuno106', 'attack', 'Attack', 0.01);
 instFloat('vuno106', 'decay', 'Decay', 0.42);
 instFloat('vuno106', 'sustain', 'Sustain', 0.58);
@@ -410,7 +410,7 @@ instFloat('vuno106', 'unisonDetune', 'Unison Detune', 0.35);
 // ---------------------------------------------------------------------------
 // 7. OV-Xa
 // ---------------------------------------------------------------------------
-instFloat('ovxa', 'masterVol', 'Master Volume', 0.78);
+instFloat('ovxa', 'masterVol', 'Master Volume', 0.65);
 instFloat('ovxa', 'panSpread', 'Pan Spread', 0.75);
 instBool('ovxa', 'unison', 'Unison', false);
 instEnum('ovxa', 'unisonMode', 'Unison Mode', ['mono', 'poly'], 'mono');
@@ -472,7 +472,7 @@ instFloat('shlol', 'attack', 'Attack', 0.003);
 instFloat('shlol', 'decay', 'Decay', 0.32);
 instFloat('shlol', 'sustain', 'Sustain', 0.45);
 instFloat('shlol', 'release', 'Release', 0.2);
-instFloat('shlol', 'masterVol', 'Master Volume', 0.82);
+instFloat('shlol', 'masterVol', 'Master Volume', 0.65);
 instEnum('shlol', 'arpMode', 'Arp Mode', ['off', 'up', 'down', 'updown'], 'off');
 instInt('shlol', 'bpm', 'Seq BPM', 124, 60, 200);
 
@@ -486,7 +486,7 @@ instInt('xd7', 'lfoSpeed', 'LFO Speed', 34, 0, 99);
 instInt('xd7', 'lfoPmd', 'LFO PMD', 0, 0, 99);
 instInt('xd7', 'lfoAmd', 'LFO AMD', 0, 0, 99);
 instEnum('xd7', 'lfoWave', 'LFO Wave', ['tri', 'sine', 'saw', 'square', 'sh'], 'tri');
-instFloat('xd7', 'masterVol', 'Master Volume', 0.78);
+instFloat('xd7', 'masterVol', 'Master Volume', 0.65);
 for (let op = 1; op <= 6; op++) {
   const pfx = `op${op}.`;
   instBool('xd7', `${pfx}on`, `Op${op} Active`, true);
@@ -544,7 +544,7 @@ instFloat('carp2600', 'arRelease', 'AR Release', 0.32);
 instEnum('carp2600', 'vcaSource', 'VCA Source', ['adsr', 'ar'], 'ar');
 instFloat('carp2600', 'portamento', 'Portamento', 0.04);
 instFloat('carp2600', 'springMix', 'Spring Reverb', 0.22);
-instFloat('carp2600', 'masterVol', 'Master Volume', 0.82);
+instFloat('carp2600', 'masterVol', 'Master Volume', 0.65);
 
 // ---------------------------------------------------------------------------
 // 11. 808
@@ -577,7 +577,7 @@ for (const [k, l, d, min, max] of [
   ['ohDecay', 'OH Decay', 0.45, 0, 1],
   ['chLevel', 'CH Level', 0.78, 0, 1],
   ['swing', 'Swing', 0, 0, 0.35],
-  ['masterVol', 'Master Volume', 0.88, 0, 1],
+  ['masterVol', 'Master Volume', 0.65, 0, 1],
 ] as const) {
   instFloat('d808', k, l, d, min, max);
 }
@@ -616,7 +616,7 @@ for (const [k, l, d, min, max] of [
   ['rdTune', 'RD Tune', 0.5, 0, 1],
   ['shuffle', 'Shuffle', 0, 0, 0.35],
   ['accentLevel', 'Accent', 0.72, 0, 1],
-  ['masterVol', 'Master Volume', 0.88, 0, 1],
+  ['masterVol', 'Master Volume', 0.65, 0, 1],
 ] as const) {
   instFloat('d909', k, l, d, min, max);
 }
@@ -632,7 +632,7 @@ instFloat('leandrum', 'tuneConga', 'Conga Tune', 0, -1, 1);
 instFloat('leandrum', 'hiHatDecay', 'HiHat Decay', 0.45, 0, 1);
 instInt('leandrum', 'bpm', 'Tempo BPM', 114, 50, 200);
 instFloat('leandrum', 'shuffle', 'Shuffle', 0.14, 0, 0.35);
-instFloat('leandrum', 'masterVol', 'Master Volume', 0.9, 0, 1);
+instFloat('leandrum', 'masterVol', 'Master Volume', 0.65, 0, 1);
 for (const v of ['bd', 'sd', 'ss', 'ch', 'oh', 'lt', 'mt', 'ht', 'cr', 'rd', 'cb', 'cp', 'cab', 'tam', 'cga']) {
   instFloat('leandrum', `pan_${v}`, `${v.toUpperCase()} Pan`, 0, -1, 1);
   instFloat('leandrum', `lvl_${v}`, `${v.toUpperCase()} Gain`, 0.85, 0, 1.2);
@@ -693,31 +693,40 @@ instFloat('xpanda', 'lagRate', 'Lag Glide', 0.02);
 instEnum('xpanda', 'polyMode', 'Voice Mode', ['poly', 'unison'], 'poly');
 instFloat('xpanda', 'unisonDetune', 'Unison Detune', 0.38);
 instFloat('xpanda', 'panSpread', 'Pan Spread', 0.78);
-instFloat('xpanda', 'masterVol', 'Master Volume', 0.82);
+instFloat('xpanda', 'masterVol', 'Master Volume', 0.65);
 
-const XP_SRCS = ['none', 'env1', 'env2', 'env3', 'lfo1', 'lfo2', 'lfo3', 'ramp', 'vel', 'kbd', 'wheel'];
-const XP_DSTS = ['vco1Pitch', 'vco2Pitch', 'vco12Pitch', 'vco1Pw', 'vco2Pw', 'fmAmt', 'cutoff', 'resonance', 'vca', 'lfo1Rate', 'pan'];
+const XP_SRCS = ['none', 'env1', 'env2', 'env3', 'lfo1', 'lfo2', 'lfo3', 'ramp', 'vel', 'kbd', 'wheel', 'trk', 'lag', 'ramp2'];
+const XP_DSTS = ['vco1Pitch', 'vco2Pitch', 'vco12Pitch', 'vco1Pw', 'vco2Pw', 'fmAmt', 'cutoff', 'resonance', 'vca', 'lfo1Rate', 'pan', 'vco1Lvl', 'vco2Lvl', 'noiseLvl', 'lfo2Rate', 'fltEnvAmt'];
 const XP_DEF_SLOTS: Array<[string, string, number]> = [
-  ['lfo1', 'vco12Pitch', 0.04],
+  ['lfo1', 'vco12Pitch', 0.0],
   ['env3', 'fmAmt', 0.0],
-  ['lfo2', 'vco1Pw', 0.22],
+  ['lfo2', 'vco1Pw', 0.0],
   ['vel', 'cutoff', 0.28],
   ['wheel', 'lfo1Rate', 0.15],
   ['ramp', 'cutoff', 0.0],
+  ['none', 'cutoff', 0.0],
+  ['none', 'cutoff', 0.0],
+  ['none', 'cutoff', 0.0],
+  ['none', 'cutoff', 0.0],
 ];
-for (let m = 1; m <= 6; m++) {
+for (let m = 1; m <= 10; m++) {
   const [ds, dd, da] = XP_DEF_SLOTS[m - 1];
   instEnum('xpanda', `mod${m}Src`, `Matrix ${m} Src`, XP_SRCS, ds);
   instEnum('xpanda', `mod${m}Dst`, `Matrix ${m} Dst`, XP_DSTS, dd);
   instFloat('xpanda', `mod${m}Amt`, `Matrix ${m} Amt`, da, -1, 1);
 }
+instFloat('xpanda', 'ramp2Time', 'Ramp 2 Time', 0.65);
+instEnum('xpanda', 'lagSrc', 'Lag Source', ['kbd', 'lfo1', 'env1', 'wheel', 'vel'], 'kbd');
+instEnum('xpanda', 'trkSrc', 'Tracking Source', ['kbd', 'vel', 'lfo1', 'env1', 'wheel'], 'kbd');
+instEnum('xpanda', 'trkShape', 'Tracking Curve', ['linear', 'exp', 's_curve', 'bell', 'inv_v', 'step'], 's_curve');
+instFloat('xpanda', 'trkDepth', 'Tracking Depth', 0.65, -1, 1);
 
 // ---------------------------------------------------------------------------
 // 13c. Lemons VDS-V (7-Channel Analog Hexagonal Drum Brain)
 // ---------------------------------------------------------------------------
 instInt('vdsv', 'bpm', 'Tempo BPM', 122, 50, 220);
 instFloat('vdsv', 'shuffle', 'Shuffle', 0.06, 0, 0.35);
-instFloat('vdsv', 'masterVol', 'Master Volume', 0.88, 0, 1.5);
+instFloat('vdsv', 'masterVol', 'Master Volume', 0.975, 0, 1.5);
 const SDS_DEF_VOICES: Array<[string, number, number, number, number, number, number, number, number]> = [
   ['bd', 0.34, 0.62, 0.48, 0.55, 0.14, 0.72, 0.92, 0.0],
   ['sd', 0.48, 0.28, 0.38, 0.68, 0.64, 0.45, 0.88, 0.0],
@@ -1143,6 +1152,72 @@ addParam({
   step: 0,
   defaultValue: 0.88,
 });
+
+// ---------------------------------------------------------------------------
+// 16. Amina Strina V (1974 Divide-Down String Machine & Vocal Choir Ensemble)
+// ---------------------------------------------------------------------------
+instFloat('strina', 'contraLevel', 'Contra Bass 16\'', 0.38);
+instFloat('strina', 'celloLevel', 'Cello 8\'', 0.55);
+instFloat('strina', 'violaLevel', 'Viola 8\'', 0.72);
+instFloat('strina', 'violinLevel', 'Violin 4\'', 0.78);
+instFloat('strina', 'trumpetLevel', 'Trumpet 8\'', 0.18);
+instFloat('strina', 'hornLevel', 'Horn 16\'', 0.25);
+instFloat('strina', 'choirLevel', 'Choir Level', 0.0);
+instFloat('strina', 'choirVowel', 'Choir Vowel', 0.25);
+instFloat('strina', 'bassLevel', 'Bass Level', 0.65);
+instBool('strina', 'paraphonic', 'Paraphonic Mode', true);
+instFloat('strina', 'crescendo', 'Crescendo (Attack)', 0.22);
+instFloat('strina', 'sustain', 'Sustain (Release)', 0.42);
+instFloat('strina', 'brilliance', 'Brilliance Tone', 0.64);
+instFloat('strina', 'vibRate', 'Vibrato Rate', 0.0);
+instFloat('strina', 'vibDepth', 'Vibrato Depth', 0.0);
+instFloat('strina', 'vibDelay', 'Vibrato Delay', 0.25);
+instEnum('strina', 'ensembleMode', 'Ensemble Mode', ['off', 'classic', 'stereo', 'choir'], 'classic');
+instFloat('strina', 'ensDepth', 'Ensemble Depth', 0.68);
+instFloat('strina', 'ensRate', 'Ensemble Rate', 0.5);
+instFloat('strina', 'stereoWidth', 'Stereo Width', 0.82);
+instBool('strina', 'phaserOn', 'Analog Phaser On', false);
+instFloat('strina', 'phaserRate', 'Phaser Rate', 0.24);
+instFloat('strina', 'phaserDepth', 'Phaser Depth', 0.62);
+instFloat('strina', 'masterVol', 'Master Volume', 0.65);
+
+// ---------------------------------------------------------------------------
+// 17. Bucha West 259 (1975 Complex Oscillator + Wavefolder + Vactrol LPG)
+// ---------------------------------------------------------------------------
+instFloat('wc259', 'waveMorph', 'Wave Morph', 0.12);
+instFloat('wc259', 'foldTimbre', 'Wavefolder Timbre', 0.42);
+instFloat('wc259', 'foldSymmetry', 'Wavefolder Symmetry', 0.5);
+instFloat('wc259', 'subLevel', 'Sub Sine Level', 0.2);
+instEnum('wc259', 'modMode', 'Mod Osc Mode', ['track', 'audio', 'lo'], 'track');
+instEnum('wc259', 'modWave', 'Mod Osc Wave', ['sine', 'tri', 'saw', 'square'], 'sine');
+instInt('wc259', 'modCoarse', 'Mod Coarse', 0, -24, 24);
+instFloat('wc259', 'modFine', 'Mod Fine', 0.0, -1, 1);
+instFloat('wc259', 'fmIndex', 'Thru-Zero FM Index', 0.18);
+instFloat('wc259', 'amAmt', 'AM / Ring Mod', 0.0);
+instFloat('wc259', 'modToFold', 'Mod → Timbre', 0.0);
+instEnum('wc259', 'lpgMode', 'LPG Mode', ['both', 'lpf', 'vca'], 'both');
+instEnum('wc259', 'lpgSpeed', 'Vactrol Speed', ['fast', 'med', 'slow'], 'med');
+instFloat('wc259', 'lpgOffset', 'LPG Offset', 0.08);
+instFloat('wc259', 'lpgRes', 'LPG Resonance', 0.24, 0, 0.95);
+instFloat('wc259', 'lpgDecay', 'Vactrol Decay', 0.45);
+instFloat('wc259', 'strikeAmt', 'Strike Impulse', 0.65);
+instFloat('wc259', 'f1Attack', 'Func 1 Attack', 0.005);
+instFloat('wc259', 'f1Decay', 'Func 1 Decay', 0.42);
+instFloat('wc259', 'f1Curve', 'Func 1 Curve', 0.65);
+instBool('wc259', 'f1Loop', 'Func 1 Loop', false);
+instFloat('wc259', 'f2Attack', 'Func 2 Attack', 0.01);
+instFloat('wc259', 'f2Decay', 'Func 2 Decay', 0.32);
+instBool('wc259', 'f2Loop', 'Func 2 Loop', false);
+instFloat('wc259', 'f2ToFold', 'Func 2 → Timbre', 0.48, -1, 1);
+instFloat('wc259', 'f2ToFm', 'Func 2 → FM', 0.15, -1, 1);
+instFloat('wc259', 'f2ToPitch', 'Func 2 → Pitch', 0.0, -1, 1);
+instFloat('wc259', 'rndRate', 'Random Rate', 0.0);
+instFloat('wc259', 'rndSmooth', 'Random Smooth', 0.5);
+instFloat('wc259', 'rndToFold', 'Random → Timbre', 0.0);
+instFloat('wc259', 'rndToPitch', 'Random → Pitch', 0.0);
+instEnum('wc259', 'polyMode', 'Voice Mode', ['poly', 'mono', 'unison'], 'poly');
+instFloat('wc259', 'glide', 'Glide', 0.0);
+instFloat('wc259', 'masterVol', 'Master Volume', 0.65);
 
 export const STUDIO_PARAM_REGISTRY: readonly StudioParamDef[] = Object.freeze(REGISTRY_LIST);
 

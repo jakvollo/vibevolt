@@ -121,7 +121,7 @@ private:
   // Console Output + Built-in Spring Reverb Tank
   double portamento_ = 0.04;
   double springMix_ = 0.22;
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
 };
 
 // ============================================================================
@@ -229,7 +229,7 @@ private:
   bool unisonPoly_ = false; // 'mono' vs 'poly'
   double unisonDetune_ = 0.38;
   double glide_ = 0.0;
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
 
   std::array<double, 10> panL_{};
   std::array<double, 10> panR_{};
@@ -319,7 +319,7 @@ private:
   LfoShape lfoWave_ = LfoShape::Sine;
   double lfoPmd_ = 0.0; // 0..99
   double lfoAmd_ = 0.0; // 0..99
-  double masterVol_ = 0.85;
+  double masterVol_ = 0.65;
 
   std::array<Dx7OperatorParams, 6> opParams_{};
   std::array<double, 6> opDetuneMults_{};
@@ -496,7 +496,7 @@ private:
   bool delaySync_ = false;
   double delayFeedback_ = 0.32;
   double delayMix_ = 0.18;
-  double masterVol_ = 0.84;
+  double masterVol_ = 0.65;
   MonoNoteStack monoStack_{};
 };
 
@@ -532,7 +532,10 @@ enum class XpandaModSource : uint8_t {
   Ramp,
   Vel,
   Kbd,
-  Wheel
+  Wheel,
+  Trk,
+  Lag,
+  Ramp2
 };
 
 enum class XpandaModDest : uint8_t {
@@ -547,14 +550,21 @@ enum class XpandaModDest : uint8_t {
   Vca,
   Lfo1Rate,
   Pan,
+  Vco1Lvl,
+  Vco2Lvl,
+  NoiseLvl,
+  Lfo2Rate,
+  FltEnvAmt,
   None
 };
+
+enum class XpandaTrkShape : uint8_t { Linear = 0, Exp, SCurve, Bell, InvV, Step };
 
 enum class XpandaFmDest : uint8_t { Vco1 = 0, Vcf, None };
 
 /**
  * X-Panda CEM3372 4-Pole OTA Cascade + Buffered Pole-Mixing Matrix (15 filter modes).
- * 2x oversampled ZDF solver preserves self-oscillation and accurate formant/notch nulls across all modes.
+ * 2x oversampled ZDF solver with per-stage OTA soft saturation & bass-compensated resonance.
  */
 class Cem3372MultiFilter {
 public:
@@ -585,8 +595,8 @@ private:
 /**
  * X-Panda (1984) — 6-Voice (12-Voice Vatrix-12 mod) Matrix Modulation Analog Synthesizer.
  * - Dual CEM3374 VCOs with simultaneous Tri/Saw/PWM, Hard Sync (VCO1->VCO2), and Linear FM (VCO2 Tri -> VCO1 or VCF)
- * - Exact CEM3372 15-Mode Pole-Mixing ZDF Filter (LP 1-4, HP 1-3, BP 2/4, Notch, Allpass, Formant/Phase hybrids)
- * - 3x DADSR Envelopes + 3x Multi-Wave/S&H LFOs + Linear Ramp Generator + Glide Lag + 6-Slot Modulation Matrix
+ * - Exact CEM3372 15-Mode Pole-Mixing ZDF Filter with per-stage OTA saturation & bass-retaining resonance
+ * - 3x DADSR Envelopes + 3x Multi-Wave/S&H LFOs + Dual Ramp Generators + Tracking Generator + Lag Processor + 10-Slot Matrix
  */
 class XpandaSynth final : public SynthInstrument {
 public:
@@ -603,6 +613,14 @@ public:
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
 
 private:
+  static constexpr int NUM_MOD_SLOTS = 10;
+
+  struct ModSlot {
+    XpandaModSource src = XpandaModSource::None;
+    XpandaModDest dst = XpandaModDest::Cutoff;
+    double amt = 0.0;
+  };
+
   struct XpandaVoice {
     bool active = false;
     int midi = 60;
@@ -619,11 +637,14 @@ private:
     LfoOscillator lfo2{};
     LfoOscillator lfo3{};
     double rampVal = 0.0;
+    double ramp2Val = 0.0;
+    double lagVal = 0.0;
     double pan = 0.0;
     double pitchOffset = 0.0;
     double cutoffOffset = 0.0;
   };
 
+  static double evalTrackingCurve(double xNorm, XpandaTrkShape shape) noexcept;
   void triggerVoice(XpandaVoice& v, int midi, double velocity, bool forceNoGlide);
 
   std::array<XpandaVoice, 12> voices_{};
@@ -631,6 +652,7 @@ private:
   EnvironmentState envImpact_{};
   uint64_t ageCounter_ = 0;
   int lastMidi_ = 60;
+  double lastSr_ = 48000.0;
   double pitchBend_ = 0.0;
   double modWheel_ = 0.0;
 
@@ -684,7 +706,7 @@ private:
   double env3Sustain_ = 0.5;
   double env3Release_ = 0.48;
 
-  // 3x LFO + Ramp + Lag
+  // 3x LFO + Dual Ramp + Lag Processor + Tracking Generator
   double syncBpm_ = 120.0;
   double lfo1Rate_ = 0.28;
   bool lfo1Sync_ = false;
@@ -696,44 +718,27 @@ private:
   bool lfo3Sync_ = false;
   LfoShape lfo3Shape_ = LfoShape::Sh;
   double rampTime_ = 0.35;
+  double ramp2Time_ = 0.65;
   double lagRate_ = 0.02;
+  XpandaModSource lagSrc_ = XpandaModSource::Kbd;
+  XpandaModSource trkSrc_ = XpandaModSource::Kbd;
+  XpandaTrkShape trkShape_ = XpandaTrkShape::SCurve;
+  double trkDepth_ = 0.65;
 
-  // Voice & Master
+  // Voice & Master (-9.0 dB default headroom = 0.65)
   bool unisonMode_ = false; // 'poly' vs 'unison'
   double unisonDetune_ = 0.38;
   double panSpread_ = 0.78;
-  double masterVol_ = 0.82;
+  double masterVol_ = 0.65;
 
-  // 6-Slot Ergonomic Modulation Matrix
-  XpandaModSource mod1Src_ = XpandaModSource::Lfo1;
-  XpandaModDest mod1Dst_ = XpandaModDest::Vco12Pitch;
-  double mod1Amt_ = 0.04;
-
-  XpandaModSource mod2Src_ = XpandaModSource::Env3;
-  XpandaModDest mod2Dst_ = XpandaModDest::FmAmt;
-  double mod2Amt_ = 0.0;
-
-  XpandaModSource mod3Src_ = XpandaModSource::Lfo2;
-  XpandaModDest mod3Dst_ = XpandaModDest::Vco1Pw;
-  double mod3Amt_ = 0.22;
-
-  XpandaModSource mod4Src_ = XpandaModSource::Vel;
-  XpandaModDest mod4Dst_ = XpandaModDest::Cutoff;
-  double mod4Amt_ = 0.28;
-
-  XpandaModSource mod5Src_ = XpandaModSource::Wheel;
-  XpandaModDest mod5Dst_ = XpandaModDest::Lfo1Rate;
-  double mod5Amt_ = 0.15;
-
-  XpandaModSource mod6Src_ = XpandaModSource::Ramp;
-  XpandaModDest mod6Dst_ = XpandaModDest::Cutoff;
-  double mod6Amt_ = 0.0;
+  // 10-Slot Authentic Matrix Modulation
+  std::array<ModSlot, NUM_MOD_SLOTS> modSlots_{};
 
   std::array<double, 12> panL_{};
   std::array<double, 12> panR_{};
-  std::array<XpandaModSource, 6> activeSlotSrcs_{};
-  std::array<XpandaModDest, 6> activeSlotDsts_{};
-  std::array<double, 6> activeSlotAmts_{};
+  std::array<XpandaModSource, NUM_MOD_SLOTS> activeSlotSrcs_{};
+  std::array<XpandaModDest, NUM_MOD_SLOTS> activeSlotDsts_{};
+  std::array<double, NUM_MOD_SLOTS> activeSlotAmts_{};
   MonoNoteStack monoStack_{};
 };
 

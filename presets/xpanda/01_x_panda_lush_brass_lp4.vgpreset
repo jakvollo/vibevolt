@@ -34,13 +34,20 @@
     "env2Decay": 0.35,
     "env2Sustain": 0.86,
     "env2Release": 0.36,
+    "trkSrc": "kbd",
+    "trkShape": "s_curve",
+    "trkDepth": 0.55,
+    "ramp2Time": 0.48,
     "mod1Src": "lfo1",
     "mod1Dst": "vco12Pitch",
-    "mod1Amt": 0.05,
+    "mod1Amt": 0.04,
     "mod4Src": "vel",
     "mod4Dst": "cutoff",
     "mod4Amt": 0.35,
-    "masterVol": 0.84
+    "mod7Src": "trk",
+    "mod7Dst": "fltEnvAmt",
+    "mod7Amt": 0.22,
+    "masterVol": 0.65
   },
   "modRoutes": [
     {
