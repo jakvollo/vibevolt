@@ -98,16 +98,18 @@ int main(int argc, char** argv) {
   if (renderPng(app, W, H, outDir / "view_xd7_4x4_picker.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
-  // Settings overlay (collapsed Appearance & Themes -> expanded Appearance & Themes -> v38 Changelog)
+  // Settings overlay (categorized main view -> Theme Gallery -> v41 Changelog)
   app.model().setActiveInstrument("modelv");
   app.setOverlay(VibeVolt::Ui::OverlayKind::Settings);
   app.setSettingsAppearanceOpen(false);
   if (renderPng(app, W, H, outDir / "view_settings.png")) ++saved;
   app.setSettingsAppearanceOpen(true);
   if (renderPng(app, W, H, outDir / "view_settings_appearance.png")) ++saved;
-  // Click "v38 · CHANGES" button at bottom-right of expanded Settings popover (y=38+640-26=652..670)
-  app.onMouseDown(1131.0, 661.0, 0, {});
-  app.onMouseUp(1131.0, 661.0, 0, {});
+  app.setSettingsAppearanceOpen(false);
+  renderPng(app, W, H, outDir / "view_settings.png");
+  // Click "v41 · CHANGES" button at bottom-right of main Settings popover (y=38+498-26=510..528)
+  app.onMouseDown(1130.0, 519.0, 0, {});
+  app.onMouseUp(1130.0, 519.0, 0, {});
   if (renderPng(app, W, H, outDir / "view_settings_changelog.png")) ++saved;
   app.setSettingsAppearanceOpen(false);
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
@@ -127,11 +129,27 @@ int main(int argc, char** argv) {
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::SidePanel);
   if (renderPng(app, W, H, outDir / "view_dualdeck_sidebar.png")) ++saved;
 
-  // v38 Curated 5 Flagship Themes (showing both Shadow and Glow pressed-key styles!)
+  // v41 New 3D PBR Hybrid Themes (with active centered in-track MIN-MAX modulation bars & radial ticks!)
   app.themes().setActiveLayout("theme-a-hardware");
   app.themes().setSidebarMode(VibeVolt::Ui::SidebarMode::TopRetractable);
+  app.model().addModRoute("macro1", "modelv.cutoff");
+  app.model().addModRoute("macro1", "modelv.emphasis");
+  app.model().addModRoute("macro1", "xpanda.vcfFreq");
+  app.model().addModRoute("macro1", "xpanda.vcfRes");
+
   app.model().setActiveInstrument("vuno106");
-  // Hold a C-minor chord on the 3D keybed via mouse/QWERTY simulation? Render clean full view per theme:
+  app.themes().setActivePack("builtin-obsidian-3d");
+  if (renderPng(app, W, H, outDir / "view_theme_obsidian3d.png")) ++saved;
+
+  app.model().setActiveInstrument("modelv");
+  if (renderPng(app, W, H, outDir / "view_theme_obsidian3d_modelv.png")) ++saved;
+
+  app.model().setActiveInstrument("xpanda");
+  app.themes().setActivePack("builtin-gunmetal-3d");
+  if (renderPng(app, W, H, outDir / "view_theme_gunmetal3d.png")) ++saved;
+
+  // Classic 5 Flagship Themes
+  app.model().setActiveInstrument("vuno106");
   app.themes().setActivePack("builtin-obsidian-studio");
   if (renderPng(app, W, H, outDir / "view_theme_obsidian.png")) ++saved;
   app.themes().setActivePack("builtin-bakelite-1974");

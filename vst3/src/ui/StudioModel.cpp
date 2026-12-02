@@ -208,6 +208,24 @@ void StudioModel::loadEmbeddedCatalog() {
     paramIdxByCanonical_[lp.canonicalId] = idx;
     params_.push_back(std::move(lp));
   }
+  if (!paramIdxByCanonical_.count("strina.bassSplit")) {
+    ParamInfo sp;
+    sp.vstId = 0;
+    sp.canonicalId = "strina.bassSplit";
+    sp.scope = "inst";
+    sp.instrumentId = "strina";
+    sp.key = "bassSplit";
+    sp.label = "Strina V Bass Zone Split";
+    sp.kind = "bool";
+    sp.min = 0.0;
+    sp.max = 1.0;
+    sp.step = 1.0;
+    sp.defaultNormalized = 1.0;
+    sp.defaultValue = Dsp::ParamVal::fromBool(true);
+    const size_t idx = params_.size();
+    paramIdxByCanonical_[sp.canonicalId] = idx;
+    params_.push_back(std::move(sp));
+  }
   if (auto git = paramIdxByCanonical_.find("fx.global.driveMix"); git != paramIdxByCanonical_.end()) {
     params_[git->second].defaultNormalized = 1.0;
     params_[git->second].defaultValue = Dsp::ParamVal::fromNumber(1.0);
@@ -1770,6 +1788,15 @@ void StudioModel::stopInstrument(const std::string& instId) {
 void StudioModel::setHostStopPanic(bool enabled) {
   if (bridge_) {
     json msg = {{"type", "setHostStopPanic"}, {"enabled", enabled}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+}
+
+void StudioModel::setMasterTuningHz(double hz) {
+  const double clamped = std::clamp(std::round(hz * 10.0) / 10.0, 415.0, 465.0);
+  Dsp::setMasterTuningHz(clamped);
+  if (bridge_) {
+    json msg = {{"type", "setMasterTuning"}, {"hz", clamped}};
     bridge_->sendDspMessage(msg.dump());
   }
 }

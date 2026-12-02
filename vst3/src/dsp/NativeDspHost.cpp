@@ -1301,6 +1301,8 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       }
     } else if (type == "setHostStopPanic") {
       hostStopPanic_ = msg.value("enabled", true);
+    } else if (type == "setMasterTuning") {
+      setMasterTuningHz(msg.value("hz", 440.0));
     } else if (type == "playAllSeq") {
       const bool playing = msg.value("playing", false);
       const double targetBpm = clamp(msg.value("bpm", hostBpm_), 40.0, 240.0);

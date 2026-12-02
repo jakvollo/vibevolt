@@ -12,10 +12,10 @@ inline double safePow(double base, double exp) noexcept {
 } // namespace
 
 // ============================================================================
-// 1. Strina V (1974) — Divide-Down String Machine & Vocal Choir Ensemble
+// 1. Strina V (1974) — 1:1 Divide-Down String Machine & Vocal Choir Ensemble
 // ============================================================================
 double StrinaVSynth::FormantBiquad::processBandpass(double x, double freqHz, double q, double sr) noexcept {
-  const double fc = clamp(freqHz, 60.0, sr * 0.42);
+  const double fc = clamp(freqHz, 40.0, sr * 0.42);
   const double g = std::tan(PI * fc / sr);
   const double k = 1.0 / std::max(0.5, q);
   const double a1 = 1.0 / (1.0 + g * (g + k));
@@ -27,6 +27,36 @@ double StrinaVSynth::FormantBiquad::processBandpass(double x, double freqHz, dou
   s1 = 2.0 * v1 - s1;
   s2 = 2.0 * v2 - s2;
   return v1;
+}
+
+double StrinaVSynth::FormantBiquad::processLowpass(double x, double freqHz, double q, double sr) noexcept {
+  const double fc = clamp(freqHz, 40.0, sr * 0.42);
+  const double g = std::tan(PI * fc / sr);
+  const double k = 1.0 / std::max(0.5, q);
+  const double a1 = 1.0 / (1.0 + g * (g + k));
+  const double a2 = g * a1;
+  const double a3 = g * a2;
+  const double v3 = x - s2;
+  const double v1 = a1 * s1 + a2 * v3;
+  const double v2 = s2 + a2 * s1 + a3 * v3;
+  s1 = 2.0 * v1 - s1;
+  s2 = 2.0 * v2 - s2;
+  return v2;
+}
+
+double StrinaVSynth::FormantBiquad::processHighpass(double x, double freqHz, double q, double sr) noexcept {
+  const double fc = clamp(freqHz, 20.0, sr * 0.42);
+  const double g = std::tan(PI * fc / sr);
+  const double k = 1.0 / std::max(0.5, q);
+  const double a1 = 1.0 / (1.0 + g * (g + k));
+  const double a2 = g * a1;
+  const double a3 = g * a2;
+  const double v3 = x - s2;
+  const double v1 = a1 * s1 + a2 * v3;
+  const double v2 = s2 + a2 * s1 + a3 * v3;
+  s1 = 2.0 * v1 - s1;
+  s2 = 2.0 * v2 - s2;
+  return x - k * v1 - v2;
 }
 
 StrinaVSynth::StrinaVSynth() {
@@ -70,6 +100,7 @@ void StrinaVSynth::allNotesOff() {
   for (auto& k : keys_) {
     k.held = false;
     k.env = 0.0;
+    k.gate = 0.0;
   }
   heldCount_ = 0;
   paraEnv_ = 0.0;
@@ -96,6 +127,7 @@ void StrinaVSynth::setParam(const std::string& key, const ParamVal& value) {
   else if (key == "choirLevel") choirLevel_ = clamp(value.asNumber(choirLevel_), 0.0, 1.0);
   else if (key == "choirVowel") choirVowel_ = clamp(value.asNumber(choirVowel_), 0.0, 1.0);
   else if (key == "bassLevel") bassLevel_ = clamp(value.asNumber(bassLevel_), 0.0, 1.0);
+  else if (key == "bassSplit") bassSplit_ = value.asBool();
   else if (key == "paraphonic") paraphonic_ = value.asBool();
   else if (key == "crescendo") crescendo_ = clamp(value.asNumber(crescendo_), 0.0, 1.0);
   else if (key == "sustain") sustain_ = clamp(value.asNumber(sustain_), 0.0, 1.0);
@@ -119,9 +151,9 @@ void StrinaVSynth::setParam(const std::string& key, const ParamVal& value) {
 }
 
 bool StrinaVSynth::hasActiveAudio() const {
-  if (heldCount_ > 0 || paraEnv_ > 1e-4 || bassEnv_ > 1e-4 || tailFrames_ > 0) return true;
+  if (heldCount_ > 0 || paraEnv_ > 1e-5 || bassEnv_ > 1e-5 || tailFrames_ > 0) return true;
   for (const auto& k : keys_) {
-    if (k.env > 1e-4) return true;
+    if (k.env > 1e-5 || k.gate > 1e-5) return true;
   }
   return false;
 }
@@ -130,30 +162,30 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
   if (!hasActiveAudio()) return;
 
   const CircuitEnvFactors envF = computeCircuitEnvFactors(envImpact_, 1.0);
-  const double atkSec = 0.004 + safePow(crescendo_, 2.2) * 3.2;
-  const double relSec = 0.025 + safePow(sustain_, 2.1) * 4.2;
+  const double atkSec = 0.005 + safePow(crescendo_, 2.2) * 3.2;
+  const double relSec = 0.025 + safePow(sustain_, 2.1) * 4.5;
   const double atkCoeff = 1.0 - std::exp(-1.0 / (atkSec * sampleRate));
   const double relCoeff = 1.0 - std::exp(-1.0 / (relSec * sampleRate));
-  const double bassAtkCoeff = 1.0 - std::exp(-1.0 / (0.012 * sampleRate));
-  const double bassRelCoeff = 1.0 - std::exp(-1.0 / (std::max(0.06, relSec * 0.6) * sampleRate));
+  // Per-key quick transistor gate smoothing (prevents clicks in paraphonic mode while letting held notes latch cleanly)
+  const double keyGateAtkCoeff = 1.0 - std::exp(-1.0 / (0.006 * sampleRate));
+  const double keyGateRelCoeff = 1.0 - std::exp(-1.0 / (0.014 * sampleRate));
+  // Authentic 1974 Bass section fixed punchy attack (~18ms) & warm release (scales subtly with sustain)
+  const double bassAtkCoeff = 1.0 - std::exp(-1.0 / (0.018 * sampleRate));
+  const double bassRelCoeff = 1.0 - std::exp(-1.0 / (clamp(0.18 + sustain_ * 0.95, 0.14, 1.25) * sampleRate));
 
   const double vibHz = (vibRate_ <= 0.001) ? 0.0 : (0.15 + safePow(vibRate_, 1.8) * 11.85);
   const double vibDelaySec = 0.01 + safePow(vibDelay_, 2.0) * 2.2;
   const double vibDelayInc = 1.0 / (vibDelaySec * sampleRate);
 
-  // Top-Octave-Generator base frequencies (MIDI 96..107 = C7..B7)
-  // Note: divide-down dividers produce sub-octaves by exact bit shifts / phase wrapping!
+  // Top-Octave-Generator base frequencies (MIDI 96..107 = C7..B7, obeying global Master Tuning A4 Hz!)
   double togFreqs[12];
   for (int n = 0; n < 12; ++n) {
     togFreqs[n] = midiToHz(96.0 + static_cast<double>(n) + envF.pitchOffsetSemis);
   }
 
-  // Tone shaping coefficients
-  const double brilHz = clamp((650.0 + safePow(brilliance_, 2.2) * (isVp33v_ ? 14500.0 : 11500.0)) * envF.cutoffMult, 250.0, sampleRate * 0.44);
-  const double strLpCoeff = 1.0 - std::exp((-TWO_PI * brilHz) / sampleRate);
-  const double strHpCoeff = 1.0 - std::exp((-TWO_PI * 145.0) / sampleRate);
-  const double hornLpCoeff = 1.0 - std::exp((-TWO_PI * 1350.0) / sampleRate);
-  const double bassLpCoeff = 1.0 - std::exp((-TWO_PI * 720.0) / sampleRate);
+  // Brilliance master tone LPF on upper bus
+  const double brilHz = clamp((750.0 + safePow(brilliance_, 2.1) * (isVp33v_ ? 14000.0 : 10800.0)) * envF.cutoffMult, 280.0, sampleRate * 0.44);
+  const double upperBrilCoeff = 1.0 - std::exp((-TWO_PI * brilHz) / sampleRate);
   const double choirLpCoeff = 1.0 - std::exp((-TWO_PI * 4600.0) / sampleRate);
 
   // Vocal formant target frequencies (Aah -> Ooh -> Eeh morph)
@@ -169,31 +201,49 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
     f2Hz = 870.0 + (2290.0 - 870.0) * t;
     f3Hz = 2240.0 + (3010.0 - 2240.0) * t;
   }
-  const double bbdLpCoeff = 1.0 - std::exp((-TWO_PI * (isVp33v_ ? 9800.0 : 8200.0)) / sampleRate);
 
-  // Triple-BBD 3-phase 120-degree dual-LFO rates (0.62 Hz slow + 5.95 Hz fast classic 1974 string ensemble)
-  const double rateScale = 0.45 + ensRate_ * 1.35;
-  const double slowInc = (TWO_PI * 0.62 * rateScale) / sampleRate;
-  const double fastInc = (TWO_PI * 5.95 * rateScale) / sampleRate;
-  const double ensCenterMs = ensembleMode_ == 3 ? 6.2 : 5.4;
-  const double ensSlowMs = (ensembleMode_ == 2 ? 1.85 : (ensembleMode_ == 3 ? 2.1 : 1.45)) * ensDepth_;
-  const double ensFastMs = (ensembleMode_ == 3 ? 0.52 : 0.36) * ensDepth_;
+  // Authentic 1974 TDA1022/MN3004 BBD 2-pole anti-aliasing/reconstruction filter (~6.2 kHz on Classic 1974, ~8.8 kHz on VP-33V)
+  const double bbdCutHz = isVp33v_ ? 8800.0 : 6200.0;
+  const double bbdLpCoeff = 1.0 - std::exp((-TWO_PI * bbdCutHz) / sampleRate);
+
+  // Authentic 1974 Triple-BBD 3-phase (0 / 120 / 240 deg) dual-LFO calibration:
+  // Slow LFO: 0.60 Hz (±1.15 ms) + Fast bow shimmer LFO: 6.0 Hz (±0.14 ms — silky orchestral bloom, zero seasick wobble!)
+  const double rateScale = 0.50 + ensRate_ * 1.00; // 0.50 default -> exact 1.0x (0.60 Hz + 6.0 Hz)
+  const double slowInc = (TWO_PI * 0.60 * rateScale) / sampleRate;
+  const double fastInc = (TWO_PI * 6.00 * rateScale) / sampleRate;
+  const double ensCenterMs = ensembleMode_ == 3 ? 6.0 : 5.0;
+  const double ensSlowMs = (ensembleMode_ == 2 ? 1.30 : (ensembleMode_ == 3 ? 1.65 : 1.15)) * ensDepth_;
+  const double ensFastMs = (ensembleMode_ == 3 ? 0.22 : 0.14) * ensDepth_;
   constexpr int bbdMask = BBD_LEN - 1;
 
   // 6-stage phaser
   const double phRateHz = 0.08 + safePow(phaserRate_, 2.0) * 3.8;
   const double phInc = (TWO_PI * phRateHz) / sampleRate;
 
-  const double mGain = masterVolToGain(masterVol_) * 0.85;
+  const double mGain = masterVolToGain(masterVol_) * 0.90;
   bool anyActiveKey = false;
 
-  // Pre-collect active key indices (fast inner loop)
+  // Authentic 1974 Bass stop mix: if user raises BASS while both Contra & Cello are 0, supply warm 16'+8' bass so BASS is never silent
+  const bool hasExplicitBassStop = (contraLevel_ > 0.005 || celloLevel_ > 0.005);
+  const double effContra = hasExplicitBassStop ? contraLevel_ : 0.60;
+  const double effCello  = hasExplicitBassStop ? celloLevel_  : 0.40;
+
+  // Pre-collect active keys and lowest held bass key in authentic 1974 lower 20-key zone (C2..G3 = MIDI 36..55)
+  static constexpr int kBassSplitTopMidi = 55; // G3 — authentic 1974 lower 20-key bass section (C2..G3)
   int activeIdx[NUM_KEYS];
   int activeCount = 0;
+  int lowestSplitBassMidi = -1;
   for (int k = 0; k < NUM_KEYS; ++k) {
-    if (keys_[static_cast<size_t>(k)].held || keys_[static_cast<size_t>(k)].env > 1e-4) {
+    const auto& ks = keys_[static_cast<size_t>(k)];
+    if (ks.held || ks.env > 1e-5 || ks.gate > 1e-5) {
       activeIdx[activeCount++] = k;
     }
+    if (ks.held && (BASE_MIDI + k) <= kBassSplitTopMidi && lowestSplitBassMidi < 0) {
+      lowestSplitBassMidi = BASE_MIDI + k;
+    }
+  }
+  if (lowestSplitBassMidi >= 0) {
+    lastMonoBassMidi_ = lowestSplitBassMidi;
   }
 
   for (int i = 0; i < numSamples; ++i) {
@@ -203,12 +253,14 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
     const double vibSig = (vibHz > 0.0 && effVibDepth > 0.001) ? vibLfo_.process(vibHz, sampleRate, LfoShape::Sine) : 0.0;
     const double pitchMult = fastExp2((pitchBend_ * 2.0 + vibSig * effVibDepth * 0.42) * (1.0 / 12.0));
 
-    // Paraphonic global gate envelopes
+    // Paraphonic global upper envelope & dedicated Bass section envelope
     const double paraTarget = heldCount_ > 0 ? 1.0 : 0.0;
     paraEnv_ += (paraTarget - paraEnv_) * (paraTarget > paraEnv_ ? atkCoeff : relCoeff);
-    bassEnv_ += (paraTarget - bassEnv_) * (paraTarget > bassEnv_ ? bassAtkCoeff : bassRelCoeff);
+    const double bassTarget = bassSplit_ ? (lowestSplitBassMidi >= 0 ? 1.0 : 0.0) : paraTarget;
+    bassEnv_ += (bassTarget - bassEnv_) * (bassTarget > bassEnv_ ? bassAtkCoeff : bassRelCoeff);
 
-    // Advance 12 Top-Octave-Generator phases (phase-locked divide-down!)
+    // Advance 12 Top-Octave-Generator phases (modulo 128.0 preserves exact phase across 7 octaves of division!)
+    double togStep[12];
     for (int n = 0; n < 12; ++n) {
       double dSemi = 0.0;
       if (envF.driftMult > 0.0) {
@@ -217,71 +269,165 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
         dSemi = std::sin(togDriftPhase_[static_cast<size_t>(n)]) * 0.045 * envF.driftMult;
       }
       const double f = togFreqs[n] * pitchMult * (dSemi != 0.0 ? fastExp2(dSemi / 12.0) : 1.0);
-      double ph = togPhase_[static_cast<size_t>(n)] + f / sampleRate;
-      if (ph >= 16.0) ph -= 16.0; // modulo 16 preserves phase across 4 octaves of division!
+      const double dt = f / sampleRate;
+      togStep[n] = dt;
+      double ph = togPhase_[static_cast<size_t>(n)] + dt;
+      if (ph >= 128.0) ph -= 128.0;
       togPhase_[static_cast<size_t>(n)] = ph;
     }
 
-    double sumBass = 0.0;
-    double sumStrings = 0.0;
+    auto evalDivideDownSaw = [&](int midi, double octMult, double& outPh, double& outDt) noexcept -> double {
+      const int pc = midi % 12;
+      const int octDown = std::max(0, 8 - (midi / 12)); // C7(96)->0, C2(36)->5
+      const double divScale = octMult / static_cast<double>(1u << std::min(octDown, 6));
+      const double basePh = togPhase_[static_cast<size_t>(pc)] * divScale;
+      outPh = basePh - std::floor(basePh);
+      outDt = std::min(0.45, togStep[pc] * divScale);
+      return (2.0 * outPh - 1.0) - polyBlep(outPh, outDt);
+    };
+
+    double sumViolin = 0.0;
+    double sumViola = 0.0;
+    double sumTrumpet = 0.0;
     double sumHorn = 0.0;
     double sumChoir = 0.0;
+    double sumContra = 0.0;
+    double sumCello = 0.0;
 
     for (int a = 0; a < activeCount; ++a) {
       const int kIdx = activeIdx[a];
       auto& ks = keys_[static_cast<size_t>(kIdx)];
       const double tgt = ks.held ? 1.0 : 0.0;
       ks.env += (tgt - ks.env) * (tgt > ks.env ? atkCoeff : relCoeff);
-      const double kEnv = paraphonic_ ? (ks.held ? paraEnv_ : ks.env * paraEnv_) : ks.env;
-      if (kEnv <= 1e-4) continue;
+      ks.gate += (tgt - ks.gate) * (tgt > ks.gate ? keyGateAtkCoeff : keyGateRelCoeff);
+      // In paraphonic mode, held keys share paraEnv_; released keys decay cleanly on paraEnv_ when no keys remain or gently gate off
+      const double kEnv = paraphonic_
+                              ? (heldCount_ > 0 ? ks.gate * paraEnv_ : ks.env * paraEnv_)
+                              : ks.env;
+      if (kEnv <= 1e-5) continue;
       anyActiveKey = true;
 
       const int midi = BASE_MIDI + kIdx;
-      const int pitchClass = midi % 12;
-      const int octDown = std::max(0, 8 - (midi / 12)); // C7 (96) -> octDown 0, C2 (36) -> octDown 5
-      const double divScale = 1.0 / static_cast<double>(1u << std::min(octDown, 6));
+      double ph8 = 0.0, dt8 = 0.0;
+      double ph4 = 0.0, dt4 = 0.0;
+      double ph16 = 0.0, dt16 = 0.0;
+      const double saw8 = evalDivideDownSaw(midi, 1.0, ph8, dt8);
+      const double saw4 = evalDivideDownSaw(midi, 2.0, ph4, dt4);
+      const double saw16 = evalDivideDownSaw(midi, 0.5, ph16, dt16);
 
-      // Derive phase-coherent divide-down sawtooths at 16', 8', 4' from master TOG phase
-      const double basePh = togPhase_[static_cast<size_t>(pitchClass)] * divScale;
-      const double ph8 = basePh - std::floor(basePh);
-      const double ph4 = (basePh * 2.0) - std::floor(basePh * 2.0);
-      const double ph16 = (basePh * 0.5) - std::floor(basePh * 0.5);
+      // Narrow 25% pulse-saw for authentic nasal Trumpet harmonic balance
+      double sq25 = (ph8 < 0.25 ? 1.0 : -1.0);
+      sq25 += polyBlep(ph8, dt8);
+      double ph8Shift = ph8 - 0.25;
+      if (ph8Shift < 0.0) ph8Shift += 1.0;
+      sq25 -= polyBlep(ph8Shift, dt8);
+      const double trumpetWave = 0.55 * saw8 + 0.45 * sq25;
 
-      const double saw8 = 2.0 * ph8 - 1.0;
-      const double saw4 = 2.0 * ph4 - 1.0;
-      const double saw16 = 2.0 * ph16 - 1.0;
-      // Narrow bright pulse-saw for Trumpet/Violin nasal bite
-      const double bright8 = saw8 - 0.55 * (ph8 < 0.25 ? 1.0 : -1.0);
+      // Hollow square + saw blend for authentic French Horn 16' warmth
+      double sq50 = (ph16 < 0.5 ? 1.0 : -1.0);
+      sq50 += polyBlep(ph16, dt16);
+      double ph16Shift = ph16 - 0.5;
+      if (ph16Shift < 0.0) ph16Shift += 1.0;
+      sq50 -= polyBlep(ph16Shift, dt16);
+      const double hornWave = 0.45 * saw16 + 0.55 * sq50;
 
-      // Lower 2 octaves feed Contra Bass & Cello stops (authentic 1974 lower split range <= C4)
-      if (midi <= 60) {
-        const double bEnv = paraphonic_ ? bassEnv_ * (ks.held ? 1.0 : ks.env) : ks.env;
-        sumBass += (saw16 * contraLevel_ * 0.65 + saw8 * celloLevel_ * 0.55) * bEnv;
-      }
-
-      // Upper String registrations
-      const double strSig =
-          saw8 * violaLevel_ * 0.45 +
-          saw4 * violinLevel_ * 0.42 +
-          bright8 * trumpetLevel_ * 0.36;
-      sumStrings += strSig * kEnv;
-      sumHorn += saw16 * hornLevel_ * 0.48 * kEnv;
+      // Upper Strings & Brass registrations (full keyboard polyphony)
+      sumViolin  += saw4 * kEnv;
+      sumViola   += saw8 * kEnv;
+      sumTrumpet += trumpetWave * kEnv;
+      sumHorn    += hornWave * kEnv;
 
       if (choirLevel_ > 0.005) {
-        // Rich sawtooth chorus source (Male 8' + Female 4') for vocal formant bank
         sumChoir += (saw8 * 0.65 + saw4 * 0.45) * kEnv;
+      }
+
+      // Full-keyboard polyphonic Bass when bassSplit_ == false
+      if (!bassSplit_ && bassLevel_ > 0.005) {
+        sumContra += saw16 * kEnv;
+        sumCello  += saw8  * kEnv;
       }
     }
 
-    // Filter string, horn, bass & choir buses
-    const double normVoices = 0.24;
-    strLpState_ += (sumStrings * normVoices - strLpState_) * strLpCoeff;
-    strHpState_ += (strLpState_ - strHpState_) * strHpCoeff;
-    const double cleanStr = strLpState_ - strHpState_;
+    // Authentic 1974 Lower Bass Section (SPLIT mode: monophonic lowest-note priority across C2..G3)
+    if (bassSplit_ && bassLevel_ > 0.005 && bassEnv_ > 1e-5) {
+      anyActiveKey = true;
+      double phB16 = 0.0, dtB16 = 0.0;
+      double phB8 = 0.0, dtB8 = 0.0;
+      const double bSaw16 = evalDivideDownSaw(lastMonoBassMidi_, 0.5, phB16, dtB16);
+      const double bSaw8  = evalDivideDownSaw(lastMonoBassMidi_, 1.0, phB8, dtB8);
+      // Warm upright-bass harmonic shaping (saw + fundamental sine weight)
+      const double bWave16 = bSaw16 * 0.72 + std::sin(TWO_PI * phB16) * 0.35;
+      const double bWave8  = bSaw8  * 0.80 + std::sin(TWO_PI * phB8)  * 0.22;
+      sumContra = bWave16 * bassEnv_ * 1.45;
+      sumCello  = bWave8  * bassEnv_ * 1.35;
+    }
 
-    hornLpState_ += (sumHorn * normVoices - hornLpState_) * hornLpCoeff;
-    bassLpState_ += (sumBass * normVoices * bassLevel_ - bassLpState_) * bassLpCoeff;
+    // =========================================================================
+    // Dedicated 1974 Per-Stop Analog Formant Filter Networks (Pre-Chorus)
+    // =========================================================================
+    const double normVoices = 0.26;
 
+    // 1. Violin 4': 350Hz HPF + classic violin body & bow formants (480Hz / 2.4kHz / 4.8kHz)
+    double outViolin = 0.0;
+    if (violinLevel_ > 0.005) {
+      const double vIn = violinHp_.processHighpass(sumViolin * normVoices, 350.0, 0.75, sampleRate);
+      const double vf1 = violinF1_.processBandpass(vIn, 480.0, 1.6, sampleRate);
+      const double vf2 = violinF2_.processBandpass(vIn, 2400.0, 2.3, sampleRate);
+      const double vf3 = violinF3_.processBandpass(vIn, 4800.0, 1.8, sampleRate);
+      outViolin = (vIn * 0.32 + vf1 * 0.55 + vf2 * 0.82 + vf3 * 0.58) * violinLevel_;
+    }
+
+    // 2. Viola 8': warm woody mid-range formants (260Hz / 1.1kHz) + gentle 4.8kHz LPF
+    double outViola = 0.0;
+    if (violaLevel_ > 0.005) {
+      const double vaIn = violaHp_.processHighpass(sumViola * normVoices, 165.0, 0.72, sampleRate);
+      const double va1 = violaF1_.processBandpass(vaIn, 260.0, 1.5, sampleRate);
+      const double va2 = violaF2_.processBandpass(vaIn, 1100.0, 2.0, sampleRate);
+      outViola = violaLp_.processLowpass(vaIn * 0.35 + va1 * 0.65 + va2 * 0.78, 4800.0, 0.75, sampleRate) * violaLevel_;
+    }
+
+    // 3. Trumpet 8': bright nasal brass formants (1.15kHz / 2.75kHz) + 420Hz HPF
+    double outTrumpet = 0.0;
+    if (trumpetLevel_ > 0.005) {
+      const double trIn = trumpetHp_.processHighpass(sumTrumpet * normVoices, 420.0, 0.85, sampleRate);
+      const double tr1 = trumpetF1_.processBandpass(trIn, 1150.0, 2.8, sampleRate);
+      const double tr2 = trumpetF2_.processBandpass(trIn, 2750.0, 3.2, sampleRate);
+      outTrumpet = (trIn * 0.18 + tr1 * 0.92 + tr2 * 0.85) * trumpetLevel_;
+    }
+
+    // 4. Horn 16': warm French Horn resonant LPF (550Hz + 1.05kHz formant)
+    double outHorn = 0.0;
+    if (hornLevel_ > 0.005) {
+      const double hIn = sumHorn * normVoices;
+      const double hLp = hornLp_.processLowpass(hIn, 1650.0, 0.95, sampleRate);
+      const double hF1 = hornF1_.processBandpass(hIn, 680.0, 2.1, sampleRate);
+      outHorn = (hLp * 0.68 + hF1 * 0.62) * hornLevel_;
+    }
+
+    // 5 & 6. Lower Bass Section: Contra Bass 16' & Cello 8' (bypasses Triple-BBD, rock-solid center!)
+    double outBass = 0.0;
+    if (bassLevel_ > 0.005) {
+      const double cScale = bassSplit_ ? 0.42 : (normVoices * 0.95);
+      double outContra = 0.0;
+      if (effContra > 0.005) {
+        const double cbIn = sumContra * cScale;
+        const double cb1 = contraF1_.processBandpass(cbIn, 95.0, 1.4, sampleRate);
+        const double cb2 = contraF2_.processBandpass(cbIn, 260.0, 1.8, sampleRate);
+        const double cbLp = contraLp_.processLowpass(cbIn * 0.65 + cb1 * 0.55 + cb2 * 0.42, 680.0, 0.80, sampleRate);
+        outContra = cbLp * effContra;
+      }
+      double outCello = 0.0;
+      if (effCello > 0.005) {
+        const double clIn = sumCello * cScale;
+        const double cl1 = celloF1_.processBandpass(clIn, 180.0, 1.6, sampleRate);
+        const double cl2 = celloF2_.processBandpass(clIn, 580.0, 2.2, sampleRate);
+        const double clLp = celloLp_.processLowpass(clIn * 0.45 + cl1 * 0.58 + cl2 * 0.62, 2200.0, 0.78, sampleRate);
+        outCello = clLp * effCello;
+      }
+      outBass = (outContra + outCello) * bassLevel_;
+    }
+
+    // Vocal Choir 3-band formant bank (VP-33V)
     double choirOut = 0.0;
     if (choirLevel_ > 0.005) {
       const double cIn = sumChoir * normVoices * (isVp33v_ ? 1.45 : 1.15);
@@ -292,9 +438,15 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       choirOut = choirLp_;
     }
 
-    const double ensembleIn = cleanStr + hornLpState_ + choirOut;
+    // Upper string/brass bus with Brilliance master tone control
+    const double upperRaw = outViolin + outViola + outTrumpet + outHorn;
+    upperBrilLp_ += (upperRaw - upperBrilLp_) * upperBrilCoeff;
+    const double ensembleIn = upperBrilLp_ + choirOut;
 
-    // Triple-BBD 3-Phase 120-Degree Dual-LFO Stereo Ensemble Chorus!
+    // =========================================================================
+    // Authentic 1974 Triple-BBD 3-Phase (0/120/240 deg) Ensemble Chorus
+    // 100% WET in Classic/Stereo (ZERO dry cancellation / hollow comb-filtering!)
+    // =========================================================================
     double wetL = ensembleIn;
     double wetR = ensembleIn;
     if (ensembleMode_ > 0) {
@@ -316,26 +468,26 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
         const int i0 = (bbdWrite_ - dInt) & bbdMask;
         const int i1 = (bbdWrite_ - dInt - 1) & bbdMask;
         const double raw = line[static_cast<size_t>(i0)] + (line[static_cast<size_t>(i1)] - line[static_cast<size_t>(i0)]) * frac;
-        // 2-pole BBD reconstruction LPF
+        // 2-pole BBD anti-aliasing / reconstruction LPF (~6.2 kHz authentic warm patina)
         bbdLp1_[static_cast<size_t>(c)] += (raw - bbdLp1_[static_cast<size_t>(c)]) * bbdLpCoeff;
         bbdLp2_[static_cast<size_t>(c)] += (bbdLp1_[static_cast<size_t>(c)] - bbdLp2_[static_cast<size_t>(c)]) * bbdLpCoeff;
         taps[c] = bbdLp2_[static_cast<size_t>(c)];
       }
       bbdWrite_ = (bbdWrite_ + 1) & bbdMask;
 
-      // Classic L / Center / R 3-phase stereo spread
+      // 100% WET 3-phase BBD sum (SE-I/II Classic warm stereo, SE-III wide L/C/R, Choir lush)
       const double w = clamp(stereoWidth_, 0.0, 1.0);
-      const double monoSum = (taps[0] + taps[1] + taps[2]) * 0.36;
-      const double wideL = taps[0] * 0.62 + taps[1] * 0.38 + taps[2] * 0.14;
-      const double wideR = taps[2] * 0.62 + taps[1] * 0.38 + taps[0] * 0.14;
-      const double dryMix = ensembleMode_ == 1 ? 0.28 : 0.15;
-      wetL = ensembleIn * dryMix + (monoSum * (1.0 - w) + wideL * w) * 0.92;
-      wetR = ensembleIn * dryMix + (monoSum * (1.0 - w) + wideR * w) * 0.92;
+      const double monoSum = (taps[0] + taps[1] + taps[2]) * 0.42;
+      const double wideL = taps[0] * 0.72 + taps[1] * 0.40 + taps[2] * 0.12;
+      const double wideR = taps[2] * 0.72 + taps[1] * 0.40 + taps[0] * 0.12;
+      const double effW = (ensembleMode_ == 1) ? (w * 0.65) : w;
+      wetL = monoSum * (1.0 - effW) + wideL * effW;
+      wetR = monoSum * (1.0 - effW) + wideR * effW;
     }
 
-    // Bass stays tight and centered beneath the lush BBD strings (classic 1974 topology)
-    double sigL = wetL + bassLpState_ * 0.85;
-    double sigR = wetR + bassLpState_ * 0.85;
+    // Bass stays solid, dry, and centered beneath the swirling 100%-wet Triple-BBD strings
+    double sigL = wetL + outBass;
+    double sigR = wetR + outBass;
 
     // Optional Vintage 6-Stage Analog Phaser (stereo quadrature sweep)
     if (phaserOn_ && phaserDepth_ > 0.005) {

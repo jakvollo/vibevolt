@@ -252,17 +252,24 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.sidebarMode = (lowerStr(v) == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     } else if (k == "knobstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("flut") != std::string::npos || lv.find("bakelite") != std::string::npos) out.knobStyle = KnobStyle::VintageFluted;
+      if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("machined") != std::string::npos) out.knobStyle = KnobStyle::MachinedPbr3D;
+      else if (lv.find("flut") != std::string::npos || lv.find("bakelite") != std::string::npos) out.knobStyle = KnobStyle::VintageFluted;
       else if (lv.find("chicken") != std::string::npos || lv.find("pointer") != std::string::npos) out.knobStyle = KnobStyle::ChickenHead;
       else if (lv.find("silver") != std::string::npos || lv.find("alum") != std::string::npos || lv.find("hifi") != std::string::npos) out.knobStyle = KnobStyle::BrushedSilver;
       else if (lv.find("ring") != std::string::npos || lv.find("dual") != std::string::npos) out.knobStyle = KnobStyle::DualDeckRing;
       else out.knobStyle = KnobStyle::TonalMatte;
     } else if (k == "faderstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("console") != std::string::npos || lv.find("vintage") != std::string::npos) out.faderStyle = FaderStyle::VintageConsole;
+      if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.faderStyle = FaderStyle::RecessedPbr3D;
+      else if (lv.find("console") != std::string::npos || lv.find("vintage") != std::string::npos) out.faderStyle = FaderStyle::VintageConsole;
       else if (lv.find("seg") != std::string::npos || lv.find("vu") != std::string::npos || lv.find("ladder") != std::string::npos) out.faderStyle = FaderStyle::SegmentedVu;
       else if (lv.find("led") != std::string::npos) out.faderStyle = FaderStyle::LedBar;
       else out.faderStyle = FaderStyle::MatteBlock;
+    } else if (k == "panelstyle") {
+      const std::string lv = lowerStr(v);
+      out.panelStyle = (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos)
+                           ? PanelStyle::RecessedPbr3D
+                           : PanelStyle::FlatVector;
     } else if (k == "faderrimwidth") {
       try { out.faderRimWidth = std::clamp(std::stof(v), 0.5f, 3.0f); } catch (...) {}
     } else if (k == "borderradius") {
@@ -318,6 +325,59 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
+
+  // 0A. Obsidian 3D — Recessed brushed obsidian anodized steel, CNC 3D PBR knobs/faders & per-instrument additive LED zones
+  {
+    UserThemePack p;
+    p.id = "builtin-obsidian-3d";
+    p.name = "Obsidian 3D";
+    p.author = "3D PBR · Per-Synth LED Zones";
+    p.bg = 0xFF0A0C10u;
+    p.panel = 0xFF13171Fu;
+    p.sectionBg = 0xFF0E1117u;
+    p.header = 0xFF080A0Eu;
+    p.border = 0xFF2D3544u;
+    p.cheek = 0xFF1A1F28u;
+    // Intentionally leave accent/accent2 unset so each instrument preserves its authentic LED color zones!
+    p.text = 0xFFF3F6FAu;
+    p.dim = 0xFF8C96A8u;
+    p.lcdBg = 0xFF06080Cu;
+    p.lcdText = 0xFF7DD3FCu;
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.borderRadius = 5.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Shadow;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 0B. Satin Gunmetal 3D — Brushed titanium-graphite console with milled 3D bays, tungsten amber & ice-cyan LED accents
+  {
+    UserThemePack p;
+    p.id = "builtin-gunmetal-3d";
+    p.name = "Satin Gunmetal 3D";
+    p.author = "3D PBR · Brushed Titanium";
+    p.bg = 0xFF151920u;
+    p.panel = 0xFF1E242Eu;
+    p.sectionBg = 0xFF171C24u;
+    p.header = 0xFF10141Au;
+    p.border = 0xFF3E4858u;
+    p.cheek = 0xFF272E3Au;
+    p.accent = 0xFFF59E0Bu;
+    p.accent2 = 0xFF38BDF8u;
+    p.text = 0xFFF4F7FBu;
+    p.dim = 0xFF97A3B8u;
+    p.lcdBg = 0xFF0B0E14u;
+    p.lcdText = 0xFFFBBF24u;
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.borderRadius = 5.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Shadow;
+    userPacks_.push_back(std::move(p));
+  }
 
   // 1. Obsidian Studio — ultra-clean neutral charcoal pro-VST faceplate, warm tungsten accent & physical shadow keybed
   {
@@ -601,6 +661,7 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.lcdText) out.colors.lcdText = *p.lcdText;
       if (p.knobStyle) out.knobStyle = *p.knobStyle;
       if (p.faderStyle) out.faderStyle = *p.faderStyle;
+      if (p.panelStyle) out.panelStyle = *p.panelStyle;
       if (p.faderRimWidth) out.faderRimWidth = *p.faderRimWidth;
       if (p.borderRadius) out.borderRadius = *p.borderRadius;
       if (p.panelGap) out.panelGap = *p.panelGap;
@@ -691,6 +752,34 @@ const BLImage& ThemeEngine::microGrainTile() const {
     }
   }
   return microGrainTile_;
+}
+
+const BLImage& ThemeEngine::brushedMetalTile() const {
+  if (!hasBrushedMetal_) {
+    hasBrushedMetal_ = true;
+    constexpr int kW = 256;
+    constexpr int kH = 128;
+    brushedMetalTile_.create(kW, kH, BL_FORMAT_PRGB32);
+    BLImageData data{};
+    if (brushedMetalTile_.make_mutable(&data) == BL_SUCCESS) {
+      uint32_t rng = 0xB7E15163u;
+      for (int y = 0; y < kH; ++y) {
+        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+        rng = rng * 1664525u + 1013904223u;
+        const float lineBase = 96.0f + static_cast<float>((rng >> 24) & 0x7Fu);
+        float streak = lineBase;
+        for (int x = 0; x < kW; ++x) {
+          rng = rng * 1664525u + 1013904223u;
+          const float jitter = static_cast<float>((rng >> 24) & 0xFFu);
+          // Long horizontal brushed anodized metal streaks (92% coherence along X)
+          streak = streak * 0.92f + (lineBase * 0.72f + jitter * 0.28f) * 0.08f;
+          const uint32_t v = static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(streak)), 0, 255));
+          row[x] = 0xFF000000u | (v << 16) | (v << 8) | v;
+        }
+      }
+    }
+  }
+  return brushedMetalTile_;
 }
 
 void ThemeEngine::loadSettingsFromDisk() {

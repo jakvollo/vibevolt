@@ -51,32 +51,50 @@ void UiApp::renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const double topH = (r.h - gap) * 0.54;
   const double botH = r.h - gap - topH;
 
-  // TOP ROW: STRINGS & BRASS (54%) | VOCAL CHOIR (20%) | ARTICULATION & TONE (26%)
-  const double tw = r.w - 2.0 * gap;
-  const double wReg = tw * 0.54;
-  const double wChr = tw * 0.20;
-  const double wArt = tw - wReg - wChr;
-  const RectF cReg{r.x, r.y, wReg, topH};
-  const RectF cChr{cReg.right() + gap, r.y, wChr, topH};
+  // TOP ROW: LOWER BASS (24%) | UPPER STRINGS & BRASS (32%) | VOCAL CHOIR (18%) | ARTICULATION & TONE (26%)
+  const double tw = r.w - 3.0 * gap;
+  const double wBass = tw * 0.24;
+  const double wUpp  = tw * 0.32;
+  const double wChr  = tw * 0.18;
+  const double wArt  = tw - wBass - wUpp - wChr;
+  const RectF cBass{r.x, r.y, wBass, topH};
+  const RectF cUpp{cBass.right() + gap, r.y, wUpp, topH};
+  const RectF cChr{cUpp.right() + gap, r.y, wChr, topH};
   const RectF cArt{cChr.right() + gap, r.y, wArt, topH};
 
-  // --- STRINGS & BRASS REGISTRATION (7 Vertical Faders) ---
-  drawSectionWithTip(ctx, rt, cReg, "STRINGS & BRASS",
-                     tr("12-TOG divide-down 48-voice octave dividers with 6 classic stops & bass balance", "12-TOG dzielnik oktawowy 48-głosowy z 6 klasycznymi rejestrami i balansem basu"), strAmber);
+  // --- LOWER BASS SECTION (Authentic 1974 C2–G3 Mono Split or Full Keyboard) ---
+  drawSectionWithTip(ctx, rt, cBass, "LOWER BASS",
+                     tr("1974 lower 20-key mono bass section (C2–G3, lowest-note priority) bypassing Triple-BBD; switchable to FULL range", "Sekcja basowa 1974 (dolne 20 klawiszy C2–G3, mono z priorytetem najniższej nuty, omija chór BBD); opcjonalnie pełny zakres FULL"), strTeal);
   {
-    const RectF in = cReg.inset(8.0, 26.0);
+    const RectF in = cBass.inset(8.0, 26.0);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 2.0, in.y, in.w - 4.0, 24.0}, id + ".bassSplit", "",
+                          tr("SPLIT: authentic 1974 lower 20 keys (C2–G3, mono) | FULL: full keyboard bass", "SPLIT: autentyczne dolne 20 klawiszy 1974 (C2–G3, mono) | FULL: bas na całej klawiaturze"),
+                          strTeal, "SPLIT C2–G3", "FULL RANGE");
+    const double fy = in.y + 30.0;
+    const double fh = in.bottom() - fy - 4.0;
+    const double fw = in.w / 3.0;
+    drawAndRegisterFader(ctx, rt, {in.x, fy, fw, fh}, id + ".contraLevel", "CONTRA",
+                         tr("Contra Bass 16' upright resonator", "Kontrabas 16' (rezonator dolny)"), true, strAmber);
+    drawAndRegisterFader(ctx, rt, {in.x + fw, fy, fw, fh}, id + ".celloLevel", "CELLO",
+                         tr("Cello 8' woody string bass", "Wiolonczela 8' (bas smyczkowy)"), true, strAmber);
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, fy, fw, fh}, id + ".bassLevel", "BASS",
+                         tr("Lower Bass section output level", "Poziom sekcji Lower Bass"), true, strTeal);
+  }
+
+  // --- UPPER STRINGS & BRASS (4 Dedicated 1974 Formant Stops) ---
+  drawSectionWithTip(ctx, rt, cUpp, "UPPER STRINGS & BRASS",
+                     tr("12-TOG divide-down 49+ voice upper section with dedicated per-stop analog formant filters", "12-TOG dzielnik oktawowy sekcji górnej z dedykowanymi analogowymi filtrami formantowymi per rejestr"), strAmber);
+  {
+    const RectF in = cUpp.inset(8.0, 26.0);
     struct StopF { const char* key; const char* lbl; const char* tip; uint32_t col; };
-    const StopF stops[7] = {
-        {"contraLevel", "CONTRA", "Contra Bass 16'", strAmber},
-        {"celloLevel",  "CELLO",  "Cello 8'",        strAmber},
-        {"violaLevel",  "VIOLA",  "Viola 8'",        strAmber},
-        {"violinLevel", "VIOLIN", "Violin 4'",       strAmber},
-        {"trumpetLevel","TRUMP",  "Trumpet 8'",      strRed},
-        {"hornLevel",   "HORN",   "Horn 16'",        strRed},
-        {"bassLevel",   "BASS",   "Lower Bass Mix",  strTeal},
+    const StopF stops[4] = {
+        {"violaLevel",   "VIOLA",  "Viola 8' warm body formant",     strAmber},
+        {"violinLevel",  "VIOLIN", "Violin 4' bright bow formant",   strAmber},
+        {"trumpetLevel", "TRUMP",  "Trumpet 8' nasal brass formant", strRed},
+        {"hornLevel",    "HORN",   "Horn 16' mellow brass formant",  strRed},
     };
-    const double fw = in.w / 7.0;
-    for (int i = 0; i < 7; ++i) {
+    const double fw = in.w / 4.0;
+    for (int i = 0; i < 4; ++i) {
       drawAndRegisterFader(ctx, rt, {in.x + i * fw, in.y + 4.0, fw, in.h - 8.0},
                            id + "." + stops[i].key, stops[i].lbl, stops[i].tip, true, stops[i].col);
     }

@@ -17,6 +17,7 @@ struct UserConfigData {
   float uiScale = 1.0f;
   bool hostStopPanic = true;
   int undoLimit = 100;
+  double masterTuningHz = 440.0;
 };
 
 // Persistent, versioned per-user global settings stored outside DAW projects/presets.

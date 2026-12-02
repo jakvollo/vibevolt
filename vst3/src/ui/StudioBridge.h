@@ -201,6 +201,7 @@ public:
   void panicAllNotesOff();
   void stopInstrument(const std::string& instId);
   void setHostStopPanic(bool enabled);
+  void setMasterTuningHz(double hz);
   void playAllSequencers(bool playing);
   bool isAnySequencerPlaying() const;
   void setSequencerRepeat(const std::string& instId, bool active, int lengthSteps);

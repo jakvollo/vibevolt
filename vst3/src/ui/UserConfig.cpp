@@ -110,6 +110,12 @@ bool UserConfig::loadFrom(const fs::path& filePath) {
     if (doc.contains("undoLimit") && doc["undoLimit"].is_number_integer()) {
       data_.undoLimit = std::clamp(doc["undoLimit"].get<int>(), 10, 500);
     }
+    if (doc.contains("masterTuningHz") && doc["masterTuningHz"].is_number()) {
+      const double hz = doc["masterTuningHz"].get<double>();
+      if (std::isfinite(hz)) {
+        data_.masterTuningHz = std::clamp(std::round(hz * 10.0) / 10.0, 415.0, 465.0);
+      }
+    }
     return true;
   } catch (...) {
     // Corrupt JSON or unexpected schema: never fail or block plugin startup
@@ -139,6 +145,7 @@ bool UserConfig::saveTo(const fs::path& filePath) const {
         {"uiScale", std::round(static_cast<double>(data_.uiScale) * 100.0) / 100.0},
         {"hostStopPanic", data_.hostStopPanic},
         {"undoLimit", data_.undoLimit},
+        {"masterTuningHz", std::round(std::clamp(data_.masterTuningHz, 415.0, 465.0) * 10.0) / 10.0},
     };
     const std::string payload = doc.dump(2) + "\n";
 

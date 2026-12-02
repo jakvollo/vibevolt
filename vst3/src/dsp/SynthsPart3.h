@@ -40,6 +40,7 @@ private:
   struct KeyState {
     bool held = false;
     double env = 0.0;
+    double gate = 0.0;
     double velocity = 0.85;
   };
 
@@ -48,6 +49,8 @@ private:
     double s2 = 0.0;
     void reset() noexcept { s1 = s2 = 0.0; }
     double processBandpass(double x, double freqHz, double q, double sr) noexcept;
+    double processLowpass(double x, double freqHz, double q, double sr) noexcept;
+    double processHighpass(double x, double freqHz, double q, double sr) noexcept;
   };
 
   struct AllpassStage {
@@ -60,11 +63,12 @@ private:
     }
   };
 
-  // 12 phase-locked Top-Octave-Generator phases (C7..B7) -> divided down cleanly
+  // 12 phase-locked Top-Octave-Generator phases (C7..B7) -> divided down cleanly across 7 octaves (wrap @ 128.0)
   std::array<double, 12> togPhase_{};
   std::array<double, 12> togDriftPhase_{};
   std::array<KeyState, NUM_KEYS> keys_{};
   int heldCount_ = 0;
+  int lastMonoBassMidi_ = 48; // Remembers lowest bass key during release tail in 1974 SPLIT mode
   double paraEnv_ = 0.0;
   double bassEnv_ = 0.0;
 
@@ -72,7 +76,7 @@ private:
   LfoOscillator vibLfo_{};
   double vibDelayEnv_ = 0.0;
 
-  // Triple-BBD 3-phase 120-degree Ensemble Chorus
+  // Triple-BBD 3-phase 120-degree Ensemble Chorus (100% wet in Classic/Stereo, 6.2kHz reconstruction)
   std::array<std::vector<float>, 3> bbdLines_;
   int bbdWrite_ = 0;
   double ensSlowPhase_ = 0.0;
@@ -87,11 +91,16 @@ private:
   double phaserFbR_ = 0.0;
   double phaserPhase_ = 0.0;
 
-  // String tone & vocal formant resonators
-  double strLpState_ = 0.0;
-  double strHpState_ = 0.0;
-  double hornLpState_ = 0.0;
-  double bassLpState_ = 0.0;
+  // Dedicated 1974 per-stop formant filter banks (Violin, Viola, Trumpet, Horn, Cello, Contra Bass)
+  FormantBiquad violinHp_{}, violinF1_{}, violinF2_{}, violinF3_{};
+  FormantBiquad violaHp_{}, violaF1_{}, violaF2_{}, violaLp_{};
+  FormantBiquad trumpetHp_{}, trumpetF1_{}, trumpetF2_{};
+  FormantBiquad hornLp_{}, hornF1_{};
+  FormantBiquad celloF1_{}, celloF2_{}, celloLp_{};
+  FormantBiquad contraF1_{}, contraF2_{}, contraLp_{};
+  double upperBrilLp_ = 0.0;
+
+  // Vocal formant resonators (VP-33V Choir bank)
   std::array<FormantBiquad, 3> choirFormants_{};
   double choirLp_ = 0.0;
 
@@ -103,7 +112,7 @@ private:
   // Revision: false = strina_1974, true = vp33v_1979
   bool isVp33v_ = false;
 
-  // 6 Registration Stops + Choir
+  // 6 Registration Stops + Choir + Bass Section
   double contraLevel_ = 0.38;
   double celloLevel_ = 0.55;
   double violaLevel_ = 0.72;
@@ -113,6 +122,7 @@ private:
   double choirLevel_ = 0.0;
   double choirVowel_ = 0.25; // 0 = Aah, 0.5 = Ooh, 1.0 = Eeh
   double bassLevel_ = 0.65;
+  bool bassSplit_ = true;    // true = authentic 1974 lower 20-key mono split (C2..G3), false = full keyboard
 
   // Articulation & Tone
   bool paraphonic_ = true;

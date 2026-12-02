@@ -15,8 +15,9 @@ class PresetManager;
 
 namespace VibeVolt::Ui {
 
-enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver };
-enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu };
+enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D };
+enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D };
+enum class PanelStyle { FlatVector, RecessedPbr3D };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
 enum class KeyPressStyle { Glow, Shadow };
@@ -65,6 +66,7 @@ struct UserThemePack {
   std::optional<SidebarMode> sidebarMode;
   std::optional<KnobStyle> knobStyle;
   std::optional<FaderStyle> faderStyle;
+  std::optional<PanelStyle> panelStyle;
   std::optional<float> faderRimWidth;
   std::optional<float> borderRadius;
   std::optional<float> panelGap;
@@ -85,6 +87,7 @@ struct ResolvedTheme {
   Palette colors;
   KnobStyle knobStyle = KnobStyle::TonalMatte;
   FaderStyle faderStyle = FaderStyle::MatteBlock;
+  PanelStyle panelStyle = PanelStyle::FlatVector;
   bool showTopVisualizers = false;
   bool showSideCheeks = true;
   float borderRadius = 6.0f;
@@ -128,6 +131,7 @@ public:
   BLFont makeSansFont(float logicalSize, bool bold = false, bool medium = false) const;
   BLFont makeMonoFont(float logicalSize, bool bold = false) const;
   const BLImage& microGrainTile() const;
+  const BLImage& brushedMetalTile() const;
 
   static uint32_t parseColor(const std::string& raw, uint32_t fallback);
   static uint32_t withAlpha(uint32_t argb, uint8_t alpha);
@@ -183,9 +187,11 @@ private:
   bool hasPackPanel_ = false;
   bool hasPackLogo_ = false;
 
-  // Instance-owned procedural micro-grain tile (never static BLImage — safe across DLL FreeLibrary!)
+  // Instance-owned procedural surface tiles (never static BLImage — safe across DLL FreeLibrary!)
   mutable BLImage microGrainTile_;
   mutable bool hasMicroGrain_ = false;
+  mutable BLImage brushedMetalTile_;
+  mutable bool hasBrushedMetal_ = false;
 };
 
 } // namespace VibeVolt::Ui

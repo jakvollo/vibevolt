@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -152,8 +153,22 @@ inline double fastExp2(double x) noexcept {
   return val * std::pow(2.0, fl);
 }
 
+inline std::atomic<double>& masterTuningHzStorage() noexcept {
+  static std::atomic<double> sMasterTuningHz{440.0};
+  return sMasterTuningHz;
+}
+
+inline void setMasterTuningHz(double hz) noexcept {
+  if (!std::isfinite(hz)) hz = 440.0;
+  masterTuningHzStorage().store(clamp(hz, 415.0, 465.0), std::memory_order_relaxed);
+}
+
+inline double getMasterTuningHz() noexcept {
+  return masterTuningHzStorage().load(std::memory_order_relaxed);
+}
+
 inline double midiToHz(double midi) noexcept {
-  return 440.0 * fastExp2((midi - 69.0) * (1.0 / 12.0));
+  return getMasterTuningHz() * fastExp2((midi - 69.0) * (1.0 / 12.0));
 }
 
 inline double dbToGain(double db) noexcept {
