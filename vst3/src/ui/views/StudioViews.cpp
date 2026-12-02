@@ -549,9 +549,9 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
   if (dspOnCnt < 14) {
     drawAndRegisterActionButton(ctx, rt, {bar.right() - 252.0, bar.y + 3.0, 120.0, 22.0}, "mix.dspallon",
-                                tr("POWER ALL DSP", "ZASIL WSZYSTKIE DSP"), true, 0xFFEF4444u,
-                                tr("Power on all disabled DSP modules", "Uruchom wszystkie wyłączone moduły DSP"),
-                                tr("Restores all synthesizers and drum machines to the audio engine", "Przywraca wszystkie syntezatory i automaty do obwodu audio"),
+                                tr("WAKE ALL DSP", "OBUDŹ WSZYSTKIE DSP"), false, rt.colors.accent,
+                                tr("Wake all IDLE DSP modules", "Obudź wszystkie uśpione moduły DSP"),
+                                tr("Restores all unloaded synthesizers and drum machines to the audio engine", "Przywraca wszystkie wyładowane syntezatory i automaty do silnika audio"),
                                 [this]() {
                                   for (const auto& im : model_.instruments()) {
                                     if (!model_.channel(im.id).dspEnabled) model_.setChannelDspEnabled(im.id, true);
@@ -580,12 +580,13 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
     ctx.set_fill_style(col(!dspOn ? 0xFF0C0E14u : (isActive ? 0xFF171D29u : 0xFF11151Eu)));
     ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 5.0);
-    ctx.set_stroke_style(col(!dspOn ? 0x66EF4444u : (isActive ? im.accentColor : ThemeEngine::withAlpha(rt.colors.border, 150))));
+    ctx.set_stroke_style(col(!dspOn ? ThemeEngine::withAlpha(rt.colors.border, 105)
+                                    : (isActive ? im.accentColor : ThemeEngine::withAlpha(rt.colors.border, 150))));
     ctx.set_stroke_width(isActive ? 1.3 : 0.9);
     ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 5.0);
 
     // Top accent cap + bus index
-    ctx.set_fill_style(col(dspOn ? im.accentColor : 0xFFEF4444u));
+    ctx.set_fill_style(col(dspOn ? im.accentColor : 0xFF475569u));
     ctx.fill_round_rect(sr.x + 3.0, sr.y + 3.0, sr.w - 6.0, 3.0, 1.5);
     drawText(ctx, themes_.makeMonoFont(7.4f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
              sr.cx(), sr.y + 14.0, sr.w - 6.0, rt.colors.dim, TextAlign::Center);

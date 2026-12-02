@@ -223,7 +223,7 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
     drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, kh}, id + ".feedback", "FEEDBACK", tr("Modulator feedback (0–7)", "Sprzężenie zwrotne modulatora (0–7)"), false, xdTeal);
     drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, kh}, id + ".transpose", "TRANSPOSE", "Transpozycja (-24..+24)", true, xdTeal);
     drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, kh}, id + ".lfoSpeed", "LFO SPD", tr("LFO rate", "Prędkość LFO"), false, xdTeal,
-                        [synced](double v) { return synced ? formatBpmDivision(v / 99.0) : formatHzRange(v / 99.0, 0.08, 28.0); });
+                        [synced](double v) { return synced ? formatBpmDivision(v / 99.0) : formatLfoHzRange(v / 99.0, 0.08, 28.0); });
     drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, kh}, id + ".lfoPmd", "PITCH MOD", tr("Vibrato depth (LFO PMD)", "Głębokość vibrato (LFO PMD)"), false, xdTeal);
     drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw5, ky, cw5, kh}, id + ".lfoAmd", "AMP MOD", tr("Tremolo depth (LFO AMD)", "Głębokość tremolo (LFO AMD)"), false, xdTeal);
     drawAndRegisterSelector(ctx, rt, {in.right() - 102.0, in.y + 20.0, 102.0, in.h - 24.0}, id + ".lfoWave", "LFO WAVE",
@@ -549,7 +549,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double hw = in.w * 0.5;
     const double kh = in.h * 0.5;
     drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".mgRate", "FREQ", tr("MG modulation rate", "Częstotliwość MG"), false, mvsGold,
-                        [s](double v) { return s ? formatBpmDivision(v) : formatHzRange(v, 0.15, 24.0); });
+                        [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 24.0); });
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".mgShape", "WAVE", tr("MG waveform", "Kształt MG"), false, mvsGold);
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".modAmt", "MOD AMT", tr("Patch cable depth", "Głębokość kabli"), false, mvsGold);
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".mgPitchAmt", "MG→PIT", tr("MG to pitch", "MG na wysokość"), false, mvsGold);
@@ -872,7 +872,7 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
       const std::string lp = id + ".lfo" + std::to_string(i);
       const bool s = model_.getBool(id, "lfo" + std::to_string(i) + "Sync", false);
       drawAndRegisterKnob(ctx, rt, {in.x, y, 70.0, rh}, lp + "Rate", "LFO " + std::to_string(i), "", false, xpTeal,
-                          [s](double v) { return s ? formatBpmDivision(v) : formatHzRange(v, 0.08, 12.8); });
+                          [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.08, 12.8); });
       drawAndRegisterDropdown(ctx, rt, {in.x + 74.0, y + 16.0, in.w - 122.0, 26.0}, lp + "Shape", "", shapes, tr("LFO waveform", "Kształt LFO"), xpTeal);
       drawAndRegisterActionButton(ctx, rt, {in.right() - 44.0, y + 18.0, 44.0, 22.0}, lp + "Sync", "SYNC", s, xpTeal,
                                   "LFO Sync", "", [this, i, s]() {

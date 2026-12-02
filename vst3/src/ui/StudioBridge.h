@@ -175,6 +175,7 @@ public:
   const std::array<ChannelUiState, NUM_CHANNELS>& channels() const noexcept { return channels_; }
   const ChannelUiState& channel(const std::string& instId) const;
   void setChannelDspEnabled(const std::string& instId, bool enabled);
+  bool syncChannelDspEnabledFromTelemetry(int chIdx, bool enabled);
   void setChannelOutput(const std::string& instId, bool enabled);
   void setChannelSolo(const std::string& instId, bool solo);
   void setChannelGain(const std::string& instId, double gain);

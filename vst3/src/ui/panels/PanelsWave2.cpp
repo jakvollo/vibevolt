@@ -82,7 +82,7 @@ void UiApp::renderProfit5Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawSyncChipW2(*this, ctx, rt, {in.right() - 46.0, in.y - 2.0, 46.0, 17.0}, id + ".lfoSync", acc);
     const double kw = in.w * 0.34;
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 6.0, kw, 84.0}, id + ".lfoRate", "RATE", tr("LFO rate", "Częstotliwość LFO"), false, 0,
-                        [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.15, 15.0); });
+                        [synced](double v) { return synced ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 15.0); });
     drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y + 6.0, kw, 84.0}, id + ".lfoInitialAmt", "INIT AMT", tr("Initial LFO modulation depth", "Początkowa głębokość LFO"));
     drawAndRegisterSelector(ctx, rt, {in.x + 2.0 * kw + 4.0, in.y + 22.0, in.w - 2.0 * kw - 4.0, 62.0}, id + ".lfoShape", "SHAPE",
                             {{"saw", "SAW"}, {"tri", "TRI"}, {"square", "SQR"}}, true, tr("LFO waveform", "Kształt fali LFO"));
@@ -220,7 +220,7 @@ void UiApp::renderOvXaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
     drawSyncChipW2(*this, ctx, rt, {in.right() - 48.0, in.y - 2.0, 48.0, 17.0}, id + ".lfoSync", ovBlue);
     const double hw = in.w * 0.44;
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 6.0, hw, 84.0}, id + ".lfoRate", "RATE", tr("LFO rate", "Prędkość LFO"), false, ovBlue,
-                        [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.06, 15.0); });
+                        [synced](double v) { return synced ? formatBpmDivision(v) : formatLfoHzRange(v, 0.06, 15.0); });
     drawAndRegisterSelector(ctx, rt, {in.x + hw + 4.0, in.y + 16.0, in.w - hw - 4.0, 74.0}, id + ".lfoShape", "WAVE",
                             {{"sine", "SINE"}, {"tri", "TRI"}, {"saw", "SAW"},
                              {"rev_saw", "R-SAW"}, {"square", "SQR"}, {"sh", "S&H"}},
@@ -320,12 +320,12 @@ void UiApp::renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const Rec
 
     const double hw = in.w * 0.5;
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 18.0, hw, 82.0}, id + ".lfo1Rate", "LFO1 RATE", tr("LFO 1 rate", "Prędkość LFO 1"), false, vpBlue,
-                        [s1](double v) { return s1 ? formatBpmDivision(v) : formatHzRange(v, 0.15, 13.5); });
+                        [s1](double v) { return s1 ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 13.5); });
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 18.0, hw, 82.0}, id + ".lfo1PitchAmt", "LFO1→PIT", "Vibrato LFO 1", false, vpBlue);
     drawAndRegisterSelector(ctx, rt, {in.x, in.y + 104.0, in.w, 30.0}, id + ".lfo1Shape", "",
                             {{"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}, {"sh", "S&H"}}, false, tr("LFO 1 waveform", "Kształt LFO 1"), vpBlue);
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + 140.0, hw, 82.0}, id + ".lfo2Rate", "LFO2 RATE", tr("LFO 2 rate", "Prędkość LFO 2"), false, vpBlue,
-                        [s2](double v) { return s2 ? formatBpmDivision(v) : formatHzRange(v, 0.12, 8.4); });
+                        [s2](double v) { return s2 ? formatBpmDivision(v) : formatLfoHzRange(v, 0.12, 8.4); });
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 140.0, hw, 82.0}, id + ".lfo2CtrlAmt", "LFO2→CTL", "LFO 2 → OSC1 CTRL", false, vpBlue);
   }
 

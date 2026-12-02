@@ -94,6 +94,17 @@ execFileSync(
       }
     }
 
+    const macros = createDefaultMacros();
+    for (const rt of modRoutes) {
+      if (typeof rt.source === 'string' && /^macro[1-8]$/.test(rt.source)) {
+        const idx = Number(rt.source.slice(5)) - 1;
+        if (macros[idx]) {
+          macros[idx].visible = true;
+          macros[idx].enabled = true;
+        }
+      }
+    }
+
     const defaultState = {
       format: 'vibevolt-studio-state',
       version: 1,
@@ -112,7 +123,7 @@ execFileSync(
       modWheelEnabled: true,
       velocityValue: 0.88,
       velocityEnabled: true,
-      macros: createDefaultMacros(),
+      macros,
       modRoutes,
     };
     fs.writeFileSync(${JSON.stringify(tmpDefaultStateJson)}, JSON.stringify(defaultState), 'utf8');

@@ -2,7 +2,7 @@
 
 > **Language / Język:** **English** · [Polski (`README.pl.md`)](README.pl.md)
 
-An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 14 channels and on the master bus), a **14-channel Multi-Out mixer (15 stereo pairs)**, **244 factory presets**, and **1333 deterministic VST3 automation parameters** — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
+An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 14 channels and on the master bus), a **14-channel Multi-Out mixer (15 stereo pairs)**, **251 factory presets**, and **1333 deterministic VST3 automation parameters** — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
@@ -10,34 +10,32 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vinta
 
 ---
 
-## Highlights (v35)
+## Highlights (v39)
 
 - **100% Native C++20 DSP Engine (Zero QuickJS / WebView2):**
   - ~**160 ms** plugin load time, **0.1–2.0%** RT CPU usage, zero heap allocations on the audio thread (`processMultiBus`), strict `/fp:precise` arithmetic.
   - **Sample-accurate MIDI sub-block slicing** and zero click cooldown (`WM_LBUTTONDBLCLK` routed straight to pads and keys) — fast staccato playing and rapid drum pad triggering register 100% of hits.
-  - **Physical DSP Power-Off (`[X]`):** powering down an unused instrument releases its DSP state, outputs exact `0.0`, and consumes **0% CPU**; unified `Mute` + `[X]` deactivate controls across TopBar pills, Instrument Picker, Side Panel, and Compact Strip.
-- **BPM Sync Fix, True Mono Legato & Host Stop = Panic (New in v35):**
-  - Fixed **BPM sync knob direction** across all LFOs, modulation FX, and stereo delays (`4/1` slowest → `1/32` fastest for rates; `1/32` shortest → `1/1` longest for delays).
-  - **True last-note-priority Mono / Mono-Unison legato note-return** (`MonoNoteStack`) across all 9 mono & mono-unison synths (`MiniMooo`, `SH LOL`, `MVS20`, `CARP 2600`, `Vuno-106`, `OV-Xa`, `Profit-5`, `VP-8000`, `X-Panda`).
-  - **Host Stop = Panic** (enabled by default, toggleable in Settings): stopping DAW transport cleanly silences sustained notes and `DAW`-synced sequencers while letting Reverb/Delay FX tails decay naturally — never interrupting standalone jamming.
-- **Live Sequencer Workflow — `PLAY ALL`, Momentary `REPEAT`, Drag-Paint & Pattern Chain (New in v35):**
-  - Phase-locked **`PLAY ALL` / `STOP`** transport button in TopBar launches all DSP-enabled drum machines & `SH LOL` on exact step-0 phase; **momentary `REP` (`1/2/4/8` steps)** loops live while the underlying clock advances silently so releasing resumes on exact master phase.
-  - **Step drag-paint**, undoable **`CLR`** (LMB track / Shift+LMB or RMB all tracks), **4 sequence slots (`A B C D`)** per sequencer, and bar-quantized **`CHN` Pattern Chain** (`0–8` bars per slot via mouse wheel, persisted in project state).
-- **`Vuno-106` 1:1 Analog Signal Chain, Held-Note Retrigger Fix & Punchy Synth Presets (New in v37):**
+  - **Physical DSP Power-Off (`[X]`) + Auto-Wake:** unloading an unused instrument releases its DSP state, outputs exact `0.0`, and consumes **0% CPU**; incoming MIDI or keyboard play automatically wakes the synth with live UI sync and full Macro/ModWheel route restoration.
+- **DSP Stability & Purity Audit (New in v39):**
+  - **Zero phantom vibrato/drift at `LFO = 0%`:** `REAL ENV: OFF` disables periodic analog VCO pitch drift (`driftMult = 0.0`, full thermal drift active when `REAL ENV: ON`), all 9 LFO synths cleanly stop at `0Hz` (`0.0` output), and non-zero LFO depth defaults are zeroed while preserving `1333/1333` `vstId` parity.
+  - **Authentic `Vuno-106` Chorus `I+II`:** recalibrated MN3009 BBD Mode `I+II` to shallow `0.32 ms` stereo shimmer (`±10.7 cents`) instead of heavy Doppler pitch wobble.
+  - **Global Mod Wheel broadcast + UI/Defaults parity:** `modWheel()` clears inactive synths cleanly, `vibevolt_defaults.h` matches `preset[0]` 1:1 across all 14 instruments (including `Vuno Macro Pad` routes), fader hitboxes match 1:1 with rendered caps, legacy theme IDs auto-migrate cleanly, and the Settings Changelog is scrollable.
+- **Pro-Plugin 2.5D UI Overhaul, 3D Keybed & 5 Flagship Themes (v38):**
+  - 2.5D machined knobs, milled fader scales, micro-grain textures, taller 3D beveled keybed (`FULL` / `HIDE`), independent per-macro scrollbar (`>3` targets), and collapsible Theme Settings.
+  - **5 flagship built-in hardware-styled themes** (`Obsidian Studio`, `Bakelite 1974`, `Silver Hi-Fi`, `Phosphor CRT`, `Cyber Matrix LED`) selectable from a compact unlimited **`< [Dropdown] >`** picker alongside custom packs from `Documents/VibeVolt/themes/packs/`.
+- **`Vuno-106` 1:1 Analog Signal Chain, Held-Note Retrigger Fix & Punchy Synth Presets (v37):**
   - Fixed held-note retriggering on parameter release / OS key repeat (`WM_CAPTURECHANGED` / `WM_KEYDOWN`) and added zipper-free 3.5 ms parameter smoothing for seamless DAW automation.
   - Aligned **`Vuno-106`** 1:1 with the classic hardware signal chain: `DCO (DC-compensated pulse + punchy sub) → IR3109 24 dB OTA VCF (7.2-oct ENV sweep) → BA662 VCA → global post-VCA 4-position HPF (+3.8 dB 125 Hz Bass Boost) → MN3009 BBD Stereo Chorus (2-pole 9.5 kHz reconstruction LPF + complementary stereo phase)` + Triangle LFO.
-  - Added **8 aggressive, punchy synth bass & lead presets** with **`CHARACTER` Macro 1** — including **`Raw 106 Punch Synth Bass`**, **`Acid Sub Growl 106`**, and **`Razor BBD Synth Lead`** (**252 factory presets**).
+  - Curated aggressive bass/lead & macro presets — including **`Vuno Macro Pad`**, **`Raw 106 Punch Synth Bass`**, **`Acid Sub Growl 106`**, and **`Razor BBD Synth Lead`** (**251 factory presets**).
 - **Full-Engine Undo/Redo, 6-Shape `OV-Xa` LFO & Pure Note-Velocity Modulation (v36):**
   - **`Ctrl+Z` / `Ctrl+Y` (Curved Arrow Buttons) UI+DSP Undo/Redo** reverts every knob, fader, switch, dropdown, preset, cable, sequence, and host param while ignoring pure tab switches; **`OV-Xa`** has **6 LFO waveforms** (`SINE`, `TRI`, `SAW`, `R-SAW`, `SQR`, `S&H`) with smooth LFO PWM boundaries and accurate LFO Hz readouts; **`VELOCITY`** modulation is purely note-velocity driven (knobless card).
-- **Patch Randomize, `MULTI` Marquee, Rebuilt Cymbals & 8 Hardware-Styled Themes (v35):**
-  - **`RND`** patch randomizer (never touches volume, BPM, or revision), and translucent blue **`MULTI` marquee box selection**.
-  - Rebuilt **VDS-V Cymbal Engine** (4-stage allpass-dispersed metallic noise wash, dynamic HF damping, natural Ride bow/bell ping, conical Oriental China bark; **`EXT: OFF` remains 100% bit-exact**), deep-tuned **`Vump! 1984 OV Brass`** + **`CHARACTER` Macro 1** across flagship synth patches, and honest descriptive preset names (**244 factory presets**).
-  - **8 built-in color & hardware-styled theme packs** (`Midnight Amber`, `Nordic Lab`, `Phosphor CRT`, `Synthwave Dusk`, plus new **`Bakelite 1974`** fluted knobs & console faders, **`Silver Hi-Fi`** brushed aluminum knobs, **`Tweed Valve`** cream chicken-head knobs, and **`Cyber Matrix LED`** 14-segment LED faders) selectable from a compact unlimited **`< [Dropdown] >`** picker in Settings alongside custom packs from `Documents/VibeVolt/themes/packs/`.
+- **Live Sequencer Workflow, Mono Legato, `Host Stop = Panic`, `RND` & `MULTI` Marquee (v35):**
+  - Phase-locked **`ALL` / `STOP`** launch, momentary **`REP`** (`1/2/4/8` steps), step drag-paint, undoable **`CLR`**, 4 slots **`A B C D`** + bar-quantized **`CHN`** Pattern Chain, true last-note-priority **`MonoNoteStack`** legato, `Host Stop = Panic`, **`RND`** randomizer, translucent blue **`MULTI`** marquee selection, and rebuilt VDS-V Cymbals (**`EXT: OFF` remains 100% bit-exact**).
 - **Lemons VDS-V & LeanDrum LM-V — Faithful Vintage Hardware Architecture:**
   - `Lemons VDS-V`: up to **16 adaptive hex pads** (drag-reorder, Choke Groups `G1–G4`, 1:1 MIDI Learn), bit-exact 1981 circuit path (`EXT: OFF`), full-panel **`EXTENDED`** deck closed via `[X]`/`Esc`, and 5×16 Cymbal Workshops.
   - `LeanDrum LM-V`: custom 8-bit CCITT μ-law acoustic modal EPROM banks through stepped **AM6070 ZOH** DAC and **4-pole `CEM3320` filter (~30 ms attack CV) on Bass, Toms, and Conga**.
 - **Persistent User Configuration, Clean `Brand · Model` Tooltips & `ENG / PL` Localization:**
-  - Global per-user `userconfig.json` (language, Theme A/B, theme pack, font, selector mode, UI scale `75–150%`, `Host Stop = Panic`), clean short model names in UI with full **`Brand · Model`** hardware tooltips, and **1333/1333 deterministic VST3 parameter IDs** (100% backward compatible with v26–v34 sessions).
+  - Global per-user `userconfig.json` (language, Theme A/B, theme pack, font, selector mode, UI scale `75–150%`, `Host Stop = Panic`), clean short model names in UI with full **`Brand · Model`** hardware tooltips, and **1333/1333 deterministic VST3 parameter IDs** (100% backward compatible with v26–v38 sessions).
 
 ---
 
@@ -47,14 +45,14 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vinta
 
 | Instrument | Year | Switchable Circuit Revisions | DSP Architecture | Presets |
 |---|---:|---|---|---:|
-| **Minimooo Model V** | 1970 | `Rev 1 (Discrete 3046)` / `Rev 2 (μA726 Heated)` | 3× PolyBLEP VCO, nonlinear CP3 mixer, 2× oversampled ZDF 24 dB/oct transistor ladder | 18 |
+| **Minimooo Model V** | 1970 | `Rev 1 (Discrete 3046)` / `Rev 2 (μA726 Heated)` | 3× PolyBLEP VCO, nonlinear CP3 mixer, 2× oversampled ZDF 24 dB/oct transistor ladder | 19 |
 | **CARP 2600** | 1971 | `Rev 1 (4012 Ladder)` / `Rev 2 (4072 Filter)` | Semi-modular 3× VCO console, Ring Mod, Sample & Hold, 4012/4072 VCF, spring reverb tank | 18 |
-| **MVS20** | 1978 | `Rev 1 (Discrete V35)` / `Rev 2 (LM13600 OTA)` | Dual Sallen-Key HPF + LPF, interactive cable Patchbay, Momentary trigger | 18 |
-| **Profit-5** | 1978 | `Rev 2 (SSM2040)` / `Rev 3 (CEM3320/3340)` | 5 voices, Poly-Mod matrix, Hard Sync, Mono/Poly Unison | 18 |
-| **OV-Xa** | 1980 | `OV-Xa 12dB (CEM SVF)` / `OV-Xa 24dB` / `Discrete 12dB SVF` | 8 voices, CEM3320 / Discrete SVF with continuous `MORPH` & `BP`, per-voice pan, Unison | 18 |
-| **SH LOL** | 1982 | `Stock 1982` / `NovaMod (Sub→VCF FM)` | CEM3340 + Sub-oscillator (`-1/-2 oct`), IR3109, Arpeggiator & 16-step sequencer (`TIE`/`REST`, `RND`, `±ST`, `±OCT`, `REC`) | 18 |
+| **MVS20** | 1978 | `Rev 1 (Discrete V35)` / `Rev 2 (LM13600 OTA)` | Dual Sallen-Key HPF + LPF, interactive cable Patchbay, Momentary trigger | 19 |
+| **Profit-5** | 1978 | `Rev 2 (SSM2040)` / `Rev 3 (CEM3320/3340)` | 5 voices, Poly-Mod matrix, Hard Sync, Mono/Poly Unison | 19 |
+| **OV-Xa** | 1980 | `OV-Xa 12dB (CEM SVF)` / `OV-Xa 24dB` / `Discrete 12dB SVF` | 8 voices, CEM3320 / Discrete SVF with continuous `MORPH` & `BP`, per-voice pan, Unison | 19 |
+| **SH LOL** | 1982 | `Stock 1982` / `NovaMod (Sub→VCF FM)` | CEM3340 + Sub-oscillator (`-1/-2 oct`), IR3109, Arpeggiator & 16-step sequencer (`TIE`/`REST`, `RND`, `±ST`, `±OCT`, `REC`) | 19 |
 | **Yahaha XD7** | 1983 | `Mk I (BA9221 12-bit DAC)` / `Mk II (16-bit Clean DAC)` | 16 voices, 6-operator FM, all 32 YM21280 algorithms (visual 4×4 picker), Tomisawa feedback | 17 |
-| **Vuno-106** | 1984 | `Vuno-106 (+3dB HPF)` / `Vuno-60 (Hot IR3109)` | 6-voice DCO, IR3109 OTA filter, MN3009 analog BBD stereo Chorus (`I`, `II`, `I+II`) | 17 |
+| **Vuno-106** | 1984 | `Vuno-106 (+3dB HPF)` / `Vuno-60 (Hot IR3109)` | 6-voice DCO, IR3109 OTA filter, MN3009 analog BBD stereo Chorus (`I`, `II`, `I+II`) | 19 |
 | **X-Panda** | 1984 | `X-Panda (6-Voice Classic)` / `Vatrix-12 (12-Voice Spread)` | 2× CEM3374 Linear FM, 15-mode CEM3372 pole-mix filter, 6-slot modulation matrix | 16 |
 | **VP-8000** | 1997 | `VP-8000 (1997 16-bit)` / `VP-8080 (Clean Rack)` | HyperSaw (7× Saw), Feedback Oscillator, 12/24 dB multimode SVF, built-in Chorus & Delay | 18 |
 
@@ -67,7 +65,7 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **14 vinta
 | **LeanDrum LM-V** | 1982 | `LM-V (35 kHz EPROM)` / `LM-V1 (28 kHz Crunch)` | Acoustic 8-bit CCITT μ-law EPROMs, **AM6070 ZOH**, **4-pole `CEM3320` w/ ~30 ms attack CV** (BD/Toms/Conga), Choke G1–G4, 1:1 MIDI | 15 |
 | **909** | 1983 | `Stock 1983` / `Overdrive Mod` | Analog BD/SD/Toms/RS/CP + 6-bit ZOH PCM cymbals/hats, Choke G1–G4, 1:1 MIDI, 16-step sequencer | 16 |
 
-Total: **244 factory presets** (embedded inside the binary and synced as `.vgpreset` files in [`presets/`](presets/)).
+Total: **251 factory presets** (embedded inside the binary and synced as `.vgpreset` files in [`presets/`](presets/)).
 
 ---
 
@@ -102,7 +100,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v37-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v39-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 
@@ -122,7 +120,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 - **Sequencers (`808`, `909`, `LM-V`, `VDS-V`, `SH LOL`):** drag across steps to paint on/off; hold **`REP`** to repeat live (right-click cycles `1/2/4/8` steps); **`A B C D`** sequence snapshot slots (LMB load/save, RMB save, Shift+RMB clear, wheel sets **`CHN`** chain bars `0–8`); TopBar **`ALL` / `STOP`** launches/stops all DSP-active sequencers in phase.
 - **Drum Choke Groups (`808`, `909`, `LM-V`, `VDS-V`):** right-click any drum voice/pad to assign `Choke: OFF / G1–G4` (4 ms click-free fade-out).
 - **Lemons VDS-V:** `+ PAD` clones or adds from templates (up to 16 pads); **drag-and-drop pads** to reorder while keeping stable ID & 1:1 MIDI note; **right-click on a pad** for MIDI Learn, Choke Group, rename, `DRUM/METAL`, duplicate, and delete; `EXTENDED ▸` closes via **`[X]`** / `Esc`.
-- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**8 built-in color & hardware knob/fader themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and version history (`v37 · CHANGES`).
+- **Settings (gear icon):** `ENGLISH (DEFAULT)` / `POLSKI (PL)` language selector, Theme A/B, compact unlimited theme dropdown (**5 flagship built-in hardware-styled themes** + custom disk packs), UI scale `75–150%`, font mode, instrument selector position, `REAL ENV`, **`HOST STOP = PANIC`**, and scrollable version history (`v39 · CHANGES`).
 
 ---
 
@@ -162,11 +160,11 @@ vibevolt/
 │   │   ├── ui/               # Native Blend2D UI (UiApp, I18n, UserConfig, Widgets, ThemeEngine, 14 panels, FX/Mixer)
 │   │   ├── VibeVoltPlugin.*  # VST3 processor & controller (1333 params, Multi-Out, sample-accurate MIDI)
 │   │   └── VibeVoltEditor_*  # Native Win32 / Cocoa window hosts
-│   ├── generated/            # Embedded C++ assets (param map, 244 presets, themes, TTF fonts)
+│   ├── generated/            # Embedded C++ assets (param map, 251 presets, themes, TTF fonts)
 │   ├── tools/ui_snapshot.cpp # Headless PNG snapshot renderer for UI verification
 │   └── CMakeLists.txt
-├── src/state/                # Source definitions for 14 instruments, 244 presets, and 1333 VST3 params
-├── presets/                  # 244 synced .vgpreset files grouped by instrument
+├── src/state/                # Source definitions for 14 instruments, 251 presets, and 1333 VST3 params
+├── presets/                  # 251 synced .vgpreset files grouped by instrument
 ├── themes/                   # Built-in color themes, A/B layouts, and example theme packs
 ├── scripts/                  # Native C++ asset generator and .vgpreset synchronizer
 └── docs/                     # Schematics, Multi-Out routing, .vgpreset spec & screenshots

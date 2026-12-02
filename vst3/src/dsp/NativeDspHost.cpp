@@ -421,6 +421,7 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
     ch.synth->setEnvironment(envImpact_);
     ch.synth->setParam("syncBpm", ParamVal::fromNumber(clamp(hostBpm_, 20.0, 300.0)));
     ch.synth->setParams(ch.paramMirror);
+    ch.synth->setModWheel(modWheelEnabled_ ? modWheelVal_ : 0.0);
   }
   if (ch.drum) {
     ch.drum->setEnvironment(envImpact_);
@@ -442,6 +443,15 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
   }
   ch.fx.setParam("syncBpm", ParamVal::fromNumber(clamp(hostBpm_, 20.0, 300.0)));
   ch.fx.setParams(ch.channelFxMirror);
+
+  // Reapply any active modulation routes targeting this instrument or its channel FX
+  const std::string instPfx = ch.id + ".";
+  const std::string fxPfx = "fx." + ch.id + ".";
+  for (const auto& tgt : modulatedTargets_) {
+    if (tgt.compare(0, instPfx.size(), instPfx) == 0 || tgt.compare(0, fxPfx.size(), fxPfx) == 0) {
+      applyEffectiveValueForTarget(tgt);
+    }
+  }
 
   if (telemetry_ && ci >= 0 && ci < NUM_CHANNELS) {
     telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(1, std::memory_order_relaxed);
@@ -705,8 +715,11 @@ void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
 void NativeDspHost::modWheel(double norm, const std::string& targetId) {
   modWheelVal_ = clamp(norm, 0.0, 1.0);
   const double effMw = modWheelEnabled_ ? modWheelVal_ : 0.0;
-  const std::string& id = targetId.empty() ? activeId_ : targetId;
-  if (auto* ch = findChannel(id); ch && ch->dspEnabled) {
+  if (targetId.empty()) {
+    for (auto& ch : channels_) {
+      if (ch.dspEnabled && ch.synth) ch.synth->setModWheel(effMw);
+    }
+  } else if (auto* ch = findChannel(targetId); ch && ch->dspEnabled) {
     if (ch->synth) ch->synth->setModWheel(effMw);
   }
   if (!modWheelEnabled_) return;

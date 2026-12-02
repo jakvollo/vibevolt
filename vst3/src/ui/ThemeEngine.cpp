@@ -515,7 +515,24 @@ void ThemeEngine::setActiveLayout(const std::string& id) {
 }
 
 void ThemeEngine::setActivePack(const std::string& packId) {
-  activePackId_ = packId;
+  std::string normalized = packId;
+  if (normalized == "builtin-midnight-amber") normalized = "builtin-obsidian-studio";
+  else if (normalized == "builtin-nordic-lab") normalized = "builtin-silver-hifi";
+  else if (normalized == "builtin-synthwave-dusk") normalized = "builtin-cyber-matrix";
+  else if (normalized == "builtin-tweed-valve") normalized = "builtin-bakelite-1974";
+
+  if (!normalized.empty()) {
+    bool found = false;
+    for (const auto& p : userPacks_) {
+      if (p.id == normalized) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) normalized.clear();
+  }
+
+  activePackId_ = normalized;
   loadActivePackResources();
   for (const auto& p : userPacks_) {
     if (p.id == activePackId_) {
@@ -664,6 +681,17 @@ void ThemeEngine::loadSettingsFromDisk() {
     json j = json::parse(ifs);
     activeLayoutId_ = j.value("layout", activeLayoutId_);
     activePackId_ = j.value("pack", activePackId_);
+    if (activePackId_ == "builtin-midnight-amber") activePackId_ = "builtin-obsidian-studio";
+    else if (activePackId_ == "builtin-nordic-lab") activePackId_ = "builtin-silver-hifi";
+    else if (activePackId_ == "builtin-synthwave-dusk") activePackId_ = "builtin-cyber-matrix";
+    else if (activePackId_ == "builtin-tweed-valve") activePackId_ = "builtin-bakelite-1974";
+    if (!activePackId_.empty()) {
+      bool found = false;
+      for (const auto& pk : userPacks_) {
+        if (pk.id == activePackId_) { found = true; break; }
+      }
+      if (!found) activePackId_.clear();
+    }
     fontMode_ = (j.value("fontMode", "default") == "system-ui") ? FontMode::SystemUi : FontMode::Default;
     sidebarMode_ = (j.value("sidebarMode", "top-retractable") == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     uiScale_ = std::clamp(j.value("uiScale", 1.0f), 0.75f, 1.50f);

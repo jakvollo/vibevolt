@@ -218,6 +218,7 @@ public:
 
   // Helpers shared with Waves 1-4 panels
   static std::string formatHzRange(double norm, double minHz, double maxHz);
+  static std::string formatLfoHzRange(double norm, double minHz, double maxHz);
   static std::string formatMsExp(double norm, double minSec, double maxSec, double expPow = 2.2);
   static std::string formatBpmDivision(double norm);
   static std::string formatDelayDivision(double norm);
@@ -409,6 +410,7 @@ private:
   std::string vdsvMidiLearnPad_;
   uint32_t lastSeenMidiSeq_ = 0;
   bool settingsChangelogOpen_ = false;
+  double changelogScrollY_ = 0.0;
   bool settingsAppearanceOpen_ = false;
 
   // Lemons VDS-V drag-and-drop pad reordering state (C5)

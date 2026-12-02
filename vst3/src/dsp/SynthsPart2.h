@@ -317,7 +317,7 @@ private:
   bool lfoSync_ = false;
   double syncBpm_ = 120.0;
   LfoShape lfoWave_ = LfoShape::Sine;
-  double lfoPmd_ = 8.0; // 0..99
+  double lfoPmd_ = 0.0; // 0..99
   double lfoAmd_ = 0.0; // 0..99
   double masterVol_ = 0.85;
 

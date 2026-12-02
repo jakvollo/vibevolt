@@ -513,7 +513,7 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
   const double portCoeff = 1.0 - std::exp(-1.0 / (portTime * sampleRate));
   const double lfoHz = lfoSync_
                            ? syncedRateHz(bpm_, lfoRate_)
-                           : 0.15 * std::pow(120.0, clamp(lfoRate_, 0.0, 1.0));
+                           : (lfoRate_ <= 0.001 ? 0.0 : 0.15 * std::pow(120.0, clamp(lfoRate_, 0.0, 1.0)));
   const double samplesPer16th = (sampleRate * 60.0) / (bpm_ * 4.0);
   const double effRes = clamp(resonance_ * envF.resMult, 0.0, 1.0);
 
@@ -768,7 +768,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
   const double portCoeff = 1.0 - std::exp(-1.0 / (portTime * sampleRate));
   const double mgHz = mgSync_
                           ? syncedRateHz(syncBpm_, mgRate_)
-                          : 0.15 * std::pow(160.0, clamp(mgRate_, 0.0, 1.0));
+                          : (mgRate_ <= 0.001 ? 0.0 : 0.15 * std::pow(160.0, clamp(mgRate_, 0.0, 1.0)));
   const double mgDt = mgHz / sampleRate;
 
   const double m1 = vco1ScaleMult_;
@@ -800,13 +800,16 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
 
   for (int i = 0; i < numSamples; ++i) {
     glidedMidi_ += (static_cast<double>(currentMidi_) - glidedMidi_) * portCoeff;
-    mgPhase_ += mgDt;
-    if (mgPhase_ >= 1.0) mgPhase_ -= 1.0;
-
-    const double mgTri = mgPhase_ < s
-                             ? mgPhase_ * invS * 2.0 - 1.0
-                             : 1.0 - (mgPhase_ - s) * invOneMinusS * 2.0;
-    const double mgSq = mgPhase_ < s ? 1.0 : -1.0;
+    double mgTri = 0.0;
+    double mgSq = 0.0;
+    if (mgHz > 0.0) {
+      mgPhase_ += mgDt;
+      if (mgPhase_ >= 1.0) mgPhase_ -= 1.0;
+      mgTri = mgPhase_ < s
+                  ? mgPhase_ * invS * 2.0 - 1.0
+                  : 1.0 - (mgPhase_ - s) * invOneMinusS * 2.0;
+      mgSq = mgPhase_ < s ? 1.0 : -1.0;
+    }
 
     const double e1 = eg1_.process(sampleRate, e1Atk, 0.02, 1.0, e1Rel);
     const double e2 = eg2_.process(sampleRate, e2Atk, e2Dec, eg2Sustain_, e2Rel);
@@ -1080,7 +1083,7 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
   const double rangeMult = rangeMult_;
   const double lfoHz = lfoSync_
                            ? syncedRateHz(syncBpm_, lfoRate_)
-                           : 0.2 * std::pow(80.0, clamp(lfoRate_, 0.0, 1.0));
+                           : (lfoRate_ <= 0.001 ? 0.0 : 0.2 * std::pow(80.0, clamp(lfoRate_, 0.0, 1.0)));
   const double delaySec = 0.005 + (lfoDelay_ * lfoDelay_) * 2.5;
   const double delayStep = 1.0 / (delaySec * sampleRate);
 
@@ -1417,7 +1420,7 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
       computeCircuitEnvFactors(envImpact_, isSvf ? 0.85 : 0.35, isSvf ? 0.9 : 0.55, 0.1);
   const double lfoHz = lfoSync_
                            ? syncedRateHz(syncBpm_, lfoRate_)
-                           : 0.06 * std::pow(250.0, clamp(lfoRate_, 0.0, 1.0));
+                           : (lfoRate_ <= 0.001 ? 0.0 : 0.06 * std::pow(250.0, clamp(lfoRate_, 0.0, 1.0)));
   const double baseCutHz = 24.0 * std::pow(700.0, clamp(cutoff_, 0.0, 1.0)) * envF.cutoffMult;
   const double effRes = clamp(resonance_ * envF.resMult, 0.0, 1.0);
 

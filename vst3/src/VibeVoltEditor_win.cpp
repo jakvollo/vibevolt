@@ -332,13 +332,13 @@ Steinberg::tresult PLUGIN_API VibeVoltEditor::isPlatformTypeSupported(Steinberg:
   return Steinberg::kResultFalse;
 }
 
-// Strict Serum-style fixed 1:1 aspect ratio enforcement (1200:680)
+// Strict fixed 1:1 aspect ratio enforcement (1200:718)
 Steinberg::tresult PLUGIN_API VibeVoltEditor::checkSizeConstraint(Steinberg::ViewRect* r) {
   if (!r) return Steinberg::kInvalidArgument;
   int w = std::clamp(static_cast<int>(r->getWidth()), 800, 2400);
   int h = static_cast<int>(std::lround(static_cast<double>(w) / Ui::kAspectRatio));
-  if (h < 453) {
-    h = 453;
+  if (h < 479) {
+    h = 479;
     w = static_cast<int>(std::lround(static_cast<double>(h) * Ui::kAspectRatio));
   }
   r->right = r->left + w;
@@ -367,7 +367,7 @@ Steinberg::tresult PLUGIN_API VibeVoltEditor::attached(void* parent, Steinberg::
   const int rawW = static_cast<int>(bounds.right - bounds.left);
   const int rawH = static_cast<int>(bounds.bottom - bounds.top);
   const int w = (rawW > 16) ? rawW : std::max(800, static_cast<int>(rect.getWidth()));
-  const int h = (rawH > 16) ? rawH : std::max(453, static_cast<int>(rect.getHeight()));
+  const int h = (rawH > 16) ? rawH : std::max(479, static_cast<int>(rect.getHeight()));
 
   impl_->childHwnd = CreateWindowExW(
       0, kWndClassName, L"VibeVolt",

@@ -175,7 +175,7 @@ private:
   double cutoff_ = 0.45;
   double resonance_ = 0.4;
   double envAmt_ = 0.65;
-  double modAmt_ = 0.1;
+  double modAmt_ = 0.0;
   double kbdTrack_ = 0.6;
 
   VcaMode vcaMode_ = VcaMode::Env;
@@ -273,7 +273,7 @@ private:
 
   double lpfCutoff_ = 0.68;
   double lpfPeak_ = 0.45;
-  double mgFilterAmt_ = 0.08;
+  double mgFilterAmt_ = 0.0;
   double eg2FilterAmt_ = 0.55;
 
   double mgRate_ = 0.35;
@@ -364,7 +364,7 @@ private:
   double resonance_ = 0.25;
   double envPolarity_ = 1.0; // 1 or -1
   double envAmt_ = 0.52;
-  double lfoFilterAmt_ = 0.05;
+  double lfoFilterAmt_ = 0.0;
   double kbdTrack_ = 0.65;
 
   VcaMode vcaMode_ = VcaMode::Env;
@@ -470,7 +470,7 @@ private:
   LfoShape lfoShape_ = LfoShape::Sine;
   double lfoOscAmt_ = 0.0;
   double lfoFltAmt_ = 0.0;
-  double lfoPwmAmt_ = 0.1;
+  double lfoPwmAmt_ = 0.0;
 
   double fltAttack_ = 0.012;
   double fltDecay_ = 0.55;

@@ -724,7 +724,17 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         mr.max = rt.value("max", 1.0);
         mr.depth = rt.value("depth", 0.0);
         mr.bipolar = rt.value("bipolar", false);
-        if (!mr.target.empty()) modRoutes_.push_back(std::move(mr));
+        if (!mr.target.empty()) {
+          if (mr.source.rfind("macro", 0) == 0 && mr.source.size() == 6) {
+            const int mid = mr.source[5] - '0';
+            if (mid >= 1 && mid <= 8) {
+              auto& slot = macros_[static_cast<size_t>(mid - 1)];
+              slot.visible = true;
+              slot.enabled = true;
+            }
+          }
+          modRoutes_.push_back(std::move(mr));
+        }
       }
     }
     if (doc.contains("macros") && doc["macros"].is_array()) {
@@ -1553,6 +1563,18 @@ void StudioModel::setChannelDspEnabled(const std::string& instId, bool enabled) 
   }
   syncStateToHostNow();
   notifyChanged();
+}
+
+bool StudioModel::syncChannelDspEnabledFromTelemetry(int chIdx, bool enabled) {
+  if (chIdx < 0 || chIdx >= NUM_CHANNELS) return false;
+  auto& ch = channels_[static_cast<size_t>(chIdx)];
+  if (ch.dspEnabled == enabled) return false;
+  ch.dspEnabled = enabled;
+  if (!enabled && !ch.id.empty()) {
+    instParams_[ch.id]["seqPlaying"] = Dsp::ParamVal::fromBool(false);
+  }
+  notifyChanged();
+  return true;
 }
 
 void StudioModel::setChannelOutput(const std::string& instId, bool enabled) {

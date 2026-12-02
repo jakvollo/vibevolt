@@ -434,7 +434,7 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
   const double portCoeff = 1.0 - std::exp(-1.0 / (portTime * sampleRate));
   const double shHz = shSync_
                           ? syncedRateHz(syncBpm_, shRate_)
-                          : 0.25 * std::pow(80.0, clamp(shRate_, 0.0, 1.0));
+                          : (shRate_ <= 0.001 ? 0.0 : 0.25 * std::pow(80.0, clamp(shRate_, 0.0, 1.0)));
   const double shDt = shHz / sampleRate;
 
   const WaveShape w1 = ARP_WAVE_VCO1[static_cast<size_t>(clamp(std::round(vco1Wave_), 0.0, 2.0))];
@@ -480,12 +480,14 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
         shValue_ = nSample;
       }
       prevVco3Phase_ = vco3_.phase;
-    } else {
+    } else if (shHz > 0.0) {
       shPhase_ += shDt;
       if (shPhase_ >= 1.0) {
         shPhase_ -= 1.0;
         shValue_ = nSample;
       }
+    } else {
+      shValue_ = 0.0;
     }
 
     const double globalPitchMod = shValue_ * (shVcoMod_ + modWheel_ * 0.4) * 7.0 + pitchBend_ * 5.0;
@@ -806,7 +808,7 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
   const double drift = (isRev2 ? 0.75 : 0.28) * envF.driftMult;
   const double lfoHz = lfoSync_
                            ? syncedRateHz(syncBpm_, lfoRate_)
-                           : 0.15 * std::pow(100.0, clamp(lfoRate_, 0.0, 1.0));
+                           : (lfoRate_ <= 0.001 ? 0.0 : 0.15 * std::pow(100.0, clamp(lfoRate_, 0.0, 1.0)));
   const double baseCutHz = 22.0 * std::pow(750.0, clamp(cutoff_, 0.0, 1.0)) * envF.cutoffMult;
   const double effRes = clamp(resonance_ * envF.resMult, 0.0, 1.0);
   const double glideTime = glide_ > 0.005 ? 0.004 + safePow(glide_, 2.2) * 1.4 : 0.0005;
@@ -1121,7 +1123,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
   const bool isMk2 = isMk2_;
   const double lfoHz = lfoSync_
                            ? syncedRateHz(syncBpm_, clamp(lfoSpeed_, 0.0, 99.0) / 99.0)
-                           : 0.08 * std::pow(350.0, clamp(lfoSpeed_, 0.0, 99.0) / 99.0);
+                           : (lfoSpeed_ <= 0.5 ? 0.0 : 0.08 * std::pow(350.0, clamp(lfoSpeed_, 0.0, 99.0) / 99.0));
   const double fbShift = feedback_ == 0 ? 0.0 : std::pow(2.0, static_cast<double>(feedback_ - 7)) * 0.54;
   const double rc16k = 1.0 - std::exp((-TWO_PI * 15800.0) / sampleRate);
   const double invSrRom = static_cast<double>(DX7_SINE_ROM_SIZE) / sampleRate;
@@ -1553,10 +1555,10 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
 
   const double lfo1Hz = lfo1Sync_
                             ? syncedRateHz(syncBpm_, lfo1Rate_)
-                            : 0.15 * std::pow(90.0, clamp(lfo1Rate_, 0.0, 1.0));
+                            : (lfo1Rate_ <= 0.001 ? 0.0 : 0.15 * std::pow(90.0, clamp(lfo1Rate_, 0.0, 1.0)));
   const double lfo2Hz = lfo2Sync_
                             ? syncedRateHz(syncBpm_, lfo2Rate_)
-                            : 0.12 * std::pow(70.0, clamp(lfo2Rate_, 0.0, 1.0));
+                            : (lfo2Rate_ <= 0.001 ? 0.0 : 0.12 * std::pow(70.0, clamp(lfo2Rate_, 0.0, 1.0)));
   const double baseCutHz = 28.0 * std::pow(680.0, clamp(cutoff_, 0.0, 1.0));
   const double effRes = clamp(resonance_, 0.0, 1.0);
 
@@ -2167,13 +2169,13 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
 
   const double lfo1BaseHz = lfo1Sync_
                                 ? syncedRateHz(syncBpm_, lfo1Rate_)
-                                : 0.08 * std::pow(160.0, clamp(lfo1Rate_, 0.0, 1.0));
+                                : (lfo1Rate_ <= 0.001 ? 0.0 : 0.08 * std::pow(160.0, clamp(lfo1Rate_, 0.0, 1.0)));
   const double lfo2BaseHz = lfo2Sync_
                                 ? syncedRateHz(syncBpm_, lfo2Rate_)
-                                : 0.08 * std::pow(160.0, clamp(lfo2Rate_, 0.0, 1.0));
+                                : (lfo2Rate_ <= 0.001 ? 0.0 : 0.08 * std::pow(160.0, clamp(lfo2Rate_, 0.0, 1.0)));
   const double lfo3BaseHz = lfo3Sync_
                                 ? syncedRateHz(syncBpm_, lfo3Rate_)
-                                : 0.08 * std::pow(160.0, clamp(lfo3Rate_, 0.0, 1.0));
+                                : (lfo3Rate_ <= 0.001 ? 0.0 : 0.08 * std::pow(160.0, clamp(lfo3Rate_, 0.0, 1.0)));
 
   const double baseCutHz = 20.0 * std::pow(820.0, clamp(cutoff_, 0.0, 1.0)) * envF.cutoffMult;
   const double baseRes = clamp(resonance_ * envF.resMult, 0.0, 1.0);
@@ -2262,7 +2264,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
         }
       }
       const double l1 = v.lfo1.process(
-          hasLfo1Mod ? clamp(lfo1BaseHz * fastExp2(preLfo1Mod * 3.5), 0.05, 48.0) : lfo1BaseHz,
+          (hasLfo1Mod && lfo1BaseHz > 0.0) ? clamp(lfo1BaseHz * fastExp2(preLfo1Mod * 3.5), 0.05, 48.0) : lfo1BaseHz,
           sampleRate,
           lfo1Shape_);
       const double l2 = v.lfo2.process(lfo2BaseHz, sampleRate, lfo2Shape_);

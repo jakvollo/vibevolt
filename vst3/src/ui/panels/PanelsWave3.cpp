@@ -1386,7 +1386,7 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                             {{"tri", "TRI"}, {"square", "SQR"}, {"sh", "S&H"}, {"saw", "SAW"}}, false, tr("LFO waveform", "Kształt LFO"), shLolRed);
     drawAndRegisterFader(ctx, rt, {in.cx() - 28.0, in.y + 66.0, 56.0, in.h - 70.0}, id + ".lfoRate", "RATE",
                          tr("LFO rate", "Częstotliwość LFO"), true, shLolRed,
-                         [synced](double v) { return synced ? formatBpmDivision(v) : formatHzRange(v, 0.15, 18.0); });
+                         [synced](double v) { return synced ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 18.0); });
   }
 
   // --- VCO (CEM3340) ---

@@ -90,7 +90,7 @@ struct EnvironmentState {
 
 struct CircuitEnvFactors {
   double pitchOffsetSemis = 0.0;
-  double driftMult = 1.0;
+  double driftMult = 0.0;
   double cutoffMult = 1.0;
   double resMult = 1.0;
   double envTimeMult = 1.0;
@@ -752,6 +752,7 @@ public:
   }
 
   double process(double rateHz, double sampleRate, LfoShape shape) noexcept {
+    if (!(rateHz > 0.0)) return 0.0;
     const double dt = clamp(rateHz / sampleRate, 0.0, 0.25);
     phase_ += dt;
     if (phase_ >= 1.0) {
@@ -812,9 +813,10 @@ public:
       minDelayMs = 1.54;
       maxDelayMs = 5.50;
     } else if (mode == 3) {
+      // Authentic MN3009 Mode I+II: fast 9.75 Hz clock with shallow ~0.32 ms sweep (±10.7 cents shimmer, not ±64 cents vibrato)
       rateHz = 9.75;
-      minDelayMs = 2.25;
-      maxDelayMs = 4.15;
+      minDelayMs = 3.04;
+      maxDelayMs = 3.36;
     }
 
     lfoPhase_ += rateHz / sampleRate;

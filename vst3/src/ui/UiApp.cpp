@@ -473,6 +473,11 @@ std::string UiApp::formatHzRange(double norm, double minHz, double maxHz) {
   return buf;
 }
 
+std::string UiApp::formatLfoHzRange(double norm, double minHz, double maxHz) {
+  if (norm <= 0.001) return "0Hz";
+  return formatHzRange(norm, minHz, maxHz);
+}
+
 std::string UiApp::formatMsExp(double norm, double minSec, double maxSec, double expPow) {
   const double c = std::clamp(norm, 0.0, 1.0);
   const double sec = minSec + std::pow(c, expPow) * (maxSec - minSec);
@@ -590,8 +595,15 @@ bool UiApp::tick(double dtSec) {
     }
   }
 
-  // Check if live audio telemetry is active (VU meters, playhead, oscilloscope, MIDI keys)
+  // Check if live audio telemetry is active (VU meters, playhead, oscilloscope, MIDI keys, DSP auto-wake)
   if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+    for (int i = 0; i < Dsp::UiTelemetry::NUM_CHANNELS; ++i) {
+      const bool dspOn = tel->chDspEnabled[static_cast<size_t>(i)].load(std::memory_order_relaxed) != 0;
+      if (model_.syncChannelDspEnabledFromTelemetry(i, dspOn)) {
+        dirty_ = true;
+        needRepaint = true;
+      }
+    }
     if (!vdsvMidiLearnPad_.empty()) {
       const uint32_t seq = tel->lastMidiSeq.load(std::memory_order_acquire);
       if (seq != lastSeenMidiSeq_) {
@@ -1341,11 +1353,13 @@ void UiApp::drawAndRegisterFader(BLContext& ctx,
   if (vertical) {
     const double valZoneH = spec.showValueAbove ? 13.0 : 0.0;
     const double lblZoneH = (spec.showLabelBelow && !spec.label.empty()) ? 14.0 : 0.0;
-    const double capH = (rt.faderStyle == FaderStyle::MatteBlock) ? 10.0 : 8.0;
+    const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
+    const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
+    const double capH = isConsole ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0));
     tStart = r.y + valZoneH + 3.0 + capH * 0.5;
     tEnd = std::max(tStart + 12.0, r.bottom() - lblZoneH - 3.0 - capH * 0.5);
   } else {
-    const double capW = 11.0;
+    const double capW = 12.0;
     tStart = r.x + capW * 0.5 + 1.0;
     tEnd = std::max(tStart + 8.0, r.right() - capW * 0.5 - 1.0);
   }
@@ -1997,7 +2011,7 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
                                           : (active ? ThemeEngine::withAlpha(im.accentColor, 46)
                                                     : (hov ? 0xFF191E2Au : 0xFF11151Eu))));
     ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 4.0);
-    ctx.set_stroke_style(col(!ch.dspEnabled ? 0x44EF4444u
+    ctx.set_stroke_style(col(!ch.dspEnabled ? ThemeEngine::withAlpha(rt.colors.border, 95)
                                             : (active ? im.accentColor : ThemeEngine::withAlpha(rt.colors.border, 90))));
     ctx.set_stroke_width(active ? 1.2 : 0.75);
     ctx.stroke_round_rect(rr.x + 0.5, rr.y + 0.5, rr.w - 1.0, rr.h - 1.0, 4.0);
@@ -2057,7 +2071,7 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
   const auto& ch = model_.channel(instId);
 
   // Signature instrument accent hairline separating strip from hardware faceplate
-  ctx.set_fill_style(col(ch.dspEnabled ? rt.colors.accent : 0xFFEF4444u));
+  ctx.set_fill_style(col(ch.dspEnabled ? rt.colors.accent : 0xFF475569u));
   ctx.fill_rect(r.x, r.bottom() - 2.0, r.w, 2.0);
 
   double x = r.x + 10.0;
@@ -2247,8 +2261,8 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
   gainHit.isNumericParam = true;
   gainHit.verticalDrag = false;
   gainHit.isFader = true;
-  gainHit.trackStart = sliderR.x + 6.5;
-  gainHit.trackEnd = sliderR.right() - 6.5;
+  gainHit.trackStart = sliderR.x + 7.0;
+  gainHit.trackEnd = sliderR.right() - 7.0;
   gainHit.onDown = [](double, double, int, Modifiers) {};
   gainHit.onDoubleClick = [this, instId]() { model_.setChannelGain(instId, 1.0); };
   hits_.push_back(std::move(gainHit));
@@ -2960,7 +2974,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                       macroScrollX_ = std::clamp(macroScrollX_ + step, 0.0, macroMaxScrollX_);
                     });
 
-  // Clip cards horizontally cleanly
+  // Clip cards horizontally cleanly (both visual and hitboxes!)
+  const size_t cardHitsStart = hits_.size();
   ctx.save();
   ctx.clip_to_rect(BLRect(vp.x, vp.y, vp.w, vp.h));
 
@@ -3249,6 +3264,20 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   }
   ctx.restore();
 
+  // Clamp all macro-card child hit rects horizontally to viewport [vp.x, vp.right()]
+  size_t writeIdx = cardHitsStart;
+  for (size_t hi = cardHitsStart; hi < hits_.size(); ++hi) {
+    auto& h = hits_[hi];
+    const double x0 = std::max(h.rect.x, vp.x);
+    const double x1 = std::min(h.rect.right(), vp.right());
+    if (x1 <= x0 + 1.0) continue;
+    h.rect.x = x0;
+    h.rect.w = x1 - x0;
+    if (writeIdx != hi) hits_[writeIdx] = std::move(h);
+    ++writeIdx;
+  }
+  hits_.resize(writeIdx);
+
   // Horizontal Scrollbar (left-right — the ONLY scrollbar in the main UI!)
   const RectF sbTrack{dr.x + 12.0, dr.bottom() - 12.0, dr.w - 24.0, 7.0};
   ctx.set_fill_style(col(0xFF0A0D14u));
@@ -3319,7 +3348,7 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
                                                  : (active ? ThemeEngine::withAlpha(im.accentColor, 44)
                                                            : (hov ? 0xFF1D2332u : 0xFF151924u))));
       ctx.fill_round_rect(cr.x, cr.y, cr.w, cr.h, 5.0);
-      ctx.set_stroke_style(col(!chState.dspEnabled ? 0x55EF4444u
+      ctx.set_stroke_style(col(!chState.dspEnabled ? ThemeEngine::withAlpha(rt.colors.border, 95)
                                                    : (active ? im.accentColor : (hov ? ThemeEngine::withAlpha(im.accentColor, 160) : 0x26FFFFFFu))));
       ctx.set_stroke_width(active ? 1.2 : 0.8);
       ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 5.0);
@@ -3624,6 +3653,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v39",
+         "DSP Stability Audit: Pure 0% LFO, Chorus I+II, Auto-Wake & UI Parity",
+         "Audyt Stabilności DSP: Czyste LFO 0%, Chorus I+II, Auto-Wake i UI",
+         "• Fixed LFO 0% vibrato/drift: REAL ENV OFF = 0 drift, true 0Hz LFO stop, Chorus I+II shimmer.",
+         "• Naprawiono vibrato/dryf przy LFO 0%: REAL ENV OFF = 0 dryfu, stop 0Hz LFO, Chorus I+II.",
+         "• Global Mod Wheel broadcast across all synths + live MIDI auto-wake sync & route restore.",
+         "• Globalny broadcast Mod Wheel + synchronizacja auto-wake z MIDI i odtwarzanie tras makr.",
+         "• 1:1 fader hitboxes, refreshed defaults, theme migration & scrollable changelog.",
+         "• Geometria suwaków 1:1, odświeżone domyślne presety, migracja motywów i scroll zmian."},
         {"v38",
          "Pro-Plugin 2.5D UI Overhaul, 3D Keybed & Per-Macro Scroll",
          "Przebudowa UI 2.5D, Klawiatura 3D & Scroll Makr",
@@ -3721,11 +3759,30 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
          nullptr, nullptr},
     };
 
+    const RectF listVp{lx, pop.y + 38.0, lw, pop.bottom() - 34.0 - (pop.y + 38.0)};
+    double totalH = 0.0;
+    for (const auto& rn : kReleases) totalH += (rn.l3En ? 60.0 : 48.0) + 5.0;
+    const double maxScroll = std::max(0.0, totalH - listVp.h);
+    changelogScrollY_ = std::clamp(changelogScrollY_, 0.0, maxScroll);
+    const bool needSb = (maxScroll > 0.5);
+    const double sbW = needSb ? 8.0 : 0.0;
+    const double cardW = listVp.w - (needSb ? (sbW + 4.0) : 0.0);
+
+    registerCustomHit(listVp, "set.chlog.vp", "", "",
+                      [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
+                      [this, maxScroll](double, double dy) {
+                        changelogScrollY_ = std::clamp(changelogScrollY_ - dy * 48.0, 0.0, maxScroll);
+                      });
+
+    ctx.save();
+    ctx.clip_to_rect(BLRect(listVp.x, listVp.y, cardW + 2.0, listVp.h));
+    cy = listVp.y - changelogScrollY_;
     for (const auto& rn : kReleases) {
       const double ch = rn.l3En ? 60.0 : 48.0;
-      if (cy + ch > pop.bottom() - 28.0) break;
-      const RectF card{lx, cy, lw, ch};
-      const bool isCur = (std::string(rn.ver) == "v38");
+      const RectF card{lx, cy, cardW, ch};
+      cy += ch + 5.0;
+      if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
+      const bool isCur = (std::string(rn.ver) == "v39");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -3744,14 +3801,35 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
         drawText(ctx, themes_.makeSansFont(7.6f, false), tr(rn.l3En, rn.l3Pl), card.x + 10.0, card.y + 51.0, card.w - 20.0,
                  rt.colors.dim, TextAlign::Left);
       }
-      cy += ch + 5.0;
+    }
+    ctx.restore();
+
+    if (needSb) {
+      const RectF sbTrack{listVp.right() - sbW, listVp.y, sbW, listVp.h};
+      ctx.set_fill_style(col(0xFF0A0D14u));
+      ctx.fill_round_rect(sbTrack.x + 1.0, sbTrack.y, sbTrack.w - 2.0, sbTrack.h, 3.5);
+      const double visFrac = std::clamp(listVp.h / std::max(1.0, totalH), 0.14, 1.0);
+      const double thumbH = std::max(24.0, sbTrack.h * visFrac);
+      const double frac = changelogScrollY_ / maxScroll;
+      const double thumbY = sbTrack.y + frac * (sbTrack.h - thumbH);
+      ctx.set_fill_style(col(hoveredId_ == "set.chlog.sb" || activeDragId_ == "set.chlog.sb" ? rt.colors.accent : 0xFF475569u));
+      ctx.fill_round_rect(sbTrack.x + 1.5, thumbY, sbTrack.w - 3.0, thumbH, 3.0);
+      auto applySb = [this, sbTrack, thumbH, maxScroll](double ly) {
+        const double f = std::clamp((ly - sbTrack.y - thumbH * 0.5) / std::max(1.0, sbTrack.h - thumbH), 0.0, 1.0);
+        changelogScrollY_ = f * maxScroll;
+      };
+      registerCustomHit({sbTrack.x - 2.0, sbTrack.y, sbTrack.w + 4.0, sbTrack.h}, "set.chlog.sb",
+                        tr("Scroll version history", "Przewiń historię zmian"),
+                        tr("Drag or use mouse wheel", "Przeciągnij lub użyj kółka myszy"),
+                        [applySb](double, double ly, int btn, Modifiers) { if (btn == 0) applySb(ly); },
+                        [applySb](double, double ly) { applySb(ly); });
     }
 
     const double fy = pop.bottom() - 22.0;
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v38 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v39 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -3995,11 +4073,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   drawText(ctx, themes_.makeMonoFont(8.2f, true), hBuf, hr.cx(), y + 27.0, hr.w, rt.colors.text, TextAlign::Center);
 
   auto setTemp = [this, trR](double mx) {
-    double n = std::clamp((mx - trR.x) / std::max(1.0, trR.w), 0.0, 1.0);
+    const double x0 = trR.x + 7.0;
+    const double span = std::max(8.0, trR.w - 14.0);
+    double n = std::clamp((mx - x0) / span, 0.0, 1.0);
     model_.setEnvImpact(model_.envImpact().enabled, -15.0 + n * 70.0, model_.envImpact().humidityPct);
   };
   auto setHum = [this, hr](double mx) {
-    double n = std::clamp((mx - hr.x) / std::max(1.0, hr.w), 0.0, 1.0);
+    const double x0 = hr.x + 7.0;
+    const double span = std::max(8.0, hr.w - 14.0);
+    double n = std::clamp((mx - x0) / span, 0.0, 1.0);
     model_.setEnvImpact(model_.envImpact().enabled, model_.envImpact().tempC, 5.0 + n * 93.0);
   };
   registerCustomHit(trR, "set.env.t", tr("Ambient temperature", "Temperatura otoczenia"), "-15°C – 55°C",
@@ -4035,7 +4117,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v38 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v39 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 90.0, fy, 90.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4043,12 +4125,12 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v38 · CHANGES", "v38 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v39 · CHANGES", "v39 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v38", "Wersja VibeVolt v38"),
-                    tr("Click to view version history (v28–v38)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v38)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v39", "Wersja VibeVolt v39"),
+                    tr("Click to view version history (v28–v39)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v39)"),
                     [this](double, double, int btn, Modifiers) {
-                      if (btn == 0) { settingsChangelogOpen_ = true; dirty_ = true; }
+                      if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });
 }
 
