@@ -89,6 +89,7 @@ private:
   bool decaySwitch_ = true;
 
   double masterVol_ = 0.65;
+  double noteVel_ = 1.0;
   bool a440On_ = false;
   double a440Phase_ = 0.0;
 };
@@ -114,6 +115,9 @@ public:
   void setModWheel(double norm) override;
   void setParam(const std::string& key, const ParamVal& value) override;
   int getCurrentStep() const;
+  void setPatternChainSlotNotes(int slotIdx, const std::array<int, 16>& notes);
+  void setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts);
+  int getActivePatternSlot() const { return chain_.activeSlot; }
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
   void setStepRepeat(bool active, int lengthSteps) override;
@@ -184,6 +188,10 @@ private:
   double sustain_ = 0.45;
   double release_ = 0.2;
   double masterVol_ = 0.65;
+  double noteVel_ = 1.0;
+  bool hasTriggeredStep_ = false;
+  std::array<std::array<int, 16>, 4> chainNotes_{};
+  DspPatternChainRunner chain_{};
 };
 
 /**
@@ -294,6 +302,7 @@ private:
   double eg2Release_ = 0.28;
 
   double masterVol_ = 0.65;
+  double noteVel_ = 1.0;
   std::array<CompiledCable, 12> patchCables_{};
   int cableCount_ = 0;
 };
@@ -324,6 +333,7 @@ private:
   struct VunoVoice {
     bool active = false;
     int midi = 60;
+    double velocity = 1.0;
     uint64_t age = 0;
     VunoDco dco{};
     Ir3109Filter filter{};
@@ -334,7 +344,7 @@ private:
     double gateLevel = 0.0;
   };
 
-  void allocVoice(int poolLimit, int midi, bool forceNew);
+  void allocVoice(int poolLimit, int midi, bool forceNew, double velocity);
 
   std::array<VunoVoice, 12> voices_{};
   LfoOscillator lfo_{};
@@ -421,6 +431,7 @@ private:
   struct ObVoice {
     bool active = false;
     int midi = 60;
+    double velocity = 1.0;
     uint64_t age = 0;
     AnalogVco vco1{800};
     AnalogVco vco2{900};
@@ -433,7 +444,7 @@ private:
     double prevOut2 = 0.0;
   };
 
-  void allocVoice(int poolLimit, int midi, bool forceNew);
+  void allocVoice(int poolLimit, int midi, bool forceNew, double velocity);
 
   std::array<ObVoice, 16> voices_{};
   LfoOscillator lfo_{};

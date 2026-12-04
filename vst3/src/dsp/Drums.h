@@ -34,6 +34,10 @@ public:
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
   void setStepRepeat(bool active, int lengthSteps) override;
+  void clearPatternChainSlot(int slotIdx) override;
+  void setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
+  void setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) override;
+  int getActivePatternSlot() const override { return chain_.activeSlot; }
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -239,6 +243,9 @@ private:
   int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
+  std::array<std::array<std::array<bool, 16>, VOICE_COUNT>, 4> chainPatterns_{};
+  std::array<std::array<bool, 16>, 4> chainAccents_{};
+  DspPatternChainRunner chain_{};
 
   Revision revision_ = Revision::Stock1980;
   double masterVol_ = 0.65;
@@ -299,6 +306,10 @@ public:
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
   void setStepRepeat(bool active, int lengthSteps) override;
+  void clearPatternChainSlot(int slotIdx) override;
+  void setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
+  void setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) override;
+  int getActivePatternSlot() const override { return chain_.activeSlot; }
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -392,6 +403,9 @@ private:
   int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
+  std::array<std::array<std::array<bool, 16>, VOICE_COUNT>, 4> chainPatterns_{};
+  std::array<std::array<bool, 16>, 4> chainAccents_{};
+  DspPatternChainRunner chain_{};
 
   Revision revision_ = Revision::Stock1983;
   double masterVol_ = 0.65;
@@ -454,6 +468,10 @@ public:
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
   void setStepRepeat(bool active, int lengthSteps) override;
+  void clearPatternChainSlot(int slotIdx) override;
+  void setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
+  void setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) override;
+  int getActivePatternSlot() const override { return chain_.activeSlot; }
   void setParam(const std::string& key, const ParamVal& value) override;
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
@@ -519,6 +537,9 @@ private:
   int repeatSubStep_ = 0;
   std::array<std::array<bool, 16>, VOICE_COUNT> pattern_{};
   std::array<bool, 16> accents_{};
+  std::array<std::array<std::array<bool, 16>, VOICE_COUNT>, 4> chainPatterns_{};
+  std::array<std::array<bool, 16>, 4> chainAccents_{};
+  DspPatternChainRunner chain_{};
 
   Revision revision_ = Revision::Lmv_35kHz;
   double masterVol_ = 0.65;
@@ -631,6 +652,10 @@ public:
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
   void setStepRepeat(bool active, int lengthSteps) override;
+  void clearPatternChainSlot(int slotIdx) override;
+  void setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
+  void setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) override;
+  int getActivePatternSlot() const override { return chain_.activeSlot; }
   bool hasActiveAudio() const override;
   void process(float* outL, float* outR, int numSamples, double sampleRate) override;
 
@@ -789,7 +814,11 @@ private:
 
   std::array<std::array<bool, 16>, MAX_VOICES> pattern_{};
   std::array<bool, 16> accents_{};
+  std::array<std::array<std::array<bool, 16>, MAX_VOICES>, 4> chainPatterns_{};
+  std::array<std::array<bool, 16>, 4> chainAccents_{};
+  DspPatternChainRunner chain_{};
   bool seqPlaying_ = false;
+  bool hasTriggeredStep_ = false;
   int currentStep_ = 0;
   int lastAudibleStep_ = 0;
   bool repeatActive_ = false;

@@ -301,9 +301,10 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       ks.env += (tgt - ks.env) * (tgt > ks.env ? atkCoeff : relCoeff);
       ks.gate += (tgt - ks.gate) * (tgt > ks.gate ? keyGateAtkCoeff : keyGateRelCoeff);
       // In paraphonic mode, held keys share paraEnv_; released keys decay cleanly on paraEnv_ when no keys remain or gently gate off
-      const double kEnv = paraphonic_
-                              ? (heldCount_ > 0 ? ks.gate * paraEnv_ : ks.env * paraEnv_)
-                              : ks.env;
+      const double kEnv = (paraphonic_
+                               ? (heldCount_ > 0 ? ks.gate * paraEnv_ : ks.env * paraEnv_)
+                               : ks.env) *
+                          computeVoiceAmpScale(ks.velocity);
       if (kEnv <= 1e-5) continue;
       anyActiveKey = true;
 
@@ -360,8 +361,10 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       // Warm upright-bass harmonic shaping (saw + fundamental sine weight)
       const double bWave16 = bSaw16 * 0.72 + std::sin(TWO_PI * phB16) * 0.35;
       const double bWave8  = bSaw8  * 0.80 + std::sin(TWO_PI * phB8)  * 0.22;
-      sumContra = bWave16 * bassEnv_ * 1.45;
-      sumCello  = bWave8  * bassEnv_ * 1.35;
+      const int bKeyIdx = clamp(lastMonoBassMidi_ - BASE_MIDI, 0, NUM_KEYS - 1);
+      const double bVelScale = computeVoiceAmpScale(keys_[static_cast<size_t>(bKeyIdx)].velocity);
+      sumContra = bWave16 * bassEnv_ * bVelScale * 1.45;
+      sumCello  = bWave8  * bassEnv_ * bVelScale * 1.35;
     }
 
     // =========================================================================
@@ -902,7 +905,8 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
 
       // Vactrol 292 Low-Pass Gate driven by Func 1 + Velocity Strike
       const double lpgCv = clamp((f1 * (0.45 + 0.55 * v.velocity) + strike * 0.85), 0.0, 1.3);
-      const double vOut = v.lpg.process(foldedOut, lpgCv, lpgOffset_, lpgRes_, vactrolDecSec, lpgSpeed_, lpgMode_, sampleRate);
+      const double vOut = v.lpg.process(foldedOut, lpgCv, lpgOffset_, lpgRes_, vactrolDecSec, lpgSpeed_, lpgMode_, sampleRate) *
+                          computeVoiceAmpScale(v.velocity);
 
       if (polyMode_ == Wc259PolyMode::Mono) {
         sumL += vOut;

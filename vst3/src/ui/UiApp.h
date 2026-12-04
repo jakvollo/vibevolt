@@ -260,7 +260,8 @@ private:
   void triggerPreviewNoteOff(int midi);
   void openGroupedModTargetDropdown(const RectF& anchor,
                                     const std::string& selectedValue,
-                                    std::function<void(const std::string&)> onPick);
+                                    std::function<void(const std::string&)> onPick,
+                                    const std::string& sourceId = "");
   double currentDockHeight() const noexcept;
 
   // Shell rendering

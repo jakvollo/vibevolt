@@ -2,7 +2,7 @@
 
 > **Language / Język:** **English** · [Polski (`README.pl.md`)](README.pl.md)
 
-An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **285 factory presets**, and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
+An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **304 factory presets** (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
@@ -10,8 +10,13 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v41.4)
+## Highlights (v41.5)
 
+- **Sample-Accurate DSP Pattern Chain, Per-Voice Velocity Amp & Unified External Preset Packs (`v41.5`):**
+  - **DSP-Thread Pattern Chain (`A–D`):** Pattern Chain execution for `Lemons VDS-V`, `808`, `909`, `LeanDrum LM-V`, and `SH LOL` now runs sample-accurately on the audio thread (zero RT allocations), switching slots right on the `15 → 0` bar wrap before step `0` triggers — eliminating step-0 bleed across `A→B` boundaries and working reliably even with the editor closed or during offline DAW renders.
+  - **Polyphonic Per-Voice `Voice Amp` (`VELOCITY` Card):** Dedicated per-voice amplitude sensitivity target in the `VELOCITY` card across all 12 melodic synthesizers (default off on vintage classics for 1:1 preset fidelity), enabling quiet and loud notes inside the same chord without affecting already-held voices.
+  - **Unified `.vgpreset` Format & External Preset Packs:** Baked-in and external presets share the exact same `.vgpreset` schema; `Documents/VibeVolt/presets/` is scanned recursively (supporting multi-instrument drop-in packs) and merged seamlessly into the Preset Picker with icon-only **Folder** and **Refresh** buttons + auto-refresh on open.
+  - **Universal Windows Installer (`install-vst3.bat`):** Uses `$env:CommonProgramFiles\VST3` (with clean UAC elevation verification and user-folder fallback) and automatically creates missing `Documents\VibeVolt\presets` and `Documents\VibeVolt\themes\packs` directories.
 - **Reorderable FX Signal Chain, Per-Preset Channel FX, TopBar Seq Pause & 19 Curated Bonus Presets (`v41.4`):**
   - **Real-Time 6-Stage FX Signal Chain (`MasterFxRack` + `FX RACK`):** Reorder `DRIVE`, `MOD`, `DELAY`, `REVERB`, `EQ`, and `COMP` live per channel and on `MASTER MIX` with zero RT allocations via a compact drag-and-drop **Signal Chain bar** above the fixed FX Rack panels (plus 1-click `RST`).
   - **Per-Instrument `channelFx` Saved Inside Presets:** Saving and loading presets now preserves the instrument's full Channel FX state and custom Signal Chain order cleanly (with automatic dry reset on preset switch to prevent FX bleed).
@@ -120,7 +125,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v41.4-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v41.5-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 

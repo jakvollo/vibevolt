@@ -140,9 +140,22 @@ private:
   void applyDawBpmToSynced(double bpm, bool hasPpq, double ppq, bool playing);
   void applyVelocityForNoteOn(double velocity);
   void rebuildModCaches(const std::unordered_set<std::string>& prevTargets);
+  void syncVoiceAmpVelModForChannel(ChannelSlot& ch);
+  void syncVoiceAmpVelModAll();
+  void applyPatternChainMirrorToChannel(ChannelSlot& ch);
   void applyEffectiveValueForTarget(const std::string& targetId);
   void setInstrumentParamInternal(ChannelSlot& ch, const std::string& key, const ParamVal& value);
   void syncHeldNotesTelemetry() noexcept;
+
+  struct PatternChainMirror {
+    bool enabled = false;
+    int activeSlot = 0;
+    std::array<bool, 4> populated{true, false, false, false};
+    std::array<int, 4> repeatCounts{1, 0, 0, 0};
+    std::array<std::array<int, 16>, 4> shlolSlots{};
+    std::array<std::unordered_map<std::string, std::array<bool, 16>>, 4> drumSlots{};
+    std::array<std::array<bool, 16>, 4> drumAccentSlots{};
+  };
 
   // Owned instruments
   std::unique_ptr<ModelVSynth> modelv_;
@@ -181,6 +194,7 @@ private:
   std::array<int, 16> shlolNotesMirror_{36, 48, 36, 43, 48, 39, 43, 48, 36, 48, 46, 43, 39, 43, 41, 39};
   std::unordered_map<std::string, std::unordered_map<std::string, std::array<bool, 16>>> drumPatternsMirror_;
   std::unordered_map<std::string, std::array<bool, 16>> drumAccentsMirror_;
+  std::unordered_map<std::string, PatternChainMirror> patternChainMirrors_;
 
   double modWheelVal_ = 0.0;
   bool modWheelEnabled_ = true;

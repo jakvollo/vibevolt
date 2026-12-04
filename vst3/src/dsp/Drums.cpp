@@ -1025,6 +1025,7 @@ void D808DrumMachine::setSequencerState(bool playing, double bpm) {
   if (playing) {
     currentStep_ = -1;
     stepSamples_ = 0.0;
+    chain_.resetBarProgress();
   }
 }
 
@@ -1041,6 +1042,26 @@ void D808DrumMachine::setStepRepeat(bool active, int lengthSteps) {
   }
   repeatLen_ = safeLen;
   repeatActive_ = active;
+}
+
+void D808DrumMachine::clearPatternChainSlot(int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& p = chainPatterns_[static_cast<size_t>(slotIdx)];
+  for (auto& row : p) row.fill(false);
+  chainAccents_[static_cast<size_t>(slotIdx)].fill(false);
+}
+
+void D808DrumMachine::setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState) {
+  if (slotIdx < 0 || slotIdx >= 4 || step < 0 || step >= 16) return;
+  const int idx = voiceIndex(voiceId);
+  if (idx >= 0) {
+    chainPatterns_[static_cast<size_t>(slotIdx)][static_cast<size_t>(idx)][static_cast<size_t>(step)] = active;
+    if (accentTriState >= 0) chainAccents_[static_cast<size_t>(slotIdx)][static_cast<size_t>(step)] = (accentTriState != 0);
+  }
+}
+
+void D808DrumMachine::setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) {
+  chain_.configure(enabled, activeSlot, populated, repeatCounts);
 }
 
 bool D808DrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -1210,7 +1231,15 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
   for (int i = 0; i < numSamples; ++i) {
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
+        const int prevStep = currentStep_;
         currentStep_ = (currentStep_ + 1) & 15;
+        if (!repeatActive_ && prevStep == 15 && currentStep_ == 0) {
+          int nextSlot = -1;
+          if (chain_.advanceOnBarWrap(nextSlot) && nextSlot >= 0 && nextSlot < 4) {
+            pattern_ = chainPatterns_[static_cast<size_t>(nextSlot)];
+            accents_ = chainAccents_[static_cast<size_t>(nextSlot)];
+          }
+        }
         int playStep = currentStep_;
         if (repeatActive_) {
           playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
@@ -1551,6 +1580,7 @@ void D909DrumMachine::setSequencerState(bool playing, double bpm) {
   if (playing) {
     currentStep_ = -1;
     stepSamples_ = 0.0;
+    chain_.resetBarProgress();
   }
 }
 
@@ -1567,6 +1597,26 @@ void D909DrumMachine::setStepRepeat(bool active, int lengthSteps) {
   }
   repeatLen_ = safeLen;
   repeatActive_ = active;
+}
+
+void D909DrumMachine::clearPatternChainSlot(int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& p = chainPatterns_[static_cast<size_t>(slotIdx)];
+  for (auto& row : p) row.fill(false);
+  chainAccents_[static_cast<size_t>(slotIdx)].fill(false);
+}
+
+void D909DrumMachine::setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState) {
+  if (slotIdx < 0 || slotIdx >= 4 || step < 0 || step >= 16) return;
+  const int idx = voiceIndex(voiceId);
+  if (idx >= 0) {
+    chainPatterns_[static_cast<size_t>(slotIdx)][static_cast<size_t>(idx)][static_cast<size_t>(step)] = active;
+    if (accentTriState >= 0) chainAccents_[static_cast<size_t>(slotIdx)][static_cast<size_t>(step)] = (accentTriState != 0);
+  }
+}
+
+void D909DrumMachine::setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) {
+  chain_.configure(enabled, activeSlot, populated, repeatCounts);
 }
 
 bool D909DrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -1732,7 +1782,15 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
   for (int i = 0; i < numSamples; ++i) {
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
+        const int prevStep = currentStep_;
         currentStep_ = (currentStep_ + 1) & 15;
+        if (!repeatActive_ && prevStep == 15 && currentStep_ == 0) {
+          int nextSlot = -1;
+          if (chain_.advanceOnBarWrap(nextSlot) && nextSlot >= 0 && nextSlot < 4) {
+            pattern_ = chainPatterns_[static_cast<size_t>(nextSlot)];
+            accents_ = chainAccents_[static_cast<size_t>(nextSlot)];
+          }
+        }
         int playStep = currentStep_;
         if (repeatActive_) {
           playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
@@ -2043,6 +2101,7 @@ void LeanDrumMachine::setSequencerState(bool playing, double bpm) {
   if (playing) {
     currentStep_ = -1;
     stepSamples_ = 0.0;
+    chain_.resetBarProgress();
   }
 }
 
@@ -2059,6 +2118,26 @@ void LeanDrumMachine::setStepRepeat(bool active, int lengthSteps) {
   }
   repeatLen_ = safeLen;
   repeatActive_ = active;
+}
+
+void LeanDrumMachine::clearPatternChainSlot(int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& p = chainPatterns_[static_cast<size_t>(slotIdx)];
+  for (auto& row : p) row.fill(false);
+  chainAccents_[static_cast<size_t>(slotIdx)].fill(false);
+}
+
+void LeanDrumMachine::setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState) {
+  if (slotIdx < 0 || slotIdx >= 4 || step < 0 || step >= 16) return;
+  const int idx = voiceIndex(voiceId);
+  if (idx >= 0) {
+    chainPatterns_[static_cast<size_t>(slotIdx)][static_cast<size_t>(idx)][static_cast<size_t>(step)] = active;
+    if (accentTriState >= 0) chainAccents_[static_cast<size_t>(slotIdx)][static_cast<size_t>(step)] = (accentTriState != 0);
+  }
+}
+
+void LeanDrumMachine::setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) {
+  chain_.configure(enabled, activeSlot, populated, repeatCounts);
 }
 
 bool LeanDrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -2168,7 +2247,15 @@ void LeanDrumMachine::process(float* outL, float* outR, int numSamples, double s
   for (int i = 0; i < numSamples; ++i) {
     if (seqPlaying_) {
       if (stepSamples_ <= 0.0) {
+        const int prevStep = currentStep_;
         currentStep_ = (currentStep_ + 1) & 15;
+        if (!repeatActive_ && prevStep == 15 && currentStep_ == 0) {
+          int nextSlot = -1;
+          if (chain_.advanceOnBarWrap(nextSlot) && nextSlot >= 0 && nextSlot < 4) {
+            pattern_ = chainPatterns_[static_cast<size_t>(nextSlot)];
+            accents_ = chainAccents_[static_cast<size_t>(nextSlot)];
+          }
+        }
         int playStep = currentStep_;
         if (repeatActive_) {
           playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;
@@ -2676,22 +2763,46 @@ void VdsVDrumMachine::setSequencerState(bool playing, double bpm) {
   if (playing && !wasPlaying) {
     currentStep_ = 0;
     stepSampleCounter_ = 0.0;
+    hasTriggeredStep_ = false;
+    chain_.resetBarProgress();
+  } else if (!playing) {
+    hasTriggeredStep_ = false;
   }
 }
 
 int VdsVDrumMachine::getCurrentStep() const {
-  if (!seqPlaying_) return -1;
+  if (!seqPlaying_ || !hasTriggeredStep_) return -1;
   return repeatActive_ ? (lastAudibleStep_ & 15) : ((currentStep_ + 15) & 15);
 }
 
 void VdsVDrumMachine::setStepRepeat(bool active, int lengthSteps) {
   const int safeLen = (lengthSteps == 1 || lengthSteps == 2 || lengthSteps == 4 || lengthSteps == 8) ? lengthSteps : 2;
   if (active && !repeatActive_) {
-    repeatAnchor_ = (currentStep_ + 15) & 15;
+    repeatAnchor_ = hasTriggeredStep_ ? ((currentStep_ + 15) & 15) : 0;
     repeatSubStep_ = 0;
   }
   repeatLen_ = safeLen;
   repeatActive_ = active;
+}
+
+void VdsVDrumMachine::clearPatternChainSlot(int slotIdx) {
+  if (slotIdx < 0 || slotIdx >= 4) return;
+  auto& p = chainPatterns_[static_cast<size_t>(slotIdx)];
+  for (auto& row : p) row.fill(false);
+  chainAccents_[static_cast<size_t>(slotIdx)].fill(false);
+}
+
+void VdsVDrumMachine::setPatternChainSlotStep(int slotIdx, int step, const std::string& voiceId, bool active, int accentTriState) {
+  if (slotIdx < 0 || slotIdx >= 4 || step < 0 || step >= 16) return;
+  const int idx = voiceIndex(voiceId);
+  if (idx >= 0) {
+    chainPatterns_[static_cast<size_t>(slotIdx)][static_cast<size_t>(idx)][static_cast<size_t>(step)] = active;
+    if (accentTriState >= 0) chainAccents_[static_cast<size_t>(slotIdx)][static_cast<size_t>(step)] = (accentTriState != 0);
+  }
+}
+
+void VdsVDrumMachine::setPatternChainConfig(bool enabled, int activeSlot, const std::array<bool, 4>& populated, const std::array<int, 4>& repeatCounts) {
+  chain_.configure(enabled, activeSlot, populated, repeatCounts);
 }
 
 bool VdsVDrumMachine::getClockPosition(double sampleRate, SequencerClockPosition& out) const {
@@ -2812,6 +2923,14 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
     if (seqPlaying_) {
       if (stepSampleCounter_ <= 0.0) {
         const int s = currentStep_ & 15;
+        if (!repeatActive_ && hasTriggeredStep_ && s == 0) {
+          int nextSlot = -1;
+          if (chain_.advanceOnBarWrap(nextSlot) && nextSlot >= 0 && nextSlot < 4) {
+            pattern_ = chainPatterns_[static_cast<size_t>(nextSlot)];
+            accents_ = chainAccents_[static_cast<size_t>(nextSlot)];
+          }
+        }
+        hasTriggeredStep_ = true;
         int playStep = s;
         if (repeatActive_) {
           playStep = (repeatAnchor_ + (repeatSubStep_ % repeatLen_)) & 15;

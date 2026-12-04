@@ -1375,6 +1375,53 @@ struct MonoNoteStack {
   }
 };
 
+struct DspPatternChainRunner {
+  bool enabled = false;
+  int activeSlot = 0;
+  int barsPlayed = 0;
+  std::array<bool, 4> populated{true, false, false, false};
+  std::array<int, 4> repeatCounts{1, 0, 0, 0};
+
+  void configure(bool en, int slot, const std::array<bool, 4>& pop, const std::array<int, 4>& reps) noexcept {
+    enabled = en;
+    const int clampedSlot = (slot >= 0 && slot < 4) ? slot : 0;
+    if (clampedSlot != activeSlot) {
+      activeSlot = clampedSlot;
+      barsPlayed = 0;
+    }
+    if (!enabled) barsPlayed = 0;
+    populated = pop;
+    for (size_t i = 0; i < 4; ++i) {
+      repeatCounts[i] = std::max(0, std::min(8, reps[i]));
+    }
+  }
+
+  void resetBarProgress() noexcept {
+    barsPlayed = 0;
+  }
+
+  // Called strictly on the exact sample where step 15 wraps to step 0, BEFORE step 0 triggers.
+  bool advanceOnBarWrap(int& outNewSlot) noexcept {
+    if (!enabled) return false;
+    const int curTarget = std::max(1, repeatCounts[static_cast<size_t>(activeSlot)]);
+    ++barsPlayed;
+    if (barsPlayed < curTarget) return false;
+    barsPlayed = 0;
+    for (int offset = 1; offset <= 4; ++offset) {
+      const int cand = (activeSlot + offset) & 3;
+      if (populated[static_cast<size_t>(cand)] && repeatCounts[static_cast<size_t>(cand)] > 0) {
+        if (cand != activeSlot) {
+          activeSlot = cand;
+          outNewSlot = cand;
+          return true;
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+};
+
 // ============================================================================
 // Abstract Instrument Interfaces (matching src/dsp/common/types.ts)
 // ============================================================================
@@ -1396,6 +1443,27 @@ public:
   virtual void setStepRepeat(bool /*active*/, int /*lengthSteps*/) {}
   virtual bool hasActiveAudio() const = 0;
   virtual void process(float* outL, float* outR, int numSamples, double sampleRate) = 0;
+
+  // Per-voice Velocity -> VCA modulation (driven strictly by VELOCITY -> <inst>.voiceAmp route).
+  // Inactive by default (returns 1.0) so existing presets and DAW projects remain 100% bit-exact.
+  void setVoiceAmpVelMod(bool enabled, double minVal, double maxVal) noexcept {
+    velAmpModEnabled_ = enabled;
+    velAmpModMin_ = clamp(minVal, 0.0, 1.0);
+    velAmpModMax_ = clamp(maxVal, 0.0, 1.0);
+  }
+  double computeVoiceAmpScale(double velocity) const noexcept {
+    if (!velAmpModEnabled_) return 1.0;
+    const double lo = std::min(velAmpModMin_, velAmpModMax_);
+    const double hi = std::max(velAmpModMin_, velAmpModMax_);
+    const double v = clamp(velocity, 0.0, 1.0);
+    const double curved = std::pow(v, 1.35);
+    return lo + (hi - lo) * curved;
+  }
+
+protected:
+  bool velAmpModEnabled_ = false;
+  double velAmpModMin_ = 0.0;
+  double velAmpModMax_ = 1.0;
 };
 
 class DrumInstrument {
@@ -1413,6 +1481,10 @@ public:
   virtual bool getClockPosition(double /*sampleRate*/, SequencerClockPosition& /*out*/) const { return false; }
   virtual void alignClockPosition(int /*step*/, double /*frac*/, double /*sampleRate*/) {}
   virtual void setStepRepeat(bool /*active*/, int /*lengthSteps*/) {}
+  virtual void clearPatternChainSlot(int /*slotIdx*/) {}
+  virtual void setPatternChainSlotStep(int /*slotIdx*/, int /*step*/, const std::string& /*voiceId*/, bool /*active*/, int /*accentTriState*/ = -1) {}
+  virtual void setPatternChainConfig(bool /*enabled*/, int /*activeSlot*/, const std::array<bool, 4>& /*populated*/, const std::array<int, 4>& /*repeatCounts*/) {}
+  virtual int getActivePatternSlot() const { return -1; }
   virtual bool hasActiveAudio() const = 0;
   virtual void process(float* outL, float* outR, int numSamples, double sampleRate) = 0;
 };

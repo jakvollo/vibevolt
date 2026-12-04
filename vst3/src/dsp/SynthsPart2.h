@@ -122,6 +122,7 @@ private:
   double portamento_ = 0.04;
   double springMix_ = 0.22;
   double masterVol_ = 0.65;
+  double noteVel_ = 1.0;
 };
 
 // ============================================================================
@@ -150,6 +151,7 @@ private:
     bool active = false;
     int midi = 60;
     double glidedMidi = 60.0;
+    double velocity = 1.0;
     uint64_t age = 0;
     int layerIndex = 0;
     AnalogVco vcoA{500};
@@ -161,7 +163,7 @@ private:
     double cutoffOffset = 0.0;
   };
 
-  ProfitVoice& allocVoice(int poolLimit, int midi, bool forceNew);
+  ProfitVoice& allocVoice(int poolLimit, int midi, bool forceNew, double velocity);
 
   std::array<ProfitVoice, 10> voices_{};
   NoiseGenerator noise_{0x55555u};

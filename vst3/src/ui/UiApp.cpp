@@ -173,6 +173,9 @@ void UiApp::setMacroDrawerOpen(bool open) {
 
 void UiApp::setOverlay(OverlayKind ov) {
   overlay_ = ov;
+  if (ov == OverlayKind::PresetBrowser) {
+    model_.refreshUserPresets(model_.activeInstrumentId());
+  }
   contextMenuOpen_ = false;
   contextInputActive_ = false;
   savingPresetInputActive_ = false;
@@ -208,8 +211,10 @@ void UiApp::openDropdown(const RectF& anchor,
 
 void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
                                          const std::string& selectedValue,
-                                         std::function<void(const std::string&)> onPick) {
+                                         std::function<void(const std::string&)> onPick,
+                                         const std::string& sourceId) {
   const std::string& activeId = model_.activeInstrumentId();
+  const bool isVelSource = (sourceId == "velocity");
   auto list = model_.modulatableParamsAllGrouped(activeId);
   std::vector<DropdownOption> opts;
   opts.reserve(list.size() + 8);
@@ -226,7 +231,21 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
     return "STUDIO";
   };
 
+  // For VELOCITY source, put Per-Voice Voice Amp right at the top of the active synth group
+  const std::string activeVoiceAmpCid = activeId + ".voiceAmp";
+  if (isVelSource) {
+    if (const auto* vp = model_.findParam(activeVoiceAmpCid)) {
+      const std::string g = groupFor(vp);
+      opts.push_back({"", g, "", true});
+      lastGroup = g;
+      opts.push_back({vp->canonicalId, vp->label, vp->canonicalId, false});
+    }
+  }
+
   for (const auto* p : list) {
+    const bool isVoiceAmp = (p->key == "voiceAmp");
+    if (isVoiceAmp && !isVelSource) continue;
+    if (isVoiceAmp && p->canonicalId == activeVoiceAmpCid) continue; // already placed at top
     const std::string g = groupFor(p);
     if (g != lastGroup) {
       opts.push_back({"", g, "", true});
@@ -641,12 +660,15 @@ bool UiApp::tick(double dtSec) {
         }
       }
     }
-    // B6: Bar-quantized Pattern Chain advancement for drum machines & SH LOL
+    // B6 (v41.5): Pattern Chain runs sample-accurately on DSP thread; UI mirrors live active slot from telemetry
     for (const char* cid : {"d808", "d909", "leandrum", "vdsv", "shlol"}) {
       const int chIdx = Dsp::telemetryChannelIndex(cid);
       if (chIdx >= 0 && chIdx < Dsp::UiTelemetry::NUM_CHANNELS) {
-        const int liveStep = tel->seqStep[static_cast<size_t>(chIdx)].load(std::memory_order_relaxed);
-        model_.advancePatternChainFromStep(cid, liveStep);
+        const int liveSlot = tel->patternSlot[static_cast<size_t>(chIdx)].load(std::memory_order_relaxed);
+        if (model_.syncActivePatternSlotFromTelemetry(cid, liveSlot)) {
+          dirty_ = true;
+          needRepaint = true;
+        }
       }
     }
     if (liveAudio) {
@@ -3226,7 +3248,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                 [this, addR, src = c.sourceId]() {
                                   openGroupedModTargetDropdown(addR, "", [this, src](const std::string& tgt) {
                                     model_.addModRoute(src, tgt);
-                                  });
+                                  }, src);
                                 }, 8.2f, true);
     hx -= 46.0;
 
@@ -3360,11 +3382,11 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
         if (const RectF ch = clipHit(tgtR); ch.h > 1.0) {
           registerCustomHit(ch, "rt.tgt." + route.id, "Cel modulacji: " + tLbl,
                             route.target + std::string(tr(" · Click to change target (synth / FX / mixer / other)", " · Kliknij aby zmienić cel (synth / FX / mixer / inne)")),
-                            [this, tgtR, rid = route.id, curTgt = route.target](double, double, int btn, Modifiers) {
+                            [this, tgtR, rid = route.id, curTgt = route.target, src = route.source](double, double, int btn, Modifiers) {
                               if (btn != 0) return;
                               openGroupedModTargetDropdown(tgtR, curTgt, [this, rid](const std::string& picked) {
                                 model_.setModRouteTarget(rid, picked);
-                              });
+                              }, src);
                             });
         }
 
@@ -3798,48 +3820,72 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
                                 savingPresetInputActive_ = false;
                               }, 8.8f, true);
 
-  // Row 2: Export .vgpreset | Import .vgpreset | Folder
+  // Row 2: Export .vgpreset | Import .vgpreset | [Folder icon] | [Refresh icon]
   const double row2Y = hdr.bottom() + 5.0;
-  const double btn3W = (hdr.w - 10.0) / 3.0;
-  drawAndRegisterActionButton(ctx, rt, {hdr.x, row2Y, btn3W, 21.0}, "pb.export", tr("EXPORT .vgpreset", "EKSPORT .vgpreset"), false,
+  const double iconBtnW = 26.0;
+  const double textBtnW = (hdr.w - 2.0 * iconBtnW - 15.0) * 0.5;
+  drawAndRegisterActionButton(ctx, rt, {hdr.x, row2Y, textBtnW, 21.0}, "pb.export", tr("EXPORT .vgpreset", "EKSPORT .vgpreset"), false,
                               rt.colors.accent, tr("Export current preset to file", "Eksportuj bieżący preset do pliku"),
                               tr("Save .vgpreset file anywhere on disk", "Zapisz plik .vgpreset w dowolnym folderze na dysku"),
                               [this, instId]() { model_.exportCurrentPresetToFile(instId); }, 8.0f, true);
-  drawAndRegisterActionButton(ctx, rt, {hdr.x + btn3W + 5.0, row2Y, btn3W, 21.0}, "pb.import", tr("IMPORT .vgpreset", "IMPORT .vgpreset"), false,
+  drawAndRegisterActionButton(ctx, rt, {hdr.x + textBtnW + 5.0, row2Y, textBtnW, 21.0}, "pb.import", tr("IMPORT .vgpreset", "IMPORT .vgpreset"), false,
                               0xFF38BDF8u, tr("Import preset from .vgpreset file", "Importuj preset z pliku .vgpreset"),
                               tr("Load an external .vgpreset file from disk and add to library", "Wczytaj zewnętrzny plik .vgpreset z dysku i zapisz w bibliotece"),
                               [this, instId]() {
                                 if (model_.importPresetFromFile(instId)) setOverlay(OverlayKind::None);
                               }, 8.0f, true);
-  drawAndRegisterActionButton(ctx, rt, {hdr.x + 2.0 * (btn3W + 5.0), row2Y, btn3W, 21.0}, "pb.folder", tr("OPEN FOLDER", "OTWÓRZ FOLDER"), false,
-                              0xFF64748Bu, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
-                              [this, instId]() {
-                                if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(instId);
-                              }, 8.0f, true);
 
-  // Build category-grouped visual row list (USER first, then factory categories in stable order!)
+  const RectF folderR{hdr.x + 2.0 * textBtnW + 10.0, row2Y, iconBtnW, 21.0};
+  const bool folderHov = (hoveredId_ == "pb.folder");
+  drawIconButton(ctx, rt, folderR, IconKind::Folder, false, folderHov, 0xFF1E293Bu, 0xFFCBD5E1u, 3.5f);
+  registerCustomHit(folderR, "pb.folder",
+                    tr("Open external presets folder", "Otwórz folder zewnętrznych presetów"),
+                    tr("LMB: Documents/VibeVolt/presets/ · RMB: active instrument subfolder",
+                       "LPM: Documents/VibeVolt/presets/ · PPM: podfolder aktywnego instrumentu"),
+                    [this, instId](double, double, int btn, Modifiers) {
+                      if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) {
+                        if (btn == 2) pm->openPresetsFolder(instId);
+                        else if (btn == 0) pm->openPresetsFolder("");
+                      }
+                    });
+
+  const RectF refreshR{folderR.right() + 5.0, row2Y, iconBtnW, 21.0};
+  const bool refreshHov = (hoveredId_ == "pb.refresh");
+  drawIconButton(ctx, rt, refreshR, IconKind::Refresh, false, refreshHov, 0xFF0F2940u, 0xFF38BDF8u, 3.5f);
+  registerCustomHit(refreshR, "pb.refresh",
+                    tr("Refresh external presets", "Odśwież zewnętrzne presety"),
+                    tr("Rescan Documents/VibeVolt/presets/ and external preset packs",
+                       "Przeskanuj ponownie Documents/VibeVolt/presets/ i zewnętrzne paczki presetów"),
+                    [this, instId](double, double, int btn, Modifiers) {
+                      if (btn == 0) {
+                        model_.refreshUserPresets(instId);
+                        dirty_ = true;
+                      }
+                    });
+
+  // Build unified category-grouped visual row list (USER first, then merged baked-in + external presets by category!)
   struct PbRow {
     bool isHeader = false;
     std::string headerTitle;
     int presetIdx = -1;
   };
   std::vector<PbRow> rows;
-  std::vector<int> userIndices;
+  std::vector<int> userOnlyIndices;
   std::vector<std::string> catOrder;
   std::map<std::string, std::vector<int>> catBuckets;
   for (int i = 0; i < static_cast<int>(presets.size()); ++i) {
     const auto& p = presets[static_cast<size_t>(i)];
-    if (p.isUser) {
-      userIndices.push_back(i);
+    const std::string cat = p.category.empty() ? (p.isUser ? "User" : "Factory") : p.category;
+    if (p.isUser && (cat == "User" || cat == "USER")) {
+      userOnlyIndices.push_back(i);
     } else {
-      std::string cat = p.category.empty() ? "Factory" : p.category;
       if (!catBuckets.count(cat)) catOrder.push_back(cat);
       catBuckets[cat].push_back(i);
     }
   }
-  if (!userIndices.empty()) {
-    rows.push_back({true, "USER (.vgpreset) · " + std::to_string(userIndices.size()), -1});
-    for (int idx : userIndices) rows.push_back({false, "", idx});
+  if (!userOnlyIndices.empty()) {
+    rows.push_back({true, "USER (.vgpreset) · " + std::to_string(userOnlyIndices.size()), -1});
+    for (int idx : userOnlyIndices) rows.push_back({false, "", idx});
   }
   for (const auto& cat : catOrder) {
     const auto& vec = catBuckets[cat];
@@ -3887,21 +3933,30 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
     std::snprintf(num, sizeof(num), "%02d", i + 1);
     drawText(ctx, themes_.makeMonoFont(8.4f, true), num, rr.x + 8.0, rr.cy(), 22.0,
              sel ? rt.colors.accent : rt.colors.dim, TextAlign::Left);
-    drawText(ctx, themes_.makeSansFont(9.8f, sel), p.name, rr.x + 30.0, rr.cy(), rr.w - 94.0,
+    drawText(ctx, themes_.makeSansFont(9.8f, sel), p.name, rr.x + 30.0, rr.cy(), rr.w - 112.0,
              sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
-    drawText(ctx, themes_.makeMonoFont(8.0f, false), p.isUser ? "USER" : p.category,
-             rr.right() - (p.isUser ? 26.0 : 8.0), rr.cy(), 58.0,
+    std::string badge = p.category;
+    if (p.isUser) {
+      badge = !p.packName.empty() ? p.packName : "EXT";
+      if (badge.size() > 12) badge = badge.substr(0, 11) + ".";
+    }
+    drawText(ctx, themes_.makeMonoFont(7.8f, p.isUser), badge,
+             rr.right() - (p.isUser ? 26.0 : 8.0), rr.cy(), 74.0,
              p.isUser ? 0xFF38BDF8u : rt.colors.dim, TextAlign::Right);
 
+    const std::string tipDetail = p.isUser
+                                      ? (std::string(tr("External preset: ", "Zewnętrzny preset: ")) +
+                                         (!p.relPath.empty() ? p.relPath : p.filename))
+                                      : (std::string(tr("Category: ", "Kategoria: ")) + p.category);
     registerCustomHit({rr.x, rr.y, rr.w - (p.isUser ? 22.0 : 0.0), rr.h}, "pb.item." + std::to_string(i),
-                      p.name, p.isUser ? tr("User preset (.vgpreset)", "Preset użytkownika (.vgpreset)") : (std::string(tr("Category: ", "Kategoria: ")) + p.category),
+                      p.name, tipDetail,
                       [this, instId, i](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.loadPreset(instId, i); setOverlay(OverlayKind::None); }
                       });
     if (p.isUser) {
       const RectF delR{rr.right() - 20.0, rr.y + 3.0, 18.0, rr.h - 6.0};
       drawIconButton(ctx, rt, delR, IconKind::Trash, false, hoveredId_ == "pb.del." + std::to_string(i), 0xFF7F1D1Du, 0xFFF87171u, 3.0f);
-      registerCustomHit(delR, "pb.del." + std::to_string(i), tr("Delete user preset", "Usuń preset użytkownika"), "",
+      registerCustomHit(delR, "pb.del." + std::to_string(i), tr("Delete external preset", "Usuń zewnętrzny preset"), "",
                         [this, instId, i](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.deleteUserPreset(instId, i);
                         });
@@ -3988,6 +4043,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.5",
+         "DSP Pattern Chain Fix, Per-Voice Velocity Amp & Unified External Preset Packs",
+         "Naprawa Pattern Chain w DSP, Per-Voice Velocity Amp i Zewnętrzne Paczki Presetów",
+         "• Sample-accurate Pattern Chain slot switching on DSP thread (zero step-0 bleed on A->B wrap).",
+         "• Przełączanie slotów Pattern Chain w DSP co do próbki (zero przenikania kroku 0 na granicy A->B).",
+         "• Dedicated Per-Voice Voice Amp target in VELOCITY card across all 12 melodic synths.",
+         "• Dedykowany cel Per-Voice Voice Amp w karcie VELOCITY na wszystkich 12 syntezatorach.",
+         "• Unified .vgpreset format, recursive external preset packs, Folder & Refresh icons in Preset Picker.",
+         "• Jednolity format .vgpreset, rekurencyjne paczki zewnętrzne, ikony Folder i Odśwież w Preset Pickerze."},
         {"v41.4",
          "FX Signal Chain, Per-Preset Channel FX, TopBar Seq Pause & 19 Curated Presets",
          "Tor Sygnału FX, Channel FX w Presetach, Pauza w TopBar i 19 Nowych Presetów",
@@ -4180,7 +4244,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41.4");
+      const bool isCur = (std::string(rn.ver) == "v41.5");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -4227,7 +4291,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.4 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.5 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4680,8 +4744,8 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     const double halfW = (iw - 6.0) * 0.5;
     drawAndRegisterActionButton(ctx, rt, {ix, cat.y + 24.0, halfW, 24.0}, "set.dir.presets",
                                 tr("PRESETS FOLDER", "FOLDER PRESETÓW"), false,
-                                rt.colors.accent, tr("User presets folder", "Folder presetów użytkownika"), "Documents/VibeVolt/presets/",
-                                [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(model_.activeInstrumentId()); }, 8.4f, true);
+                                rt.colors.accent, tr("External presets folder", "Folder zewnętrznych presetów"), "Documents/VibeVolt/presets/",
+                                [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openPresetsFolder(""); }, 8.4f, true);
     drawAndRegisterActionButton(ctx, rt, {ix + halfW + 6.0, cat.y + 24.0, halfW, 24.0}, "set.dir.themes2",
                                 tr("THEMES FOLDER", "FOLDER MOTYWÓW"), false,
                                 rt.colors.accent2, tr("User themes folder", "Folder motywów użytkownika"), "Documents/VibeVolt/themes/packs/",
@@ -4693,7 +4757,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.4 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.5 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4701,10 +4765,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.4 · CHANGES", "v41.4 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.5 · CHANGES", "v41.5 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.4", "Wersja VibeVolt v41.4"),
-                    tr("Click to view version history (v28–v41.4)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.4)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.5", "Wersja VibeVolt v41.5"),
+                    tr("Click to view version history (v28–v41.5)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.5)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

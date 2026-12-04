@@ -270,6 +270,17 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.panelStyle = (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos)
                            ? PanelStyle::RecessedPbr3D
                            : PanelStyle::FlatVector;
+    } else if (k == "pbrfinish") {
+      const std::string lv = lowerStr(v);
+      if (lv.find("gunmetal") != std::string::npos || lv.find("satin") != std::string::npos || lv.find("silver") != std::string::npos) {
+        out.pbrFinish = PbrFinish::SatinGunmetal;
+      } else if (lv.find("monolith") != std::string::npos || lv.find("minimal") != std::string::npos || lv.find("matte") != std::string::npos) {
+        out.pbrFinish = PbrFinish::MonolithMinimal;
+      } else if (lv.find("obsidian") != std::string::npos || lv.find("zone") != std::string::npos || lv.find("dark") != std::string::npos) {
+        out.pbrFinish = PbrFinish::ObsidianZones;
+      } else {
+        out.pbrFinish = PbrFinish::None;
+      }
     } else if (k == "faderrimwidth") {
       try { out.faderRimWidth = std::clamp(std::stof(v), 0.5f, 3.0f); } catch (...) {}
     } else if (k == "borderradius") {

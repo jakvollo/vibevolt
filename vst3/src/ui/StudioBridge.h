@@ -89,6 +89,8 @@ struct PresetEntry {
   std::string category;
   std::string author;
   std::string filename; // non-empty for user .vgpreset files
+  std::string packName; // non-empty when loaded from an external pack subfolder
+  std::string relPath;  // relative path under Documents/VibeVolt/presets/
   bool isUser = false;
   std::string rawJson;  // JSON payload of preset object
 };
@@ -259,6 +261,8 @@ public:
   void toggleSequenceSlotInChain(const std::string& instId, int slotIdx);
   void setPatternChainEnabled(const std::string& instId, bool enabled);
   void setPatternChainSlotBars(const std::string& instId, int slotIdx, int bars);
+  void syncPatternChainToDsp(const std::string& instId);
+  bool syncActivePatternSlotFromTelemetry(const std::string& instId, int liveSlot);
   void advancePatternChainFromStep(const std::string& instId, int liveStep);
 
   // Per-preset Macro visibility helpers (only show macros belonging to the active instrument/preset)

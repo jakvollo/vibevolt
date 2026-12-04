@@ -403,6 +403,7 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
       telemetry_->peakR[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
       telemetry_->chActive[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
       telemetry_->seqStep[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
+      telemetry_->patternSlot[static_cast<size_t>(ci)].store(-1, std::memory_order_relaxed);
       telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(0, std::memory_order_relaxed);
     }
     return;
@@ -450,6 +451,7 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
   if (ch.id == "shlol" && shlol_) {
     for (size_t i = 0; i < 16; ++i) shlol_->seqNotes[i] = shlolNotesMirror_[i];
   }
+  applyPatternChainMirrorToChannel(ch);
   ch.fx.setParam("syncBpm", ParamVal::fromNumber(clamp(hostBpm_, 20.0, 300.0)));
   ch.fx.setParams(ch.channelFxMirror);
 
@@ -461,6 +463,7 @@ void NativeDspHost::setChannelDspEnabled(ChannelSlot& ch, bool enabled) {
       applyEffectiveValueForTarget(tgt);
     }
   }
+  syncVoiceAmpVelModForChannel(ch);
 
   if (telemetry_ && ci >= 0 && ci < NUM_CHANNELS) {
     telemetry_->chDspEnabled[static_cast<size_t>(ci)].store(1, std::memory_order_relaxed);
@@ -775,6 +778,7 @@ void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled)
     }
   } else if (source == "velocity") {
     velocityEnabled_ = enabled;
+    syncVoiceAmpVelModAll();
   } else if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
     const int slot = source[5] - '1';
     if (slot >= 0 && slot < 8) {
@@ -789,6 +793,55 @@ void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled)
   }
 }
 
+void NativeDspHost::syncVoiceAmpVelModForChannel(ChannelSlot& ch) {
+  if (!ch.dspEnabled || !ch.synth) return;
+  const std::string wantTarget = ch.id + ".voiceAmp";
+  if (!velocityEnabled_) {
+    ch.synth->setVoiceAmpVelMod(false, 0.0, 1.0);
+    return;
+  }
+  for (const auto& r : modRoutes_) {
+    if (r.source == "velocity" && r.target == wantTarget) {
+      const double lo = clamp(std::min(r.min, r.max), 0.0, 1.0);
+      const double hiRaw = clamp(std::max(r.min, r.max), 0.0, 1.0);
+      const double depth = clamp(std::abs(r.depth), 0.0, 1.0);
+      const double hi = clamp(lo + (hiRaw - lo) * depth, 0.0, 1.0);
+      ch.synth->setVoiceAmpVelMod(true, lo, hi);
+      return;
+    }
+  }
+  ch.synth->setVoiceAmpVelMod(false, 0.0, 1.0);
+}
+
+void NativeDspHost::syncVoiceAmpVelModAll() {
+  for (auto& ch : channels_) {
+    syncVoiceAmpVelModForChannel(ch);
+  }
+}
+
+void NativeDspHost::applyPatternChainMirrorToChannel(ChannelSlot& ch) {
+  auto it = patternChainMirrors_.find(ch.id);
+  if (it == patternChainMirrors_.end()) return;
+  const auto& m = it->second;
+  if (ch.id == "shlol" && shlol_) {
+    for (int s = 0; s < 4; ++s) {
+      shlol_->setPatternChainSlotNotes(s, m.shlolSlots[static_cast<size_t>(s)]);
+    }
+    shlol_->setPatternChainConfig(m.enabled, m.activeSlot, m.populated, m.repeatCounts);
+  } else if (ch.drum) {
+    for (int s = 0; s < 4; ++s) {
+      ch.drum->clearPatternChainSlot(s);
+      const auto& acc = m.drumAccentSlots[static_cast<size_t>(s)];
+      for (const auto& [vid, steps] : m.drumSlots[static_cast<size_t>(s)]) {
+        for (int st = 0; st < 16; ++st) {
+          ch.drum->setPatternChainSlotStep(s, st, vid, steps[static_cast<size_t>(st)], acc[static_cast<size_t>(st)] ? 1 : 0);
+        }
+      }
+    }
+    ch.drum->setPatternChainConfig(m.enabled, m.activeSlot, m.populated, m.repeatCounts);
+  }
+}
+
 void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prevTargets) {
   modulatedTargets_.clear();
   for (auto& vec : sourceTargetCache_) vec.clear();
@@ -796,6 +849,10 @@ void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prev
 
   for (const auto& r : modRoutes_) {
     if (r.target.empty()) continue;
+    // Per-voice voiceAmp routes are evaluated directly per voice inside each synth, never via global velocityVal_
+    if (r.target.size() > 9 && r.target.compare(r.target.size() - 9, 9, ".voiceAmp") == 0) {
+      continue;
+    }
     modulatedTargets_.insert(r.target);
     const int srcIdx = getSourceCacheIdx(r.source);
     if (srcIdx >= 0 && srcIdx <= 9) {
@@ -813,6 +870,7 @@ void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prev
   for (const auto& curT : modulatedTargets_) {
     applyEffectiveValueForTarget(curT);
   }
+  syncVoiceAmpVelModAll();
 }
 
 void NativeDspHost::applyEffectiveValueForTarget(const std::string& targetId) {
@@ -1232,6 +1290,54 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
             if (ch->drum) ch->drum->setPatternStep(static_cast<int>(s), it.key(), act, accTri);
           }
         }
+      }
+    } else if (type == "patternChainSync") {
+      const std::string id = msg.value("id", "");
+      if (auto* ch = findChannel(id)) {
+        PatternChainMirror& m = patternChainMirrors_[id];
+        m.enabled = msg.value("enabled", false);
+        m.activeSlot = clamp(msg.value("activeSlot", 0), 0, 3);
+        m.populated.fill(false);
+        m.repeatCounts = {1, 0, 0, 0};
+        if (msg.contains("repeatCounts") && msg["repeatCounts"].is_array()) {
+          for (size_t i = 0; i < 4 && i < msg["repeatCounts"].size(); ++i) {
+            m.repeatCounts[i] = clamp(msg["repeatCounts"][i].get<int>(), 0, 8);
+          }
+        }
+        if (msg.contains("slots") && msg["slots"].is_array()) {
+          for (size_t i = 0; i < 4 && i < msg["slots"].size(); ++i) {
+            const auto& sj = msg["slots"][i];
+            if (!sj.is_object()) continue;
+            m.populated[i] = sj.value("populated", false);
+            m.shlolSlots[i].fill(0);
+            m.drumSlots[i].clear();
+            m.drumAccentSlots[i].fill(false);
+            if (id == "shlol") {
+              if (sj.contains("shlolNotes") && sj["shlolNotes"].is_array()) {
+                for (size_t st = 0; st < 16 && st < sj["shlolNotes"].size(); ++st) {
+                  m.shlolSlots[i][st] = sj["shlolNotes"][st].get<int>();
+                }
+              }
+            } else {
+              if (sj.contains("accents") && sj["accents"].is_array()) {
+                for (size_t st = 0; st < 16 && st < sj["accents"].size(); ++st) {
+                  m.drumAccentSlots[i][st] = sj["accents"][st].get<bool>();
+                }
+              }
+              if (sj.contains("pattern") && sj["pattern"].is_object()) {
+                for (auto pit = sj["pattern"].begin(); pit != sj["pattern"].end(); ++pit) {
+                  if (!pit.value().is_array()) continue;
+                  auto& arr = m.drumSlots[i][pit.key()];
+                  arr.fill(false);
+                  for (size_t st = 0; st < 16 && st < pit.value().size(); ++st) {
+                    arr[st] = pit.value()[st].get<bool>();
+                  }
+                }
+              }
+            }
+          }
+        }
+        applyPatternChainMirrorToChannel(*ch);
       }
     } else if (type == "drumSeq") {
       const std::string id = msg.value("id", "");
@@ -2015,6 +2121,12 @@ uint32_t NativeDspHost::processMultiBus(
       telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
       telemetry_->chActive[static_cast<size_t>(ci)].store(ch.uiActiveHoldFrames > 0 ? 1u : 0u, std::memory_order_relaxed);
       int32_t stepOut = -1;
+      int32_t slotOut = -1;
+      if (ch.drum) {
+        slotOut = ch.drum->getActivePatternSlot();
+      } else if (ch.id == "shlol" && shlol_) {
+        slotOut = shlol_->getActivePatternSlot();
+      }
       if (ch.seqActive) {
         if (ch.drum) {
           stepOut = ch.drum->getCurrentStep();
@@ -2028,6 +2140,7 @@ uint32_t NativeDspHost::processMultiBus(
         }
       }
       telemetry_->seqStep[static_cast<size_t>(ci)].store(stepOut, std::memory_order_relaxed);
+      telemetry_->patternSlot[static_cast<size_t>(ci)].store(slotOut, std::memory_order_relaxed);
     }
   }
 

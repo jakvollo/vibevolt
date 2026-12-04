@@ -329,7 +329,8 @@ void Carp2600Synth::setEnvironment(const EnvironmentState& env) {
   envImpact_ = env;
 }
 
-void Carp2600Synth::noteOn(int midi, double /*velocity*/) {
+void Carp2600Synth::noteOn(int midi, double velocity) {
+  noteVel_ = clamp(velocity, 0.0, 1.0);
   for (int i = 0; i < noteStackSize_; ++i) {
     if (noteStack_[static_cast<size_t>(i)] == midi) {
       for (int j = i + 1; j < noteStackSize_; ++j) {
@@ -556,7 +557,7 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
 
     const double filtered = filter_.process(mix, cutHz, effRes, sampleRate, isRev14012_);
     const double vcaGain = vcaUseAdsr_ ? adsrVal : arVal;
-    const double dry = filtered * vcaGain;
+    const double dry = filtered * vcaGain * computeVoiceAmpScale(noteVel_);
 
     // Built-in Mechanical Spring Reverb Tank (characteristic metallic ARP twang)
     double springWetL = 0.0;
@@ -621,7 +622,7 @@ void Profit5Synth::setEnvironment(const EnvironmentState& env) {
   envImpact_ = env;
 }
 
-Profit5Synth::ProfitVoice& Profit5Synth::allocVoice(int poolLimit, int midi, bool forceNew) {
+Profit5Synth::ProfitVoice& Profit5Synth::allocVoice(int poolLimit, int midi, bool forceNew, double velocity) {
   const int limit = std::min(poolLimit, static_cast<int>(voices_.size()));
   ProfitVoice* target = nullptr;
   if (!forceNew) {
@@ -653,13 +654,15 @@ Profit5Synth::ProfitVoice& Profit5Synth::allocVoice(int poolLimit, int midi, boo
   else if (target->ampEnv.stage == EnvStage::Idle) target->glidedMidi = static_cast<double>(lastTriggeredMidi_);
   target->active = true;
   target->midi = midi;
+  target->velocity = clamp(velocity, 0.0, 1.0);
   target->age = ++ageCounter_;
   target->fltEnv.trigger();
   target->ampEnv.trigger();
   return *target;
 }
 
-void Profit5Synth::noteOn(int midi, double /*velocity*/) {
+void Profit5Synth::noteOn(int midi, double velocity) {
+  const double vClamped = clamp(velocity, 0.0, 1.0);
   const bool useGlide = glide_ > 0.005;
   if (unison_ && !unisonPoly_) {
     // Classic Profit-5 MONO UNISON: stacks all 5 hardware voices on 1 note with legato return
@@ -671,6 +674,7 @@ void Profit5Synth::noteOn(int midi, double /*velocity*/) {
       else if (wasEmpty && v.ampEnv.stage == EnvStage::Idle) v.glidedMidi = static_cast<double>(lastTriggeredMidi_);
       v.active = true;
       v.midi = midi;
+      v.velocity = vClamped;
       v.age = ++ageCounter_;
       if (wasEmpty || v.ampEnv.stage == EnvStage::Idle) {
         v.fltEnv.trigger();
@@ -694,13 +698,13 @@ void Profit5Synth::noteOn(int midi, double /*velocity*/) {
         v.ampEnv.release();
       }
     }
-    allocVoice(10, midi, true).layerIndex = 0;
-    allocVoice(10, midi, true).layerIndex = 1;
+    allocVoice(10, midi, true, vClamped).layerIndex = 0;
+    allocVoice(10, midi, true, vClamped).layerIndex = 1;
     lastTriggeredMidi_ = midi;
     return;
   }
 
-  allocVoice(5, midi, false);
+  allocVoice(5, midi, false, vClamped);
   lastTriggeredMidi_ = midi;
 }
 
@@ -940,7 +944,7 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
           effRes,
           sampleRate,
           isRev2);
-      const double vSig = filtered * aEnv;
+      const double vSig = filtered * aEnv * computeVoiceAmpScale(v.velocity);
       if (uni) {
         sumL += vSig * panL_[static_cast<size_t>(vIdx)];
         sumR += vSig * panR_[static_cast<size_t>(vIdx)];
@@ -1242,7 +1246,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
         }
       }
 
-      voiceSum += mReg;
+      voiceSum += mReg * computeVoiceAmpScale(v.velocity);
     }
 
     const double dacSample = dx7DacQuantize(voiceSum * 0.42, isMk2);
@@ -1806,7 +1810,7 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
             sampleRate,
             filterType_,
             slope24_);
-        const double vGain = filtered * aEnv * (0.65 + v.velocity * 0.35);
+        const double vGain = filtered * aEnv * (0.65 + v.velocity * 0.35) * computeVoiceAmpScale(v.velocity);
 
         sumL += vGain * panL_[vIdx];
         sumR += vGain * panR_[vIdx];
@@ -2455,7 +2459,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
 
       const double filtered = v.filter.process(voiceMix, cutHz, res, sampleRate, filterMode_);
       const double vcaGain = clamp(e2 * (1.0 + mVca * 0.6), 0.0, 1.5);
-      const double vOut = filtered * vcaGain;
+      const double vOut = filtered * vcaGain * computeVoiceAmpScale(v.velocity);
 
       if (hasPanMod) {
         const double panPos = clamp(v.pan * panSpread_ + mPan * 0.85, -1.0, 1.0);

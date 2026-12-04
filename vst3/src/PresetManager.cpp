@@ -471,30 +471,148 @@ std::string PresetManager::listThemePacksJson() const {
   return out;
 }
 
-std::string PresetManager::listUserPresetsJson(const std::string& instrumentId) const {
-  const fs::path dir = getInstrumentDir(instrumentId);
-  std::error_code ec;
-  if (!fs::exists(dir, ec)) return "[]";
-
-  std::vector<fs::path> files;
-  for (const auto& entry : fs::directory_iterator(dir, ec)) {
-    if (!entry.is_regular_file(ec)) continue;
-    if (entry.path().extension() == ".vgpreset") {
-      files.push_back(entry.path());
-    }
+static bool isKnownInstrumentId(const std::string& seg) {
+  for (size_t i = 0; i < VibeVolt::Config::INSTRUMENT_COUNT; ++i) {
+    if (seg == VibeVolt::Config::INSTRUMENT_IDS[i]) return true;
   }
-  std::sort(files.begin(), files.end());
+  return false;
+}
+
+static std::string extractJsonStringField(const std::string& raw, const char* fieldName) {
+  const std::string needle = std::string("\"") + fieldName + "\"";
+  size_t pos = 0;
+  while ((pos = raw.find(needle, pos)) != std::string::npos) {
+    size_t i = pos + needle.size();
+    while (i < raw.size() && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\r' || raw[i] == '\n')) ++i;
+    if (i < raw.size() && raw[i] == ':') {
+      ++i;
+      while (i < raw.size() && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\r' || raw[i] == '\n')) ++i;
+      if (i < raw.size() && raw[i] == '"') {
+        ++i;
+        std::string val;
+        while (i < raw.size() && raw[i] != '"') {
+          if (raw[i] == '\\' && i + 1 < raw.size()) {
+            val.push_back(raw[++i]);
+          } else {
+            val.push_back(raw[i]);
+          }
+          ++i;
+        }
+        return val;
+      }
+    }
+    pos += needle.size();
+  }
+  return {};
+}
+
+std::string PresetManager::listUserPresetsJson(const std::string& instrumentId) const {
+  std::error_code ec;
+  if (!fs::exists(rootDir_, ec)) return "[]";
+
+  const fs::path canonRoot = fs::weakly_canonical(rootDir_, ec);
+  if (ec) return "[]";
+
+  const std::string targetInst = sanitizeSegment(instrumentId);
+  struct FoundPreset {
+    std::string relPath;
+    std::string packName;
+    fs::path fullPath;
+  };
+  std::vector<FoundPreset> found;
+
+  for (auto it = fs::recursive_directory_iterator(rootDir_, fs::directory_options::skip_permission_denied, ec);
+       it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    if (ec) {
+      ec.clear();
+      continue;
+    }
+    if (it->is_symlink(ec)) {
+      if (it->is_directory(ec)) it.disable_recursion_pending();
+      continue;
+    }
+    const std::string fname = pathToUtf8(it->path().filename());
+    if (!fname.empty() && fname[0] == '.') {
+      if (it->is_directory(ec)) it.disable_recursion_pending();
+      continue;
+    }
+    if (!it->is_regular_file(ec)) continue;
+    if (toLowerAscii(pathToUtf8(it->path().extension())) != ".vgpreset") continue;
+
+    const fs::path canonFile = fs::weakly_canonical(it->path(), ec);
+    if (ec || !isPathInside(canonFile, canonRoot)) continue;
+
+    std::string rel = pathToUtf8(fs::relative(it->path(), rootDir_, ec));
+    if (ec || rel.empty()) continue;
+    std::replace(rel.begin(), rel.end(), '\\', '/');
+
+    // Parse path segments to determine whether this file lives in:
+    //  1) presets/<instId>/file.vgpreset                      (direct user preset)
+    //  2) presets/<instId>/<PackName>/file.vgpreset           (per-instrument pack)
+    //  3) presets/<PackName>/<instId>/file.vgpreset           (multi-instrument pack)
+    //  4) presets/<PackName>/file.vgpreset or presets/file    (flat pack matched by JSON "instrument")
+    std::vector<std::string> segs;
+    size_t start = 0;
+    while (start < rel.size()) {
+      const size_t slash = rel.find('/', start);
+      if (slash == std::string::npos) {
+        segs.push_back(rel.substr(start));
+        break;
+      }
+      segs.push_back(rel.substr(start, slash - start));
+      start = slash + 1;
+    }
+
+    std::string dirInst;
+    std::string packName;
+    if (segs.size() >= 2 && isKnownInstrumentId(segs[0])) {
+      dirInst = segs[0];
+      if (segs.size() >= 3) packName = segs[1];
+    } else if (segs.size() >= 3 && isKnownInstrumentId(segs[1])) {
+      packName = segs[0];
+      dirInst = segs[1];
+    } else if (segs.size() >= 2) {
+      packName = segs[0];
+    }
+
+    // Fast skip when folder clearly belongs to another instrument
+    if (!dirInst.empty() && dirInst != targetInst) continue;
+
+    found.push_back({std::move(rel), std::move(packName), it->path()});
+  }
+
+  std::sort(found.begin(), found.end(),
+            [](const FoundPreset& a, const FoundPreset& b) { return a.relPath < b.relPath; });
 
   std::string out = "[";
   bool first = true;
-  for (const auto& p : files) {
-    std::ifstream ifs(p, std::ios::binary);
+  for (const auto& item : found) {
+    std::ifstream ifs(item.fullPath, std::ios::binary);
     if (!ifs) continue;
     std::ostringstream ss;
     ss << ifs.rdbuf();
+    const std::string raw = ss.str();
+    if (raw.empty()) continue;
+
+    const std::string jsonInst = extractJsonStringField(raw, "instrument");
+    if (!jsonInst.empty() && sanitizeSegment(jsonInst) != targetInst) {
+      continue;
+    }
+    if (jsonInst.empty()) {
+      // Flat file without explicit instrument field only matches if it sits inside <targetInst>/
+      const std::string prefix = targetInst + "/";
+      if (item.relPath.compare(0, prefix.size(), prefix) != 0) continue;
+    }
+
     if (!first) out.push_back(',');
     first = false;
-    out += jsonEscape(ss.str());
+    out += "{\"relPath\":";
+    out += jsonEscape(item.relPath);
+    out += ",\"packName\":";
+    out += jsonEscape(item.packName);
+    out += ",\"raw\":";
+    out += jsonEscape(raw);
+    out += "}";
   }
   out.push_back(']');
   return out;
@@ -517,9 +635,17 @@ bool PresetManager::saveUserPreset(const std::string& instrumentId,
 
 bool PresetManager::deleteUserPreset(const std::string& instrumentId,
                                      const std::string& filename) const {
+  std::error_code ec;
+  if (filename.find('/') != std::string::npos || filename.find('\\') != std::string::npos) {
+    const fs::path canonRoot = fs::weakly_canonical(rootDir_, ec);
+    if (ec) return false;
+    const fs::path candidate = rootDir_ / fs::path(filename);
+    const fs::path canonTarget = fs::weakly_canonical(candidate, ec);
+    if (ec || !isPathInside(canonTarget, canonRoot)) return false;
+    return fs::remove(canonTarget, ec);
+  }
   const fs::path dir = getInstrumentDir(instrumentId);
   const fs::path target = dir / sanitizeFilename(filename);
-  std::error_code ec;
   return fs::remove(target, ec);
 }
 

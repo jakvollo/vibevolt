@@ -31,6 +31,7 @@ struct UiTelemetry {
   std::array<std::atomic<float>, NUM_CHANNELS> peakL{};
   std::array<std::atomic<float>, NUM_CHANNELS> peakR{};
   std::array<std::atomic<int32_t>, NUM_CHANNELS> seqStep{};
+  std::array<std::atomic<int32_t>, NUM_CHANNELS> patternSlot{};
   std::array<std::atomic<uint8_t>, NUM_CHANNELS> chActive{};
   std::array<std::atomic<uint8_t>, NUM_CHANNELS> chDspEnabled{};
 
@@ -49,6 +50,7 @@ struct UiTelemetry {
       peakL[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
       peakR[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
       seqStep[static_cast<size_t>(i)].store(-1, std::memory_order_relaxed);
+      patternSlot[static_cast<size_t>(i)].store(-1, std::memory_order_relaxed);
       chActive[static_cast<size_t>(i)].store(0, std::memory_order_relaxed);
       chDspEnabled[static_cast<size_t>(i)].store(1, std::memory_order_relaxed);
     }

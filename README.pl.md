@@ -10,8 +10,13 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v41.4)
+## Najważniejsze możliwości (v41.5)
 
+- **Pattern Chain w DSP co do próbki, Polifoniczne `Per-Voice Voice Amp` i Zewnętrzne Paczki Presetów (`v41.5`):**
+  - **Pattern Chain (`A–D`) na wątku DSP:** Przełączanie slotów dla `Lemons VDS-V`, `808`, `909`, `LeanDrum LM-V` i `SH LOL` działa teraz z dokładnością do próbki bezpośrednio w silniku DSP (zero alokacji RT), przełączając wzór dokładnie na granicy `15 → 0` przed wyzwalaniem kroku `0` — zero przenikania kroku `0` przy przejściu `A→B` oraz pełne działanie także przy zamkniętym oknie wtyczki i offline renderze w DAW.
+  - **Polifoniczna dynamika `Per-Voice Voice Amp` (karta `VELOCITY`):** Dedykowany cel głośności per-głos w karcie `VELOCITY` dla wszystkich 12 syntezatorów melodycznych (domyślnie nieaktywny w klasykach dla zachowania 1:1 brzmienia starych presetów), pozwalający grać ciche i głośne nuty w jednym akordzie bez ściszania już trzymanych głosów.
+  - **Jednolity format `.vgpreset` i zewnętrzne paczki presetów:** Presety wbudowane (baked-in) i zewnętrzne korzystają z identycznego formatu `.vgpreset`; katalog `Documents/VibeVolt/presets/` jest skanowany rekurencyjnie (obsługa całych paczek wieloinstrumentowych) i łączony z wbudowanymi presetami w Preset Pickerze z przyciskami ikonowymi **Folder** i **Odśwież** + auto-odświeżaniem przy otwarciu.
+  - **Uniwersalny instalator Windows (`install-vst3.bat`):** Korzysta ze zmiennej `$env:CommonProgramFiles\VST3` (z pewną obsługą UAC i fallbackiem do folderu użytkownika) oraz automatycznie tworzy brakujące katalogi `Documents\VibeVolt\presets` i `Documents\VibeVolt\themes\packs`.
 - **Tor Sygnału FX (Signal Chain), `channelFx` w Presetach, Pauza w TopBar i 19 Nowych Presetów (`v41.4`):**
   - **Przestawialny 6-blokowy Tor Sygnału FX (`MasterFxRack` + `FX RACK`):** Zmiana kolejności `DRIVE`, `MOD`, `DELAY`, `REVERB`, `EQ` i `COMP` w czasie rzeczywistym osobno na każdym z 16 kanałów i na `MASTER MIX` (zero alokacji RT) przez kompaktowy pasek **Signal Chain** (drag & drop + `RST`) nad stałymi panelami FX Rack.
   - **`channelFx` zapisywane wewnątrz presetów:** Presety zapisują i przywracają pełny stan efektów kanału danego syntezatora wraz z własną kolejnością Signal Chain (z czystym resetem między presetami, zero „duchów” FX).
@@ -120,7 +125,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v41.4-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v41.5-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
