@@ -509,7 +509,7 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
       shValue_ = 0.0;
     }
 
-    const double globalPitchMod = shValue_ * (shVcoMod_ + modWheel_ * 0.4) * 7.0 + pitchBend_ * 5.0;
+    const double globalPitchMod = shValue_ * (shVcoMod_ + modWheel_ * 0.4) * 7.0 + pitchBend_ * 2.0;
 
     // VCO1
     const double f1Hz =
@@ -882,7 +882,7 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
                                              ? (static_cast<double>(vIdx) - 2.0) * detAmt * 0.48
                                              : (v.layerIndex == 0 ? -1.0 : 1.0) * detAmt * 0.55)
                                       : 0.0;
-      const double noteBase = v.glidedMidi + v.pitchOffset + envF.pitchOffsetSemis + unisonSpread + pitchBend_ * 4.0;
+      const double noteBase = v.glidedMidi + v.pitchOffset + envF.pitchOffsetSemis + unisonSpread + pitchBend_ * 2.0;
 
       const double oscBMidi = (oscBKbd_ ? noteBase : 48.0) + oscBFreq_ + oscBFine_ * 2.0;
       const double freqB = midiToHz(oscBMidi + (wheelDestFreqB_ ? modSig * 2.5 : 0.0)) * oscBMult;
@@ -1596,7 +1596,7 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
   const double lfo1PitchDepth = (lfo1PitchAmt_ + modWheel_ * 0.4) * 2.5;
   const double fltLfoDepth = (fltLfoAmt_ + modWheel_ * 0.25) * 3.2;
   const double lfo2CtrlDepth = lfo2CtrlAmt_ * 0.4;
-  const double pitchBendSemi = pitchBend_ * 4.0;
+  const double pitchBendSemi = pitchBend_ * 2.0;
   const double osc2Semi = osc2Range_ + osc2Fine_ * 0.5;
   const double osc2PwClampedBase = osc2Pw_;
   const double osc2LfoPwAmt = lfo2CtrlAmt_ * 0.35;
@@ -2406,7 +2406,7 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
                                    ? (static_cast<double>(vIdx) - static_cast<double>(poolCount - 1) * 0.5) * uniDetuneStep
                                    : 0.0;
       const double noteBase =
-          v.glidedMidi + v.pitchOffset + envF.pitchOffsetSemis + uniDetune + pitchBend_ * 5.0 + mBothP * 7.0;
+          v.glidedMidi + v.pitchOffset + envF.pitchOffsetSemis + uniDetune + pitchBend_ * 2.0 + mBothP * 7.0;
 
       const double effPw1 = clamp(vco1Pw_ + mPw1 * 0.44, 0.05, 0.95);
       const double effPw2 = clamp(vco2Pw_ + mPw2 * 0.44, 0.05, 0.95);

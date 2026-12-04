@@ -304,7 +304,7 @@ void ModelVSynth::process(float* outL, float* outR, int numSamples, double sampl
 
   for (int i = 0; i < numSamples; ++i) {
     glidedMidi_ += (static_cast<double>(currentMidi_) - glidedMidi_) * glideCoeff;
-    const double baseMidi = glidedMidi_ + tune_ + pitchBend_ * 7.0;
+    const double baseMidi = glidedMidi_ + tune_ + pitchBend_ * 2.0;
 
     const double nSample = noiseIsWhite_ ? noise_.nextWhite() : noise_.nextPink();
 
@@ -611,7 +611,7 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
     const double envVal = env_.process(sampleRate, atkSec, decSec, sustain_, relSec);
 
     const double pitchMod =
-        lfoVal * (vcoMod_ + modWheel_ * 0.6) * 5.0 + pitchBend_ * 4.0 + tune_ * 2.0;
+        lfoVal * (vcoMod_ + modWheel_ * 0.6) * 5.0 + pitchBend_ * 2.0 + tune_ * 2.0;
     const double baseHz = midiToHz(glidedMidi_ + pitchMod + envF.pitchOffsetSemis) * rangeMult;
 
     double pw = 0.5;
@@ -877,7 +877,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
         mgTri * (mgPitchAmt_ * mAmt + wheelLfo) * 7.0 +
         e1 * eg1PitchAmt_ * mAmt * 12.0 +
         (pTotal + pVcoFreq) * 7.0 +
-        pitchBend_ * 5.0 +
+        pitchBend_ * 2.0 +
         masterTune_ * 2.0;
 
     const double freq1 = midiToHz(glidedMidi_ + pitchModSemis + env1.pitchOffsetSemis) * m1;
@@ -1498,7 +1498,7 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
         }
       }
       const double pitchMod =
-          lfoVal * (lfoOscAmt_ + modWheel_ * 0.45) * 3.0 + pitchBend_ * 4.0;
+          lfoVal * (lfoOscAmt_ + modWheel_ * 0.45) * 3.0 + pitchBend_ * 2.0;
       const double noteBase =
           static_cast<double>(v.midi) + v.pitchOffset + envF.pitchOffsetSemis + unisonSpread + pitchMod;
       const double rawPw = pw_ + lfoVal * lfoPwmAmt_ * 0.35;

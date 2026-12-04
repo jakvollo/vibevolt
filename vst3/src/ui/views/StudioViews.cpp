@@ -691,7 +691,16 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                           std::snprintf(buf, sizeof(buf), "%.1fx", v);
                           return std::string(buf);
                         });
-    drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "masterGain", "OUTPUT", tr("FX output level", "Poziom wyjściowy FX"), false, 0xFFF59E0Bu, fmtPct);
+    auto fmtGainDb = [](double v) -> std::string {
+      if (v <= 0.001) return "-inf";
+      const double db = Dsp::linearGainToDb(v);
+      char b[20]{};
+      if (db >= 0.05) std::snprintf(b, sizeof(b), "+%.1fdB", db);
+      else if (db > -0.05) std::snprintf(b, sizeof(b), "0.0dB");
+      else std::snprintf(b, sizeof(b), "%.1fdB", db);
+      return b;
+    };
+    drawAndRegisterKnob(ctx, rt, {inner.x + 3.0 * cw, inner.y, cw, inner.h}, pfx + "masterGain", "OUTPUT", tr("FX output level (dB)", "Poziom wyjściowy FX (dB)"), false, 0xFFF59E0Bu, fmtGainDb);
   }
 }
 
@@ -782,33 +791,25 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
 
     // Live Stereo VU Meter + Matte Block Gain Fader side-by-side
     const double midY = sr.y + 125.0;
-    const double midH = std::max(90.0, sr.h - 222.0);
+    const double midH = std::max(110.0, sr.h - 201.0);
     float pL = 0.0f, pR = 0.0f;
     getLiveMeters(im.id, pL, pR);
     drawVuMeter(ctx, {sr.x + 8.0, midY + 14.0, 11.0, midH - 28.0}, pL, pR, dspOn ? im.accentColor : 0xFF475569u);
     drawAndRegisterFader(ctx, rt, {sr.x + 21.0, midY, sr.w - 25.0, midH},
-                         "mixer." + im.id + ".gain", "GAIN", std::string(tr("Channel level: ", "Poziom kanału ")) + im.name, true,
+                         "mixer." + im.id + ".gain", "GAIN", std::string(tr("Channel level (dB): ", "Poziom kanału (dB): ")) + im.name, true,
                          dspOn ? im.accentColor : 0xFF475569u,
-                         [](double v) { return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%"; });
+                         [](double v) -> std::string {
+                           if (v <= 0.001) return "-inf";
+                           const double db = Dsp::linearGainToDb(v);
+                           char b[20]{};
+                           if (db >= 0.05) std::snprintf(b, sizeof(b), "+%.1fdB", db);
+                           else if (db > -0.05) std::snprintf(b, sizeof(b), "0.0dB");
+                           else std::snprintf(b, sizeof(b), "%.1fdB", db);
+                           return b;
+                         });
 
-    // Bottom 4 quick controls: [X] UNLOAD / IDLE | OUT ON/MUTE | SOLO | CH FX
+    // Bottom 3 quick controls: OUT ON/MUTE | SOLO | CH FX (silent modules auto-sleep at 0% CPU)
     const double botY = sr.bottom() - 88.0;
-    if (dspOn) {
-      drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY, sr.w - 10.0, 19.0}, "mix.dsp." + im.id,
-                                  "× DSP", false, 0xFF94A3B8u,
-                                  im.name + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
-                                  tr("Removes module from DSP and frees buffers (auto-wakes on note/edit)",
-                                     "Usuwa moduł z DSP i zwalnia bufory (budzi się automatycznie przy nucie/edycji)"),
-                                  [this, id = im.id]() { model_.setChannelDspEnabled(id, false); },
-                                  7.6f, true);
-    } else {
-      const RectF idR{sr.x + 5.0, botY, sr.w - 10.0, 19.0};
-      ctx.set_fill_style(col(0xFF0E1117u));
-      ctx.fill_round_rect(idR.x, idR.y, idR.w, idR.h, 3.0);
-      ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 120)));
-      ctx.stroke_round_rect(idR.x + 0.5, idR.y + 0.5, idR.w - 1.0, idR.h - 1.0, 3.0);
-      drawText(ctx, themes_.makeMonoFont(7.4f, true), "IDLE", idR.cx(), idR.cy(), idR.w - 4.0, rt.colors.dim, TextAlign::Center);
-    }
     drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 21.0, sr.w - 10.0, 19.0}, "mix.out." + im.id,
                                 ch.outputEnabled ? "OUT ON" : "MUTE", ch.outputEnabled && dspOn, 0xFF10B981u,
                                 im.name + " Output", tr("Mute / unmute channel", "Włącz / wycisz kanał"),

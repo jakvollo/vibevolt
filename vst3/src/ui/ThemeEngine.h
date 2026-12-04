@@ -78,6 +78,9 @@ struct UserThemePack {
   std::optional<bool> showTopVisualizers;
   std::optional<KeyPressStyle> keyPressStyle;
   std::optional<uint32_t> keyPressColor;
+  std::optional<uint32_t> macroRangeColor;
+  std::optional<bool> faderLedStrip;
+  std::optional<bool> useMonoUiFont;
 
   float panelOpacity = 0.22f;
   std::filesystem::path fontPath;
@@ -85,6 +88,9 @@ struct UserThemePack {
   std::filesystem::path backgroundImagePath;
   std::filesystem::path panelImagePath;
   std::filesystem::path logoImagePath;
+  std::filesystem::path macroRangeImagePath;
+  std::filesystem::path jackImagePath;
+  std::filesystem::path padImagePath;
 };
 
 enum class MultiMacroColorMode {
@@ -107,9 +113,15 @@ struct ResolvedTheme {
   float panelOpacity = 0.22f;
   KeyPressStyle keyPressStyle = KeyPressStyle::Glow;
   uint32_t keyPressColor = 0; // 0 -> use colors.accent when Glow
+  uint32_t macroRangeColor = 0; // 0 -> default macro/accent color
+  bool faderLedStrip = false;
+  bool useMonoUiFont = false;
   const BLImage* bgImage = nullptr;
   const BLImage* panelImage = nullptr;
   const BLImage* logoImage = nullptr;
+  const BLImage* macroRangeImage = nullptr;
+  const BLImage* jackImage = nullptr;
+  const BLImage* padImage = nullptr;
 };
 
 class ThemeEngine {
@@ -195,11 +207,17 @@ private:
   BLImage packBgImg_;
   BLImage packPanelImg_;
   BLImage packLogoImg_;
+  BLImage packMacroRangeImg_;
+  BLImage packJackImg_;
+  BLImage packPadImg_;
   bool hasPackSans_ = false;
   bool hasPackMono_ = false;
   bool hasPackBg_ = false;
   bool hasPackPanel_ = false;
   bool hasPackLogo_ = false;
+  bool hasPackMacroRange_ = false;
+  bool hasPackJack_ = false;
+  bool hasPackPad_ = false;
 
   // Instance-owned procedural surface tiles & baked 3D PBR sprites (never static BLImage!)
   mutable BLImage microGrainTile_;

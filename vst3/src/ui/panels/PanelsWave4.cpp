@@ -543,21 +543,21 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + "." + k3, l3, "", false, mvsGold);
       drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + "." + k4, l4, "", false, mvsGold);
     };
-    draw4(b1, "HIGHPASS (SALLEN-KEY)", "hpfCutoff", "CUTOFF", "hpfPeak", "PEAK", "hpfMgAmt", "MG→HPF", "hpfEg2Amt", "EG2→HPF");
-    draw4(b2, "LOWPASS (SALLEN-KEY)", "lpfCutoff", "CUTOFF", "lpfPeak", "PEAK", "mgFilterAmt", "MG→LPF", "eg2FilterAmt", "EG2→LPF");
+    draw4(b1, "HIGHPASS FILTER", "hpfCutoff", "CUTOFF", "hpfPeak", "PEAK", "hpfMgAmt", "LFO→HPF", "hpfEg2Amt", "ENV2→HPF");
+    draw4(b2, "LOWPASS FILTER", "lpfCutoff", "CUTOFF", "lpfPeak", "PEAK", "mgFilterAmt", "LFO→LPF", "eg2FilterAmt", "ENV2→LPF");
 
-    drawSectionCard(ctx, themes_, rt, b3, "MOD GENERATOR (MG)", mvsGold);
+    drawSectionCard(ctx, themes_, rt, b3, "LFO", mvsGold);
     const RectF in{b3.x + 6.0, b3.y + 25.0, std::max(10.0, b3.w - 12.0), std::max(10.0, b3.h - 31.0)};
     const bool s = model_.getBool(id, "mgSync", false);
     drawAndRegisterActionButton(ctx, rt, {b3.right() - 48.0, b3.y + 3.0, 42.0, 14.0}, id + ".mgSync", "SYNC", s, mvsGold,
-                                "MG BPM Sync", "", [this, s]() { model_.setInstrumentParam("mvs20", "mgSync", Dsp::ParamVal::fromBool(!s)); }, 7.0f, true);
+                                "LFO BPM Sync", "", [this, s]() { model_.setInstrumentParam("mvs20", "mgSync", Dsp::ParamVal::fromBool(!s)); }, 7.0f, true);
     const double hw = in.w * 0.5;
     const double kh = in.h * 0.5;
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".mgRate", "FREQ", tr("MG modulation rate", "Częstotliwość MG"), false, mvsGold,
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".mgRate", "FREQ", tr("LFO modulation rate", "Częstotliwość LFO"), false, mvsGold,
                         [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 24.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".mgShape", "WAVE", tr("MG waveform", "Kształt MG"), false, mvsGold);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".mgShape", "WAVE", tr("LFO waveform", "Kształt LFO"), false, mvsGold);
     drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".modAmt", "MOD AMT", tr("Patch cable depth", "Głębokość kabli"), false, mvsGold);
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".mgPitchAmt", "MG→PIT", tr("MG to pitch", "MG na wysokość"), false, mvsGold);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".mgPitchAmt", "LFO→PIT", tr("LFO to pitch", "LFO na wysokość"), false, mvsGold);
   }
 
   // ROW 3: EG 1 | EG 2 (HADSR) | OUTPUT & MOMENTARY TRIG SW
@@ -570,7 +570,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const RectF b2{b1.right() + gap, y, w2, rowH};
     const RectF b3{b2.right() + gap, y, w3, rowH};
 
-    drawSectionCard(ctx, themes_, rt, b1, "EG 1 (AR)", mvsGold);
+    drawSectionCard(ctx, themes_, rt, b1, "ENV 1", mvsGold);
     {
       const RectF in = b1.inset(6.0, 26.0);
       const double cw3 = in.w / 3.0;
@@ -580,7 +580,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, ky, cw3, 88.0}, id + ".eg1PitchAmt", "→PIT", "", false, mvsGold);
     }
 
-    drawSectionCard(ctx, themes_, rt, b2, "EG 2 (HADSR)", mvsGold);
+    drawSectionCard(ctx, themes_, rt, b2, "ENV 2", mvsGold);
     {
       const RectF in = b2.inset(6.0, 26.0);
       const double cw5 = in.w / 5.0;
@@ -596,7 +596,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawSectionCard(ctx, themes_, rt, b3, "OUT & TRIG SW", mvsGold);
     {
       const RectF in = b3.inset(6.0, 26.0);
-      drawAndRegisterKnob(ctx, rt, {in.x, in.y, in.w, 86.0}, id + ".masterVol", "VOLUME", tr("Master output level", "Poziom wyjściowy"), false, mvsGold);
+      drawAndRegisterKnob(ctx, rt, {in.x, in.y - 2.0, in.w, 74.0}, id + ".masterVol", "VOLUME", tr("Master output level", "Poziom wyjściowy"), false, mvsGold);
       const bool mom = model_.getBool(id, "momentaryPressed", false);
       const RectF trigR{in.x + 8.0, in.bottom() - 32.0, in.w - 16.0, 26.0};
       drawButton(ctx, themes_, rt, {trigR, "TRIG SW", mom, hoveredId_ == "mvs20.mom", false, 0xFFEF476Fu, 4.0f, 9.0f, true});
@@ -609,16 +609,16 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     }
   }
 
-  // RIGHT SIDE: INTERACTIVE VECTOR PATCHBAY (8 Outputs × 6 Inputs + Hanging Bezier Cables!)
-  drawSectionCard(ctx, themes_, rt, patchArea, "SEMI-MODULAR PATCHBAY (MAX 12)", mvsGold);
+  // RIGHT SIDE: INTERACTIVE VECTOR PATCHBAY (8 Outputs × 6 Inputs + Toggle-Unplug + Hanging Bezier Cables)
+  drawSectionCard(ctx, themes_, rt, patchArea, "PATCHBAY", mvsGold);
   {
     const RectF in = patchArea.inset(10.0, 26.0);
     drawAndRegisterActionButton(ctx, rt, {patchArea.right() - 88.0, patchArea.y + 3.0, 80.0, 15.0}, "mvs20.clr",
-                                "WYPNIJ KABLE", false, 0xFFEF4444u, tr("Clear all patch cables", "Usuń wszystkie kable"), "",
-                                [this]() { model_.setMvs20Cables({}); mvs20PendingFrom_.clear(); }, 7.2f, true);
+                                tr("UNPLUG ALL", "WYPNIJ KABLE"), false, 0xFFEF4444u, tr("Clear all patch cables", "Usuń wszystkie kable"), "",
+                                [this]() { model_.setMvs20Cables({}); mvs20PendingFrom_.clear(); mvs20PendingTo_.clear(); }, 7.2f, true);
 
     static const std::pair<const char*, const char*> kSrcs[8] = {
-        {"mg_tri", "MG △"}, {"mg_sq", "MG ⊓"}, {"eg1", "EG1 OUT"}, {"eg2", "EG2 REV"},
+        {"mg_tri", "LFO △"}, {"mg_sq", "LFO ⊓"}, {"eg1", "ENV1 OUT"}, {"eg2", "ENV2 REV"},
         {"kbd_cv", "KBD CV"}, {"noise", "PINK NSE"}, {"wheel", "WHEEL"}, {"button", "MOM SW"},
     };
     static const std::pair<const char*, const char*> kDsts[6] = {
@@ -627,19 +627,63 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     };
     static const uint32_t kCableCols[6] = {0xFFEF476Fu, 0xFFFFD166u, 0xFF06D6A0u, 0xFF4CC9F0u, 0xFFF77F00u, 0xFFE0AAFFu};
 
-    const double listH = 104.0;
-    const RectF pbStage{in.x, in.y, in.w, in.h - listH - 8.0};
-    ctx.set_fill_style(col(0xFF0B0E14u));
+    auto toggleCablePair = [this](const std::string& fromId, const std::string& toId) {
+      auto c = model_.mvs20Cables();
+      auto it = std::find_if(c.begin(), c.end(), [&](const Dsp::Mvs20PatchCable& pc) {
+        return pc.from == fromId && pc.to == toId;
+      });
+      if (it != c.end()) {
+        c.erase(it); // Clicking an already-connected IN+OUT pair removes that cable!
+      } else if (c.size() < 12) {
+        c.push_back({fromId, toId});
+      }
+      model_.setMvs20Cables(c);
+      mvs20PendingFrom_.clear();
+      mvs20PendingTo_.clear();
+      dirty_ = true;
+    };
+
+    // Full-height patchbay stage (bottom modulation list removed — click IN+OUT pair to plug/unplug!)
+    const RectF pbStage{in.x, in.y, in.w, in.h};
+    ctx.set_fill_style(col(ThemeEngine::blendColor(rt.colors.sectionBg, 0xFF080B10u, 0.72f)));
     ctx.fill_round_rect(pbStage.x, pbStage.y, pbStage.w, pbStage.h, 5.0);
-    ctx.set_stroke_style(col(0x22FFFFFFu));
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 150)));
     ctx.stroke_round_rect(pbStage.x + 0.5, pbStage.y + 0.5, pbStage.w - 1.0, pbStage.h - 1.0, 5.0);
 
-    drawText(ctx, themes_.makeMonoFont(8.0f, true), "OUTPUTS (MOD)", pbStage.x + 12.0, pbStage.y + 12.0, 120.0, mvsGold, TextAlign::Left);
-    drawText(ctx, themes_.makeMonoFont(8.0f, true), "INPUTS (DEST)", pbStage.right() - 12.0, pbStage.y + 12.0, 120.0, 0xFF38BDF8u, TextAlign::Right);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "OUTPUTS (MOD)", pbStage.x + 12.0, pbStage.y + 13.0, 120.0, mvsGold, TextAlign::Left);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "INPUTS (DEST)", pbStage.right() - 12.0, pbStage.y + 13.0, 120.0, 0xFF38BDF8u, TextAlign::Right);
+
+    auto drawJack = [&](double jx, double cy, bool active, uint32_t ringCol) {
+      if (rt.jackImage) {
+        ctx.blit_image(BLRect(jx - 12.0, cy - 12.0, 24.0, 24.0), *rt.jackImage);
+        if (active) {
+          ctx.set_stroke_style(col(0xFFFFFFFFu));
+          ctx.set_stroke_width(1.6);
+          ctx.stroke_circle(jx, cy, 11.5);
+        }
+        return;
+      }
+      // 3D hex-nut audio jack graphic matching hardware & PBR themes
+      ctx.set_fill_style(col(0xAA000000u));
+      ctx.fill_circle(jx, cy + 1.4, 11.2);
+      BLGradient nut(BLLinearGradientValues(jx - 10.0, cy - 10.0, jx + 10.0, cy + 10.0));
+      nut.add_stop(0.0, col(active ? ThemeEngine::brighten(ringCol, 1.15f) : 0xFF6B7280u));
+      nut.add_stop(0.5, col(active ? ringCol : 0xFF374151u));
+      nut.add_stop(1.0, col(0xFF1A1F2Bu));
+      ctx.set_fill_style(nut);
+      ctx.fill_circle(jx, cy, 10.8);
+      ctx.set_fill_style(col(0xFF141820u));
+      ctx.fill_circle(jx, cy, 7.2);
+      ctx.set_fill_style(col(0xFF040609u));
+      ctx.fill_circle(jx, cy, 5.0);
+      ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : ThemeEngine::withAlpha(ringCol, 190)));
+      ctx.set_stroke_width(active ? 1.8 : 1.0);
+      ctx.stroke_circle(jx, cy, 10.8);
+    };
 
     std::unordered_map<std::string, std::pair<double, double>> jackPos;
-    const double jTop = pbStage.y + 28.0;
-    const double jSpan = pbStage.h - 38.0;
+    const double jTop = pbStage.y + 30.0;
+    const double jSpan = pbStage.h - 46.0;
 
     // Output jacks (left column)
     for (int i = 0; i < 8; ++i) {
@@ -649,20 +693,21 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       jackPos["s:" + jid] = {jx, cy};
       const bool pending = (mvs20PendingFrom_ == jid);
 
-      drawText(ctx, themes_.makeMonoFont(8.4f, true), kSrcs[i].second, jx - 18.0, cy, 72.0,
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), kSrcs[i].second, jx - 18.0, cy, 74.0,
                pending ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Right);
-      ctx.set_fill_style(col(pending ? mvsGold : 0xFF2B3242u));
-      ctx.fill_circle(jx, cy, 10.5);
-      ctx.set_fill_style(col(0xFF06080Cu));
-      ctx.fill_circle(jx, cy, 5.2);
-      ctx.set_stroke_style(col(pending ? 0xFFFFFFFFu : mvsGold));
-      ctx.set_stroke_width(pending ? 1.8 : 1.1);
-      ctx.stroke_circle(jx, cy, 10.5);
+      drawJack(jx, cy, pending, mvsGold);
 
-      registerCustomHit({pbStage.x + 8.0, cy - 14.0, 104.0, 28.0}, "mvs20.src." + jid,
-                        std::string(tr("Output: ", "Wyjście: ")) + kSrcs[i].second, tr("Click an output, then an input jack on the right", "Kliknij wyjście, a potem gniazdo wejścia po prawej"),
-                        [this, jid](double, double, int btn, Modifiers) {
-                          if (btn == 0) { mvs20PendingFrom_ = (mvs20PendingFrom_ == jid) ? "" : jid; dirty_ = true; }
+      registerCustomHit({pbStage.x + 8.0, cy - 15.0, 106.0, 30.0}, "mvs20.src." + jid,
+                        std::string(tr("Output: ", "Wyjście: ")) + kSrcs[i].second,
+                        tr("Click OUT + IN to connect or disconnect cable", "Kliknij OUT + IN aby podłączyć lub odłączyć kabel"),
+                        [this, jid, toggleCablePair](double, double, int btn, Modifiers) {
+                          if (btn != 0) return;
+                          if (!mvs20PendingTo_.empty()) {
+                            toggleCablePair(jid, mvs20PendingTo_);
+                          } else {
+                            mvs20PendingFrom_ = (mvs20PendingFrom_ == jid) ? "" : jid;
+                            dirty_ = true;
+                          }
                         });
     }
 
@@ -672,29 +717,27 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       const double jx = pbStage.right() - 92.0;
       const std::string jid = kDsts[i].first;
       jackPos["d:" + jid] = {jx, cy};
+      const bool pending = (mvs20PendingTo_ == jid);
 
-      drawText(ctx, themes_.makeMonoFont(8.4f, true), kDsts[i].second, jx + 18.0, cy, 72.0, rt.colors.text, TextAlign::Left);
-      ctx.set_fill_style(col(!mvs20PendingFrom_.empty() ? 0xFF1D364Cu : 0xFF2B3242u));
-      ctx.fill_circle(jx, cy, 10.5);
-      ctx.set_fill_style(col(0xFF06080Cu));
-      ctx.fill_circle(jx, cy, 5.2);
-      ctx.set_stroke_style(col(!mvs20PendingFrom_.empty() ? 0xFF38BDF8u : 0xFF64748Bu));
-      ctx.set_stroke_width(1.2);
-      ctx.stroke_circle(jx, cy, 10.5);
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), kDsts[i].second, jx + 18.0, cy, 74.0,
+               pending ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+      drawJack(jx, cy, pending || !mvs20PendingFrom_.empty(), 0xFF38BDF8u);
 
-      registerCustomHit({jx - 16.0, cy - 15.0, 106.0, 30.0}, "mvs20.dst." + jid,
+      registerCustomHit({jx - 16.0, cy - 16.0, 106.0, 32.0}, "mvs20.dst." + jid,
                         std::string(tr("Input: ", "Wejście: ")) + kDsts[i].second,
-                        mvs20PendingFrom_.empty() ? tr("Click an output jack on the left first", "Najpierw kliknij wyjście po lewej") : (std::string(tr("Click to patch ", "Kliknij aby połączyć ")) + mvs20PendingFrom_ + " → " + jid),
-                        [this, jid](double, double, int btn, Modifiers) {
-                          if (btn != 0 || mvs20PendingFrom_.empty()) return;
-                          auto c = model_.mvs20Cables();
-                          c.push_back({mvs20PendingFrom_, jid});
-                          model_.setMvs20Cables(c);
-                          mvs20PendingFrom_.clear();
+                        tr("Click IN + OUT to connect or disconnect cable", "Kliknij IN + OUT aby podłączyć lub odłączyć kabel"),
+                        [this, jid, toggleCablePair](double, double, int btn, Modifiers) {
+                          if (btn != 0) return;
+                          if (!mvs20PendingFrom_.empty()) {
+                            toggleCablePair(mvs20PendingFrom_, jid);
+                          } else {
+                            mvs20PendingTo_ = (mvs20PendingTo_ == jid) ? "" : jid;
+                            dirty_ = true;
+                          }
                         });
     }
 
-    // Hanging colored quadratic Bezier patch cables
+    // Hanging colored quadratic Bezier patch cables with subtle wire sway physics & specular highlight
     const auto& cables = model_.mvs20Cables();
     for (size_t idx = 0; idx < cables.size(); ++idx) {
       auto sit = jackPos.find("s:" + cables[idx].from);
@@ -702,48 +745,41 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       if (sit == jackPos.end() || dit == jackPos.end()) continue;
       const auto [x1, y1] = sit->second;
       const auto [x2, y2] = dit->second;
-      const double cx = (x1 + x2) * 0.5;
-      const double cy = std::max(y1, y2) + 28.0 + (idx % 3) * 16.0;
+      const double swayX = std::sin(totalTimeSec_ * 1.45 + static_cast<double>(idx) * 1.37) * 3.8;
+      const double swayY = std::cos(totalTimeSec_ * 1.15 + static_cast<double>(idx) * 0.91) * 2.2;
+      const double cx = (x1 + x2) * 0.5 + swayX;
+      const double cy = std::max(y1, y2) + 34.0 + (idx % 3) * 18.0 + swayY;
       const uint32_t cCol = kCableCols[idx % 6];
 
       BLPath p;
       p.move_to(x1, y1);
       p.quad_to(cx, cy, x2, y2);
-      ctx.set_stroke_style(col(0x88000000u));
-      ctx.set_stroke_width(5.5);
       ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+      // Soft drop shadow
+      ctx.set_stroke_style(col(0x77000000u));
+      ctx.set_stroke_width(6.2);
       ctx.stroke_path(p);
+      // Main insulated rubber jacket
       ctx.set_stroke_style(col(cCol));
-      ctx.set_stroke_width(3.6);
+      ctx.set_stroke_width(3.8);
       ctx.stroke_path(p);
+      // Specular cable sheen
+      ctx.set_stroke_style(col(0x55FFFFFFu));
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_path(p);
+      // Fixed 3.5mm plug barrels at connectors (connectors stay anchored!)
+      ctx.set_fill_style(col(0xFF101319u));
+      ctx.fill_circle(x1, y1, 5.4);
+      ctx.fill_circle(x2, y2, 5.4);
       ctx.set_fill_style(col(cCol));
-      ctx.fill_circle(x1, y1, 4.2);
-      ctx.fill_circle(x2, y2, 4.2);
+      ctx.fill_circle(x1, y1, 3.8);
+      ctx.fill_circle(x2, y2, 3.8);
     }
 
-    // Active cable list pills at bottom (click any pill to unplug!)
-    const RectF listR{in.x, pbStage.bottom() + 8.0, in.w, listH};
-    ctx.set_fill_style(col(0xFF0E121Au));
-    ctx.fill_round_rect(listR.x, listR.y, listR.w, listR.h, 5.0);
-    if (cables.empty()) {
-      drawText(ctx, themes_.makeSansFont(9.4f, false), tr("Click OUTPUT jack → then INPUT", "Kliknij gniazdo OUTPUT → potem INPUT"),
-               listR.cx(), listR.cy(), listR.w - 12.0, rt.colors.dim, TextAlign::Center);
-    } else {
-      const double pw = (listR.w - 18.0) * 0.5;
-      for (size_t idx = 0; idx < cables.size() && idx < 8; ++idx) {
-        int colI = static_cast<int>(idx % 2);
-        int rowI = static_cast<int>(idx / 2);
-        const RectF pr{listR.x + 6.0 + colI * (pw + 6.0), listR.y + 6.0 + rowI * 24.0, pw, 20.0};
-        drawAndRegisterActionButton(ctx, rt, pr, "mvs20.cab." + std::to_string(idx),
-                                    cables[idx].from + " → " + cables[idx].to + " ×",
-                                    false, kCableCols[idx % 6], "Wypnij kabel", tr("Click to unplug", "Kliknij aby odłączyć"),
-                                    [this, idx]() {
-                                      auto next = model_.mvs20Cables();
-                                      if (idx < next.size()) next.erase(next.begin() + static_cast<ptrdiff_t>(idx));
-                                      model_.setMvs20Cables(next);
-                                    }, 8.0f, true);
-      }
-    }
+    // Subtle footer hint inside patchbay
+    drawText(ctx, themes_.makeMonoFont(7.6f, false),
+             tr("CLICK PAIR TO PLUG / UNPLUG · DEPTH VIA MOD AMT", "KLIKNIJ PARĘ ABY PODŁĄCZYĆ / ODŁĄCZYĆ · GŁĘBOKOŚĆ: MOD AMT"),
+             pbStage.cx(), pbStage.bottom() - 8.0, pbStage.w - 16.0, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
   }
 }
 

@@ -3348,6 +3348,22 @@ std::string StudioModel::formatParamValue(const std::string& canonicalId, double
     }
     return buf;
   }
+  if ((p->scope == "mixer" && p->key == "gain") ||
+      ((p->scope == "channelFx" || p->scope == "globalFx") && p->key == "masterGain") ||
+      (p->scope == "instrument" && (p->key == "volume" || p->key == "level" ||
+       (p->key.size() >= 5 && p->key.compare(p->key.size() - 5, 5, "Level") == 0) ||
+       (p->key.size() >= 3 && p->key.compare(p->key.size() - 3, 3, "Vol") == 0)))) {
+    if (rawVal <= 0.001) return "-inf";
+    const double db = Dsp::linearGainToDb(rawVal);
+    if (db >= 0.05) {
+      std::snprintf(buf, sizeof(buf), "+%.1fdB", db);
+    } else if (db > -0.05) {
+      std::snprintf(buf, sizeof(buf), "0.0dB");
+    } else {
+      std::snprintf(buf, sizeof(buf), "%.1fdB", db);
+    }
+    return buf;
+  }
   if (p->kind == "int") {
     if (p->min < 0.0) {
       std::snprintf(buf, sizeof(buf), "%+d", static_cast<int>(std::llround(rawVal)));

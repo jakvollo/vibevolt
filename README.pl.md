@@ -10,8 +10,9 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v41.5)
+## Najważniejsze możliwości (v41.6)
 
+- **Pitch Bend ±2 półtony, Skala dB w stylu Serum, Patchbay MVS-20 i Motywy (`v41.6`):** Jednolity Pitch Bend ±2 półtony (200 ct) z deadzone i izolacją między syntezatorami, brak zawieszonych nut przy zmianie instrumentu, tłumienie `-9.0 dB` na szynie wewnętrznej (nominalne `0.0 dB` na masterze + odczyty w `dB` na wszystkich suwakach głośności), MVS-20 z odpinaniem kabli kliknięciem pary `IN+OUT` (czyste etykiety `ENV`/`LFO`, delikatny ruch kabli), `West-259` nadpisywalny motywami + przełącznik słońce/księżyc, wyraźniejsze zakresy makr na suwakach, dopracowany `Cyber Matrix LED`, rekurencyjne wykrywanie zewnętrznych paczek motywów i zwijanie `MACROS` kliknięciem poza panelem.
 - **Pattern Chain w DSP co do próbki, Polifoniczne `Per-Voice Voice Amp` i Zewnętrzne Paczki Presetów (`v41.5`):**
   - **Pattern Chain (`A–D`) na wątku DSP:** Przełączanie slotów dla `Lemons VDS-V`, `808`, `909`, `LeanDrum LM-V` i `SH LOL` działa teraz z dokładnością do próbki bezpośrednio w silniku DSP (zero alokacji RT), przełączając wzór dokładnie na granicy `15 → 0` przed wyzwalaniem kroku `0` — zero przenikania kroku `0` przy przejściu `A→B` oraz pełne działanie także przy zamkniętym oknie wtyczki i offline renderze w DAW.
   - **Polifoniczna dynamika `Per-Voice Voice Amp` (karta `VELOCITY`):** Dedykowany cel głośności per-głos w karcie `VELOCITY` dla wszystkich 12 syntezatorów melodycznych (domyślnie nieaktywny w klasykach dla zachowania 1:1 brzmienia starych presetów), pozwalający grać ciche i głośne nuty w jednym akordzie bez ściszania już trzymanych głosów.
@@ -125,7 +126,7 @@ Pełny 6-slotowy rack efektów działa zarówno jako **Global Master FX**, jak i
 
 ## Instalacja wtyczki VST3 (Windows x64)
 
-1. Pobierz najnowszy artefakt **`VibeVolt-v41.5-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Pobierz najnowszy artefakt **`VibeVolt-v41.6-Windows-x64-VST3-Host`** z zakładki **Actions** ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Rozpakuj archiwum i uruchom **`install-vst3.bat`** (albo ręcznie skopiuj `VibeVolt.vst3` do `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. W swoim DAW przeskanuj wtyczki VST3 i załaduj **VibeVolt**.
 
