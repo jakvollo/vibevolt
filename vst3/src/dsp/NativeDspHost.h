@@ -97,7 +97,7 @@ private:
     bool dspEnabled = true;
     bool outputEnabled = true;
     bool solo = false;
-    double gain = 1.0;
+    double gain = kInternalHeadroomTrim; // -9.0 dB default headroom
     double pan = 0.0;
     double baseGain = 1.0;
     double basePan = 0.0;

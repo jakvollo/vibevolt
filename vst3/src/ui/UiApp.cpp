@@ -321,7 +321,6 @@ bool UiApp::isInstrumentPlayingNow(const std::string& instId) const {
   if (idx < 0 || idx >= Dsp::UiTelemetry::NUM_CHANNELS) return false;
   const size_t si = static_cast<size_t>(idx);
   return tel->chActive[si].load(std::memory_order_relaxed) != 0 ||
-         tel->seqStep[si].load(std::memory_order_relaxed) >= 0 ||
          tel->peakL[si].load(std::memory_order_relaxed) > 0.004f ||
          tel->peakR[si].load(std::memory_order_relaxed) > 0.004f;
 }
@@ -1969,19 +1968,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     rx -= 30.0;
   }
 
-  // 5. B1: Shared Step-Sync PLAY ALL / STOP ALL button
-  {
-    const bool anyPlay = model_.isAnySequencerPlaying();
-    const RectF par{rx - 44.0, 6.0, 44.0, 24.0};
-    drawAndRegisterActionButton(ctx, rt, par, "top.playall",
-                                anyPlay ? "STOP" : "ALL", anyPlay, anyPlay ? 0xFF22C55Eu : rt.colors.accent,
-                                anyPlay ? tr("STOP ALL sequencers", "ZATRZYMAJ WSZYSTKIE sekwencery") : tr("PLAY ALL (Phase-Locked)", "PLAY ALL (Zsynchronizowany start)"),
-                                tr("Start / stop all DSP-enabled drum machines & SH LOL locked to one shared step clock", "Uruchamia / zatrzymuje wszystkie włączone automaty perkusyjne i SH LOL w równej fazie"),
-                                [this, anyPlay]() { model_.playAllSequencers(!anyPlay); }, 8.4f, true);
-    rx -= 50.0;
-  }
-
-  // MIDDLE ZONE: Active Playing Instruments Pills Bar (F7 unified Mute [🔊] + [X] DSP Deactivate!)
+  // MIDDLE ZONE: Active Playing Instruments Pills Bar (with horizontal scrollbar + drag-to-scroll)
   const double midStart = x + 6.0;
   double midEnd = rx - 4.0;
 
@@ -2017,16 +2004,55 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     }
   }
 
-  double px = midStart;
+  const double availW = std::max(0.0, midEnd - midStart);
   const double pillGap = 5.0;
-  size_t shown = 0;
+  double totalPillsW = 0.0;
+  for (size_t i = 0; i < playingInsts.size(); ++i) {
+    const auto* im = playingInsts[i];
+    const bool hasSeq = (im->id == "shlol" || im->id == "d808" || im->id == "d909" ||
+                         im->id == "leandrum" || im->id == "vdsv");
+    totalPillsW += (hasSeq ? 122.0 : 104.0) + (i + 1 < playingInsts.size() ? pillGap : 0.0);
+  }
+  const double maxScroll = std::max(0.0, totalPillsW - availW);
+  topBarScrollX_ = std::clamp(topBarScrollX_, 0.0, maxScroll);
+
+  // Background drag-to-scroll + wheel-to-scroll hit zone (registered BEFORE pills so pill buttons take priority!)
+  if (maxScroll > 0.5 && availW > 20.0) {
+    const RectF dragZone{midStart, 2.0, availW, 30.0};
+    registerCustomHit(dragZone, "top.pills.drag",
+                      tr("Active Instruments Bar", "Pasek aktywnych instrumentów"),
+                      tr("Drag empty space or scroll mouse wheel to pan active instruments",
+                         "Przeciągnij puste miejsce lub użyj kółka myszy, aby przewinąć aktywne instrumenty"),
+                      [this](double mx, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          topBarDragStartX_ = mx;
+                          topBarDragStartScroll_ = topBarScrollX_;
+                        }
+                      },
+                      [this, maxScroll](double mx, double) {
+                        topBarScrollX_ = std::clamp(topBarDragStartScroll_ - (mx - topBarDragStartX_), 0.0, maxScroll);
+                        dirty_ = true;
+                      },
+                      nullptr, nullptr,
+                      [this, maxScroll](double, double dy) {
+                        topBarScrollX_ = std::clamp(topBarScrollX_ - dy * 28.0, 0.0, maxScroll);
+                        dirty_ = true;
+                      });
+  }
+
+  // Render clipped active instrument pills
+  ctx.save();
+  ctx.clip_to_rect(midStart, 0.0, availW, 36.0);
+  double px = midStart - topBarScrollX_;
   for (const auto* im : playingInsts) {
     const bool hasSeq = (im->id == "shlol" || im->id == "d808" || im->id == "d909" ||
                          im->id == "leandrum" || im->id == "vdsv");
     const double pillW = hasSeq ? 122.0 : 104.0;
-    if (px + pillW > midEnd) break;
+    const RectF pr{px, maxScroll > 0.5 ? 4.0 : 6.0, pillW, maxScroll > 0.5 ? 23.0 : 24.0};
+    px += pillW + pillGap;
+    if (pr.right() < midStart || pr.x > midEnd) continue;
+
     const auto& ch = model_.channel(im->id);
-    const RectF pr{px, 6.0, pillW, 24.0};
     const bool isCur = (im->id == model_.activeInstrumentId() && tab_ == WorkspaceTab::Synth);
 
     ctx.set_fill_style(col(isCur ? ThemeEngine::withAlpha(im->accentColor, 48) : 0xFF151B27u));
@@ -2035,6 +2061,12 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     ctx.set_stroke_width(1.0);
     ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
 
+    auto clipHit = [&](const RectF& hr) -> RectF {
+      const double x0 = std::max(hr.x, midStart);
+      const double x1 = std::min(hr.right(), midEnd);
+      return (x1 > x0) ? RectF{x0, hr.y, x1 - x0, hr.h} : RectF{};
+    };
+
     // Live activity pulse dot + short model label (hover reveals Brand · Model!)
     const double btnZoneW = hasSeq ? 60.0 : 40.0;
     const RectF lblR{pr.x, pr.y, pr.w - btnZoneW, pr.h};
@@ -2042,65 +2074,88 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
     drawText(ctx, themes_.makeMonoFont(8.2f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
              lblR.w - 18.0, ch.outputEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
-    registerCustomHit(lblR, "top.play.go." + im->id, im->fullBrandModel() + tr(" (ACTIVE)", " (AKTYWNY)"),
-                      tr("Click to switch view to this instrument", "Kliknij aby przełączyć widok na ten instrument"),
-                      [this, id = im->id](double, double, int btn, Modifiers) {
-                        if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
-                      });
-
-    // Sequencer Pause / Play toggle [|| / ▶] for sequencer instruments (SH LOL, D-808, D-909, LeanDrum, VDS-V)
-    if (hasSeq) {
-      const bool seqOn = model_.getBool(im->id, "seqPlaying", false);
-      const RectF seqR{pr.right() - 60.0, pr.y + 2.0, 18.0, 20.0};
-      const bool seqHov = (hoveredId_ == "top.play.seq." + im->id);
-      ctx.set_fill_style(col(seqHov ? 0xFF243044u : (seqOn ? 0xFF1A2820u : 0xFF161C28u)));
-      ctx.fill_round_rect(seqR.x, seqR.y, seqR.w, seqR.h, 3.0);
-      drawText(ctx, themes_.makeMonoFont(8.2f, true), seqOn ? "||" : "▶",
-               seqR.cx(), seqR.cy(), seqR.w - 2.0,
-               seqOn ? 0xFFFBBF24u : 0xFF4ADE80u, TextAlign::Center);
-      registerCustomHit(seqR, "top.play.seq." + im->id,
-                        im->fullBrandModel() + (seqOn ? tr(" — Pause Sequencer", " — Pauza sekwencera")
-                                                      : tr(" — Play Sequencer", " — Start sekwencera")),
-                        tr("Pauses or resumes this instrument's built-in sequencer", "Wstrzymuje lub wznawia wbudowany sekwencer tego instrumentu"),
-                        [this, id = im->id, seqOn](double, double, int btn, Modifiers) {
-                          if (btn == 0) {
-                            model_.setInstrumentParam(id, "seqPlaying", Dsp::ParamVal::fromBool(!seqOn));
-                            dirty_ = true;
-                          }
+    if (const RectF cLbl = clipHit(lblR); cLbl.w > 2.0) {
+      registerCustomHit(cLbl, "top.play.go." + im->id, im->fullBrandModel() + tr(" (ACTIVE)", " (AKTYWNY)"),
+                        tr("Click to switch view to this instrument", "Kliknij aby przełączyć widok na ten instrument"),
+                        [this, id = im->id](double, double, int btn, Modifiers) {
+                          if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                         });
     }
 
-    // F7: Clean Mute toggle [🔊/🔇]
-    const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, 20.0};
+    // Sequencer Pause / Play toggle (crisp vector Pause/Play icons)
+    if (hasSeq) {
+      const bool seqOn = model_.getBool(im->id, "seqPlaying", false);
+      const RectF seqR{pr.right() - 60.0, pr.y + 2.0, 18.0, pr.h - 4.0};
+      drawIconButton(ctx, rt, seqR, seqOn ? IconKind::Pause : IconKind::Play,
+                     false, hoveredId_ == "top.play.seq." + im->id,
+                     seqOn ? 0xFF1A2820u : 0xFF161C28u,
+                     seqOn ? 0xFFFBBF24u : 0xFF4ADE80u, 3.0f);
+      if (const RectF cSeq = clipHit(seqR); cSeq.w > 2.0) {
+        registerCustomHit(cSeq, "top.play.seq." + im->id,
+                          im->fullBrandModel() + (seqOn ? tr(" — Pause Sequencer", " — Pauza sekwencera")
+                                                        : tr(" — Play Sequencer", " — Start sekwencera")),
+                          tr("Pauses or resumes this instrument's built-in sequencer", "Wstrzymuje lub wznawia wbudowany sekwencer tego instrumentu"),
+                          [this, id = im->id, seqOn](double, double, int btn, Modifiers) {
+                            if (btn == 0) {
+                              model_.setInstrumentParam(id, "seqPlaying", Dsp::ParamVal::fromBool(!seqOn));
+                              dirty_ = true;
+                            }
+                          });
+      }
+    }
+
+    // Clean Mute toggle [🔊/🔇]
+    const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, pr.h - 4.0};
     drawIconButton(ctx, rt, mutR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                    false, hoveredId_ == "top.play.mute." + im->id,
                    0xFF0E4434u, ch.outputEnabled ? 0xFF34D399u : 0xFF64748Bu, 3.0f);
-    registerCustomHit(mutR, "top.play.mute." + im->id, im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute", " — Wycisz (MUTE)") : tr(" — Unmute", " — Odcisz (UNMUTE)")),
-                      tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez wyłączania modułu DSP"),
-                      [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
-                        if (btn == 0) model_.setChannelOutput(id, !en);
-                      });
+    if (const RectF cMut = clipHit(mutR); cMut.w > 2.0) {
+      registerCustomHit(cMut, "top.play.mute." + im->id, im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute", " — Wycisz (MUTE)") : tr(" — Unmute", " — Odcisz (UNMUTE)")),
+                        tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez wyłączania modułu DSP"),
+                        [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.setChannelOutput(id, !en);
+                        });
+    }
 
-    // Clean [■] Stop active sound (silent modules auto-sleep at 0% CPU automatically)
-    const RectF stpR{pr.right() - 20.0, pr.y + 2.0, 18.0, 20.0};
+    // Clean crisp square Stop icon
+    const RectF stpR{pr.right() - 20.0, pr.y + 2.0, 18.0, pr.h - 4.0};
     drawIconButton(ctx, rt, stpR, IconKind::Stop, false, hoveredId_ == "top.play.stp." + im->id,
                    0xFF7F1D1Du, hoveredId_ == "top.play.stp." + im->id ? 0xFFFCA5A5u : 0xFFF87171u, 3.0f);
-    registerCustomHit(stpR, "top.play.stp." + im->id, std::string("STOP: ") + im->fullBrandModel(),
-                      tr("Stop notes & sequencer on this instrument", "Zatrzymaj nuty i sekwencer tego instrumentu"),
-                      [this, id = im->id](double, double, int btn, Modifiers) {
-                        if (btn == 0) model_.stopInstrument(id);
-                      });
-
-    px += pillW + pillGap;
-    ++shown;
+    if (const RectF cStp = clipHit(stpR); cStp.w > 2.0) {
+      registerCustomHit(cStp, "top.play.stp." + im->id, std::string("STOP: ") + im->fullBrandModel(),
+                        tr("Stop notes & sequencer on this instrument", "Zatrzymaj nuty i sekwencer tego instrumentu"),
+                        [this, id = im->id](double, double, int btn, Modifiers) {
+                          if (btn == 0) model_.stopInstrument(id);
+                        });
+    }
   }
+  ctx.restore();
 
-  if (playingInsts.size() > shown && px + 34.0 <= midEnd) {
-    const RectF moreR{px, 7.0, 34.0, 22.0};
-    drawAndRegisterActionButton(ctx, rt, moreR, "top.play.more",
-                                "+" + std::to_string(playingInsts.size() - shown), false, 0xFF4ADE80u,
-                                tr("More active instruments", "Więcej aktywnych instrumentów"), tr("Click to view all in MIXER 16", "Kliknij aby zobaczyć wszystkie w MIXER 16"),
-                                [this]() { setTab(WorkspaceTab::Mixer); }, 8.2f, true);
+  // Horizontal scrollbar under active instrument pills when overflowing
+  if (maxScroll > 0.5 && availW > 24.0) {
+    const RectF sbTrack{midStart, 30.0, availW, 4.0};
+    ctx.set_fill_style(col(0xFF141822u));
+    ctx.fill_round_rect(sbTrack.x, sbTrack.y, sbTrack.w, sbTrack.h, 2.0);
+    const double thumbW = std::max(28.0, availW * (availW / totalPillsW));
+    const double thumbX = sbTrack.x + (topBarScrollX_ / maxScroll) * (sbTrack.w - thumbW);
+    const bool sbHov = (hoveredId_ == "top.pills.sb");
+    ctx.set_fill_style(col(sbHov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.accent, 165)));
+    ctx.fill_round_rect(thumbX, sbTrack.y, thumbW, sbTrack.h, 2.0);
+    registerCustomHit({sbTrack.x, 28.0, sbTrack.w, 8.0}, "top.pills.sb",
+                      tr("Scroll active instruments", "Przewiń aktywne instrumenty"),
+                      tr("Drag scrollbar to view more active instruments", "Przeciągnij suwak, aby zobaczyć więcej aktywnych instrumentów"),
+                      [this, sbTrack, thumbW, maxScroll](double mx, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          const double t = std::clamp((mx - sbTrack.x - thumbW * 0.5) / std::max(1.0, sbTrack.w - thumbW), 0.0, 1.0);
+                          topBarScrollX_ = t * maxScroll;
+                          dirty_ = true;
+                        }
+                      },
+                      [this, sbTrack, thumbW, maxScroll](double mx, double) {
+                        const double t = std::clamp((mx - sbTrack.x - thumbW * 0.5) / std::max(1.0, sbTrack.w - thumbW), 0.0, 1.0);
+                        topBarScrollX_ = t * maxScroll;
+                        dirty_ = true;
+                      });
   }
 }
 
@@ -2349,14 +2404,14 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
   gainHit.id = gainCid;
   gainHit.canonicalId = gainCid;
   gainHit.tipTitle = std::string(tr("Channel level: ", "Poziom kanału: ")) + dbBuf;
-  gainHit.tipDetail = tr("Click or drag 1:1 (-inf to +3.5 dB) · Shift = fine · DblClick: 0.0 dB", "Kliknij lub przeciągnij 1:1 (-inf do +3.5 dB) · Shift = precyzja · Dwuklik: 0.0 dB");
+  gainHit.tipDetail = tr("Click or drag 1:1 (-inf to +3.5 dB) · Shift = fine · DblClick: -9.0 dB", "Kliknij lub przeciągnij 1:1 (-inf do +3.5 dB) · Shift = precyzja · Dwuklik: -9.0 dB");
   gainHit.isNumericParam = true;
   gainHit.verticalDrag = false;
   gainHit.isFader = true;
   gainHit.trackStart = sliderR.x + 7.0;
   gainHit.trackEnd = sliderR.right() - 7.0;
   gainHit.onDown = [](double, double, int, Modifiers) {};
-  gainHit.onDoubleClick = [this, instId]() { model_.setChannelGain(instId, 1.0); };
+  gainHit.onDoubleClick = [this, instId]() { model_.setChannelGain(instId, Dsp::kInternalHeadroomTrim); };
   hits_.push_back(std::move(gainHit));
 }
 
@@ -3218,21 +3273,6 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                           }
                         });
       hx -= 21.0;
-
-      // Quick color randomizer button
-      const RectF rndColR{hx - 28.0, cr.y + 4.0, 28.0, 17.0};
-      drawAndRegisterActionButton(ctx, rt, rndColR, "mac.rndcol." + c.sourceId, "RND", false, c.accent,
-                                  tr("Randomize Macro Color", "Losuj kolor Makra"),
-                                  tr("Picks a fresh vivid LED color for this Macro and its range indicators", "Losuje nowy wyraźny kolor LED dla tego Makra i jego wskaźników zakresu"),
-                                  [this, mid = c.macroId, rgbToHsv]() {
-                                    model_.randomizeMacroColor(mid);
-                                    if (colorPickerMacroId_ == mid) {
-                                      rgbToHsv(model_.macros()[static_cast<size_t>(mid - 1)].color,
-                                               colorPickerHue_, colorPickerSat_, colorPickerVal_);
-                                    }
-                                    dirty_ = true;
-                                  }, 7.6f, true);
-      hx -= 31.0;
     }
 
     const RectF addR{hx - 44.0, cr.y + 4.0, 44.0, 17.0};
@@ -3532,7 +3572,14 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     const double py = std::max(14.0, dr.y - popH + 22.0);
     const RectF pop{px, py, popW, popH};
 
-    // Click-outside catcher isn't blocking other controls, just pop backdrop consumes inside clicks
+    // Click outside the color picker popover closes it immediately
+    registerCustomHit({0.0, 0.0, kDesignW, kDesignH}, "mac.cp.outside", "", "",
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          colorPickerMacroId_ = 0;
+                          dirty_ = true;
+                        }
+                      });
     ctx.set_fill_style(col(0xAA000000u));
     ctx.fill_round_rect(pop.x + 2.0, pop.y + 4.0, pop.w, pop.h, 7.0);
     ctx.set_fill_style(col(0xFA10141Eu));
@@ -4023,8 +4070,8 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     };
     static constexpr ReleaseNote kReleases[] = {
         {"v41.6",
-         "Pitch Bend ±2 st, Serum-Style dB Gain Staging, MVS-20 Patchbay & Theme Polish",
-         "Pitch Bend ±2 półtony, Skala dB w stylu Serum, Patchbay MVS-20 i Motywy",
+         "Pitch Bend ±2 st, Calibrated dB Gain Staging, MVS-20 Patchbay & Theme Polish",
+         "Pitch Bend ±2 półtony, Skalibrowana skala dB, Patchbay MVS-20 i Motywy",
          "• Unified ±2 semitone (200 ct) Pitch Bend with deadzone & isolation; fixed stuck notes on synth switch.\n"
          "• Moved -9.0 dB headroom trim into internal bus (0.0 dB nominal master); all volume controls read in dB.\n"
          "• MVS-20 click-pair toggle/unplug patchbay (no duplicates, clean ENV/LFO labels, cable sway), West-259 theme override + Sun/Moon toggle, prominent slider macro ranges, Matrix LED polish, recursive custom theme discovery & MACROS click-outside.",

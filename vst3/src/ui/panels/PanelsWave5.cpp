@@ -223,9 +223,9 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   const uint32_t capDark   = 0xFF334155u; // Utility / Output
 
   // West-259 default instrument palette is 100% overridable by active global themes!
-  // Plus a small Sun/Moon toggle on the side switches default light brushed-aluminum <-> dark mode.
+  // Sun/Moon toggle in the panel corner switches between light brushed-aluminum and dark/themed faceplate.
   const bool themeOverride = !themes_.activePackId().empty();
-  const bool lightPlate = !themeOverride && !wc259DarkMode_;
+  const bool lightPlate = themeOverride ? wc259DarkMode_ : !wc259DarkMode_;
 
   ResolvedTheme alRt = rt;
   if (lightPlate) {
@@ -550,34 +550,41 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                         tr("Random voltage to Principal Pitch", "Losowe napięcie → Strój oscylatora"), false, capBlue);
   }
 
-  // Small Sun / Moon light/dark toggle button on the side (active when using West-259 default palette)
-  if (!themeOverride) {
-    const RectF dmR{m281.right() - 34.0, m281.y + 2.0, 18.0, 18.0};
+  // Dedicated Sun / Moon faceplate light/dark toggle in the top-right panel margin (outside audio modules)
+  {
+    const RectF dmR{r.right() - 25.0, r.y + 4.0, 20.0, 20.0};
     const bool hov = (hoveredId_ == "wc259.darkmode");
-    ctx.set_fill_style(BLRgba32(lightPlate ? (hov ? 0xFF334155u : 0xFF1E293Bu) : (hov ? 0xFF334155u : 0xFF0F172Au)));
-    ctx.fill_round_rect(dmR.x, dmR.y, dmR.w, dmR.h, 4.0);
-    ctx.set_stroke_style(BLRgba32(hov ? 0xFFFBBF24u : 0xFF64748Bu));
+    const uint32_t bgCol = lightPlate ? (hov ? 0xFF334155u : 0xFF1E293Bu) : (hov ? 0xFF283548u : 0xFF0F172Au);
+    ctx.set_fill_style(BLRgba32(bgCol));
+    ctx.fill_round_rect(dmR.x, dmR.y, dmR.w, dmR.h, 5.0);
+    ctx.set_stroke_style(BLRgba32(hov ? 0xFFFBBF24u : (lightPlate ? 0xFF475569u : 0xFF64748Bu)));
     ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(dmR.x + 0.5, dmR.y + 0.5, dmR.w - 1.0, dmR.h - 1.0, 4.0);
+    ctx.stroke_round_rect(dmR.x + 0.5, dmR.y + 0.5, dmR.w - 1.0, dmR.h - 1.0, 5.0);
     const double cx = dmR.cx(), cy = dmR.cy();
-    if (wc259DarkMode_) {
+    if (!lightPlate) {
+      // Vector Sun icon (switch to Light aluminum faceplate)
       ctx.set_fill_style(BLRgba32(0xFFFBBF24u));
-      ctx.fill_circle(cx, cy, 3.4);
-      ctx.set_stroke_style(BLRgba32(0xFFFBBF24u));
-      ctx.set_stroke_width(1.2);
+      ctx.fill_circle(cx, cy, 3.6);
+      ctx.set_stroke_style(BLRgba32(0xFFFDE68Au));
+      ctx.set_stroke_width(1.25);
       for (int k = 0; k < 8; ++k) {
         const double a = k * 0.7853981633974483;
-        ctx.stroke_line(cx + std::cos(a) * 5.0, cy + std::sin(a) * 5.0, cx + std::cos(a) * 6.8, cy + std::sin(a) * 6.8);
+        ctx.stroke_line(cx + std::cos(a) * 5.2, cy + std::sin(a) * 5.2, cx + std::cos(a) * 7.2, cy + std::sin(a) * 7.2);
       }
     } else {
-      ctx.set_fill_style(BLRgba32(0xFFE2E8F0u));
-      ctx.fill_circle(cx - 0.5, cy, 4.6);
-      ctx.set_fill_style(BLRgba32(hov ? 0xFF334155u : 0xFF1E293Bu));
-      ctx.fill_circle(cx + 2.0, cy - 1.4, 4.0);
+      // Vector Crescent Moon + star icon (switch to Dark / Theme faceplate)
+      ctx.set_fill_style(BLRgba32(0xFFF8FAFCu));
+      ctx.fill_circle(cx - 0.8, cy + 0.2, 5.0);
+      ctx.set_fill_style(BLRgba32(bgCol));
+      ctx.fill_circle(cx + 2.0, cy - 1.4, 4.3);
+      ctx.set_fill_style(BLRgba32(0xFFFDE68Au));
+      ctx.fill_circle(cx + 4.4, cy - 4.0, 1.1);
     }
     registerCustomHit(dmR, "wc259.darkmode",
-                      wc259DarkMode_ ? tr("Switch West 259 to Light Mode", "Przełącz West 259 na tryb jasny") : tr("Switch West 259 to Dark Mode", "Przełącz West 259 na tryb ciemny"),
-                      tr("Toggles West 259 default faceplate between brushed aluminum and dark mode", "Przełącza domyślny panel West 259 między jasnym aluminium a trybem ciemnym"),
+                      lightPlate ? tr("Switch West 259 to Dark / Theme Mode", "Przełącz West 259 na tryb ciemny / motyw")
+                                 : tr("Switch West 259 to Light Aluminum Mode", "Przełącz West 259 na jasny panel aluminiowy"),
+                      tr("Toggles West 259 faceplate between brushed aluminum and dark/themed mode",
+                         "Przełącza panel West 259 między jasnym aluminium a trybem ciemnym / motywem"),
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) { wc259DarkMode_ = !wc259DarkMode_; dirty_ = true; }
                       });

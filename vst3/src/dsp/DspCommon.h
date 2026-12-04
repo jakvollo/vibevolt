@@ -175,7 +175,7 @@ inline double dbToGain(double db) noexcept {
   return fastExp2(db * 0.16609640474436812);
 }
 
-// Serum-style internal headroom trim (-9.0 dB) applied in the channel mix/bus stage
+// Internal bus headroom trim (-9.0 dB) applied in the channel mix/bus stage
 // so instrument master output knobs read nominal 0.0 dB at default (norm = 0.65).
 inline constexpr double kInternalHeadroomDb = -9.0;
 inline constexpr double kInternalHeadroomTrim = 0.35481338923357547; // 10^(-9/20)

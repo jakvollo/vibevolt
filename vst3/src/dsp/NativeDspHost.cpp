@@ -137,7 +137,7 @@ NativeDspHost::NativeDspHost()
     ch.busIndex = i + 1;
     ch.outputEnabled = true;
     ch.solo = false;
-    ch.gain = 1.0;
+    ch.gain = kInternalHeadroomTrim;
     ch.pan = 0.0;
     ch.baseGain = 1.0;
     ch.basePan = 0.0;
@@ -2076,12 +2076,7 @@ uint32_t NativeDspHost::processMultiBus(
     if (ch.synth) ch.synth->process(chL_.data(), chR_.data(), numSamples, fs);
     else if (ch.drum) ch.drum->process(chL_.data(), chR_.data(), numSamples, fs);
 
-    // Serum-style -9.0 dB internal headroom trim before channel FX and mixer gain
-    // so instrument Master knobs sit at nominal 0.0 dB by default.
-    for (size_t i = 0; i < n; ++i) {
-      chL_[i] = static_cast<float>(static_cast<double>(chL_[i]) * kInternalHeadroomTrim);
-      chR_[i] = static_cast<float>(static_cast<double>(chR_[i]) * kInternalHeadroomTrim);
-    }
+    // Channel gain itself defaults to -9.0 dB (kInternalHeadroomTrim) so headroom is visible on the top/mixer slider.
 
     ch.fx.process(chL_.data(), chR_.data(), numSamples, fs);
 

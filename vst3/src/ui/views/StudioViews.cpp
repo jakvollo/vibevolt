@@ -748,12 +748,25 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
   const auto& insts = model_.instruments();
   const int n = static_cast<int>(insts.size());
   const double gap = 3.0;
-  const double stripW = (area.w - (n - 1) * gap) / std::max(1, n);
+  const double masterW = 86.0;
+  const double masterGap = 6.0;
+  const double chAreaW = area.w - masterW - masterGap;
+  const double stripW = (chAreaW - (n - 1) * gap) / std::max(1, n);
 
   auto fmtPan = [](double v) -> std::string {
     int p = static_cast<int>(std::llround(v * 100.0));
     if (std::abs(p) <= 1) return "C";
     return (p < 0 ? "L" : "R") + std::to_string(std::abs(p));
+  };
+
+  auto fmtGainDb = [](double v) -> std::string {
+    if (v <= 0.001) return "-inf";
+    const double db = Dsp::linearGainToDb(v);
+    char b[20]{};
+    if (db >= 0.05) std::snprintf(b, sizeof(b), "+%.1fdB", db);
+    else if (db > -0.05) std::snprintf(b, sizeof(b), "0.0dB");
+    else std::snprintf(b, sizeof(b), "%.1fdB", db);
+    return b;
   };
 
   for (int i = 0; i < n; ++i) {
@@ -762,6 +775,8 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     const RectF sr{area.x + i * (stripW + gap), area.y, stripW, area.h};
     const bool isActive = (im.id == model_.activeInstrumentId());
     const bool dspOn = ch.dspEnabled;
+    const bool hasSeq = (im.id == "shlol" || im.id == "d808" || im.id == "d909" ||
+                         im.id == "leandrum" || im.id == "vdsv");
 
     ctx.set_fill_style(col(!dspOn ? 0xFF0C0E14u : (isActive ? 0xFF171D29u : 0xFF11151Eu)));
     ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 5.0);
@@ -773,7 +788,7 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     // Top accent cap + bus index
     ctx.set_fill_style(col(dspOn ? im.accentColor : 0xFF475569u));
     ctx.fill_round_rect(sr.x + 3.0, sr.y + 3.0, sr.w - 6.0, 3.0, 1.5);
-    drawText(ctx, themes_.makeMonoFont(7.6f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
+    drawText(ctx, themes_.makeMonoFont(7.4f, true), "OUT " + std::to_string(i * 2 + 1) + "-" + std::to_string(i * 2 + 2),
              sr.cx(), sr.y + 14.0, sr.w - 4.0, rt.colors.dim, TextAlign::Center);
 
     // Clickable instrument name -> jumps directly to Synth tab
@@ -782,49 +797,110 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     drawAndRegisterActionButton(ctx, rt, nmR, "mix.go." + im.id, shortName, isActive, dspOn ? im.accentColor : 0xFF64748Bu,
                                 im.name, std::string(tr("Click to open panel: ", "Kliknij aby przejść do panelu ")) + im.name,
                                 [this, id = im.id]() { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); },
-                                8.2f, false);
+                                7.8f, false);
 
     // Pan knob (formatted cleanly as C / L50 / R50!)
-    drawAndRegisterKnob(ctx, rt, {sr.x + 4.0, sr.y + 47.0, sr.w - 8.0, 72.0},
+    drawAndRegisterKnob(ctx, rt, {sr.x + 3.0, sr.y + 46.0, sr.w - 6.0, 68.0},
                         "mixer." + im.id + ".pan", "PAN", std::string(tr("Stereo pan: ", "Panorama stereo: ")) + im.name, true,
                         dspOn ? im.accentColor : 0xFF475569u, fmtPan);
 
     // Live Stereo VU Meter + Matte Block Gain Fader side-by-side
-    const double midY = sr.y + 125.0;
-    const double midH = std::max(110.0, sr.h - 201.0);
+    const double midY = sr.y + 118.0;
+    const double botY = sr.bottom() - 88.0;
+    const double midH = std::max(96.0, botY - midY - 2.0);
     float pL = 0.0f, pR = 0.0f;
     getLiveMeters(im.id, pL, pR);
-    drawVuMeter(ctx, {sr.x + 8.0, midY + 14.0, 11.0, midH - 28.0}, pL, pR, dspOn ? im.accentColor : 0xFF475569u);
-    drawAndRegisterFader(ctx, rt, {sr.x + 21.0, midY, sr.w - 25.0, midH},
+    drawVuMeter(ctx, {sr.x + 6.0, midY + 14.0, 10.0, midH - 28.0}, pL, pR, dspOn ? im.accentColor : 0xFF475569u);
+    drawAndRegisterFader(ctx, rt, {sr.x + 18.0, midY, sr.w - 21.0, midH},
                          "mixer." + im.id + ".gain", "GAIN", std::string(tr("Channel level (dB): ", "Poziom kanału (dB): ")) + im.name, true,
-                         dspOn ? im.accentColor : 0xFF475569u,
-                         [](double v) -> std::string {
-                           if (v <= 0.001) return "-inf";
-                           const double db = Dsp::linearGainToDb(v);
-                           char b[20]{};
-                           if (db >= 0.05) std::snprintf(b, sizeof(b), "+%.1fdB", db);
-                           else if (db > -0.05) std::snprintf(b, sizeof(b), "0.0dB");
-                           else std::snprintf(b, sizeof(b), "%.1fdB", db);
-                           return b;
-                         });
+                         dspOn ? im.accentColor : 0xFF475569u, fmtGainDb);
+
+    // Optional Sequencer Pause / Play button (for SH LOL, D-808, D-909, LeanDrum, VDS-V)
+    if (hasSeq) {
+      const bool seqOn = model_.getBool(im.id, "seqPlaying", false);
+      const RectF seqR{sr.x + 4.0, botY, sr.w - 8.0, 18.0};
+      drawIconButton(ctx, rt, seqR, seqOn ? IconKind::Pause : IconKind::Play,
+                     seqOn, hoveredId_ == "mix.seq." + im.id,
+                     seqOn ? 0xFF1A2820u : 0xFF161C28u,
+                     seqOn ? 0xFFFBBF24u : 0xFF4ADE80u, 3.0f);
+      registerCustomHit(seqR, "mix.seq." + im.id,
+                        im.name + (seqOn ? tr(" — Pause Sequencer", " — Pauza sekwencera")
+                                         : tr(" — Play Sequencer", " — Start sekwencera")),
+                        tr("Pauses or resumes this instrument's built-in sequencer", "Wstrzymuje lub wznawia wbudowany sekwencer tego instrumentu"),
+                        [this, id = im.id, seqOn](double, double, int btn, Modifiers) {
+                          if (btn == 0) {
+                            model_.setInstrumentParam(id, "seqPlaying", Dsp::ParamVal::fromBool(!seqOn));
+                            dirty_ = true;
+                          }
+                        });
+    }
 
     // Bottom 3 quick controls: OUT ON/MUTE | SOLO | CH FX (silent modules auto-sleep at 0% CPU)
-    const double botY = sr.bottom() - 88.0;
-    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 21.0, sr.w - 10.0, 19.0}, "mix.out." + im.id,
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 4.0, botY + 21.0, sr.w - 8.0, 19.0}, "mix.out." + im.id,
                                 ch.outputEnabled ? "OUT ON" : "MUTE", ch.outputEnabled && dspOn, 0xFF10B981u,
                                 im.name + " Output", tr("Mute / unmute channel", "Włącz / wycisz kanał"),
                                 [this, id = im.id, en = ch.outputEnabled]() { model_.setChannelOutput(id, !en); },
-                                7.6f, true);
-    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 42.0, sr.w - 10.0, 19.0}, "mix.solo." + im.id,
+                                7.4f, true);
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 4.0, botY + 42.0, sr.w - 8.0, 19.0}, "mix.solo." + im.id,
                                 "SOLO", ch.solo, 0xFFF59E0Bu,
                                 im.name + " Solo", tr("Solo this channel", "Odsłuch solo tego kanału"),
                                 [this, id = im.id, s = ch.solo]() { model_.setChannelSolo(id, !s); },
-                                7.6f, true);
-    drawAndRegisterActionButton(ctx, rt, {sr.x + 5.0, botY + 63.0, sr.w - 10.0, 19.0}, "mix.fx." + im.id,
+                                7.4f, true);
+    drawAndRegisterActionButton(ctx, rt, {sr.x + 4.0, botY + 63.0, sr.w - 8.0, 19.0}, "mix.fx." + im.id,
                                 "CH FX", false, im.accentColor,
                                 std::string(tr("Open Channel FX: ", "Otwórz Channel FX: ")) + im.name, "",
                                 [this, id = im.id]() { model_.setActiveInstrument(id); setFxMasterMode(false); setTab(WorkspaceTab::FxRack); },
-                                7.6f, true);
+                                7.4f, true);
+  }
+
+  // Dedicated MASTER Channel Strip on the right
+  {
+    const RectF mr{area.x + chAreaW + masterGap, area.y, masterW, area.h};
+    ctx.set_fill_style(col(0xFF151926u));
+    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 5.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 195)));
+    ctx.set_stroke_width(1.3);
+    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 5.0);
+
+    // Top accent cap + MAIN OUT label
+    ctx.set_fill_style(col(rt.colors.accent));
+    ctx.fill_round_rect(mr.x + 3.0, mr.y + 3.0, mr.w - 6.0, 3.5, 1.5);
+    drawText(ctx, themes_.makeMonoFont(7.6f, true), "MAIN OUT", mr.cx(), mr.y + 14.0, mr.w - 6.0, rt.colors.accent, TextAlign::Center);
+
+    // MASTER title badge
+    const RectF titleR{mr.x + 5.0, mr.y + 21.0, mr.w - 10.0, 21.0};
+    ctx.set_fill_style(col(ThemeEngine::withAlpha(rt.colors.accent, 38)));
+    ctx.fill_round_rect(titleR.x, titleR.y, titleR.w, titleR.h, 3.5);
+    drawText(ctx, themes_.makeMonoFont(9.0f, true), "MASTER", titleR.cx(), titleR.cy(), titleR.w - 4.0, 0xFFF8FAFCu, TextAlign::Center);
+
+    // Master Stereo VU Meter + Master Output Fader
+    const double midY = mr.y + 52.0;
+    const double botY = mr.bottom() - 68.0;
+    const double midH = std::max(120.0, botY - midY - 6.0);
+    float mL = 0.0f, mR = 0.0f;
+    if (auto tel = bridge_ ? bridge_->getTelemetry() : nullptr) {
+      mL = tel->masterPeakL.load(std::memory_order_relaxed);
+      mR = tel->masterPeakR.load(std::memory_order_relaxed);
+    }
+    drawVuMeter(ctx, {mr.x + 10.0, midY + 14.0, 14.0, midH - 28.0}, mL, mR, rt.colors.accent);
+    drawAndRegisterFader(ctx, rt, {mr.x + 28.0, midY, mr.w - 34.0, midH},
+                         "fx.global.masterGain", "OUTPUT",
+                         tr("Master bus output level (dB)", "Poziom wyjściowy szyny Master (dB)"),
+                         true, rt.colors.accent, fmtGainDb);
+
+    // Bottom Master controls: MSTR FX | STOP ALL
+    drawAndRegisterActionButton(ctx, rt, {mr.x + 6.0, botY + 14.0, mr.w - 12.0, 22.0}, "mix.master.fx",
+                                "MSTR FX", false, rt.colors.accent,
+                                tr("Open Master FX Rack", "Otwórz Master FX Rack"), "",
+                                [this]() { setFxMasterMode(true); setTab(WorkspaceTab::FxRack); },
+                                8.0f, true);
+    drawAndRegisterActionButton(ctx, rt, {mr.x + 6.0, botY + 40.0, mr.w - 12.0, 22.0}, "mix.master.stop",
+                                "STOP ALL", false, 0xFFEF4444u,
+                                tr("Stop all instruments and sequencers", "Zatrzymaj wszystkie instrumenty i sekwencery"), "",
+                                [this]() {
+                                  for (const auto& im : model_.instruments()) model_.stopInstrument(im.id);
+                                },
+                                7.8f, true);
   }
 }
 
