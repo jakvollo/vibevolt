@@ -827,11 +827,23 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                                         : (isDragSrc ? 0xFF0E121Au
                                                                      : (sel ? ThemeEngine::withAlpha(pad.color, 65)
                                                                             : (hov ? 0xFF222836u : 0xFF141822u))));
-      ctx.set_fill_style(col(fillCol));
-      ctx.fill_path(shape);
-      ctx.set_stroke_style(col(strokeCol));
-      ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.5);
-      ctx.stroke_path(shape);
+      if (rt.padImage) {
+        const double padSize = std::min(radX, radY) * 1.92;
+        ctx.blit_image(BLRect(cx - padSize * 0.5, cy - padSize * 0.5, padSize, padSize), *rt.padImage);
+        if (sel || hov || learning || isDropTarget) {
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(strokeCol, sel ? 58 : 34)));
+          ctx.fill_path(shape);
+        }
+        ctx.set_stroke_style(col(strokeCol));
+        ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.3);
+        ctx.stroke_path(shape);
+      } else {
+        ctx.set_fill_style(col(fillCol));
+        ctx.fill_path(shape);
+        ctx.set_stroke_style(col(strokeCol));
+        ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.5);
+        ctx.stroke_path(shape);
+      }
 
       // EXT active indicator dot at top of pad
       if (pad.extOn) {

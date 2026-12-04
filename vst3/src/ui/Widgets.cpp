@@ -998,7 +998,7 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.set_stroke_width(active || s.mod.active ? 1.2 : 0.85);
       ctx.stroke_circle(cx, cy, r - 0.3);
 
-      // Conical machined metallic crown (Serum / Diva / FabFilter sheen)
+      // Conical machined metallic crown (high-end studio hardware sheen)
       const double capR = r * 0.72;
       BLGradient crown(BLConicGradientValues(cx, cy, -0.6));
       crown.add_stop(0.0, col(0xFF22262Eu));
@@ -1260,26 +1260,61 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(cx - 3.0, trackTop - 2.5, 6.0, trackH + 5.0, 2.4);
     }
 
-    // TRANSLUCENT UNDER-GLOW MODULATION BACKLIGHT (custom Macro color, WhiteLed, or 1/N SplitColors!)
-    const auto faderModSegs = s.mod.active ? resolveModSegments(s.mod, themes, modGlowCol) : ModSegmentColors{};
+    // Optional natural-glow LED meter strip right beside vertical faders (custom theme feature!)
+    if (rt.faderLedStrip && !isSegVu) {
+      const int nLeds = 10;
+      const double ledGap = 2.0;
+      const double ledH = std::max(2.0, (trackH - ledGap * (nLeds - 1)) / nLeds);
+      const double stripX = cx + (isPbr ? 11.5 : 8.5);
+      for (int k = 0; k < nLeds; ++k) {
+        const double frac = static_cast<double>(k + 1) / static_cast<double>(nLeds);
+        const double ly = trackBot - (k + 1) * ledH - k * ledGap;
+        const bool lit = (norm >= frac - 0.05);
+        const uint32_t lc = (k >= 8) ? rt.colors.accent2 : accent;
+        if (lit) {
+          ctx.save();
+          ctx.set_comp_op(BL_COMP_OP_PLUS);
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(lc, 56)));
+          ctx.fill_round_rect(stripX - 2.0, ly - 1.5, 7.5, ledH + 3.0, 2.5);
+          ctx.restore();
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(lc, 240)));
+        } else {
+          ctx.set_fill_style(col(0x22FFFFFFu));
+        }
+        ctx.fill_round_rect(stripX, ly, 3.5, ledH, 1.0);
+      }
+    }
+
+    // PROMINENT WIDE MODULATION RANGE OVERLAY (clearly overrides slider color + supports custom theme graphic!)
+    const auto faderModSegs = s.mod.active ? resolveModSegments(s.mod, themes, rt.macroRangeColor ? rt.macroRangeColor : modGlowCol) : ModSegmentColors{};
     if (s.mod.active) {
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
-      const double rangeH = std::max(2.0, yLo - yHi);
-      const double segH = rangeH / static_cast<double>(faderModSegs.count);
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
-      for (int k = 0; k < faderModSegs.count; ++k) {
-        // Segment 0 starts at MIN (bottom = yLo), segment N-1 reaches MAX (top = yHi)
-        const double syBot = yLo - segH * static_cast<double>(k);
-        const double syTop = syBot - segH;
-        const uint32_t sc = faderModSegs.cols[static_cast<size_t>(k)];
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, isPbr ? 38 : 34)));
-        ctx.fill_round_rect(cx - (isPbr ? 6.2 : 4.2), syTop, isPbr ? 12.4 : 8.4, segH + 0.5, 2.0);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 70)));
-        ctx.fill_round_rect(cx - (isPbr ? 3.2 : 2.2), syTop, isPbr ? 6.4 : 4.4, segH + 0.4, 1.2);
+      const double rangeH = std::max(3.0, yLo - yHi);
+      const double outerW = isPbr ? 17.0 : 13.0;
+      if (rt.macroRangeImage) {
+        ctx.blit_image(BLRect(cx - outerW * 0.5, yHi, outerW, rangeH), *rt.macroRangeImage);
+      } else {
+        const double segH = rangeH / static_cast<double>(faderModSegs.count);
+        ctx.save();
+        for (int k = 0; k < faderModSegs.count; ++k) {
+          const double syBot = yLo - segH * static_cast<double>(k);
+          const double syTop = syBot - segH;
+          const uint32_t sc = faderModSegs.cols[static_cast<size_t>(k)];
+          ctx.set_comp_op(BL_COMP_OP_PLUS);
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 78)));
+          ctx.fill_round_rect(cx - outerW * 0.5, syTop, outerW, segH + 0.6, 3.0);
+          ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 185)));
+          ctx.fill_round_rect(cx - (isPbr ? 5.6 : 4.2), syTop, isPbr ? 11.2 : 8.4, segH + 0.4, 1.8);
+        }
+        const uint32_t capCol = faderModSegs.cols[0];
+        ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(capCol, 240)));
+        ctx.fill_rect(cx - outerW * 0.45, yHi - 1.0, outerW * 0.90, 2.0);
+        ctx.fill_rect(cx - outerW * 0.45, yLo - 1.0, outerW * 0.90, 2.0);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // Main active LED value fill (stays cleanly legible on top of the soft mod under-glow!)
@@ -1550,6 +1585,36 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
 
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
   const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+  const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
+  if (isMatrixLed) {
+    // Dedicated Cyber Matrix LED segmented switch (e.g. PARAPHONIC in Strina-V, SYNC, etc.)
+    ctx.set_fill_style(col(0xFF060A12u));
+    ctx.fill_round_rect(b.x, b.y, b.w, b.h, 2.0);
+    if (s.on) {
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(activeCol, 68)));
+      ctx.fill_round_rect(b.x - 1.5, b.y - 1.5, b.w + 3.0, b.h + 3.0, 3.0);
+      ctx.restore();
+    }
+    ctx.set_stroke_style(col(s.on ? activeCol : (s.hovered ? rt.colors.accent : rt.colors.border)));
+    ctx.set_stroke_width(s.on ? 1.4 : 1.0);
+    ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 2.0);
+    const int nSeg = 4;
+    const double segW = (b.w - 10.0 - (nSeg - 1) * 2.0) / nSeg;
+    for (int k = 0; k < nSeg; ++k) {
+      ctx.set_fill_style(col(s.on ? activeCol : 0x26FFFFFFu));
+      ctx.fill_rect(b.x + 5.0 + k * (segW + 2.0), b.y + 2.5, segW, 2.2);
+    }
+    const std::string& txt = s.on ? s.onText : s.offText;
+    drawText(ctx, themes.makeMonoFont(8.4f, true), txt, b.cx(), b.cy() + 2.0, b.w - 6.0,
+             s.on ? 0xFFFFFFFFu : rt.colors.dim, TextAlign::Center);
+    if (!s.label.empty()) {
+      drawText(ctx, themes.makeMonoFont(8.0f, true), s.label, s.rect.cx(), s.rect.bottom() - 5.5,
+               s.rect.w, rt.colors.dim, TextAlign::Center);
+    }
+    return;
+  }
   if (isPbr) {
     // Deep countersunk machined switch bezel housing + bottom specular rim
     ctx.set_fill_style(col(0xEE04060Au));
@@ -1771,6 +1836,61 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const uint32_t accent = s.accent ? s.accent : rt.colors.accent;
   const RectF& r = s.rect;
   const double rad = std::min(static_cast<double>(s.radius), 3.5);
+  const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D || rt.knobStyle == KnobStyle::MachinedPbr3D);
+  const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
+
+  if (isMatrixLed) {
+    ctx.set_fill_style(col(s.active ? ThemeEngine::withAlpha(accent, 42) : 0xFF070C14u));
+    ctx.fill_round_rect(r.x, r.y, r.w, r.h, 2.0);
+    if (s.active) {
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 110)));
+      ctx.set_stroke_width(2.2);
+      ctx.stroke_round_rect(r.x, r.y, r.w, r.h, 2.0);
+      ctx.restore();
+    }
+    ctx.set_stroke_style(col(s.active ? accent : (s.hovered ? ThemeEngine::brighten(accent, 1.1f) : ThemeEngine::withAlpha(rt.colors.border, 195))));
+    ctx.set_stroke_width(s.active ? 1.3 : 0.95);
+    ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, 2.0);
+    ctx.set_fill_style(col(s.active ? accent : 0x30FFFFFFu));
+    ctx.fill_rect(r.x + 2.5, r.y + 2.5, 3.0, 3.0);
+    const BLFont f = themes.makeMonoFont(s.fontSize, true);
+    drawText(ctx, f, s.text, r.cx(), r.cy(), r.w - 8.0,
+             s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Center);
+    return;
+  }
+
+  if (isPbr) {
+    ctx.set_fill_style(col(0xCC030508u));
+    ctx.fill_round_rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.5, rad + 1.0);
+    BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+    if (s.active) {
+      g.add_stop(0.0, col(ThemeEngine::blendColor(0xFF343D4Du, accent, 0.36f)));
+      g.add_stop(0.5, col(ThemeEngine::blendColor(0xFF1F2530u, accent, 0.28f)));
+      g.add_stop(1.0, col(ThemeEngine::blendColor(0xFF101319u, accent, 0.20f)));
+    } else {
+      g.add_stop(0.0, col(s.hovered ? 0xFF353D4Cu : 0xFF282E3Au));
+      g.add_stop(0.5, col(s.hovered ? 0xFF222833u : 0xFF1A1E27u));
+      g.add_stop(1.0, col(0xFF10131Au));
+    }
+    ctx.set_fill_style(g);
+    ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
+    ctx.set_stroke_style(col(s.active ? 0x58FFFFFFu : 0x26FFFFFFu));
+    ctx.set_stroke_width(0.85);
+    ctx.stroke_line(r.x + rad, r.y + 0.9, r.right() - rad, r.y + 0.9);
+    if (s.active) {
+      ctx.set_fill_style(col(accent));
+      ctx.fill_round_rect(r.x + 3.0, r.bottom() - 2.6, r.w - 6.0, 1.8, 0.9);
+    }
+    ctx.set_stroke_style(col(s.active ? ThemeEngine::brighten(accent, 1.15f) : (s.hovered ? ThemeEngine::withAlpha(accent, 195) : ThemeEngine::withAlpha(rt.colors.border, 175))));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
+    const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
+    drawText(ctx, f, s.text, r.cx(), r.cy() - (s.active ? 0.5 : 0.0), r.w - 8.0,
+             s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Center);
+    return;
+  }
 
   if (s.active) {
     BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));

@@ -319,6 +319,9 @@ private:
   KeyboardMode kbdMode_ = KeyboardMode::Full;
   OverlayKind overlay_ = OverlayKind::None;
   bool macroDrawerOpen_ = false;
+  RectF macroDrawerRect_{};
+  bool wc259DarkMode_ = false;
+  std::string mvs20PendingTo_;
   double macroScrollX_ = 0.0;
   double macroMaxScrollX_ = 0.0;
   std::unordered_map<std::string, double> macroCardScrollY_;
@@ -383,7 +386,8 @@ private:
   std::unordered_set<int> heldPreviewKeys_;
   std::unordered_map<int, int> heldQwertyNotes_; // keyCode -> midi note
 
-  // Dropdown state
+  // Dropdown state (independent layer so opening a dropdown inside Settings keeps Settings open!)
+  bool dropdownOpen_ = false;
   RectF dropdownAnchor_{};
   std::vector<DropdownOption> dropdownOptions_;
   std::string dropdownSelected_;

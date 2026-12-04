@@ -197,6 +197,7 @@ private:
   std::unordered_map<std::string, PatternChainMirror> patternChainMirrors_;
 
   double modWheelVal_ = 0.0;
+  double pitchBendVal_ = 0.0;
   bool modWheelEnabled_ = true;
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;

@@ -683,8 +683,29 @@ void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetI
 }
 
 void NativeDspHost::noteOff(int midi, const std::string& targetId) {
-  const std::string& id = targetId.empty() ? activeId_ : targetId;
-  auto* ch = findChannel(id);
+  if (targetId.empty()) {
+    bool matchedAny = false;
+    for (auto& ch : channels_) {
+      if (ch.heldNotes.erase(midi) > 0) {
+        matchedAny = true;
+        if (ch.dspEnabled) {
+          wakeChannel(ch, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
+          if (ch.synth) ch.synth->noteOff(midi);
+        }
+      }
+    }
+    if (!matchedAny) {
+      if (auto* ch = findChannel(activeId_)) {
+        if (ch->dspEnabled) {
+          wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
+          if (ch->synth) ch->synth->noteOff(midi);
+        }
+      }
+    }
+    syncHeldNotesTelemetry();
+    return;
+  }
+  auto* ch = findChannel(targetId);
   if (!ch) return;
   ch->heldNotes.erase(midi);
   syncHeldNotesTelemetry();
@@ -707,9 +728,13 @@ void NativeDspHost::allNotesOff(const std::string& targetId) {
     syncHeldNotesTelemetry();
     return;
   }
+  pitchBendVal_ = 0.0;
   for (auto& ch : channels_) {
     ch.heldNotes.clear();
-    if (ch.synth) ch.synth->allNotesOff();
+    if (ch.synth) {
+      ch.synth->setPitchBend(0.0);
+      ch.synth->allNotesOff();
+    }
     if (ch.id == "shlol") {
       ch.seqActive = false;
       ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
@@ -719,12 +744,15 @@ void NativeDspHost::allNotesOff(const std::string& targetId) {
 }
 
 void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
-  const double pb = clamp(norm, -1.0, 1.0);
+  double pb = clamp(norm, -1.0, 1.0);
+  if (std::abs(pb) < 0.004) pb = 0.0; // Deadzone prevents hardware wheel resting jitter / drift
+  pitchBendVal_ = pb;
   if (targetId.empty()) {
     for (auto& ch : channels_) {
-      if (ch.dspEnabled && ch.synth) ch.synth->setPitchBend(pb);
+      if (!ch.synth) continue;
+      ch.synth->setPitchBend(ch.id == activeId_ ? pb : 0.0);
     }
-  } else if (auto* ch = findChannel(targetId); ch && ch->dspEnabled) {
+  } else if (auto* ch = findChannel(targetId)) {
     if (ch->synth) ch->synth->setPitchBend(pb);
   }
 }
@@ -1129,7 +1157,14 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
     };
 
     if (type == "setActiveInstrument") {
-      activeId_ = msg.value("id", activeId_);
+      const std::string nextId = msg.value("id", activeId_);
+      if (nextId != activeId_) {
+        pitchBendVal_ = 0.0;
+        for (auto& ch : channels_) {
+          if (ch.synth) ch.synth->setPitchBend(0.0);
+        }
+      }
+      activeId_ = nextId;
       updateNormCache("studio.activeInstrument", ParamVal::fromString(activeId_));
     } else if (type == "noteOn") {
       noteOn(msg.value("midi", 60), msg.value("velocity", 0.88), msg.value("id", ""));
@@ -2040,6 +2075,13 @@ uint32_t NativeDspHost::processMultiBus(
 
     if (ch.synth) ch.synth->process(chL_.data(), chR_.data(), numSamples, fs);
     else if (ch.drum) ch.drum->process(chL_.data(), chR_.data(), numSamples, fs);
+
+    // Internal -9.0 dB bus headroom trim before channel FX and mixer gain
+    // so instrument Master knobs sit at nominal 0.0 dB by default.
+    for (size_t i = 0; i < n; ++i) {
+      chL_[i] = static_cast<float>(static_cast<double>(chL_[i]) * kInternalHeadroomTrim);
+      chR_[i] = static_cast<float>(static_cast<double>(chR_[i]) * kInternalHeadroomTrim);
+    }
 
     ch.fx.process(chL_.data(), chR_.data(), numSamples, fs);
 

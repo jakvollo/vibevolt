@@ -173,8 +173,11 @@ void UiApp::setMacroDrawerOpen(bool open) {
 
 void UiApp::setOverlay(OverlayKind ov) {
   overlay_ = ov;
+  dropdownOpen_ = false;
   if (ov == OverlayKind::PresetBrowser) {
     model_.refreshUserPresets(model_.activeInstrumentId());
+  } else if (ov == OverlayKind::Settings) {
+    themes_.reloadUserPacks();
   }
   contextMenuOpen_ = false;
   contextInputActive_ = false;
@@ -198,7 +201,7 @@ void UiApp::openDropdown(const RectF& anchor,
   dropdownSelected_ = selectedValue;
   dropdownScrollY_ = 0.0;
   dropdownCallback_ = std::move(onPick);
-  overlay_ = OverlayKind::Dropdown;
+  dropdownOpen_ = true;
   contextMenuOpen_ = false;
   contextInputActive_ = false;
   hoveredId_.clear();
@@ -876,9 +879,22 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
     dirty_ = true;
     if (!hit) return;
   }
-  if (overlay_ != OverlayKind::None && (!hit || !hit->isOverlay)) {
+  if (dropdownOpen_ && (!hit || hit->id.rfind("ov.dd.", 0) != 0)) {
+    dropdownOpen_ = false;
+    dirty_ = true;
+    return;
+  }
+  if (!dropdownOpen_ && overlay_ != OverlayKind::None && (!hit || !hit->isOverlay)) {
     overlay_ = OverlayKind::None;
     savingPresetInputActive_ = false;
+    dirty_ = true;
+    return;
+  }
+
+  // Collapse MACROS drawer when clicking empty space outside it (keeps open when tweaking knobs/buttons)
+  if (macroDrawerOpen_ && overlay_ == OverlayKind::None && !dropdownOpen_ && !contextMenuOpen_ &&
+      !macroDrawerRect_.contains(lx, ly) && !hit) {
+    macroDrawerOpen_ = false;
     dirty_ = true;
     return;
   }
@@ -1165,6 +1181,7 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
     if (contextMenuOpen_) { contextMenuOpen_ = false; dirty_ = true; return true; }
     if (overlay_ != OverlayKind::None) { overlay_ = OverlayKind::None; savingPresetInputActive_ = false; dirty_ = true; return true; }
+    if (dropdownOpen_) { dropdownOpen_ = false; dirty_ = true; return true; }
     if (macroDrawerOpen_) { macroDrawerOpen_ = false; dirty_ = true; return true; }
     if (model_.activeInstrumentId() == "vdsv" && vdsvExtendedView_) { vdsvExtendedView_ = false; dirty_ = true; return true; }
     if (multiMode_) { multiMode_ = false; multiSelected_.clear(); dirty_ = true; return true; }
@@ -2064,14 +2081,14 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
                         if (btn == 0) model_.setChannelOutput(id, !en);
                       });
 
-    // F7: Clean [X] Deactivate Module (powers off DSP & frees buffers / 0% CPU)
-    const RectF pwrR{pr.right() - 20.0, pr.y + 2.0, 18.0, 20.0};
-    drawIconButton(ctx, rt, pwrR, IconKind::Close, false, hoveredId_ == "top.play.pwr." + im->id,
-                   0xFF7F1D1Du, hoveredId_ == "top.play.pwr." + im->id ? 0xFFFCA5A5u : 0xFFF87171u, 3.0f);
-    registerCustomHit(pwrR, "top.play.pwr." + im->id, std::string(tr("Deactivate module [X]: ", "Wyłącz moduł [X]: ")) + im->fullBrandModel(),
-                      tr("Powers off DSP, stops voices & frees buffers (0% CPU)", "Wyłącza moduł DSP, zatrzymuje głosy i zwalnia bufory (0% CPU)"),
+    // Clean [■] Stop active sound (silent modules auto-sleep at 0% CPU automatically)
+    const RectF stpR{pr.right() - 20.0, pr.y + 2.0, 18.0, 20.0};
+    drawIconButton(ctx, rt, stpR, IconKind::Stop, false, hoveredId_ == "top.play.stp." + im->id,
+                   0xFF7F1D1Du, hoveredId_ == "top.play.stp." + im->id ? 0xFFFCA5A5u : 0xFFF87171u, 3.0f);
+    registerCustomHit(stpR, "top.play.stp." + im->id, std::string("STOP: ") + im->fullBrandModel(),
+                      tr("Stop notes & sequencer on this instrument", "Zatrzymaj nuty i sekwencer tego instrumentu"),
                       [this, id = im->id](double, double, int btn, Modifiers) {
-                        if (btn == 0) model_.setChannelDspEnabled(id, false);
+                        if (btn == 0) model_.stopInstrument(id);
                       });
 
     px += pillW + pillGap;
@@ -2124,21 +2141,14 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
     drawText(ctx, themes_.makeSansFont(9.4f, active), im.name, rr.x + 17.0, rr.cy(), rr.w - 58.0,
              !ch.dspEnabled ? 0xFF64748Bu : (active ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Left);
 
-    // Compact Mute icon
-    const RectF mr{rr.right() - 39.0, rr.cy() - 9.0, 17.0, 18.0};
+    // Compact Mute icon (silent modules auto-sleep at 0% CPU automatically)
+    const RectF mr{rr.right() - 22.0, rr.cy() - 9.0, 18.0, 18.0};
     drawIcon(ctx, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff, mr.cx(), mr.cy(), 9.5,
-             !ch.dspEnabled ? 0xFF334155u : (ch.outputEnabled ? 0xFF22C55Eu : 0xFF64748Bu));
+             ch.outputEnabled ? 0xFF22C55Eu : 0xFF64748Bu);
 
-    // [X] Unload from DSP (only shown when active in DSP; auto-wakes on note/edit)
-    const RectF pr{rr.right() - 20.0, rr.cy() - 9.0, 17.0, 18.0};
-    if (ch.dspEnabled) {
-      drawIcon(ctx, IconKind::Close, pr.cx(), pr.cy(), 9.0,
-               hoveredId_ == ("side.pwr." + im.id) ? 0xFFF87171u : 0xFF8B93A1u);
-    }
-
-    registerCustomHit(RectF{rr.x, rr.y, rr.w - 42.0, rr.h}, "side." + im.id,
+    registerCustomHit(RectF{rr.x, rr.y, rr.w - 25.0, rr.h}, "side." + im.id,
                       im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
-                      ch.dspEnabled ? im.circuitTag : tr("IDLE in DSP (0% CPU · auto-wakes on note/edit)", "IDLE w DSP (0% CPU · obudzi się przy nucie/edycji)"),
+                      im.circuitTag,
                       [this, id = im.id](double, double, int btn, Modifiers) {
                         if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
                       });
@@ -2147,14 +2157,6 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
                       [this, id = im.id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                         if (btn == 0) model_.setChannelOutput(id, !en);
                       });
-    if (ch.dspEnabled) {
-      registerCustomHit(pr, "side.pwr." + im.id, im.fullBrandModel() + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
-                        tr("Unloads module from DSP (0% CPU/RAM) until triggered by note, pad, sequencer or edit",
-                           "Usuwa moduł z DSP (0% CPU/RAM) dopóki nie zostanie aktywowany nutą, padem, sekwencerem lub edycją"),
-                        [this, id = im.id](double, double, int btn, Modifiers) {
-                          if (btn == 0) model_.setChannelDspEnabled(id, false);
-                        });
-    }
   }
 }
 
@@ -2317,48 +2319,37 @@ void UiApp::renderCompactStrip(BLContext& ctx, const ResolvedTheme& rt, const Re
                     });
   rx -= 30.0;
 
-  // Clean [X] Unload from DSP (only active when loaded; no red Power toggle!)
-  const RectF pwrR{rx - 26.0, cy - 11.0, 26.0, 22.0};
-  drawIconButton(ctx, rt, pwrR, IconKind::Close, false, ch.dspEnabled && hoveredId_ == "strip.pwr",
-                 0xFF7F1D1Du, ch.dspEnabled ? (hoveredId_ == "strip.pwr" ? 0xFFF87171u : 0xFF94A3B8u) : 0xFF334155u);
-  if (ch.dspEnabled) {
-    registerCustomHit(pwrR, "strip.pwr", tr("Unload from DSP [X]", "Usuń z DSP [X]"),
-                      tr("Removes module from DSP and frees buffers (auto-wakes on note, pad, sequencer or edit)",
-                         "Usuwa moduł z DSP i zwalnia pamięć (budzi się automatycznie przy nucie, padzie, sekwencerze lub edycji)"),
-                      [this, instId](double, double, int btn, Modifiers) {
-                        if (btn == 0) model_.setChannelDspEnabled(instId, false);
-                      });
-  }
-  rx -= 34.0;
-
-  // Percentage readout ONLY ("100%") + compact horizontal Matte Block slider (direct 1:1 tracking!)
+  // dB readout ("0.0dB") + compact horizontal slider (direct 1:1 tracking!)
   const std::string gainCid = "mixer." + instId + ".gain";
   const double gainNorm = model_.getCanonicalNormalized(gainCid);
-  char pctBuf[16]{};
-  std::snprintf(pctBuf, sizeof(pctBuf), "%d%%", static_cast<int>(std::llround(ch.gain * 100.0)));
-  const RectF pctR{rx - 36.0, cy - 10.0, 36.0, 20.0};
-  drawText(ctx, themes_.makeMonoFont(9.8f, true), pctBuf, pctR.right(), cy, 36.0,
+  char dbBuf[20]{};
+  if (ch.gain <= 0.001) {
+    std::snprintf(dbBuf, sizeof(dbBuf), "-inf");
+  } else {
+    const double db = Dsp::linearGainToDb(ch.gain);
+    if (db >= 0.05) std::snprintf(dbBuf, sizeof(dbBuf), "+%.1fdB", db);
+    else if (db > -0.05) std::snprintf(dbBuf, sizeof(dbBuf), "0.0dB");
+    else std::snprintf(dbBuf, sizeof(dbBuf), "%.1fdB", db);
+  }
+  const RectF pctR{rx - 46.0, cy - 10.0, 46.0, 20.0};
+  drawText(ctx, themes_.makeMonoFont(9.4f, true), dbBuf, pctR.right(), cy, 46.0,
            hoveredId_ == gainCid ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Right);
-  rx -= 40.0;
-
-  const RectF sliderR{rx - 90.0, cy - 9.0, 90.0, 18.0};
+  const RectF sliderR{pctR.x - 110.0, cy - 8.0, 104.0, 16.0};
   FaderDrawSpec fs;
   fs.rect = sliderR;
   fs.norm = gainNorm;
+  fs.accent = meta->accentColor;
   fs.vertical = false;
-  fs.accent = rt.colors.accent;
   fs.hovered = (hoveredId_ == gainCid);
   fs.dragging = (activeDragId_ == gainCid);
-  fs.showValueAbove = false;
-  fs.showLabelBelow = false;
   drawFader(ctx, themes_, rt, fs);
 
   HitItem gainHit;
-  gainHit.rect = {sliderR.x, cy - 11.0, sliderR.w + 40.0, 22.0};
+  gainHit.rect = {sliderR.x, cy - 11.0, sliderR.w + 50.0, 22.0};
   gainHit.id = gainCid;
   gainHit.canonicalId = gainCid;
-  gainHit.tipTitle = std::string(tr("Channel level: ", "Poziom kanału: ")) + pctBuf;
-  gainHit.tipDetail = tr("Click or drag 1:1 (0–150%) · Shift = fine · DblClick: 100%", "Kliknij lub przeciągnij 1:1 (0–150%) · Shift = precyzja · Dwuklik: 100%");
+  gainHit.tipTitle = std::string(tr("Channel level: ", "Poziom kanału: ")) + dbBuf;
+  gainHit.tipDetail = tr("Click or drag 1:1 (-inf to +3.5 dB) · Shift = fine · DblClick: 0.0 dB", "Kliknij lub przeciągnij 1:1 (-inf do +3.5 dB) · Shift = precyzja · Dwuklik: 0.0 dB");
   gainHit.isNumericParam = true;
   gainHit.verticalDrag = false;
   gainHit.isFader = true;
@@ -3034,6 +3025,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   const double drH = 224.0;
   const double drY = kDesignH - currentDockHeight() - drH - 4.0;
   const RectF dr{8.0, drY, kDesignW - 16.0, drH};
+  macroDrawerRect_ = dr;
 
   // Shadow & crisp dark panel (anchors right above the bottom MACROS button!)
   ctx.set_fill_style(col(0x99000000u));
@@ -3043,6 +3035,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(0xAA38BDF8u));
   ctx.set_stroke_width(1.2);
   ctx.stroke_round_rect(dr.x + 0.5, dr.y + 0.5, dr.w - 1.0, dr.h - 1.0, 8.0);
+  registerCustomHit(dr, "mac.bg", "", "", [](double, double, int, Modifiers) {});
 
   const std::string activeInst = model_.activeInstrumentId();
   const std::string pInst = activeInst + ".";
@@ -3666,9 +3659,9 @@ void UiApp::renderOverlays(BLContext& ctx, const ResolvedTheme& rt) {
   if (overlay_ == OverlayKind::InstrumentPicker) renderInstrumentPickerOverlay(ctx, rt);
   else if (overlay_ == OverlayKind::PresetBrowser) renderPresetBrowserOverlay(ctx, rt);
   else if (overlay_ == OverlayKind::Settings) renderSettingsOverlay(ctx, rt);
-  else if (overlay_ == OverlayKind::Dropdown) renderDropdownOverlay(ctx, rt);
   else if (overlay_ == OverlayKind::Xd7AlgPicker) renderXd7AlgPickerOverlay(ctx, rt);
 
+  if (dropdownOpen_) renderDropdownOverlay(ctx, rt);
   if (contextMenuOpen_) renderContextMenuOverlay(ctx, rt);
   registeringOverlay_ = false;
 }
@@ -3717,21 +3710,15 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
       drawText(ctx, themes_.makeMonoFont(8.4f, false), std::to_string(im.year), cr.right() - 52.0, cr.cy(), 30.0,
                rt.colors.dim, TextAlign::Right);
 
-      // Clean Mute [🔊/🔇] & [X] Unload from DSP (only shown when active; auto-wakes on note/edit)
-      const RectF mutR{cr.right() - 44.0, cr.cy() - 10.0, 19.0, 20.0};
+      // Clean Mute [🔊/🔇] (silent modules auto-sleep at 0% CPU automatically)
+      const RectF mutR{cr.right() - 24.0, cr.cy() - 10.0, 20.0, 20.0};
       drawIconButton(ctx, rt, mutR, chState.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
                      false, hoveredId_ == "pick.mute." + im.id,
-                     0xFF0E4434u, !chState.dspEnabled ? 0xFF334155u : (chState.outputEnabled ? 0xFF34D399u : 0xFF64748Bu), 3.0f);
+                     0xFF0E4434u, chState.outputEnabled ? 0xFF34D399u : 0xFF64748Bu, 3.0f);
 
-      const RectF pwrR{cr.right() - 23.0, cr.cy() - 10.0, 19.0, 20.0};
-      if (chState.dspEnabled) {
-        drawIconButton(ctx, rt, pwrR, IconKind::Close, false, hoveredId_ == "pick.pwr." + im.id,
-                       0xFF7F1D1Du, hoveredId_ == ("pick.pwr." + im.id) ? 0xFFF87171u : 0xFF94A3B8u, 3.0f);
-      }
-
-      registerCustomHit({cr.x, cr.y, cr.w - 48.0, cr.h}, "pick." + im.id,
+      registerCustomHit({cr.x, cr.y, cr.w - 28.0, cr.h}, "pick." + im.id,
                         im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
-                        chState.dspEnabled ? im.circuitTag : tr("IDLE in DSP (0% CPU · auto-wakes on note/edit)", "IDLE w DSP (0% CPU · obudzi się przy nucie/edycji)"),
+                        im.circuitTag,
                         [this, id = im.id](double, double, int btn, Modifiers) {
                           if (btn == 0) {
                             model_.setActiveInstrument(id);
@@ -3744,19 +3731,11 @@ void UiApp::renderInstrumentPickerOverlay(BLContext& ctx, const ResolvedTheme& r
                         [this, id = im.id, en = chState.outputEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelOutput(id, !en);
                         });
-      if (chState.dspEnabled) {
-        registerCustomHit(pwrR, "pick.pwr." + im.id, im.fullBrandModel() + tr(" — Unload from DSP [X]", " — Usuń z DSP [X]"),
-                          tr("Unloads module from DSP & frees audio buffers (auto-wakes on note/edit)",
-                             "Usuwa moduł z DSP i zwalnia pamięć buforów (budzi się automatycznie przy nucie/edycji)"),
-                          [this, id = im.id](double, double, int btn, Modifiers) {
-                            if (btn == 0) model_.setChannelDspEnabled(id, false);
-                          });
-      }
       ++idx;
     }
   };
 
-  drawGroup(tr("SYNTHESIZERS (12) · MUTE / [X] DEACTIVATE", "SYNTEZATORY (12) · MUTE / [X] WYŁĄCZ"), "synth", pop.y + 10.0);
+  drawGroup(tr("SYNTHESIZERS (12) · MUTE", "SYNTEZATORY (12) · MUTE"), "synth", pop.y + 10.0);
   drawGroup(tr("DRUM MACHINES (4)", "AUTOMATY PERKUSYJNE (4)"), "drum", pop.y + 258.0);
 }
 
@@ -4043,6 +4022,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v41.6",
+         "Pitch Bend ±2 st, Calibrated dB Gain Staging, MVS-20 Patchbay & Theme Polish",
+         "Pitch Bend ±2 półtony, Skalibrowana skala dB, Patchbay MVS-20 i Motywy",
+         "• Unified ±2 semitone (200 ct) Pitch Bend with deadzone & isolation; fixed stuck notes on synth switch.\n"
+         "• Moved -9.0 dB headroom trim into internal bus (0.0 dB nominal master); all volume controls read in dB.\n"
+         "• MVS-20 click-pair toggle/unplug patchbay (no duplicates, clean ENV/LFO labels, cable sway), West-259 theme override + Sun/Moon toggle, prominent slider macro ranges, Matrix LED polish, recursive custom theme discovery & MACROS click-outside.",
+         "• Jednolity Pitch Bend ±2 półtony (200 ct) z deadzone i izolacją; naprawa zawieszonych nut przy zmianie synthu.\n"
+         "• Przeniesienie tłumienia -9.0 dB na szynę wewnętrzną (0.0 dB nominalnie na masterze); wszystkie suwaki głośności w dB.\n"
+         "• MVS-20: odpinanie kabli kliknięciem pary IN+OUT, czyste nazwy ENV/LFO, lekki ruch kabli; West-259 nadpisywalny motywami + przełącznik słońce/księżyc; wyraźniejszy zakres makr na suwakach; dopracowany Matrix LED; rekurencyjne paczki motywów i zwijanie MACROS kliknięciem poza panelem."},
         {"v41.5",
          "DSP Pattern Chain Fix, Per-Voice Velocity Amp & Unified External Preset Packs",
          "Naprawa Pattern Chain w DSP, Per-Voice Velocity Amp i Zewnętrzne Paczki Presetów",
@@ -4244,7 +4232,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v41.5");
+      const bool isCur = (std::string(rn.ver) == "v41.6");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -4291,7 +4279,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.5 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v41.6 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4428,7 +4416,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     {
       const double halfW = (lw - 6.0) * 0.5;
       const RectF dropR{lx, y, halfW, 24.0};
-      const std::string customLbl = customDiskOpts.empty() ? tr("None installed", "Brak paczek") : tr("Pick custom pack...", "Wybierz paczkę...");
+      std::string customLbl = customDiskOpts.empty() ? tr("None installed", "Brak paczek") : tr("Pick custom pack...", "Wybierz paczkę...");
+      for (const auto& opt : customDiskOpts) {
+        if (opt.value == themes_.activePackId()) { customLbl = opt.label; break; }
+      }
       drawDropdownTrigger(ctx, themes_, rt, dropR, customLbl, false, hoveredId_ == "set.pack.custom", rt.colors.accent, true);
       if (!customDiskOpts.empty()) {
         registerCustomHit(dropR, "set.pack.custom", tr("Custom Theme Packs", "Własne paczki motywów"), "",
@@ -4757,7 +4748,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.5 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v41.6 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -4765,10 +4756,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.5 · CHANGES", "v41.5 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v41.6 · CHANGES", "v41.6 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.5", "Wersja VibeVolt v41.5"),
-                    tr("Click to view version history (v28–v41.5)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.5)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v41.6", "Wersja VibeVolt v41.6"),
+                    tr("Click to view version history (v28–v41.6)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v41.6)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });
@@ -4827,7 +4818,7 @@ void UiApp::renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                       [this, val = opt.value](double, double, int btn, Modifiers) {
                         if (btn != 0) return;
                         auto cb = dropdownCallback_;
-                        overlay_ = OverlayKind::None;
+                        dropdownOpen_ = false;
                         if (cb) cb(val);
                       });
   }

@@ -226,7 +226,7 @@ export function createMacroModPanel(onOpenChange?: (open: boolean) => void): Mac
   const head = el('div', 'macro-drawer-head');
   const titleCluster = el('div', 'macro-drawer-title-wrap');
   const badge = el('span', 'macro-drawer-badge', 'MOD MATRIX');
-  const title = el('span', 'macro-drawer-title', 'VELOCITY, MOD WHEEL (CC1) & SERUM MACRO CREATOR');
+  const title = el('span', 'macro-drawer-title', 'VELOCITY, MOD WHEEL (CC1) & MACRO CREATOR');
   const dawHint = el('span', 'macro-drawer-hint', 'Wszystkie gałki & studio.modWheel / studio.velocity / studio.macro1..8 mają ID VST3');
   titleCluster.append(badge, title, dawHint);
 
@@ -523,7 +523,7 @@ export function createMacroModPanel(onOpenChange?: (open: boolean) => void): Mac
       )
     );
 
-    // 3. Render created Serum-style Macro Cards
+    // 3. Render created Macro Cards
     for (const m of audioEngine.macros) {
       if (!m.visible) continue;
       const srcId = `macro${m.id}` as ModSourceId;

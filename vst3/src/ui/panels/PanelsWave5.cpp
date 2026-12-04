@@ -222,37 +222,51 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   const uint32_t capYellow = 0xFFD97706u; // 281 Function & 266 Uncertainty
   const uint32_t capDark   = 0xFF334155u; // Utility / Output
 
-  // Build authentic brushed-anodized silver 200-series sub-theme for the modular boat
-  // (keeps outer header/chrome dark & crisp while module faceplates match real 1975 silver aluminum!)
-  ResolvedTheme alRt = rt;
-  alRt.colors.panel     = 0xFFC5CCD6u;
-  alRt.colors.sectionBg = 0xFFD2D8E0u;
-  alRt.colors.border    = 0xFF7A8596u;
-  alRt.colors.text      = 0xFF141B26u;
-  alRt.colors.dim       = 0xFF334155u;
-  alRt.colors.lcdBg     = 0xFF0C121Cu;
-  alRt.colors.lcdText   = 0xFFF59E0Bu;
-  alRt.knobStyle        = KnobStyle::BrushedSilver;
+  // West-259 default instrument palette is 100% overridable by active global themes!
+  // Plus a small Sun/Moon toggle on the side switches default light brushed-aluminum <-> dark mode.
+  const bool themeOverride = !themes_.activePackId().empty();
+  const bool lightPlate = !themeOverride && !wc259DarkMode_;
 
-  // High-contrast theme for dark-pill selectors & switches mounted on the brushed aluminum plate
+  ResolvedTheme alRt = rt;
+  if (lightPlate) {
+    alRt.colors.panel     = 0xFFC5CCD6u;
+    alRt.colors.sectionBg = 0xFFD2D8E0u;
+    alRt.colors.border    = 0xFF7A8596u;
+    alRt.colors.text      = 0xFF141B26u;
+    alRt.colors.dim       = 0xFF334155u;
+    alRt.colors.lcdBg     = 0xFF0C121Cu;
+    alRt.colors.lcdText   = 0xFFF59E0Bu;
+    alRt.knobStyle        = KnobStyle::BrushedSilver;
+  } else if (!themeOverride) {
+    alRt.colors.panel     = 0xFF1A202Cu;
+    alRt.colors.sectionBg = 0xFF141923u;
+    alRt.colors.border    = 0xFF334155u;
+    alRt.colors.text      = 0xFFE2E8F0u;
+    alRt.colors.dim       = 0xFF94A3B8u;
+    alRt.colors.lcdBg     = 0xFF080C14u;
+    alRt.colors.lcdText   = 0xFFF59E0Bu;
+  }
+
   ResolvedTheme darkCtlRt = alRt;
-  darkCtlRt.colors.text = 0xFFF8FAFCu;
-  darkCtlRt.colors.dim  = 0xFFCBD5E1u;
+  if (lightPlate) {
+    darkCtlRt.colors.text = 0xFFF8FAFCu;
+    darkCtlRt.colors.dim  = 0xFFCBD5E1u;
+  }
+  const uint32_t lblCol = lightPlate ? 0xFF334155u : alRt.colors.dim;
 
   auto draw200Selector = [&](const RectF& sr, const std::string& paramId, const char* title,
                              const std::vector<DropdownOption>& opts,
                              const char* tip, uint32_t acc) {
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.y + 5.0, sr.w, 0xFF334155u, TextAlign::Center);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.y + 5.0, sr.w, lblCol, TextAlign::Center);
     drawAndRegisterSelector(ctx, darkCtlRt, {sr.x, sr.y + 11.0, sr.w, sr.h - 11.0}, paramId, "", opts, false, tip, acc);
   };
   auto draw200Switch = [&](const RectF& sr, const std::string& paramId, const char* title,
                            const char* tip, uint32_t acc, const char* onLbl, const char* offLbl) {
     drawAndRegisterSwitch(ctx, darkCtlRt, {sr.x, sr.y, sr.w, sr.h - 12.0}, paramId, "", tip, acc, onLbl, offLbl);
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.bottom() - 4.0, sr.w, 0xFF334155u, TextAlign::Center);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), title, sr.cx(), sr.bottom() - 4.0, sr.w, lblCol, TextAlign::Center);
   };
 
-  // Brushed aluminum skiff chassis backdrop inside panel bounds
-  {
+  if (lightPlate) {
     BLGradient plateGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
     plateGrad.add_stop(0.0, BLRgba32(0xFFD5DCE4u));
     plateGrad.add_stop(0.5, BLRgba32(0xFFC5CDD7u));
@@ -263,19 +277,27 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     ctx.set_stroke_style(BLRgba32(0xFF5D6778u));
     ctx.set_stroke_width(1.2);
     ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, 5.0);
+  } else {
+    ctx.set_fill_style(BLRgba32(ThemeEngine::withAlpha(alRt.colors.panel, 225)));
+    ctx.fill_round_rect(r.x, r.y, r.w, r.h, 5.0);
+    ctx.set_stroke_style(BLRgba32(alRt.colors.border));
+    ctx.set_stroke_width(1.1);
+    ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, 5.0);
   }
 
-  // Authentic 200-series vertical module card helper (silver plate + dark silkscreen strip + 4 corner rack screws!)
   auto draw200Module = [&](const RectF& mr, const char* modCode, const char* title, const char* tip, uint32_t stripeCol) {
-    BLGradient mg(BLLinearGradientValues(mr.x, mr.y, mr.x, mr.bottom()));
-    mg.add_stop(0.0, BLRgba32(0xFFDCE2E9u));
-    mg.add_stop(1.0, BLRgba32(0xFFC7CFD9u));
-    ctx.set_fill_style(mg);
-    ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 3.0);
-
-    ctx.set_stroke_style(BLRgba32(0xFF697485u));
-    ctx.set_stroke_width(1.1);
-    ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 3.0);
+    if (lightPlate) {
+      BLGradient mg(BLLinearGradientValues(mr.x, mr.y, mr.x, mr.bottom()));
+      mg.add_stop(0.0, BLRgba32(0xFFDCE2E9u));
+      mg.add_stop(1.0, BLRgba32(0xFFC7CFD9u));
+      ctx.set_fill_style(mg);
+      ctx.fill_round_rect(mr.x, mr.y, mr.w, mr.h, 3.0);
+      ctx.set_stroke_style(BLRgba32(0xFF697485u));
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_round_rect(mr.x + 0.5, mr.y + 0.5, mr.w - 1.0, mr.h - 1.0, 3.0);
+    } else {
+      drawSectionCard(ctx, themes_, alRt, mr, "", stripeCol);
+    }
 
     // Top anodized header band + color stripe
     const double hdrH = 22.0;
@@ -527,6 +549,38 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * cw4, ky, cw4, kh}, id + ".rndToPitch", "→PITCH",
                         tr("Random voltage to Principal Pitch", "Losowe napięcie → Strój oscylatora"), false, capBlue);
   }
-}
 
+  // Small Sun / Moon light/dark toggle button on the side (active when using West-259 default palette)
+  if (!themeOverride) {
+    const RectF dmR{m281.right() - 34.0, m281.y + 2.0, 18.0, 18.0};
+    const bool hov = (hoveredId_ == "wc259.darkmode");
+    ctx.set_fill_style(BLRgba32(lightPlate ? (hov ? 0xFF334155u : 0xFF1E293Bu) : (hov ? 0xFF334155u : 0xFF0F172Au)));
+    ctx.fill_round_rect(dmR.x, dmR.y, dmR.w, dmR.h, 4.0);
+    ctx.set_stroke_style(BLRgba32(hov ? 0xFFFBBF24u : 0xFF64748Bu));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(dmR.x + 0.5, dmR.y + 0.5, dmR.w - 1.0, dmR.h - 1.0, 4.0);
+    const double cx = dmR.cx(), cy = dmR.cy();
+    if (wc259DarkMode_) {
+      ctx.set_fill_style(BLRgba32(0xFFFBBF24u));
+      ctx.fill_circle(cx, cy, 3.4);
+      ctx.set_stroke_style(BLRgba32(0xFFFBBF24u));
+      ctx.set_stroke_width(1.2);
+      for (int k = 0; k < 8; ++k) {
+        const double a = k * 0.7853981633974483;
+        ctx.stroke_line(cx + std::cos(a) * 5.0, cy + std::sin(a) * 5.0, cx + std::cos(a) * 6.8, cy + std::sin(a) * 6.8);
+      }
+    } else {
+      ctx.set_fill_style(BLRgba32(0xFFE2E8F0u));
+      ctx.fill_circle(cx - 0.5, cy, 4.6);
+      ctx.set_fill_style(BLRgba32(hov ? 0xFF334155u : 0xFF1E293Bu));
+      ctx.fill_circle(cx + 2.0, cy - 1.4, 4.0);
+    }
+    registerCustomHit(dmR, "wc259.darkmode",
+                      wc259DarkMode_ ? tr("Switch West 259 to Light Mode", "Przełącz West 259 na tryb jasny") : tr("Switch West 259 to Dark Mode", "Przełącz West 259 na tryb ciemny"),
+                      tr("Toggles West 259 default faceplate between brushed aluminum and dark mode", "Przełącza domyślny panel West 259 między jasnym aluminium a trybem ciemnym"),
+                      [this](double, double, int btn, Modifiers) {
+                        if (btn == 0) { wc259DarkMode_ = !wc259DarkMode_; dirty_ = true; }
+                      });
+  }
+}
 } // namespace VibeVolt::Ui

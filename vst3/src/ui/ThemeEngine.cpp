@@ -298,6 +298,18 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
                               : KeyPressStyle::Glow;
     } else if (k == "keypresscolor") {
       setCol(out.keyPressColor);
+    } else if (k == "macrorangecolor") {
+      setCol(out.macroRangeColor);
+    } else if (k == "faderledstrip") {
+      out.faderLedStrip = parseBoolStr(v, false);
+    } else if (k == "usemonouifont") {
+      out.useMonoUiFont = parseBoolStr(v, false);
+    } else if (k == "macrorangeimage") {
+      out.macroRangeImagePath = folder / v;
+    } else if (k == "jackimage") {
+      out.jackImagePath = folder / v;
+    } else if (k == "padimage") {
+      out.padImagePath = folder / v;
     }
   };
 
@@ -496,6 +508,7 @@ void ThemeEngine::loadBuiltInPacks() {
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Glow;
     p.keyPressColor = 0xFF06B6D4u;
+    p.useMonoUiFont = true;
     userPacks_.push_back(std::move(p));
   }
 }
@@ -504,24 +517,38 @@ void ThemeEngine::reloadUserPacks() {
   loadBuiltInPacks();
   if (!presetManager_) return;
   std::error_code ec;
-  const fs::path packsDir = presetManager_->getThemesDir() / "packs";
-  if (!fs::is_directory(packsDir, ec)) {
+  const fs::path themesRoot = presetManager_->getThemesDir();
+  if (!fs::is_directory(themesRoot, ec)) {
     loadActivePackResources();
     return;
   }
 
   std::vector<UserThemePack> diskPacks;
-  for (const auto& entry : fs::directory_iterator(packsDir, ec)) {
-    if (!entry.is_directory(ec)) continue;
-    const fs::path dir = entry.path();
+  std::vector<std::string> seenIds;
+  auto scanDir = [&](auto&& self, const fs::path& dir, int depth) -> void {
+    if (depth > 3) return;
+    std::error_code lec;
     fs::path cfg = dir / "theme.json";
-    if (!fs::is_regular_file(cfg, ec)) cfg = dir / "theme.txt";
-    if (!fs::is_regular_file(cfg, ec)) continue;
-    UserThemePack pack;
-    if (parsePackConfig(dir, cfg, pack)) {
-      diskPacks.push_back(std::move(pack));
+    if (!fs::is_regular_file(cfg, lec)) cfg = dir / "theme.txt";
+    if (dir != themesRoot && fs::is_regular_file(cfg, lec)) {
+      UserThemePack pack;
+      if (parsePackConfig(dir, cfg, pack)) {
+        if (std::find(seenIds.begin(), seenIds.end(), pack.id) == seenIds.end()) {
+          seenIds.push_back(pack.id);
+          diskPacks.push_back(std::move(pack));
+        }
+      }
+      return;
     }
-  }
+    for (const auto& entry : fs::directory_iterator(dir, lec)) {
+      if (!entry.is_directory(lec)) continue;
+      const std::string fname = lowerStr(entry.path().filename().string());
+      if (fname == "colorthemes" || fname == "layouts") continue;
+      self(self, entry.path(), depth + 1);
+    }
+  };
+  scanDir(scanDir, themesRoot, 0);
+
   std::sort(diskPacks.begin(), diskPacks.end(), [](const UserThemePack& a, const UserThemePack& b) {
     return a.name < b.name;
   });
@@ -537,6 +564,9 @@ void ThemeEngine::loadActivePackResources() {
   hasPackBg_ = false;
   hasPackPanel_ = false;
   hasPackLogo_ = false;
+  hasPackMacroRange_ = false;
+  hasPackJack_ = false;
+  hasPackPad_ = false;
   if (activePackId_.empty()) return;
 
   for (const auto& p : userPacks_) {
@@ -552,6 +582,15 @@ void ThemeEngine::loadActivePackResources() {
     }
     if (!p.logoImagePath.empty() && fs::is_regular_file(p.logoImagePath, ec)) {
       hasPackLogo_ = (packLogoImg_.read_from_file(p.logoImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    if (!p.macroRangeImagePath.empty() && fs::is_regular_file(p.macroRangeImagePath, ec)) {
+      hasPackMacroRange_ = (packMacroRangeImg_.read_from_file(p.macroRangeImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    if (!p.jackImagePath.empty() && fs::is_regular_file(p.jackImagePath, ec)) {
+      hasPackJack_ = (packJackImg_.read_from_file(p.jackImagePath.string().c_str()) == BL_SUCCESS);
+    }
+    if (!p.padImagePath.empty() && fs::is_regular_file(p.padImagePath, ec)) {
+      hasPackPad_ = (packPadImg_.read_from_file(p.padImagePath.string().c_str()) == BL_SUCCESS);
     }
     break;
   }
@@ -659,10 +698,16 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.fontScale) out.fontScale = *p.fontScale;
       if (p.keyPressStyle) out.keyPressStyle = *p.keyPressStyle;
       if (p.keyPressColor) out.keyPressColor = *p.keyPressColor;
+      if (p.macroRangeColor) out.macroRangeColor = *p.macroRangeColor;
+      if (p.faderLedStrip) out.faderLedStrip = *p.faderLedStrip;
+      if (p.useMonoUiFont) out.useMonoUiFont = *p.useMonoUiFont;
       out.panelOpacity = p.panelOpacity;
       if (hasPackBg_) out.bgImage = &packBgImg_;
       if (hasPackPanel_) out.panelImage = &packPanelImg_;
       if (hasPackLogo_) out.logoImage = &packLogoImg_;
+      if (hasPackMacroRange_) out.macroRangeImage = &packMacroRangeImg_;
+      if (hasPackJack_) out.jackImage = &packJackImg_;
+      if (hasPackPad_) out.padImage = &packPadImg_;
       break;
     }
   }
@@ -671,13 +716,17 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
 
 BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) const {
   float scale = 1.0f;
+  bool useMono = false;
   if (!activePackId_.empty()) {
     for (const auto& p : userPacks_) {
-      if (p.id == activePackId_ && p.fontScale) {
-        scale = *p.fontScale;
-        break;
-      }
+      if (p.id != activePackId_) continue;
+      if (p.fontScale) scale = *p.fontScale;
+      if (p.useMonoUiFont && *p.useMonoUiFont) useMono = true;
+      break;
     }
+  }
+  if (useMono && !hasPackSans_) {
+    return makeMonoFont(logicalSize * 0.94f, bold);
   }
   const float sz = std::max(6.0f, logicalSize * scale);
   BLFont f;

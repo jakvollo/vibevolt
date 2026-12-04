@@ -10,8 +10,9 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v41.5)
+## Highlights (v41.6)
 
+- **Pitch Bend ±2 st, Calibrated dB Gain Staging, MVS-20 Patchbay & Theme Engine Polish (`v41.6`):** Unified ±2 semitone (200 ct) Pitch Bend with deadzone & per-instrument isolation, zero stuck MIDI notes on instrument switch, internal `-9.0 dB` bus headroom (nominal `0.0 dB` instrument masters + `dB` readouts on all volume controls), MVS-20 click-pair toggle/unplug patchbay (clean `ENV`/`LFO` labels, subtle wire sway), `West-259` theme override + Sun/Moon toggle, prominent slider macro ranges, `Cyber Matrix LED` button & typography polish, recursive custom theme pack discovery, and click-outside `MACROS` collapse.
 - **Sample-Accurate DSP Pattern Chain, Per-Voice Velocity Amp & Unified External Preset Packs (`v41.5`):**
   - **DSP-Thread Pattern Chain (`A–D`):** Pattern Chain execution for `Lemons VDS-V`, `808`, `909`, `LeanDrum LM-V`, and `SH LOL` now runs sample-accurately on the audio thread (zero RT allocations), switching slots right on the `15 → 0` bar wrap before step `0` triggers — eliminating step-0 bleed across `A→B` boundaries and working reliably even with the editor closed or during offline DAW renders.
   - **Polyphonic Per-Voice `Voice Amp` (`VELOCITY` Card):** Dedicated per-voice amplitude sensitivity target in the `VELOCITY` card across all 12 melodic synthesizers (default off on vintage classics for 1:1 preset fidelity), enabling quiet and loud notes inside the same chord without affecting already-held voices.
@@ -125,7 +126,7 @@ The 6-slot FX rack runs both as a **Global Master FX Rack** and **independently 
 
 ## Installing the VST3 Plugin (Windows x64)
 
-1. Download the latest **`VibeVolt-v41.5-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
+1. Download the latest **`VibeVolt-v41.6-Windows-x64-VST3-Host`** artifact from the **Actions** tab ([`.github/workflows/build-vst3.yml`](.github/workflows/build-vst3.yml)).
 2. Extract the archive and run **`install-vst3.bat`** (or manually copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3`).
 3. Rescan VST3 plugins in your DAW and load **VibeVolt**.
 

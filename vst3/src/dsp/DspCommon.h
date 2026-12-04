@@ -175,24 +175,33 @@ inline double dbToGain(double db) noexcept {
   return fastExp2(db * 0.16609640474436812);
 }
 
-// Instrument Master Volume logarithmic dB taper (strictly for instrument masters, NOT Mixer):
+// Internal bus headroom trim (-9.0 dB) applied in the channel mix/bus stage
+// so instrument master output knobs read nominal 0.0 dB at default (norm = 0.65).
+inline constexpr double kInternalHeadroomDb = -9.0;
+inline constexpr double kInternalHeadroomTrim = 0.35481338923357547; // 10^(-9/20)
+
+// Instrument Master Volume logarithmic dB taper:
 // norm <= 0.001 -> -inf dB (0.000)
-// norm = 0.65   -> -9.0 dB (0.3548) — Serum-style default headroom
-// norm = 0.85   ->  0.0 dB (1.0000) — unity
+// norm = 0.65   ->  0.0 dB (1.0000) — nominal unity (with -9.0 dB internal headroom in bus)
 // norm = 1.00   -> +6.0 dB (1.9953) — +6 dB boost
 inline double masterVolNormToDb(double norm) noexcept {
   if (!(norm > 0.001)) return -120.0;
   const double n = norm > 1.0 ? 1.0 : norm;
-  if (n >= 0.85) {
-    return ((n - 0.85) / 0.15) * 6.0;
+  if (n >= 0.65) {
+    return ((n - 0.65) / 0.35) * 6.0;
   }
-  const double u = n / 0.85;
-  return 60.0 * (std::pow(u, 0.605817156) - 1.0);
+  const double u = n / 0.65;
+  return 60.0 * (std::pow(u, 0.55) - 1.0);
 }
 
 inline double masterVolToGain(double norm) noexcept {
   if (!(norm > 0.001)) return 0.0;
   return dbToGain(masterVolNormToDb(norm));
+}
+
+inline double linearGainToDb(double gain) noexcept {
+  if (!(gain > 0.0001)) return -120.0;
+  return 20.0 * std::log10(gain);
 }
 
 inline double fastTanh(double x) noexcept {
