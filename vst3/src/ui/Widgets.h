@@ -40,6 +40,7 @@ enum class IconKind {
   SpeakerOn,
   SpeakerOff,
   Stop,
+  Pause,
   Gear,
   Macro,
   Fx,

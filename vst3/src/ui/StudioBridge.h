@@ -80,7 +80,7 @@ struct ChannelUiState {
   bool dspEnabled = true;
   bool outputEnabled = true;
   bool solo = false;
-  double gain = 1.0;
+  double gain = 0.35481338923357547; // -9.0 dB default headroom
   double pan = 0.0;
 };
 

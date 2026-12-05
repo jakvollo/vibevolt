@@ -321,6 +321,9 @@ private:
   bool macroDrawerOpen_ = false;
   RectF macroDrawerRect_{};
   bool wc259DarkMode_ = false;
+  double topBarScrollX_ = 0.0;
+  double topBarDragStartX_ = 0.0;
+  double topBarDragStartScroll_ = 0.0;
   std::string mvs20PendingTo_;
   double macroScrollX_ = 0.0;
   double macroMaxScrollX_ = 0.0;

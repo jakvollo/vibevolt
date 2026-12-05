@@ -70,6 +70,8 @@ private:
   double lastHostTempo_ = 120.0;
   bool hasHostTempo_ = false;
   bool lastHostPlaying_ = false;
+  int rpnMsb_ = 127;
+  int rpnLsb_ = 127;
   double expectedHostPpq_ = 0.0;
   bool hasExpectedPpq_ = false;
   uint32_t transportResyncFrames_ = 0;

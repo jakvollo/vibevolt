@@ -41,7 +41,7 @@ void renderDrumSequencerBar(UiApp& app,
   double x = in.x;
   const bool playing = app.model().getBool(instId, "seqPlaying", false);
   app.drawAndRegisterActionButton(ctx, rt, {x, in.y, 54.0, topH}, instId + ".seq.play",
-                                  playing ? "■ STOP" : "▶ PLAY", playing, playing ? 0xFFEF4444u : 0xFF22C55Eu,
+                                  playing ? "STOP" : "PLAY", playing, playing ? 0xFFEF4444u : 0xFF22C55Eu,
                                   app.tr("Start / Stop sequencer", "Start / Stop sekwencera"), "",
                                   [&app, instId, playing]() {
                                     app.model().setInstrumentParam(instId, "seqPlaying", Dsp::ParamVal::fromBool(!playing));
@@ -1538,7 +1538,7 @@ void UiApp::renderShLolPanel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     // 1. PLAY / STOP
     const bool playing = model_.getBool(id, "seqPlaying", false);
     drawAndRegisterActionButton(ctx, rt, {tx, in.y, 58.0, tbH}, "shlol.seq.play",
-                                playing ? "■ STOP" : "▶ PLAY", playing, playing ? 0xFFEF4444u : 0xFF22C55Eu,
+                                playing ? "STOP" : "PLAY", playing, playing ? 0xFFEF4444u : 0xFF22C55Eu,
                                 tr("Start / Stop sequencer", "Start / Stop sekwencera"), "",
                                 [this, playing]() { model_.setInstrumentParam("shlol", "seqPlaying", Dsp::ParamVal::fromBool(!playing)); }, 8.4f, true);
     tx += 62.0;

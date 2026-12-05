@@ -137,7 +137,7 @@ NativeDspHost::NativeDspHost()
     ch.busIndex = i + 1;
     ch.outputEnabled = true;
     ch.solo = false;
-    ch.gain = 1.0;
+    ch.gain = kInternalHeadroomTrim;
     ch.pan = 0.0;
     ch.baseGain = 1.0;
     ch.basePan = 0.0;
@@ -610,8 +610,7 @@ void NativeDspHost::setHostTransport(double bpm, bool playing, bool hasPpq, doub
       if (ch.synth) {
         ch.synth->allNotesOff();
       }
-      const bool synced = ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool();
-      if (synced && isClockInstrument(ch.id)) {
+      if (isClockInstrument(ch.id)) {
         ch.seqActive = false;
         ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
         if (ch.drum) {
@@ -743,17 +742,23 @@ void NativeDspHost::allNotesOff(const std::string& targetId) {
   syncHeldNotesTelemetry();
 }
 
+void NativeDspHost::setPitchBendRange(double semitones) {
+  pitchBendRangeSemitones_ = clamp(semitones, 1.0, 48.0);
+  pitchBend(pitchBendVal_);
+}
+
 void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
   double pb = clamp(norm, -1.0, 1.0);
   if (std::abs(pb) < 0.004) pb = 0.0; // Deadzone prevents hardware wheel resting jitter / drift
   pitchBendVal_ = pb;
+  const double scaledPb = pb * (pitchBendRangeSemitones_ * 0.5); // Synths default to +/-2 st per 1.0 unit
   if (targetId.empty()) {
     for (auto& ch : channels_) {
       if (!ch.synth) continue;
-      ch.synth->setPitchBend(ch.id == activeId_ ? pb : 0.0);
+      ch.synth->setPitchBend(ch.id == activeId_ ? scaledPb : 0.0);
     }
   } else if (auto* ch = findChannel(targetId)) {
-    if (ch->synth) ch->synth->setPitchBend(pb);
+    if (ch->synth) ch->synth->setPitchBend(scaledPb);
   }
 }
 
@@ -2076,12 +2081,7 @@ uint32_t NativeDspHost::processMultiBus(
     if (ch.synth) ch.synth->process(chL_.data(), chR_.data(), numSamples, fs);
     else if (ch.drum) ch.drum->process(chL_.data(), chR_.data(), numSamples, fs);
 
-    // Internal -9.0 dB bus headroom trim before channel FX and mixer gain
-    // so instrument Master knobs sit at nominal 0.0 dB by default.
-    for (size_t i = 0; i < n; ++i) {
-      chL_[i] = static_cast<float>(static_cast<double>(chL_[i]) * kInternalHeadroomTrim);
-      chR_[i] = static_cast<float>(static_cast<double>(chR_[i]) * kInternalHeadroomTrim);
-    }
+    // Channel gain itself defaults to -9.0 dB (kInternalHeadroomTrim) so headroom is visible on the top/mixer slider.
 
     ch.fx.process(chL_.data(), chR_.data(), numSamples, fs);
 

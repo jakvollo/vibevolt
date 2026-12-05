@@ -67,6 +67,8 @@ public:
   void noteOff(int midi, const std::string& targetId = {});
   void allNotesOff(const std::string& targetId = {});
   void pitchBend(double norm, const std::string& targetId = {});
+  void setPitchBendRange(double semitones);
+  double pitchBendRange() const noexcept { return pitchBendRangeSemitones_; }
   void modWheel(double norm, const std::string& targetId = {});
   void setVelocity(double value);
   void setMacro(int index, double value, const std::string* name = nullptr,
@@ -97,7 +99,7 @@ private:
     bool dspEnabled = true;
     bool outputEnabled = true;
     bool solo = false;
-    double gain = 1.0;
+    double gain = kInternalHeadroomTrim; // -9.0 dB default headroom
     double pan = 0.0;
     double baseGain = 1.0;
     double basePan = 0.0;
@@ -198,6 +200,7 @@ private:
 
   double modWheelVal_ = 0.0;
   double pitchBendVal_ = 0.0;
+  double pitchBendRangeSemitones_ = 2.0;
   bool modWheelEnabled_ = true;
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;

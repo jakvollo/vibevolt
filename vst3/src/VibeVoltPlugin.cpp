@@ -261,8 +261,8 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
         validTempo ? std::clamp(data.processContext->tempo, 40.0, 240.0) : lastHostTempo_;
 
     bool needTransportSync =
-        validTempo && (!hasHostTempo_ || std::abs(hostTempo - lastHostTempo_) > 0.01 ||
-                       hostPlaying != lastHostPlaying_);
+        (hostPlaying != lastHostPlaying_) ||
+        (validTempo && (!hasHostTempo_ || std::abs(hostTempo - lastHostTempo_) > 0.01));
 
     if (!needTransportSync && validTempo && hostPlaying && data.numSamples > 0) {
       transportResyncFrames_ += static_cast<uint32_t>(data.numSamples);
@@ -386,9 +386,18 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
     } else if (ev.type == Steinberg::Vst::Event::kNoteOffEvent) {
       dsp_->noteOff(ev.noteOff.pitch);
     } else if (ev.type == Steinberg::Vst::Event::kLegacyMIDICCOutEvent) {
-      if (ev.midiCCOut.controlNumber == 1) { // CC#1 Mod Wheel
+      const auto cc = ev.midiCCOut.controlNumber;
+      if (cc == 1) { // CC#1 Mod Wheel
         dsp_->modWheel(static_cast<double>(ev.midiCCOut.value) / 127.0);
-      } else if (ev.midiCCOut.controlNumber == 128) { // Pitch bend legacy
+      } else if (cc == 101) { // RPN MSB
+        rpnMsb_ = ev.midiCCOut.value;
+      } else if (cc == 100) { // RPN LSB
+        rpnLsb_ = ev.midiCCOut.value;
+      } else if (cc == 6 && rpnMsb_ == 0 && rpnLsb_ == 0) { // RPN 0: Pitch Bend Sensitivity (semitones)
+        if (ev.midiCCOut.value >= 1) {
+          dsp_->setPitchBendRange(static_cast<double>(ev.midiCCOut.value));
+        }
+      } else if (cc == 128) { // Pitch bend legacy
         const int pb14 = (ev.midiCCOut.value2 << 7) | ev.midiCCOut.value;
         dsp_->pitchBend(static_cast<double>(pb14 - 8192) / 8192.0);
       }

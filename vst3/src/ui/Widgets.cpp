@@ -190,8 +190,16 @@ void drawIcon(BLContext& ctx, IconKind kind, double cx, double cy, double s, uin
       break;
     }
     case IconKind::Stop: {
-      const double b = s * 0.56;
-      ctx.fill_round_rect(cx - b * 0.5, cy - b * 0.5, b, b, 1.8);
+      const double b = s * 0.64;
+      ctx.fill_round_rect(cx - b * 0.5, cy - b * 0.5, b, b, 0.7);
+      break;
+    }
+    case IconKind::Pause: {
+      const double barW = std::max(2.0, s * 0.22);
+      const double barH = s * 0.66;
+      const double gap = std::max(1.8, s * 0.18);
+      ctx.fill_round_rect(cx - gap * 0.5 - barW, cy - barH * 0.5, barW, barH, 0.6);
+      ctx.fill_round_rect(cx + gap * 0.5, cy - barH * 0.5, barW, barH, 0.6);
       break;
     }
     case IconKind::Play: {

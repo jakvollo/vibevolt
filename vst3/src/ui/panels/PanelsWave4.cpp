@@ -251,12 +251,12 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
                       });
 
     const double by = oled.bottom() + 5.0;
-    drawAndRegisterActionButton(ctx, rt, {oled.x, by, 30.0, 22.0}, "xd7.alg.prev", "◀", false, xdTeal,
+    drawAndRegisterActionButton(ctx, rt, {oled.x, by, 30.0, 22.0}, "xd7.alg.prev", "<", false, xdTeal,
                                 "Poprzedni algorytm (-1)", "", [this, curAlg]() {
                                   model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(curAlg <= 1 ? 32 : curAlg - 1));
                                 }, 9.0f, true);
     char aLbl[32]{};
-    std::snprintf(aLbl, sizeof(aLbl), "ALG %02d / 32 ▾", curAlg);
+    std::snprintf(aLbl, sizeof(aLbl), "ALG %02d / 32", curAlg);
     drawAndRegisterActionButton(ctx, rt, {oled.x + 34.0, by, oled.w - 68.0, 22.0}, "xd7.alg.pick", aLbl,
                                 overlay_ == OverlayKind::Xd7AlgPicker, xdTeal,
                                 tr("Select FM algorithm (4×4 grid)", "Wybierz algorytm FM (siatka 4×4)"), tr("Opens full 4×4 algorithm overlay", "Otwiera nakładkę 4×4 na pierwszym planie"),
@@ -264,7 +264,7 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
                                   xd7AlgBank_ = (curAlg > 16) ? 1 : 0;
                                   setOverlay(overlay_ == OverlayKind::Xd7AlgPicker ? OverlayKind::None : OverlayKind::Xd7AlgPicker);
                                 }, 9.2f, true);
-    drawAndRegisterActionButton(ctx, rt, {oled.right() - 30.0, by, 30.0, 22.0}, "xd7.alg.next", "▶", false, xdTeal,
+    drawAndRegisterActionButton(ctx, rt, {oled.right() - 30.0, by, 30.0, 22.0}, "xd7.alg.next", ">", false, xdTeal,
                                 tr("Next algorithm (+1)", "Następny algorytm (+1)"), "", [this, curAlg]() {
                                   model_.setInstrumentParam("xd7", "algorithm", Dsp::ParamVal::fromNumber(curAlg >= 32 ? 1 : curAlg + 1));
                                 }, 9.0f, true);
@@ -585,9 +585,9 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       const RectF in = b2.inset(6.0, 26.0);
       const double cw5 = in.w / 5.0;
       const double ky = in.cy() - 44.0;
-      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, 88.0}, id + ".eg2Hold", "HOLD", "", false, mvsGold,
+      drawAndRegisterKnob(ctx, rt, {in.x, ky, cw5, 88.0}, id + ".eg2Attack", "ATK", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.002, 3.0); });
+      drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, 88.0}, id + ".eg2Hold", "HOLD", "", false, mvsGold,
                           [](double v) { return v <= 0.005 ? std::string("0ms") : formatMsExp(v, 0.0, 2.0); });
-      drawAndRegisterKnob(ctx, rt, {in.x + cw5, ky, cw5, 88.0}, id + ".eg2Attack", "ATK", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.002, 3.0); });
       drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw5, ky, cw5, 88.0}, id + ".eg2Decay", "DEC", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.5); });
       drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw5, ky, cw5, 88.0}, id + ".eg2Sustain", "SUS", "", false, mvsGold);
       drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw5, ky, cw5, 88.0}, id + ".eg2Release", "REL", "", false, mvsGold, [](double v) { return formatMsExp(v, 0.005, 4.5); });
@@ -618,7 +618,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 [this]() { model_.setMvs20Cables({}); mvs20PendingFrom_.clear(); mvs20PendingTo_.clear(); }, 7.2f, true);
 
     static const std::pair<const char*, const char*> kSrcs[8] = {
-        {"mg_tri", "LFO △"}, {"mg_sq", "LFO ⊓"}, {"eg1", "ENV1 OUT"}, {"eg2", "ENV2 REV"},
+        {"mg_tri", "LFO TRI"}, {"mg_sq", "LFO SQR"}, {"eg1", "ENV1 OUT"}, {"eg2", "ENV2 REV"},
         {"kbd_cv", "KBD CV"}, {"noise", "PINK NSE"}, {"wheel", "WHEEL"}, {"button", "MOM SW"},
     };
     static const std::pair<const char*, const char*> kDsts[6] = {
