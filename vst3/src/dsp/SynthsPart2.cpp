@@ -384,7 +384,7 @@ void Carp2600Synth::allNotesOff() {
 }
 
 void Carp2600Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Carp2600Synth::setModWheel(double norm) {
@@ -756,7 +756,7 @@ void Profit5Synth::allNotesOff() {
 }
 
 void Profit5Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Profit5Synth::setModWheel(double norm) {
@@ -1043,7 +1043,7 @@ void Xd7Synth::allNotesOff() {
 }
 
 void Xd7Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Xd7Synth::setModWheel(double norm) {
@@ -1484,7 +1484,7 @@ void Vp8000Synth::allNotesOff() {
 }
 
 void Vp8000Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Vp8000Synth::setModWheel(double norm) {
@@ -2114,7 +2114,7 @@ void XpandaSynth::allNotesOff() {
 }
 
 void XpandaSynth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void XpandaSynth::setModWheel(double norm) {

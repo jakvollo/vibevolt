@@ -202,7 +202,7 @@ void ModelVSynth::allNotesOff() {
 }
 
 void ModelVSynth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void ModelVSynth::setModWheel(double norm) {
@@ -406,7 +406,7 @@ void ShLolSynth::allNotesOff() {
 }
 
 void ShLolSynth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void ShLolSynth::setModWheel(double norm) {
@@ -699,7 +699,7 @@ void Mvs20Synth::allNotesOff() {
 }
 
 void Mvs20Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Mvs20Synth::setModWheel(double norm) {
@@ -1044,7 +1044,7 @@ void Vuno106Synth::allNotesOff() {
 }
 
 void Vuno106Synth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void Vuno106Synth::setModWheel(double norm) {
@@ -1381,7 +1381,7 @@ void OvXaSynth::allNotesOff() {
 }
 
 void OvXaSynth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void OvXaSynth::setModWheel(double norm) {

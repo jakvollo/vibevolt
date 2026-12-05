@@ -109,7 +109,7 @@ void StrinaVSynth::allNotesOff() {
 }
 
 void StrinaVSynth::setPitchBend(double norm) {
-  pitchBend_ = clamp(norm, -1.0, 1.0);
+  pitchBend_ = clamp(norm, -24.0, 24.0);
 }
 
 void StrinaVSynth::setModWheel(double norm) {
@@ -727,7 +727,7 @@ void West259Synth::allNotesOff() {
   }
 }
 
-void West259Synth::setPitchBend(double norm) { pitchBend_ = clamp(norm, -1.0, 1.0); }
+void West259Synth::setPitchBend(double norm) { pitchBend_ = clamp(norm, -24.0, 24.0); }
 void West259Synth::setModWheel(double norm) { modWheel_ = clamp(norm, 0.0, 1.0); }
 
 void West259Synth::setParam(const std::string& key, const ParamVal& value) {
