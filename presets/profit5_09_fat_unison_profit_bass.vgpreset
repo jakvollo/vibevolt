@@ -1,0 +1,33 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "Fat Unison Profit Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "profit5_09_fat_unison_profit_bass.vgpreset",
+  "params": {
+    "revision": "rev2_ssm2040",
+    "oscAFreq": -12,
+    "oscASaw": true,
+    "oscAPulse": false,
+    "oscBFreq": -12,
+    "oscBFine": 0.14,
+    "oscBSaw": true,
+    "oscBTri": false,
+    "oscBPulse": true,
+    "oscBPw": 0.5,
+    "cutoff": 0.24,
+    "resonance": 0.38,
+    "fltEnvAmt": 0.72,
+    "unison": true,
+    "fltAttack": 0,
+    "fltDecay": 0.26,
+    "fltSustain": 0.15,
+    "fltRelease": 0.2,
+    "ampAttack": 0,
+    "ampDecay": 0.32,
+    "ampSustain": 0.72,
+    "ampRelease": 0.2
+  }
+}

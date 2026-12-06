@@ -1,31 +1,25 @@
 # VibeVolt Preset File Format (`.vgpreset`)
 
-All factory and user presets in **VibeVolt** share a portable, human-readable **`.vgpreset`** JSON file format stored on disk under `presets/<instrumentId>/<filename>.vgpreset` (and automatically in `<Documents>/VibeVolt/presets/<instrumentId>/` inside the native VST3 plugin).
+All factory and user presets in **VibeVolt** share a portable, human-readable **`.vgpreset`** JSON file format stored in a **single flat `presets/` folder** (`presets/<instrument>_<filename>.vgpreset` in the repository, and `<Documents>/VibeVolt/presets/` inside the native VST3 plugin).
+
+Instrument ownership is declared directly inside each file's JSON `"instrument"` field — so you can drop or unzip an entire multi-instrument preset pack directly into `Documents/VibeVolt/presets/` with zero manual subfolder sorting.
 
 ## Directory Structure (`presets/` & `Documents/VibeVolt/presets/`)
 
 ```text
 Documents/VibeVolt/presets/
-├── modelv/
-│   ├── 01_lucky_lead_evp.vgpreset
-│   ├── 02_funky_rubber_bass.vgpreset
-│   └── ...
-├── vp8000/
-├── mvs20/
-├── profit5/
-├── vuno106/
-├── ovxa/
-├── shlol/
-├── xd7/
-├── carp2600/
-├── xpanda/
-├── d808/
-├── d909/
-├── leandrum/
-└── vdsv/
+├── modelv_01_init.vgpreset
+├── modelv_02_lucky_lead_evp.vgpreset
+├── xd7_abyssal_fm_evolving_pad.vgpreset
+├── vdsv_hex_metal_annihilator_4_bar.vgpreset
+└── MyCustomPack/                   # Optional pack subfolder — scanned recursively by JSON "instrument"
+    ├── custom_lead.vgpreset
+    └── custom_pad.vgpreset
 ```
 
-Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all 239 factory `.vgpreset` files cleanly from `src/state/presets.ts`.
+*(Legacy `presets/<instrumentId>/` subfolders remain 100% transparently readable for backward compatibility.)*
+
+Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all **353** factory flat `.vgpreset` files cleanly from `src/state/presets.ts` + `src/state/presetsV43.ts`.
 
 ## File Schema (`VoltPresetFile`)
 
@@ -37,7 +31,7 @@ Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all
   "name": "Trance HyperSaw Anthem",
   "category": "Lead",
   "author": "Factory",
-  "filename": "01_trance_hypersaw_anthem.vgpreset",
+  "filename": "vp8000_01_trance_hypersaw_anthem.vgpreset",
   "params": {
     "revision": "vp8000_1997",
     "osc1Wave": "hypersaw",
@@ -46,7 +40,7 @@ Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all
     "cutoff": 0.68,
     "resonance": 0.24
   },
-  "channelFx": { ... },
+  "channelFx": { "...": "..." },
   "masterLevel": 1.0
 }
 ```
@@ -55,7 +49,7 @@ Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all
 
 ## Saving & Loading Custom Presets
 
-- **Preset Browser:** Groups all presets by category (`Bass`, `Lead`, `Pad`, `Brass & Poly`, `Keys & Bells`, `Arp & Seq`, `SFX & Perc`, `Drum Kits`) plus a dedicated `USER (.vgpreset)` section showing each entry's `.vgpreset` filename.
-- **Save:** Snapshots the full instrument state — including `revision`, panel parameters, sequencer patterns, patchbay cables, custom drum pads, per-channel FX, and `masterLevel` — directly into `<Documents>/VibeVolt/presets/<instrument>/`.
+- **Preset Browser:** Groups all presets by category (`Init`, `Bass`, `Lead`, `Pad`, `Brass & Poly`, `Keys & Bells`, `Arp & Seq`, `SFX & Perc`, `Drum Kits`) plus a dedicated `USER (.vgpreset)` section showing each entry's filename or pack name.
+- **Save:** Snapshots the full instrument state — including `revision`, panel parameters, sequencer patterns, patchbay cables, custom drum pads, per-channel FX, and `masterLevel` — flat into `<Documents>/VibeVolt/presets/<instrument>_<name>.vgpreset`.
 - **Import / Export:** Opens or exports any `.vgpreset` (or `.json`) file from disk into the active instrument.
-- **Native VST3 Integration:** Inside `VibeVolt.vst3`, the preset manager automatically creates `<Documents>/VibeVolt/presets/<instrument>/` on first run (`C:\Users\<User>\Documents\VibeVolt\presets\<instrument>\` on Windows, `~/Documents/VibeVolt/presets/<instrument>/` on macOS/Linux).
+- **Native VST3 Integration:** Inside `VibeVolt.vst3`, the preset manager automatically creates the single `<Documents>/VibeVolt/presets/` folder on first run (`C:\Users\<User>\Documents\VibeVolt\presets\` on Windows, `~/Documents/VibeVolt/presets/` on macOS/Linux) and matches every file automatically via its JSON `"instrument"` field.

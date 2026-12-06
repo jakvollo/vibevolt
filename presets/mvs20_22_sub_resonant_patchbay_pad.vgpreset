@@ -1,0 +1,66 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Sub-Resonant Patchbay Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "mvs20_22_sub_resonant_patchbay_pad.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 1,
+    "vco1Pw": 0.42,
+    "vco1Scale": "16'",
+    "vco2Wave": 3,
+    "vco2Pitch": 7.04,
+    "vco2Scale": "8'",
+    "portamento": 0.24,
+    "vco1Level": 0.68,
+    "vco2Level": 0.52,
+    "hpfCutoff": 0.18,
+    "hpfPeak": 0.48,
+    "hpfMgAmt": 0.26,
+    "hpfEg2Amt": 0.16,
+    "lpfCutoff": 0.42,
+    "lpfPeak": 0.52,
+    "mgRate": 0.18,
+    "mgShape": 0.52,
+    "mgPitchAmt": 0.04,
+    "mgFilterAmt": 0.24,
+    "eg1PitchAmt": 0,
+    "eg2FilterAmt": 0.42,
+    "modAmt": 0.65,
+    "eg1Attack": 0.62,
+    "eg1Release": 0.68,
+    "eg2Hold": 0.12,
+    "eg2Attack": 0.58,
+    "eg2Decay": 0.7,
+    "eg2Sustain": 0.72,
+    "eg2Release": 0.72,
+    "masterVol": 0.65
+  },
+  "mvs20Cables": [
+    {
+      "from": "eg1",
+      "to": "hpf_cut",
+      "color": "#f59e0b"
+    },
+    {
+      "from": "mg_tri",
+      "to": "lpf_cut",
+      "color": "#38bdf8"
+    }
+  ],
+  "channelFx": {
+    "modEnabled": true,
+    "modMode": "dimension_v",
+    "modRate": 0.28,
+    "modDepth": 0.62,
+    "modMix": 0.5,
+    "reverbEnabled": true,
+    "reverbModel": "plate_140",
+    "reverbSize": 0.8,
+    "reverbDecay": 0.72,
+    "reverbMix": 0.4
+  }
+}

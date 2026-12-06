@@ -842,28 +842,55 @@ void NativeDspHost::allNotesOff(const std::string& targetId) {
   if (!targetId.empty()) {
     if (auto* ch = findChannel(targetId)) {
       ch->heldNotes.clear();
-      if (ch->dspEnabled) wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.08)));
+      ch->seqActive = false;
+      ch->awakeFrames = 0;
+      ch->uiActiveHoldFrames = 0;
       if (ch->synth) ch->synth->allNotesOff();
-      if (ch->id == "shlol") {
-        ch->seqActive = false;
+      if (ch->drum) {
+        const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
+        const double keepBpm = synced ? hostBpm_
+                                      : (ch->paramMirror.count("bpm") ? ch->paramMirror["bpm"].asNumber(120.0) : 120.0);
+        ch->drum->setSequencerState(false, keepBpm);
+        ch->drum->setStepRepeat(false, 2);
+        ch->drum->stopAllVoices();
+      }
+      if (ch->id == "shlol" && shlol_) {
+        shlol_->setParam("seqPlaying", ParamVal::fromBool(false));
+        shlol_->setStepRepeat(false, 2);
         ch->paramMirror["seqPlaying"] = ParamVal::fromBool(false);
       }
+      ch->fx.reset();
     }
+    globalFx_.reset();
     syncHeldNotesTelemetry();
     return;
   }
   pitchBendVal_ = 0.0;
   for (auto& ch : channels_) {
     ch.heldNotes.clear();
+    ch.seqActive = false;
+    ch.awakeFrames = 0;
+    ch.uiActiveHoldFrames = 0;
     if (ch.synth) {
       ch.synth->setPitchBend(0.0);
       ch.synth->allNotesOff();
     }
-    if (ch.id == "shlol") {
-      ch.seqActive = false;
+    if (ch.drum) {
+      const bool synced = ch.paramMirror.count("dawSync") && ch.paramMirror["dawSync"].asBool();
+      const double keepBpm = synced ? hostBpm_
+                                    : (ch.paramMirror.count("bpm") ? ch.paramMirror["bpm"].asNumber(120.0) : 120.0);
+      ch.drum->setSequencerState(false, keepBpm);
+      ch.drum->setStepRepeat(false, 2);
+      ch.drum->stopAllVoices();
+    }
+    if (ch.id == "shlol" && shlol_) {
+      shlol_->setParam("seqPlaying", ParamVal::fromBool(false));
+      shlol_->setStepRepeat(false, 2);
       ch.paramMirror["seqPlaying"] = ParamVal::fromBool(false);
     }
+    ch.fx.reset();
   }
+  globalFx_.reset();
   syncHeldNotesTelemetry();
 }
 
@@ -887,12 +914,26 @@ void NativeDspHost::pitchBend(double norm, const std::string& targetId) {
   }
 }
 
+void NativeDspHost::pitchBendSemitones(double semitones, const std::string& targetId) {
+  const double clSemis = clamp(semitones, -48.0, 48.0);
+  const double scaledPb = (std::abs(clSemis) < 0.005) ? 0.0 : (clSemis * 0.5); // Synths apply pitchBend_ * 2.0 st
+  if (targetId.empty()) {
+    for (auto& ch : channels_) {
+      if (!ch.synth) continue;
+      ch.synth->setPitchBend(ch.id == activeId_ ? scaledPb : 0.0);
+    }
+  } else if (auto* ch = findChannel(targetId)) {
+    if (ch->synth) ch->synth->setPitchBend(scaledPb);
+  }
+}
+
 void NativeDspHost::modWheel(double norm, const std::string& targetId) {
   modWheelVal_ = clamp(norm, 0.0, 1.0);
   const double effMw = modWheelEnabled_ ? modWheelVal_ : 0.0;
   if (targetId.empty()) {
     for (auto& ch : channels_) {
-      if (ch.dspEnabled && ch.synth) ch.synth->setModWheel(effMw);
+      if (!ch.synth) continue;
+      ch.synth->setModWheel((ch.id == activeId_ && ch.dspEnabled) ? effMw : 0.0);
     }
   } else if (auto* ch = findChannel(targetId); ch && ch->dspEnabled) {
     if (ch->synth) ch->synth->setModWheel(effMw);
@@ -1500,7 +1541,10 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       if (nextId != activeId_) {
         pitchBendVal_ = 0.0;
         for (auto& ch : channels_) {
-          if (ch.synth) ch.synth->setPitchBend(0.0);
+          if (ch.synth) {
+            ch.synth->setPitchBend(0.0);
+            ch.synth->setModWheel(0.0);
+          }
         }
       }
       activeId_ = nextId;
@@ -1519,18 +1563,7 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
         syncHeldNotesTelemetry();
       }
     } else if (type == "stopInstrument") {
-      if (auto* ch = findChannel(msg.value("id", ""))) {
-        ch->heldNotes.clear();
-        ch->seqActive = false;
-        ch->awakeFrames = 0;
-        if (ch->synth) ch->synth->allNotesOff();
-        if (ch->drum) {
-          const bool synced = ch->paramMirror.count("dawSync") && ch->paramMirror["dawSync"].asBool();
-          const double keepBpm = synced ? hostBpm_
-                                        : (ch->paramMirror.count("bpm") ? ch->paramMirror["bpm"].asNumber(120.0) : 120.0);
-          ch->drum->setSequencerState(false, keepBpm);
-        }
-      }
+      allNotesOff(msg.value("id", ""));
     } else if (type == "pitchBend") {
       const double norm = msg.contains("norm") ? msg["norm"].get<double>() : msg.value("value", 0.0);
       pitchBend(norm, msg.value("id", ""));
@@ -1788,6 +1821,8 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       hostStopPanic_ = msg.value("enabled", true);
     } else if (type == "setMasterTuning") {
       setMasterTuningHz(msg.value("hz", 440.0));
+    } else if (type == "setPitchBendRange") {
+      setPitchBendRange(msg.value("semitones", 2.0));
     } else if (type == "playAllSeq") {
       const bool playing = msg.value("playing", false);
       const double targetBpm = clamp(msg.value("bpm", hostBpm_), 40.0, 240.0);
@@ -2217,6 +2252,7 @@ std::string NativeDspHost::exportStateJson() const {
   j["modWheelEnabled"] = modWheelEnabled_;
   j["velocityValue"] = velocityVal_;
   j["velocityEnabled"] = velocityEnabled_;
+  j["pitchBendRange"] = pitchBendRangeSemitones_;
 
   json macArr = json::array();
   for (const auto& m : macroStates_) {
@@ -2441,6 +2477,9 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
     }
     if (st.contains("modWheelValue") && st["modWheelValue"].is_number()) {
       modWheel(st["modWheelValue"].get<double>());
+    }
+    if (st.contains("pitchBendRange") && st["pitchBendRange"].is_number()) {
+      setPitchBendRange(st["pitchBendRange"].get<double>());
     }
 
     json modMsg = {

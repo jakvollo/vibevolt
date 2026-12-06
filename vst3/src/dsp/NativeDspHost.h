@@ -131,6 +131,7 @@ public:
   void noteOff(int midi, const std::string& targetId = {});
   void allNotesOff(const std::string& targetId = {});
   void pitchBend(double norm, const std::string& targetId = {});
+  void pitchBendSemitones(double semitones, const std::string& targetId = {});
   void setPitchBendRange(double semitones);
   double pitchBendRange() const noexcept { return pitchBendRangeSemitones_; }
   void modWheel(double norm, const std::string& targetId = {});

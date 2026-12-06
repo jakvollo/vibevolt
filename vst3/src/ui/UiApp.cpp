@@ -72,6 +72,7 @@ UiApp::UiApp(IHostBridge* bridge) : model_(bridge), bridge_(bridge) {
   }
   model_.setHostStopPanic(userConfig_.data().hostStopPanic);
   model_.setMasterTuningHz(userConfig_.data().masterTuningHz);
+  model_.setPitchBendRange(userConfig_.data().pitchBendRange);
   model_.setOnStateChanged([this]() { dirty_ = true; });
   drumEditVoices_["d808"] = "bd";
   drumEditVoices_["d909"] = "bd";
@@ -101,6 +102,7 @@ void UiApp::setHostBridge(IHostBridge* bridge) {
   model_.setHostBridge(bridge);
   model_.setHostStopPanic(userConfig_.data().hostStopPanic);
   model_.setMasterTuningHz(userConfig_.data().masterTuningHz);
+  model_.setPitchBendRange(userConfig_.data().pitchBendRange);
   if (bridge && bridge->getPresetManager()) {
     themes_.attachPresetManager(bridge->getPresetManager());
     if (!userConfig_.data().packId.empty()) {
@@ -874,6 +876,10 @@ void UiApp::onMouseMove(double physX, double physY, Modifiers mods) {
     return;
   }
 
+  if (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty()) {
+    dirty_ = true;
+  }
+
   const auto* hit = hitTest(lx, ly);
   const std::string nextId = hit ? hit->id : "";
   if (nextId != hoveredId_) {
@@ -892,6 +898,13 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
   mouseY_ = ly;
   forceTooltipVisible_ = false;
   hoverTimeSec_ = 0.0;
+
+  if (button == 1 && (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty())) {
+    mvs20PendingFrom_.clear();
+    mvs20PendingTo_.clear();
+    dirty_ = true;
+    return;
+  }
 
   const auto* hit = hitTest(lx, ly);
 
@@ -1226,6 +1239,12 @@ void UiApp::onMouseLeave() {
 bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
   // Escape closes inline inputs, overlays, context menus, MOD drawer, EXTENDED views, or MULTI mode
   if (keyCode == 27) {
+    if (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty()) {
+      mvs20PendingFrom_.clear();
+      mvs20PendingTo_.clear();
+      dirty_ = true;
+      return true;
+    }
     if (colorPickerMacroId_ > 0) { colorPickerMacroId_ = 0; dirty_ = true; return true; }
     if (editingMacroId_ > 0) { editingMacroId_ = 0; editingMacroBuf_.clear(); dirty_ = true; return true; }
     if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
@@ -1757,8 +1776,14 @@ void UiApp::render(BLImage& target) {
     if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
       const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
       const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+      const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
       BLGradient bgGrad(BLLinearGradientValues(0.0, 0.0, 0.0, kDesignH));
-      if (isGunmetal) {
+      if (isChroma) {
+        bgGrad.add_stop(0.00, col(0xFF161E2Eu));
+        bgGrad.add_stop(0.32, col(0xFF111725u));
+        bgGrad.add_stop(0.85, col(0xFF0D121Du));
+        bgGrad.add_stop(1.00, col(0xFF0A0E17u));
+      } else if (isGunmetal) {
         bgGrad.add_stop(0.00, col(0xFF47505Eu));
         bgGrad.add_stop(0.25, col(0xFF39414Eu));
         bgGrad.add_stop(0.85, col(0xFF2B323Du));
@@ -1775,9 +1800,18 @@ void UiApp::render(BLImage& target) {
       }
       ctx.set_fill_style(bgGrad);
       ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
-      drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, isGunmetal ? 0.52f : (isMinimal ? 0.24f : 0.44f), isGunmetal);
+      if (isChroma) {
+        BLPattern pat(themes_.pbrSprites().chromaSatinTile(), BL_EXTEND_MODE_REPEAT);
+        ctx.save();
+        ctx.set_global_alpha(0.32);
+        ctx.set_fill_style(pat);
+        ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+        ctx.restore();
+      } else {
+        drawBrushedMetal(ctx, themes_, {0.0, 0.0, kDesignW, kDesignH}, isGunmetal ? 0.52f : (isMinimal ? 0.24f : 0.44f), isGunmetal);
+      }
       BLGradient studioLight(BLRadialGradientValues(kDesignW * 0.5, 40.0, kDesignW * 0.5, 40.0, kDesignW * 0.72));
-      studioLight.add_stop(0.0, col(isGunmetal ? 0x26FFFFFFu : (isMinimal ? 0x10FFFFFFu : 0x16FFFFFFu)));
+      studioLight.add_stop(0.0, col(isGunmetal ? 0x26FFFFFFu : (isChroma ? 0x1E60A5FAu : (isMinimal ? 0x10FFFFFFu : 0x16FFFFFFu))));
       studioLight.add_stop(0.65, col(0x00000000u));
       studioLight.add_stop(1.0, col(0x36000000u));
       ctx.set_fill_style(studioLight);
@@ -1899,11 +1933,35 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     x += 88.0;
   }
 
-  // Instrument Picker Pill (when top-retractable) — hover shows full instrument description tooltip!
+  // Instrument Picker Pill + Prev/Next (< / >) arrows (when top-retractable)
   const auto* meta = model_.findInstrument(model_.activeInstrumentId());
   if (themes_.sidebarMode() == SidebarMode::TopRetractable && meta) {
     const auto& actCh = model_.channel(meta->id);
-    const RectF pickR{x, 5.0, 194.0, 26.0};
+    auto stepInstrument = [this](int dir) {
+      const auto& insts = model_.instruments();
+      if (insts.empty()) return;
+      int curIdx = 0;
+      for (size_t i = 0; i < insts.size(); ++i) {
+        if (insts[i].id == model_.activeInstrumentId()) {
+          curIdx = static_cast<int>(i);
+          break;
+        }
+      }
+      const int n = static_cast<int>(insts.size());
+      const int nextIdx = (curIdx + dir + n) % n;
+      model_.setActiveInstrument(insts[static_cast<size_t>(nextIdx)].id);
+      setOverlay(OverlayKind::None);
+      dirty_ = true;
+    };
+
+    const RectF prevR{x, 5.0, 20.0, 26.0};
+    drawAndRegisterActionButton(ctx, rt, prevR, "top.inst.prev", "<", false, rt.colors.accent,
+                                tr("Previous Instrument", "Poprzedni instrument"),
+                                tr("Switch to previous instrument in rack", "Przełącz na poprzedni instrument w racku"),
+                                [stepInstrument]() { stepInstrument(-1); }, 9.5f, true);
+    x += 22.0;
+
+    const RectF pickR{x, 5.0, 172.0, 26.0};
     const bool open = (overlay_ == OverlayKind::InstrumentPicker);
     const bool hov = (hoveredId_ == "top.picker");
     ctx.set_fill_style(col(open ? 0xFF212736u : (hov ? 0xFF1B202Du : 0xFF131720u)));
@@ -1914,7 +1972,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
 
     ctx.set_fill_style(col(actCh.dspEnabled ? meta->accentColor : 0xFF64748Bu));
     ctx.fill_circle(pickR.x + 11.0, pickR.cy(), 3.6);
-    drawText(ctx, themes_.makeSansFont(10.8f, true), meta->name, pickR.x + 21.0, pickR.cy(), pickR.w - 38.0,
+    drawText(ctx, themes_.makeSansFont(10.6f, true), meta->name, pickR.x + 21.0, pickR.cy(), pickR.w - 38.0,
              actCh.dspEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
     drawIcon(ctx, IconKind::ChevDown, pickR.right() - 11.0, pickR.cy(), 8.5, open ? rt.colors.accent : rt.colors.dim);
 
@@ -1924,7 +1982,14 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
                       [this](double, double, int btn, Modifiers) {
                         if (btn == 0) setOverlay(overlay_ == OverlayKind::InstrumentPicker ? OverlayKind::None : OverlayKind::InstrumentPicker);
                       });
-    x += pickR.w + 8.0;
+    x += pickR.w + 2.0;
+
+    const RectF nextR{x, 5.0, 20.0, 26.0};
+    drawAndRegisterActionButton(ctx, rt, nextR, "top.inst.next", ">", false, rt.colors.accent,
+                                tr("Next Instrument", "Następny instrument"),
+                                tr("Switch to next instrument in rack", "Przełącz na następny instrument w racku"),
+                                [stepInstrument]() { stepInstrument(+1); }, 9.5f, true);
+    x += 28.0;
   }
 
   // Workspace Tabs: SYNTH | FX RACK | MIXER 16
@@ -4557,7 +4622,7 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
 
 void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   const double popW = 424.0;
-  const double popH = settingsChangelogOpen_ ? 610.0 : (settingsAppearanceOpen_ ? 538.0 : 498.0);
+  const double popH = settingsChangelogOpen_ ? 610.0 : (settingsAppearanceOpen_ ? 596.0 : 498.0);
   const RectF pop{kDesignW - popW - 10.0, 38.0, popW, popH};
   ctx.set_fill_style(col(0xB8000000u));
   ctx.fill_round_rect(pop.x + 3.0, pop.y + 5.0, pop.w, pop.h, 6.0);
@@ -4611,6 +4676,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.0",
+         "Chroma Studio 3D, Selectable Mod Styles, Wide Pitch Bend, Immediate STOP, Acoustic B20 Cymbals & Flat Presets",
+         "Chroma Studio 3D, Wybór Stylu Modulacji, Szeroki Pitch Bend, Natychmiastowy STOP, Talerze B20 i Płaski Folder Presetów",
+         "• Fixed Strina V release jump, West 259 loudness/click, unmapped ModWheel drift, wide Pitch Bend (±2..±48 st / RPN / NoteExpr) & instant hard-kill STOP (voices + FX).",
+         "• Naprawiono puls release Strina V, głośność/crackling West 259, dryf ModWheel, szeroki Pitch Bend (±2..±48 st) i natychmiastowy STOP (głosy + pogłosy/delaye).",
+         "• New Chroma Studio 3D theme (12-facet dials, prism faders, glass-matte pads), selectable Mod Indicators (A: Slot / B: Ticks / C: Dual-Edge), TopBar < > arrows, live MVS-20 cable & fixed X-Panda/VP-8000/FX spacing.",
+         "• Nowy motyw Chroma Studio 3D (12-fasetowe gałki, pryzmatyczne suwaki), wybór wskaźników MOD (A/B/C), strzałki < > w TopBar, żywy kabel MVS-20 i poprawiony układ X-Panda/VP-8000/FX.",
+         "• Flat single-folder presets/, INIT for all 16 instruments, upgraded VDS-V B20 cymbals (5x16 realistic auditions), clean deep-tom Metal kit & 353 presets (complex pads + non-piano XD7).",
+         "• Płaski folder presets/, preset INIT na 16 instrumentach, ulepszone talerze B20 w VDS-V (5x16 realistycznych), czysty zestaw Metal bez saturacji i 353 presety (pady + nowe XD7)."},
         {"v42.0",
          "MOD Engine (LFO 1-16, ENV 1-16, Audio-Rate AM), Titanium OLED 3D, Vuno-106 EXTENDED & Perceptual dB Faders",
          "Silnik MOD (LFO 1-16, ENV 1-16, Audio-Rate AM), Titanium OLED 3D, Vuno-106 EXTENDED i Logarytmiczna Skala dB",
@@ -4830,7 +4904,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v42.0");
+      const bool isCur = (std::string(rn.ver) == "v43.0");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -4877,7 +4951,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v42.0 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.0 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -4942,12 +5016,12 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
 
     const double colGap = 8.0;
     const double cardW = (lw - colGap) * 0.5;
-    const double cardH = 48.0;
+    const double cardH = 39.0;
     for (size_t i = 0; i < builtInCards.size(); ++i) {
       const auto& tc = builtInCards[i];
       const int colI = static_cast<int>(i % 2);
       const int rowI = static_cast<int>(i / 2);
-      const RectF cr{lx + colI * (cardW + colGap), y + rowI * (cardH + 6.0), cardW, cardH};
+      const RectF cr{lx + colI * (cardW + colGap), y + rowI * (cardH + 5.0), cardW, cardH};
       const bool active = (themes_.activePackId() == tc.id);
       const bool hov = (hoveredId_ == "set.thcard." + std::to_string(i));
 
@@ -4961,7 +5035,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       ctx.stroke_round_rect(cr.x + 0.5, cr.y + 0.5, cr.w - 1.0, cr.h - 1.0, 4.5);
 
       // 3-color live swatch strip on left
-      const RectF swR{cr.x + 7.0, cr.y + 8.0, 12.0, cr.h - 16.0};
+      const RectF swR{cr.x + 6.5, cr.y + 6.0, 11.0, cr.h - 12.0};
       ctx.set_fill_style(col(tc.c1));
       ctx.fill_round_rect(swR.x, swR.y, swR.w, swR.h * 0.36, 2.0);
       ctx.set_fill_style(col(tc.c2));
@@ -4972,20 +5046,20 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       ctx.set_stroke_width(0.6);
       ctx.stroke_round_rect(swR.x, swR.y, swR.w, swR.h, 2.0);
 
-      const double tx = cr.x + 25.0;
-      const double nameMaxW = tc.isPbr ? (cr.w - 64.0) : (cr.w - 32.0);
-      drawText(ctx, themes_.makeSansFont(10.0f, true), tc.name, tx, cr.y + 16.0, nameMaxW,
+      const double tx = cr.x + 23.0;
+      const double nameMaxW = tc.isPbr ? (cr.w - 60.0) : (cr.w - 28.0);
+      drawText(ctx, themes_.makeSansFont(9.5f, true), tc.name, tx, cr.y + 13.0, nameMaxW,
                active ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
-      drawText(ctx, themes_.makeMonoFont(7.4f, false), tc.sub, tx, cr.y + 33.0, cr.w - 32.0,
+      drawText(ctx, themes_.makeMonoFont(7.0f, false), tc.sub, tx, cr.y + 27.5, cr.w - 28.0,
                rt.colors.dim, TextAlign::Left);
       if (tc.isPbr) {
-        const RectF badge{cr.right() - 34.0, cr.y + 8.0, 27.0, 14.0};
+        const RectF badge{cr.right() - 32.0, cr.y + 6.0, 26.0, 13.0};
         ctx.set_fill_style(col(active ? tc.c3 : 0xFF1F2937u));
         ctx.fill_round_rect(badge.x, badge.y, badge.w, badge.h, 3.0);
         ctx.set_stroke_style(col(tc.c3));
         ctx.set_stroke_width(0.8);
         ctx.stroke_round_rect(badge.x + 0.4, badge.y + 0.4, badge.w - 0.8, badge.h - 0.8, 3.0);
-        drawText(ctx, themes_.makeMonoFont(7.4f, true), "PBR", badge.cx(), badge.cy(), badge.w - 2.0,
+        drawText(ctx, themes_.makeMonoFont(7.2f, true), "PBR", badge.cx(), badge.cy(), badge.w - 2.0,
                  active ? 0xFF090C11u : 0xFF7DD3FCu, TextAlign::Center);
       }
 
@@ -4999,7 +5073,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                         });
     }
     const int nRows = static_cast<int>((builtInCards.size() + 1) / 2);
-    y += nRows * (cardH + 6.0) + 8.0;
+    y += nRows * (cardH + 5.0) + 6.0;
 
     // Custom disk packs row
     drawText(ctx, themes_.makeMonoFont(8.4f, true),
@@ -5010,10 +5084,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                 rt.colors.accent, tr("Reload themes from disk", "Odśwież motywy z dysku"),
                                 "Documents/VibeVolt/themes/packs/",
                                 [this]() { themes_.reloadUserPacks(); dirty_ = true; }, 7.8f, true);
-    y += 18.0;
+    y += 17.0;
     {
       const double halfW = (lw - 6.0) * 0.5;
-      const RectF dropR{lx, y, halfW, 24.0};
+      const RectF dropR{lx, y, halfW, 22.0};
       std::string customLbl = customDiskOpts.empty() ? tr("None installed", "Brak paczek") : tr("Pick custom pack...", "Wybierz paczkę...");
       for (const auto& opt : customDiskOpts) {
         if (opt.value == themes_.activePackId()) { customLbl = opt.label; break; }
@@ -5030,70 +5104,101 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                             });
                           });
       }
-      drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.dir.themes",
+      drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 22.0}, "set.dir.themes",
                                   tr("OPEN THEMES FOLDER", "OTWÓRZ FOLDER MOTYWÓW"), false, rt.colors.accent,
                                   tr("User themes folder", "Folder motywów"), "Documents/VibeVolt/themes/packs/",
                                   [this]() { if (auto* pm = bridge_ ? bridge_->getPresetManager() : nullptr) pm->openThemesFolder(); },
-                                  8.0f, true);
+                                  7.8f, true);
     }
-    y += 34.0;
+    y += 30.0;
 
     // Layout Mode (Theme A Hardware / Theme B Dual-Deck Ring)
     const double halfW = (lw - 6.0) * 0.5;
     drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("BASE KNOB LAYOUT", "BAZOWY UKŁAD GAŁEK"),
              lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
-    y += 16.0;
+    y += 15.0;
     for (size_t i = 0; i < themes_.layouts().size() && i < 2; ++i) {
       const auto& lay = themes_.layouts()[i];
-      const RectF lr{lx + i * (halfW + 6.0), y, halfW, 30.0};
+      const RectF lr{lx + i * (halfW + 6.0), y, halfW, 24.0};
       const bool active = (themes_.activeLayoutId() == lay.id);
       drawAndRegisterActionButton(ctx, rt, lr, "set.lay." + lay.id,
                                   lay.code == "B" ? tr("B · OLED RINGS", "B · PIERŚCIENIE OLED")
                                                   : tr("A · HARDWARE KNOBS", "A · GAŁKI SPRZĘTOWE"),
                                   active, rt.colors.accent, trDyn(lay.name), trDyn(lay.description),
                                   [this, id = lay.id]() { themes_.setActiveLayout(id); persistUserConfig(); dirty_ = true; },
-                                  8.4f, true);
+                                  8.2f, true);
     }
-    y += 40.0;
+    y += 32.0;
 
     // Font Mode (DEFAULT | SYSTEM UI)
     drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("TYPOGRAPHY", "TYPOGRAFIA"),
              lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
-    y += 16.0;
-    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.font.def", "STUDIO (Space Grotesk)",
+    y += 15.0;
+    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 22.0}, "set.font.def", "STUDIO (Space Grotesk)",
                                 themes_.fontMode() == FontMode::Default, rt.colors.accent, tr("Studio fonts", "Czcionki studyjne"),
                                 "Space Grotesk + JetBrains Mono",
-                                [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 8.4f);
-    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.font.sys", "SYSTEM UI",
+                                [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 8.2f);
+    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 22.0}, "set.font.sys", "SYSTEM UI",
                                 themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
                                 "Segoe UI / Consolas",
-                                [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 8.4f);
-    y += 32.0;
+                                [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 8.2f);
+    y += 29.0;
 
     // Multi-Macro Range Color Mode (WHITE LED | SPLIT 1/N)
     drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("MULTI-MACRO RANGE (2+ SOURCES)", "ZAKRES MULTI-MACRO (2+ ŹRÓDŁA)"),
              lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
-    y += 16.0;
-    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 24.0}, "set.mm.white",
+    y += 15.0;
+    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 22.0}, "set.mm.white",
                                 tr("WHITE LED + DOTS", "BIAŁY LED + KROPKI"),
                                 themes_.multiMacroMode() == MultiMacroColorMode::WhiteLed, rt.colors.accent,
                                 tr("White LED with colored dots", "Biały LED + kolorowe kropki"),
                                 tr("2+ macros turn the range bar clean white; colored micro-dots always show assigned macros", "Przy 2+ makrach zakres świeci na biało; kolorowe kropki pod etykietą zawsze pokazują źródła"),
-                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::WhiteLed); dirty_ = true; }, 8.2f);
-    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 24.0}, "set.mm.split",
+                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::WhiteLed); dirty_ = true; }, 8.0f);
+    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 22.0}, "set.mm.split",
                                 tr("SPLIT COLORS (1/N)", "PODZIAŁ KOLORÓW (1/N)"),
                                 themes_.multiMacroMode() == MultiMacroColorMode::SplitColors, rt.colors.accent,
                                 tr("Split range into 1/N macro colors", "Podział zakresu na 1/N kolorów makr"),
                                 tr("Splits the modulation bar equally into 1/2, 1/3, 1/4... in each macro's custom color", "Dzieli zakres modulacji równo na 1/2, 1/3, 1/4... w kolorach przypisanych makr"),
-                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::SplitColors); dirty_ = true; }, 8.2f);
+                                [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::SplitColors); dirty_ = true; }, 8.0f);
+    y += 29.0;
 
-    const double fy = pop.bottom() - 22.0;
+    // Selectable Modulation Indicator Style (AUTO | A: OPTICAL SLOT | B: BACKLIT TICKS | C: DUAL-EDGE GLOW)
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("MODULATION INDICATOR STYLE", "STYL WSKAŹNIKA MODULACJI"),
+             lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
+    y += 15.0;
+    {
+      const double qGap = 4.0;
+      const double qw = (lw - qGap * 3.0) / 4.0;
+      const ModIndicatorStyle curMs = themes_.modIndicatorOverride();
+      drawAndRegisterActionButton(ctx, rt, {lx, y, qw, 22.0}, "set.modst.auto", "AUTO",
+                                  curMs == ModIndicatorStyle::Adaptive, rt.colors.accent,
+                                  tr("Theme default indicator", "Domyślny styl motywu"),
+                                  tr("Each theme uses its native modulation indicator style", "Każdy motyw używa swojego własnego stylu wskaźnika modulacji"),
+                                  [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::Adaptive); dirty_ = true; }, 7.8f, true);
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 1.0, y, qw, 22.0}, "set.modst.a", "A: SLOT",
+                                  curMs == ModIndicatorStyle::DeadFrontOptical, rt.colors.accent,
+                                  tr("Option A: Centered Optical Slot", "Opcja A: Centralny Światłowód"),
+                                  tr("Clean centered optical filament inside fader slot & hairline outer knob arc", "Czysty centralny światłowód w szczelinie suwaka i cienki łuk na gałce"),
+                                  [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::DeadFrontOptical); dirty_ = true; }, 7.8f, true);
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 2.0, y, qw, 22.0}, "set.modst.b", "B: TICKS",
+                                  curMs == ModIndicatorStyle::MicroTicks, rt.colors.accent,
+                                  tr("Option B: Backlit Scale Ticks", "Opcja B: Podświetlane Kreski Skali"),
+                                  tr("Precision symmetric backlit calibration ticks along both sides of faders & radial knob dial", "Precyzyjne podświetlane kreski skali po obu stronach suwaków i wokół gałek"),
+                                  [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::MicroTicks); dirty_ = true; }, 7.8f, true);
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 3.0, y, qw, 22.0}, "set.modst.c", "C: DUAL-EDGE",
+                                  curMs == ModIndicatorStyle::DualEdgeGlow, rt.colors.accent,
+                                  tr("Option C: Dual-Edge CNC Slot Glow", "Opcja C: Podwójna Poświata Krawędzi"),
+                                  tr("Twin symmetrical luminous optical rails along both walls of fader slots & twin knob arcs", "Podwójne symetryczne szyny świetlne wzdłuż obu krawędzi szczeliny i podwójny łuk gałki"),
+                                  [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::DualEdgeGlow); dirty_ = true; }, 7.6f, true);
+    }
+
+    const double fy = pop.bottom() - 20.0;
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
-    ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false),
-             tr("Tip: Try Monolith Matte, Obsidian Studio or Satin Gunmetal", "Wskazówka: Wypróbuj Monolith Matte, Obsidian Studio lub Satin Gunmetal"),
-             pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
+    ctx.stroke_line(lx, fy - 7.0, lx + lw, fy - 7.0);
+    drawText(ctx, themes_.makeMonoFont(7.6f, false),
+             tr("Tip: Try Chroma Studio 3D, Titanium OLED 3D or Monolith Matte", "Wskazówka: Wypróbuj Chroma Studio 3D, Titanium OLED 3D lub Monolith Matte"),
+             pop.cx(), fy + 3.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
     return;
   }
 
@@ -5220,9 +5325,9 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     y += cat.h + 10.0;
   }
 
-  // --- CATEGORY 2: AUDIO & TUNING (Master Tuning A4 · Host Stop = Panic · REAL ENV) ---
+  // --- CATEGORY 2: AUDIO & TUNING (Master Tuning A4 · Pitch Bend Range · Host Stop = Panic · REAL ENV) ---
   {
-    const RectF cat{lx, y, lw, 132.0};
+    const RectF cat{lx, y, lw, 162.0};
     drawCategoryBox(cat, tr("AUDIO & TUNING", "AUDIO I STROJENIE"), rt.colors.accent);
     const double ix = cat.x + 10.0;
     const double iw = cat.w - 20.0;
@@ -5267,6 +5372,32 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                   qLbls[i], qAct, rt.colors.accent,
                                   std::string("A4 = ") + qLbls[i] + " Hz", "",
                                   [setTuning, v = qVals[i]]() { setTuning(v); }, 8.0f, true);
+    }
+    cy += 30.0;
+
+    // Pitch Bend Range selector (±2 / ±7 / ±12 / ±24 / ±48 semitones) + MIDI RPN 00/00 auto-sync
+    const double curPbr = std::clamp(std::round(userConfig_.data().pitchBendRange), 1.0, 48.0);
+    drawText(ctx, themes_.makeMonoFont(8.1f, true), tr("PB RANGE", "ZAKRES PB"), ix, cy + 10.0, 74.0, 0xFFE2E8F0u, TextAlign::Left);
+    const double pbVals[5] = {2.0, 7.0, 12.0, 24.0, 48.0};
+    const char* pbLbls[5] = {"±2 ST", "±7 ST", "±12 ST", "±24 ST", "±48 ST"};
+    const double pbStartX = ix + 76.0;
+    const double pbBtnW = (iw - 76.0 - 16.0) / 5.0;
+    for (int i = 0; i < 5; ++i) {
+      const bool act = std::abs(curPbr - pbVals[i]) < 0.5;
+      drawAndRegisterActionButton(
+          ctx, rt, {pbStartX + i * (pbBtnW + 4.0), cy, pbBtnW, 20.0},
+          std::string("set.pbr.") + std::to_string(static_cast<int>(pbVals[i])),
+          pbLbls[i], act, rt.colors.accent,
+          tr("Pitch Bend Range (also obeys DAW MIDI RPN 00/00 & VST3 NoteExpression)",
+             "Zakres Pitch Bend (obsługuje również DAW MIDI RPN 00/00 i VST3 NoteExpression)"),
+          tr("Saved in userconfig.json · Set to ±12 or ±48 for wide DAW pitch bends beyond ±200 cents",
+             "Zapisywane w userconfig.json · Ustaw ±12 lub ±48 dla szerokich bendów powyżej ±200 centów"),
+          [this, v = pbVals[i]]() {
+            userConfig_.data().pitchBendRange = v;
+            model_.setPitchBendRange(v);
+            persistUserConfig();
+            dirty_ = true;
+          }, 7.6f, true);
     }
     cy += 30.0;
 
@@ -5323,7 +5454,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v42.0 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.0 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -5331,10 +5462,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v42.0 · CHANGES", "v42.0 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.0 · CHANGES", "v43.0 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v42.0", "Wersja VibeVolt v42.0"),
-                    tr("Click to view version history (v28–v42.0)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v42.0)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.0", "Wersja VibeVolt v43.0"),
+                    tr("Click to view version history (v28–v43.0)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.0)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

@@ -37,10 +37,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$presetsRoot = Join-Path $vvBase 'presets';" ^
   "$themesRoot = Join-Path $vvBase 'themes';" ^
   "$dirs = @($vvBase, $presetsRoot, $themesRoot, (Join-Path $themesRoot 'packs'), (Join-Path $themesRoot 'colorthemes'), (Join-Path $themesRoot 'layouts'));" ^
-  "$insts = @('modelv','vp8000','mvs20','profit5','vuno106','ovxa','shlol','xd7','carp2600','d808','d909','leandrum','xpanda','vdsv','strina','wc259');" ^
-  "foreach ($id in $insts) { $dirs += (Join-Path $presetsRoot $id) };" ^
   "foreach ($dir in $dirs) { if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null } };" ^
-  "Write-Host ('External presets folder : ' + $presetsRoot) -ForegroundColor Cyan;" ^
+  "Write-Host ('External presets folder : ' + $presetsRoot + ' (single flat folder — extract any .vgpreset pack straight here)') -ForegroundColor Cyan;" ^
   "Write-Host ('External themes folder  : ' + (Join-Path $themesRoot 'packs')) -ForegroundColor Cyan"
 echo.
 pause

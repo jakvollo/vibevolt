@@ -10,13 +10,13 @@ mkdirSync(PRESETS_DIR, { recursive: true });
 
 let totalFiles = 0;
 for (const [instId, list] of Object.entries(SYNTH_PRESETS)) {
-  const dir = join(PRESETS_DIR, instId);
-  mkdirSync(dir, { recursive: true });
   list.forEach((preset, idx) => {
     const file = toVoltPresetFile(instId, preset, { index: idx, author: 'Factory' });
-    writeFileSync(join(dir, file.filename), serializeVoltPresetFile(file), 'utf8');
+    const flatName = file.filename.startsWith(`${instId}_`) ? file.filename : `${instId}_${file.filename}`;
+    const flatFile = { ...file, filename: flatName };
+    writeFileSync(join(PRESETS_DIR, flatName), serializeVoltPresetFile(flatFile), 'utf8');
     totalFiles++;
   });
 }
 
-console.log(`Generated ${totalFiles} .vgpreset files across ${Object.keys(SYNTH_PRESETS).length} instruments in presets/`);
+console.log(`Generated ${totalFiles} flat .vgpreset files across ${Object.keys(SYNTH_PRESETS).length} instruments in presets/`);

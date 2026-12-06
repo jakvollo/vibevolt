@@ -819,8 +819,8 @@ void PbrSpriteBank::bakeKnobTitanium(BLImage& out) const {
     auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
     for (int x = 0; x < W; ++x) {
       double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
-      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.72 +
-                                   aoMask[static_cast<size_t>(y * W + x)] * 0.54);
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.56 +
+                                   aoMask[static_cast<size_t>(y * W + x)] * 0.24);
       for (int sy = 0; sy < 2; ++sy) {
         for (int sx = 0; sx < 2; ++sx) {
           const double px = x + (sx + 0.5) * 0.5 - cx;
@@ -873,12 +873,7 @@ void PbrSpriteBank::bakeKnobTitanium(BLImage& out) const {
             }
             accR += rCol; accG += gCol; accB += bCol; accA += 1.0;
           } else {
-            double outR = 0.0, outG = 0.0, outB = 0.0, outA = castA;
-            if (r <= wellR) {
-              const double wt = clamp01((r - outerR) / (wellR - outerR));
-              outA = clamp01(std::max(outA, smoothstep(1.0, 0.15, wt) * 0.72));
-            }
-            accR += outR * outA; accG += outG * outA; accB += outB * outA; accA += outA;
+            accA += castA;
           }
         }
       }
@@ -1146,6 +1141,315 @@ void PbrSpriteBank::bakeMicroBlastedTitaniumTile(BLImage& out) const {
       const double fine2 = (hash01(x >> 1, y >> 1, 521u) - 0.5) * 0.022;
       const double lum = 0.118 + cloud + fine1 + fine2;
       row[x] = packPrgb32(lum * 0.94, lum * 0.98, lum * 1.05, 1.0);
+    }
+  }
+}
+
+// =============================================================================
+// CHROMA STUDIO 3D — 100% BRAND-NEW BAKED PBR SPRITES (v43.0)
+// =============================================================================
+const BLImage& PbrSpriteBank::knobChroma() const {
+  if (!hasKnobChroma_) {
+    bakeKnobChroma(knobChroma_);
+    hasKnobChroma_ = true;
+  }
+  return knobChroma_;
+}
+
+const BLImage& PbrSpriteBank::faderCapChromaVert() const {
+  if (!hasFaderVertChroma_) {
+    bakeFaderCapChromaVert(faderVertChroma_);
+    hasFaderVertChroma_ = true;
+  }
+  return faderVertChroma_;
+}
+
+const BLImage& PbrSpriteBank::faderCapChromaHoriz() const {
+  if (!hasFaderHorizChroma_) {
+    bakeFaderCapChromaHoriz(faderHorizChroma_);
+    hasFaderHorizChroma_ = true;
+  }
+  return faderHorizChroma_;
+}
+
+const BLImage& PbrSpriteBank::chromaSatinTile() const {
+  if (!hasChromaSatin_) {
+    bakeChromaSatinTile(chromaSatin_);
+    hasChromaSatin_ = true;
+  }
+  return chromaSatin_;
+}
+
+void PbrSpriteBank::bakeKnobChroma(BLImage& out) const {
+  // 160x160 2x2 SSAA Sculpted 12-Facet Chamfered Platinum-Ceramic Precision Studio Dial (Round 2 Polish):
+  // - Boldly legible 12-sided precision-milled chamfered satin-platinum collar (distinct at 32–44px!)
+  // - Deep dark anodized precision channel separating collar from ceramic cap
+  // - Deep midnight-indigo velvety ceramic convex dome for razor-clear pointer contrast
+  // - Soft transparent contact shadow directly over panel background (ZERO black hole!)
+  constexpr int W = 160;
+  constexpr int H = 160;
+  constexpr double cx = 80.0;
+  constexpr double cy = 74.0;
+  constexpr double outerR = 54.0;
+  constexpr double rimInnerR = 41.0;
+  constexpr double grooveR = 37.5;
+  constexpr double capR = 36.2;
+
+  // Pronounced 12-sided architectural polygon radius (distinct scalloped-hex/dodecagon bevels!)
+  auto dodecRadius = [](double theta, double baseR) -> double {
+    constexpr double sector = kPi / 6.0; // 30 deg per facet (12 facets)
+    double a = std::fmod(theta + kPi * 2.0 + sector * 0.5, sector) - sector * 0.5;
+    const double polyR = baseR * std::cos(sector * 0.5) / std::max(0.84, std::cos(a));
+    // Slight concave flute-dip at center of each flat facet for crisp tactile grip read at small sizes
+    const double facetGrip = -1.15 * std::cos(a * 6.0);
+    return polyR + facetGrip;
+  };
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  std::vector<float> aoMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double dx = x + 0.5 - cx;
+      const double dySh = y + 0.5 - (cy + 7.5);
+      const double dSh = std::sqrt(dx * dx + dySh * dySh);
+      if (dSh <= outerR + 1.0) {
+        shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 1.0, outerR - 4.0, dSh));
+      }
+      const double dyAo = y + 0.5 - cy;
+      const double dAo = std::sqrt(dx * dx + dyAo * dyAo);
+      if (dAo <= outerR + 3.0) {
+        aoMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 3.0, outerR - 1.5, dAo));
+      }
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 6.2f);
+  gaussianBlurMask(aoMask, W, H, 2.2f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.48 +
+                                   aoMask[static_cast<size_t>(y * W + x)] * 0.22);
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double r = std::sqrt(px * px + py * py);
+          const double theta = std::atan2(py, px);
+          const double nxDir = (r > 1e-6) ? (px / r) : 0.0;
+          const double nyDir = (r > 1e-6) ? (py / r) : 0.0;
+
+          const double facetOuter = dodecRadius(theta, outerR);
+          if (r <= facetOuter) {
+            double rCol = 0.0, gCol = 0.0, bCol = 0.0;
+            if (r > rimInnerR) {
+              // Sculpted 12-facet chamfered satin-platinum alloy collar (strong geometric facet stepping!)
+              constexpr double sector = kPi / 6.0;
+              const double facetIdx = std::floor((theta + kPi * 2.0 + sector * 0.5) / sector);
+              const double facetAngle = facetIdx * sector;
+              const double localA = std::fmod(theta + kPi * 2.0 + sector * 0.5, sector) - sector * 0.5;
+              const double fx = std::cos(facetAngle);
+              const double fy = std::sin(facetAngle);
+              const double tx = -fy;
+              const double ty = fx;
+              const double t = clamp01((r - rimInnerR) / std::max(1.0, facetOuter - rimInnerR));
+              const double slope = 0.52 + 0.36 * t;
+              const double tangBump = std::sin(localA * 6.0) * 0.28;
+              Vec3 N = normalize({fx * slope + tx * tangBump,
+                                  fy * slope + ty * tangBump,
+                                  std::max(0.22, 1.0 - slope * 0.56)});
+              // Bright machined top ridge on inner bevel edge + crisp dark falloff on outer skirt
+              const double ridgeHi = smoothstep(0.32, 0.0, t) * 0.24;
+              const double ao = 0.80 + 0.20 * (1.0 - t * 0.55);
+              const double base = 0.38 + ridgeHi;
+              const auto sh = shadeStudioMetal(N, base * 0.90, base * 0.97, base * 1.12, 0.94, 0.16, ao);
+              rCol = sh.r; gCol = sh.g; bCol = sh.b;
+            } else if (r > grooveR) {
+              // Deep precision-milled recess groove creating bold contrast between bright collar & dark ceramic cap
+              const double t = (r - grooveR) / (rimInnerR - grooveR);
+              const double bevel = (t > 0.60) ? 0.65 : -0.55;
+              Vec3 N = normalize({nxDir * bevel, nyDir * bevel, 0.78});
+              const auto sh = shadeStudioMetal(N, 0.07, 0.09, 0.13, 0.72, 0.35, 0.62);
+              rCol = sh.r; gCol = sh.g; bCol = sh.b;
+            } else {
+              // Deep midnight-indigo velvety ceramic crowned cap with subtle radial sheen
+              const double rn = r / capR;
+              const double domeSlope = 0.19 * rn;
+              const double micro = (hash01(static_cast<int>(px * 2.0 + 300), static_cast<int>(py * 2.0 + 300), 67u) - 0.5) * 0.020;
+              Vec3 N = normalize({nxDir * domeSlope, nyDir * domeSlope - 0.06, 0.98});
+              const double rimSheen = smoothstep(0.72, 0.98, rn) * 0.09;
+              const double base = 0.125 + micro + rimSheen;
+              const auto sh = shadeStudioMetal(N, base * 0.80, base * 0.92, base * 1.20, 0.56, 0.38, 0.97);
+              rCol = clamp01(sh.r);
+              gCol = clamp01(sh.g);
+              bCol = clamp01(sh.b);
+            }
+            accR += rCol; accG += gCol; accB += bCol; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeFaderCapChromaVert(BLImage& out) const {
+  // 96x72 2x2 SSAA High-Contrast Dual-Bevel Frosted-Platinum Roof-Prism Vertical Fader Cap (Round 2 Polish)
+  constexpr int W = 96;
+  constexpr int H = 72;
+  constexpr double cx = 48.0;
+  constexpr double cy = 30.0;
+  constexpr double bx = 36.0;
+  constexpr double by = 20.5;
+  constexpr double rad = 3.5;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundBox((x + 0.5) - cx, (y + 0.5) - (cy + 7.5), bx + 0.5, by + 0.5, rad);
+      if (d < 4.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(4.0, -3.0, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 4.8f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = shMask[static_cast<size_t>(y * W + x)] * 0.64;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundBox(px, py, bx, by, rad);
+          if (d <= 0.0) {
+            const double edgeDist = -d;
+            const double uy = py / by;
+            const double ux = px / bx;
+            const bool sideCheek = (std::abs(ux) > 0.78);
+            // Bold, razor-crisp twin-slope roof-prism planes meeting at uy = 0
+            const double prismSlopeY = (std::abs(uy) < 0.08)
+                                           ? (uy * 1.6)
+                                           : ((uy < 0.0 ? -0.68 : 0.72) * (sideCheek ? 0.42 : 1.0));
+            const double sideSlopeX = sideCheek ? ((ux > 0.0 ? 1.0 : -1.0) * 0.62) : (ux * 0.05);
+            Vec3 N = normalize({sideSlopeX, prismSlopeY, 0.72});
+            const double frost = (hash01(static_cast<int>(px * 1.5 + 150), static_cast<int>(py * 1.5 + 150), 113u) - 0.5) * 0.024;
+            // Bright frosted-platinum upper prism face vs deep cool-indigo shaded lower slope
+            const double faceBoost = (!sideCheek && uy < 0.0) ? 0.16 : 0.0;
+            const double crestHi = smoothstep(0.24, 0.0, std::abs(uy)) * 0.18;
+            const double bevelHi = smoothstep(2.6, 0.2, edgeDist) * 0.12;
+            const double base = (sideCheek ? 0.14 : 0.34) + faceBoost + crestHi + bevelHi + frost;
+            const double ao = sideCheek ? 0.84 : 0.98;
+            const auto sh = shadeStudioMetal(N, base * 0.88, base * 0.96, base * 1.12, sideCheek ? 0.70 : 0.92, 0.18, ao);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeFaderCapChromaHoriz(BLImage& out) const {
+  // 72x96 2x2 SSAA High-Contrast Dual-Bevel Frosted-Platinum Roof-Prism Horizontal Fader Cap (Round 2 Polish)
+  constexpr int W = 72;
+  constexpr int H = 96;
+  constexpr double cx = 36.0;
+  constexpr double cy = 44.0;
+  constexpr double bx = 20.5;
+  constexpr double by = 36.0;
+  constexpr double rad = 3.5;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundBox((x + 0.5) - cx, (y + 0.5) - (cy + 6.5), bx + 0.5, by + 0.5, rad);
+      if (d < 4.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(4.0, -3.0, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 4.6f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = shMask[static_cast<size_t>(y * W + x)] * 0.62;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundBox(px, py, bx, by, rad);
+          if (d <= 0.0) {
+            const double edgeDist = -d;
+            const double ux = px / bx;
+            const double uy = py / by;
+            const bool sideCheek = (std::abs(uy) > 0.78);
+            const double prismSlopeX = (std::abs(ux) < 0.08)
+                                           ? (ux * 1.6)
+                                           : ((ux < 0.0 ? -0.68 : 0.72) * (sideCheek ? 0.42 : 1.0));
+            const double sideSlopeY = sideCheek ? ((uy > 0.0 ? 1.0 : -1.0) * 0.62) : (uy * 0.05);
+            Vec3 N = normalize({prismSlopeX, sideSlopeY, 0.72});
+            const double frost = (hash01(static_cast<int>(px * 1.5 + 150), static_cast<int>(py * 1.5 + 150), 127u) - 0.5) * 0.024;
+            const double faceBoost = (!sideCheek && ux < 0.0) ? 0.16 : 0.0;
+            const double crestHi = smoothstep(0.24, 0.0, std::abs(ux)) * 0.18;
+            const double bevelHi = smoothstep(2.6, 0.2, edgeDist) * 0.12;
+            const double base = (sideCheek ? 0.14 : 0.34) + faceBoost + crestHi + bevelHi + frost;
+            const double ao = sideCheek ? 0.84 : 0.98;
+            const auto sh = shadeStudioMetal(N, base * 0.88, base * 0.96, base * 1.12, sideCheek ? 0.70 : 0.92, 0.18, ao);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeChromaSatinTile(BLImage& out) const {
+  // 512x256 seamless ultra-refined diagonal micro-satin ceramic-slate panel finish
+  constexpr int W = 512;
+  constexpr int H = 256;
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    const double v = static_cast<double>(y) / static_cast<double>(H);
+    for (int x = 0; x < W; ++x) {
+      const double u = static_cast<double>(x) / static_cast<double>(W);
+      // Subtle diagonal architectural satin sheen + fine isotropic ceramic grain (100% seamless)
+      const double diag = std::sin((u * 4.0 + v * 2.0) * 2.0 * kPi) * 0.008 +
+                          std::cos((u * 2.0 - v * 2.0) * 2.0 * kPi) * 0.006;
+      const double microWeave = (((x + y) & 3) == 0 ? 0.009 : -0.003);
+      const double grain = (hash01(x, y, 719u) - 0.5) * 0.026;
+      const double lum = 0.112 + diag + microWeave + grain;
+      row[x] = packPrgb32(lum * 0.84, lum * 0.96, lum * 1.24, 1.0);
     }
   }
 }

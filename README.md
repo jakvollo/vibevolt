@@ -2,7 +2,7 @@
 
 > **Language / Język:** **English** · [Polski (`README.pl.md`)](README.pl.md)
 
-An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **306 factory presets** (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
+An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **353 factory presets** in a single flat `.vgpreset` folder (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
@@ -10,7 +10,22 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v42.0)
+## Highlights (v43.0)
+
+- **Critical DSP, Tuning & Transport Upgrades (`v43.0`):**
+  - **Wide Pitch Bend (> ±200 cents):** Added configurable Pitch Bend Range (`±2 | ±7 | ±12 | ±24 | ±48 st`) in **Settings -> AUDIO & TUNING** (saved in `userconfig.json`), full MIDI RPN `0,0` (`CC 101 / 100 / 6`) support, and VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 st) support.
+  - **Immediate Hard-Kill TopBar `STOP` Button:** Stops all sequencers, kills all melodic synth and drum machine voices, clears internal synth BBD/chorus/delay/spring buffers, and instantly clears channel FX and global Reverb/Delay tails to exact `0.0` silence.
+  - **DSP Bug Fixes (`Strina V`, `West 259`, `ModWheel`):** Eliminated `Strina V` post-release paraphonic volume pulse, calibrated `West 259` startup loudness (`-31.3 dB` RMS) with smooth tail fade-out (zero post-release crackling), and removed unintended hardcoded ModWheel vibrato/S&H drift across 10 synths while isolating ModWheel cleanly on instrument switch.
+  - **Upgraded `Lemons VDS-V EXTENDED` Acoustic B20 Cymbal Engine:** Replaced aliased oscillators in the bronze/china generator with band-limited chaotic FM bronze plate modes, 3-band acoustic wash, and pitch-tracking body HPF, paired with **5×16 = 80 realistic acoustic studio cymbal audition variants** (`Ride`, `Splash`, `China`, `Crash`, `Open HH`) and a rebuilt **zero-saturation, deep-tom** `Hex Metal Annihilator (4-Bar)` kit.
+- **New Flagship Theme `Chroma Studio 3D`, Selectable Mod Indicators & Global UX Polish (`v43.0`):**
+  - **`Chroma Studio 3D`:** Brand-new stimulating pro-grade PBR theme with 100% new 2×2 SSAA sprites — 12-facet chamfered platinum-ceramic dials (zero knob black hole), dual-bevel frosted-platinum roof-prism fader caps, flush glass-matte architectural buttons, semantic chromatic card spines & top hairlines, and zero bloat (all existing themes preserved untouched).
+  - **Selectable Modulation Indicator Styles (`AUTO | A: SLOT | B: TICKS | C: DUAL-EDGE`):** Choose between Centered Optical Slot (Option A), Backlit Scale Ticks (Option B), and Dual-Edge CNC Slot Glow (Option C) globally across knobs and faders in **Settings -> THEMES & APPEARANCE**.
+  - **Global UX & Layout Refinements:** Added TopBar `<` / `>` prev/next instrument arrows, global mouse-attached live patch cable preview in `MVS-20` (with RMB / `Esc` cancel), removed the dark knob circular "black hole" on `Titanium OLED 3D`, and fixed dense layout spacing on `X-Panda`, `VP-8000`, and `FX Rack`.
+- **Flat Single-Folder Presets, `INIT` on All 16 Instruments & Expanded Library (`v43.0`):**
+  - **Single Flat `presets/` Folder:** All presets now live in one flat `Documents/VibeVolt/presets/` folder (instrument ownership declared inside each `.vgpreset` JSON `"instrument"` field, with transparent legacy subfolder and multi-instrument pack support).
+  - **353 Factory Presets:** Added clean `INIT` presets for all 16 instruments, complex evolving pads across synths, and 8+ new non-piano `XD7` FM sounds (bass, bowed strings, brass fanfare, acid lead, choir drone, synthwave poly, kalimba).
+
+### Previous Highlights (`v42.0`)
 
 - **`MOD` Dynamic Modulation Engine & Reorganized Drawer (`v42.0`):**
   - **Global LFOs (`lfo1..16`) & Envelopes (`env1..16`):** 8 waveform shapes, DAW tempo sync, **Audio-Rate AM (`0.5–240 Hz`)** with 32-sample sub-block slicing, retrigger, bipolar/unipolar modes, 5 ENV trigger modes (`MIDI`, `FOLLOW`, `TRANSIENT`, `PAD`, `STEP`), and full **Modulator-modulates-Modulator** routing (`mod.lfo*.rate/depth`, `mod.env*.depth/attack/decay/release`) with live telemetry.

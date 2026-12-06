@@ -611,7 +611,7 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
     const double envVal = env_.process(sampleRate, atkSec, decSec, sustain_, relSec);
 
     const double pitchMod =
-        lfoVal * (vcoMod_ + modWheel_ * 0.6) * 5.0 + pitchBend_ * 2.0 + tune_ * 2.0;
+        lfoVal * vcoMod_ * 5.0 + pitchBend_ * 2.0 + tune_ * 2.0;
     const double baseHz = midiToHz(glidedMidi_ + pitchMod + envF.pitchOffsetSemis) * rangeMult;
 
     double pw = 0.5;
@@ -818,7 +818,6 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
   const double invS = 1.0 / s;
   const double invOneMinusS = 1.0 / (1.0 - s);
   const double mAmt = clamp(modAmt_, 0.0, 1.5);
-  const double wheelLfo = modWheel_ * 0.45 * mAmt;
   const int cableCount = cableCount_;
 
   for (int i = 0; i < numSamples; ++i) {
@@ -874,7 +873,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
     }
 
     const double pitchModSemis =
-        mgTri * (mgPitchAmt_ * mAmt + wheelLfo) * 7.0 +
+        mgTri * (mgPitchAmt_ * mAmt) * 7.0 +
         e1 * eg1PitchAmt_ * mAmt * 12.0 +
         (pTotal + pVcoFreq) * 7.0 +
         pitchBend_ * 2.0 +
@@ -900,7 +899,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
         baseLpfHz *
         fastExp2(
             e2 * eg2FilterAmt_ * mAmt * 4.8 +
-            mgTri * (mgFilterAmt_ * mAmt + wheelLfo * 0.6) * 3.5 +
+            mgTri * (mgFilterAmt_ * mAmt) * 3.5 +
             (pTotal + pLpfCut) * 3.0);
 
     const double filtered = filter_.process(
@@ -1060,9 +1059,17 @@ void Vuno106Synth::allNotesOff() {
   monoStack_.clear();
   for (VunoVoice& v : voices_) {
     v.active = false;
+    v.gateLevel = 0.0;
     v.env.reset();
     v.extFltEnv.reset();
+    v.filter.reset();
   }
+  chorus_.reset();
+  chorusTailFrames_ = 0;
+  busHpfState_ = 0.0;
+  busLpBassState_ = 0.0;
+  busHpfStateR_ = 0.0;
+  busLpBassStateR_ = 0.0;
 }
 
 void Vuno106Synth::setPitchBend(double norm) {
@@ -1221,7 +1228,7 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
                   : (((vIdx & 1) == 0 ? -1.0 : 1.0) * uniBase);
         }
         const double pitchMod =
-            lfoVal * (lfoPitchAmt_ + modWheel_ * 0.45) * 2.5 + pitchBend_ * 2.0;
+            lfoVal * lfoPitchAmt_ * 2.5 + pitchBend_ * 2.0;
         const double freq = midiToHz(static_cast<double>(v.midi) + pitchMod + unisonDetuneSemis) * rangeMult;
 
         double pw = 0.5;
@@ -1317,7 +1324,7 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
                   : (((vIdx & 1) == 0 ? -1.0 : 1.0) * uniBase);
         }
         const double pitchMod =
-            lfoVal * (lfoPitchAmt_ + modWheel_ * 0.45) * 2.5 + pitchBend_ * 2.0;
+            lfoVal * lfoPitchAmt_ * 2.5 + pitchBend_ * 2.0;
         const double freq = midiToHz(v.glidedMidi + pitchMod + unisonDetuneSemis) * rangeMult;
 
         double pw = 0.5;
@@ -1677,7 +1684,7 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
         }
       }
       const double pitchMod =
-          lfoVal * (lfoOscAmt_ + modWheel_ * 0.45) * 3.0 + pitchBend_ * 2.0;
+          lfoVal * lfoOscAmt_ * 3.0 + pitchBend_ * 2.0;
       const double noteBase =
           static_cast<double>(v.midi) + v.pitchOffset + envF.pitchOffsetSemis + unisonSpread + pitchMod;
       const double rawPw = pw_ + lfoVal * lfoPwmAmt_ * 0.35;

@@ -1,0 +1,58 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Future Trance Plucked Arp",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "vp8000_15_future_trance_plucked_arp.vgpreset",
+  "params": {
+    "revision": "vp8080_1998",
+    "osc1Wave": "hypersaw",
+    "osc1Ctrl1": 0.56,
+    "osc1Ctrl2": 0.72,
+    "osc2Wave": "pulse",
+    "osc2Range": 12,
+    "osc2Fine": 0.06,
+    "osc2Pw": 0.38,
+    "oscBalance": 0.3,
+    "filterType": "lpf",
+    "slope24": true,
+    "cutoff": 0.26,
+    "resonance": 0.42,
+    "keyFollow": 0.65,
+    "fltEnvAmt": 0.76,
+    "fltAttack": 0,
+    "fltDecay": 0.18,
+    "fltSustain": 0.06,
+    "fltRelease": 0.18,
+    "ampAttack": 0,
+    "ampDecay": 0.2,
+    "ampSustain": 0.1,
+    "ampRelease": 0.2,
+    "unison": true,
+    "unisonMode": "poly",
+    "unisonDetune": 0.3,
+    "chorusMix": 0.24,
+    "delayTime": 0.3,
+    "delayFeedback": 0.38,
+    "delayMix": 0.26,
+    "masterVol": 0.65
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vp8000.cutoff",
+      "min": 0.14,
+      "max": 0.9,
+      "depth": 0.38
+    },
+    {
+      "source": "velocity",
+      "target": "vp8000.fltEnvAmt",
+      "min": 0.3,
+      "max": 1,
+      "depth": 0.26
+    }
+  ]
+}

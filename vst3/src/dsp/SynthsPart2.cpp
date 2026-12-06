@@ -381,6 +381,12 @@ void Carp2600Synth::allNotesOff() {
   noteStackSize_ = 0;
   adsrEnv_.reset();
   arEnv_.reset();
+  filter_.reset();
+  sp1_.fill(0.0f);
+  sp2_.fill(0.0f);
+  sp3_.fill(0.0f);
+  spLp_ = 0.0;
+  springTailFrames_ = 0;
 }
 
 void Carp2600Synth::setPitchBend(double norm) {
@@ -509,7 +515,7 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
       shValue_ = 0.0;
     }
 
-    const double globalPitchMod = shValue_ * (shVcoMod_ + modWheel_ * 0.4) * 7.0 + pitchBend_ * 2.0;
+    const double globalPitchMod = shValue_ * shVcoMod_ * 7.0 + pitchBend_ * 2.0;
 
     // VCO1
     const double f1Hz =
@@ -861,7 +867,7 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
 
   for (int i = 0; i < numSamples; ++i) {
     const double lfoVal = lfo_.process(lfoHz, sampleRate, lfoShape_);
-    const double wheelDepth = clamp(lfoInitialAmt_ + modWheel_, 0.0, 1.2);
+    const double wheelDepth = clamp(lfoInitialAmt_, 0.0, 1.2);
     const double modSig = lfoVal * wheelDepth;
     const double nSample = noise_.nextWhite();
 
@@ -1160,7 +1166,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
 
   for (int i = 0; i < numSamples; ++i) {
     const double lfoVal = lfo_.process(lfoHz, sampleRate, lfoWave_);
-    const double pmdSemis = lfoVal * ((lfoPmd_ / 99.0) * 1.2 + modWheel_ * 0.85);
+    const double pmdSemis = lfoVal * ((lfoPmd_ / 99.0) * 1.2);
     const double amdMod = 1.0 - ((lfoVal + 1.0) * 0.5) * (lfoAmd_ / 99.0) * 0.75;
 
     double voiceSum = 0.0;
@@ -1480,7 +1486,14 @@ void Vp8000Synth::allNotesOff() {
     v.fltEnv.reset();
     v.ampEnv.reset();
     v.pitchEnv.reset();
+    v.filter.reset();
   }
+  std::fill(chorusBuf_.begin(), chorusBuf_.end(), 0.0f);
+  std::fill(delayBufL_.begin(), delayBufL_.end(), 0.0f);
+  std::fill(delayBufR_.begin(), delayBufR_.end(), 0.0f);
+  delayLpL_ = 0.0;
+  delayLpR_ = 0.0;
+  delayTailFrames_ = 0;
 }
 
 void Vp8000Synth::setPitchBend(double norm) {
@@ -1593,8 +1606,8 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
   const double aRel = 0.006 + safePow(ampRelease_, 2.3) * 5.8;
   const double pDec = 0.008 + safePow(pitchEnvDecay_, 2.2) * 2.4;
 
-  const double lfo1PitchDepth = (lfo1PitchAmt_ + modWheel_ * 0.4) * 2.5;
-  const double fltLfoDepth = (fltLfoAmt_ + modWheel_ * 0.25) * 3.2;
+  const double lfo1PitchDepth = lfo1PitchAmt_ * 2.5;
+  const double fltLfoDepth = fltLfoAmt_ * 3.2;
   const double lfo2CtrlDepth = lfo2CtrlAmt_ * 0.4;
   const double pitchBendSemi = pitchBend_ * 2.0;
   const double osc2Semi = osc2Range_ + osc2Fine_ * 0.5;

@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "Velvet Analog Poly Keys",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "profit5_24_velvet_analog_poly_keys.vgpreset",
+  "params": {
+    "revision": "rev3_cem3320",
+    "oscAFreq": 0,
+    "oscASaw": true,
+    "oscAPulse": true,
+    "oscAPw": 0.32,
+    "oscBFreq": 12,
+    "oscBFine": 0.05,
+    "oscBTri": true,
+    "oscBSaw": false,
+    "oscALevel": 0.7,
+    "oscBLevel": 0.44,
+    "cutoff": 0.44,
+    "resonance": 0.22,
+    "fltEnvAmt": 0.48,
+    "kbdTrack": true,
+    "fltAttack": 0.01,
+    "fltDecay": 0.42,
+    "fltSustain": 0.24,
+    "fltRelease": 0.38,
+    "ampAttack": 0.01,
+    "ampDecay": 0.48,
+    "ampSustain": 0.42,
+    "ampRelease": 0.44,
+    "masterVol": 0.65
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "memory_van_vvd",
+    "delayTimeL": 0.28,
+    "delayTimeR": 0.42,
+    "delayFeedback": 0.34,
+    "delayMix": 0.24
+  }
+}

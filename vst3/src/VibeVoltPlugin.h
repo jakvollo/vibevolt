@@ -6,6 +6,7 @@
 
 #include "pluginterfaces/vst/ivstevents.h"
 #include "pluginterfaces/vst/ivstmidicontrollers.h"
+#include "pluginterfaces/vst/ivstnoteexpression.h"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 
@@ -17,10 +18,14 @@
 
 namespace VibeVolt {
 
-// Internal non-automatable VST3 parameter IDs reserved strictly for IMidiMapping (Pitch Bend & CC#1 Mod Wheel).
+// Internal non-automatable VST3 parameter IDs reserved strictly for IMidiMapping
+// (Pitch Bend, CC#1 Mod Wheel, and MIDI RPN 00/00 Pitch Bend Range CC 101/100/6).
 // Preserves all 1500 existing automation parameter IDs untouched.
-inline constexpr Steinberg::Vst::ParamID kInternalPitchBendParamId = 0x7F000001u;
-inline constexpr Steinberg::Vst::ParamID kInternalModWheelParamId  = 0x7F000002u;
+inline constexpr Steinberg::Vst::ParamID kInternalPitchBendParamId    = 0x7F000001u;
+inline constexpr Steinberg::Vst::ParamID kInternalModWheelParamId     = 0x7F000002u;
+inline constexpr Steinberg::Vst::ParamID kInternalRpnMsbParamId       = 0x7F000003u;
+inline constexpr Steinberg::Vst::ParamID kInternalRpnLsbParamId       = 0x7F000004u;
+inline constexpr Steinberg::Vst::ParamID kInternalDataEntryMsbParamId = 0x7F000005u;
 
 namespace Dsp {
 class NativeDspHost;

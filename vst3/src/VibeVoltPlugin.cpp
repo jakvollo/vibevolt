@@ -333,18 +333,44 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
     dsp_->handleMessageJson(m);
   }
 
-  // 2. Apply DAW parameter automation changes (and IMidiMapping Pitch Bend / CC#1 Mod Wheel)
+  // 2. Apply DAW parameter automation changes (and IMidiMapping Pitch Bend / CC#1 / RPN 00/00 Range)
   if (data.inputParameterChanges) {
+    struct RpnOp {
+      Steinberg::int32 sampleOffset;
+      int priority; // 0 = RPN MSB/LSB select (non-null), 1 = Data Entry MSB, 2 = RPN Null (127)
+      Steinberg::Vst::ParamID pid;
+      int ccVal;
+    };
+    std::vector<RpnOp> rpnOps;
+    bool hasPitchBendChange = false;
+    double pendingPitchBendNorm = 0.0;
+
     const Steinberg::int32 numParamsChanged = data.inputParameterChanges->getParameterCount();
     for (Steinberg::int32 i = 0; i < numParamsChanged; ++i) {
       if (auto* paramQueue = data.inputParameterChanges->getParameterData(i)) {
         const Steinberg::int32 numPoints = paramQueue->getPointCount();
+        const Steinberg::Vst::ParamID pid = paramQueue->getParameterId();
+        if (numPoints <= 0) continue;
+
+        if (pid == kInternalRpnMsbParamId || pid == kInternalRpnLsbParamId || pid == kInternalDataEntryMsbParamId) {
+          for (Steinberg::int32 p = 0; p < numPoints; ++p) {
+            Steinberg::Vst::ParamValue val = 0.0;
+            Steinberg::int32 offset = 0;
+            if (paramQueue->getPoint(p, offset, val) == Steinberg::kResultTrue) {
+              const int ccVal = std::clamp(static_cast<int>(std::llround(val * 127.0)), 0, 127);
+              const int prio = (pid == kInternalDataEntryMsbParamId) ? 1 : (ccVal == 127 ? 2 : 0);
+              rpnOps.push_back(RpnOp{offset, prio, pid, ccVal});
+            }
+          }
+          continue;
+        }
+
         Steinberg::Vst::ParamValue value = 0.0;
         Steinberg::int32 sampleOffset = 0;
-        if (numPoints > 0 && paramQueue->getPoint(numPoints - 1, sampleOffset, value) == Steinberg::kResultTrue) {
-          const Steinberg::Vst::ParamID pid = paramQueue->getParameterId();
+        if (paramQueue->getPoint(numPoints - 1, sampleOffset, value) == Steinberg::kResultTrue) {
           if (pid == kInternalPitchBendParamId) {
-            dsp_->pitchBend(value * 2.0 - 1.0);
+            hasPitchBendChange = true;
+            pendingPitchBendNorm = value * 2.0 - 1.0;
           } else if (pid == kInternalModWheelParamId) {
             dsp_->modWheel(value);
           } else {
@@ -352,6 +378,26 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
           }
         }
       }
+    }
+
+    // Apply RPN 00/00 (Pitch Bend Sensitivity) BEFORE pitch bend so range updates take effect on the exact same block
+    if (!rpnOps.empty()) {
+      std::stable_sort(rpnOps.begin(), rpnOps.end(), [](const RpnOp& a, const RpnOp& b) {
+        if (a.sampleOffset != b.sampleOffset) return a.sampleOffset < b.sampleOffset;
+        return a.priority < b.priority;
+      });
+      for (const auto& op : rpnOps) {
+        if (op.pid == kInternalRpnMsbParamId) {
+          rpnMsb_ = op.ccVal;
+        } else if (op.pid == kInternalRpnLsbParamId) {
+          rpnLsb_ = op.ccVal;
+        } else if (op.pid == kInternalDataEntryMsbParamId && rpnMsb_ == 0 && rpnLsb_ == 0 && op.ccVal >= 1) {
+          dsp_->setPitchBendRange(static_cast<double>(op.ccVal));
+        }
+      }
+    }
+    if (hasPitchBendChange) {
+      dsp_->pitchBend(pendingPitchBendNorm);
     }
   }
 
@@ -385,6 +431,12 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
       }
     } else if (ev.type == Steinberg::Vst::Event::kNoteOffEvent) {
       dsp_->noteOff(ev.noteOff.pitch);
+    } else if (ev.type == Steinberg::Vst::Event::kNoteExpressionValueEvent) {
+      if (ev.noteExpressionValue.typeId == Steinberg::Vst::kTuningTypeID) {
+        // VST3 NoteExpression kTuningTypeID spans [-120, +120] semitones centered at 0.5
+        const double semis = (ev.noteExpressionValue.value - 0.5) * 240.0;
+        dsp_->pitchBendSemitones(semis);
+      }
     } else if (ev.type == Steinberg::Vst::Event::kLegacyMIDICCOutEvent) {
       const auto cc = ev.midiCCOut.controlNumber;
       if (cc == 1) { // CC#1 Mod Wheel
@@ -563,7 +615,7 @@ Steinberg::tresult PLUGIN_API VibeVoltController::initialize(Steinberg::FUnknown
     }
   }
 
-  // Register hidden non-automatable parameters for VST3 IMidiMapping (Pitch Bend & CC#1 Mod Wheel)
+  // Register hidden non-automatable parameters for VST3 IMidiMapping (Pitch Bend, CC#1 Mod Wheel & RPN 00/00 Range)
   {
     Steinberg::Vst::String128 pbTitle{};
     assignUtf16(pbTitle, "MIDI Pitch Bend");
@@ -574,6 +626,21 @@ Steinberg::tresult PLUGIN_API VibeVoltController::initialize(Steinberg::FUnknown
     assignUtf16(mwTitle, "MIDI Mod Wheel");
     parameters.addParameter(new Steinberg::Vst::Parameter(
         mwTitle, kInternalModWheelParamId, nullptr, 0.0, 0, Steinberg::Vst::ParameterInfo::kNoFlags));
+
+    Steinberg::Vst::String128 rpnMsbTitle{};
+    assignUtf16(rpnMsbTitle, "MIDI RPN MSB");
+    parameters.addParameter(new Steinberg::Vst::Parameter(
+        rpnMsbTitle, kInternalRpnMsbParamId, nullptr, 1.0, 127, Steinberg::Vst::ParameterInfo::kNoFlags));
+
+    Steinberg::Vst::String128 rpnLsbTitle{};
+    assignUtf16(rpnLsbTitle, "MIDI RPN LSB");
+    parameters.addParameter(new Steinberg::Vst::Parameter(
+        rpnLsbTitle, kInternalRpnLsbParamId, nullptr, 1.0, 127, Steinberg::Vst::ParameterInfo::kNoFlags));
+
+    Steinberg::Vst::String128 dataEntryTitle{};
+    assignUtf16(dataEntryTitle, "MIDI Data Entry MSB");
+    parameters.addParameter(new Steinberg::Vst::Parameter(
+        dataEntryTitle, kInternalDataEntryMsbParamId, nullptr, 2.0 / 127.0, 127, Steinberg::Vst::ParameterInfo::kNoFlags));
   }
 
   return Steinberg::kResultOk;
@@ -591,6 +658,18 @@ Steinberg::tresult PLUGIN_API VibeVoltController::getMidiControllerAssignment(
   }
   if (midiControllerNumber == Steinberg::Vst::kCtrlModWheel) {
     id = kInternalModWheelParamId;
+    return Steinberg::kResultTrue;
+  }
+  if (midiControllerNumber == 101) { // MIDI CC#101 RPN MSB
+    id = kInternalRpnMsbParamId;
+    return Steinberg::kResultTrue;
+  }
+  if (midiControllerNumber == 100) { // MIDI CC#100 RPN LSB
+    id = kInternalRpnLsbParamId;
+    return Steinberg::kResultTrue;
+  }
+  if (midiControllerNumber == 6) { // MIDI CC#6 Data Entry MSB (Pitch Bend Range semitones)
+    id = kInternalDataEntryMsbParamId;
     return Steinberg::kResultTrue;
   }
   return Steinberg::kResultFalse;
@@ -622,7 +701,9 @@ Steinberg::tresult PLUGIN_API VibeVoltController::setParamNormalized(
     Steinberg::Vst::ParamValue value) {
   auto res = EditController::setParamNormalized(tag, value);
   if (activeEditor_ && !editingFromUi_ &&
-      tag != kInternalPitchBendParamId && tag != kInternalModWheelParamId) {
+      tag != kInternalPitchBendParamId && tag != kInternalModWheelParamId &&
+      tag != kInternalRpnMsbParamId && tag != kInternalRpnLsbParamId &&
+      tag != kInternalDataEntryMsbParamId) {
     activeEditor_->pushHostParamToUi(tag, value);
   }
   return res;

@@ -493,7 +493,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double curBoostDb = model_.getFxNum(scope, "driveBoost", 0.0);
     const int boostInt = static_cast<int>(std::llround(curBoostDb));
     const std::string boostLbl = boostInt > 0 ? ("+" + std::to_string(boostInt) + "dB") : "0dB";
-    const RectF boostR{cr.right() - 102.0, cr.y + 22.0, 42.0, 22.0};
+    const RectF boostR{cr.right() - 102.0, cr.y + 27.0, 42.0, 22.0};
     drawAndRegisterActionButton(ctx, rt, boostR, "fx.drv.boost", boostLbl, boostInt > 0,
                                 boostInt >= 18 ? 0xFFEF4444u : 0xFFF59E0Bu,
                                 std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
@@ -519,8 +519,8 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                         model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                       });
 
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "driveEnabled", "", tr("Enable Drive", "Włącz Drive"), 0xFFF97316u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 116.0, 24.0}, pfx + "driveModel", "",
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "driveEnabled", "", tr("Enable Drive", "Włącz Drive"), 0xFFF97316u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 116.0, 24.0}, pfx + "driveModel", "",
                             {{"tape_1073", "1073 Vape", "1073 Inductor + V-Reel Flux"},
                              {"tar_dist", "TAR", "LM308 + 1N914 Si + Ruetz"},
                              {"ivanez_808", "Ivanez VS-808", "720Hz Mid Split + 1S1588"},
@@ -534,7 +534,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                              {"vpc60_12", "VPC60 12-Bit", "12-Bit ADC + Clock Jitter"},
                              {"bitcrusher", "Bitcrusher 1–12b", "1–12 Bit + 48kHz→300Hz ZOH SRR"}},
                             tr("Drive / saturation / bitcrusher circuit", "Model przesteru / saturacji / bitcrushera"), 0xFFF97316u);
-    const RectF inner{cr.x + 8.0, cr.y + 58.0, cr.w - 16.0, cr.h - 68.0};
+    const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "driveAmount", ds.amtLbl, "", false, 0xFFF97316u, ds.amtFmt);
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "driveTone", ds.toneLbl, "", false, 0xFFF97316u, ds.toneFmt);
@@ -546,8 +546,8 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(1, 0);
     drawSectionCard(ctx, themes_, rt, cr, "MODULATION (6)", 0xFF38BDF8u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "modEnabled", "", tr("Enable Modulation", "Włącz Modulację"), 0xFF38BDF8u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 118.0, 24.0}, pfx + "modMode", "",
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "modEnabled", "", tr("Enable Modulation", "Włącz Modulację"), 0xFF38BDF8u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 118.0, 24.0}, pfx + "modMode", "",
                             {{"chorus", "GROSS CE-V Chorus", "MN3009 Analog BBD"},
                              {"dimension_v", "Dimension V", "VDD-320 Spatial Matrix"},
                              {"ensemble", "Volina Ensemble", "3-Phase 120° BBD"},
@@ -555,9 +555,9 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                              {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
                              {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
                             tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 104.0, cr.y + 24.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 104.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
     const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
-    const RectF inner{cr.x + 8.0, cr.y + 58.0, cr.w - 16.0, cr.h - 68.0};
+    const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "modRate", "RATE", tr("Modulation rate (calibrated 0.06–6.6 Hz)", "Szybkość modulacji (kalibrowane 0.06–6.6 Hz)"), false, 0xFF38BDF8u,
                         [mSync](double v) { return mSync ? formatBpmDivision(v) : formatHzRange(v, 0.06, 6.6); });
@@ -571,19 +571,19 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const RectF cr = cardRect(2, 0);
     const std::string curDly = model_.getFxStr(scope, "delayModel", "space_vibe_201");
     drawSectionCard(ctx, themes_, rt, cr, "STEREO DELAY (5)", 0xFF2EC4B6u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 50.0, cr.y + 22.0, 44.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 92.0, cr.y + 24.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 50.0, cr.y + 27.0, 44.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 92.0, cr.y + 29.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
     const bool dlyLinked = model_.getFxBool(scope, "delayLink", false);
-    drawAndRegisterActionButton(ctx, rt, {cr.right() - 131.0, cr.y + 24.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
+    drawAndRegisterActionButton(ctx, rt, {cr.right() - 131.0, cr.y + 29.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
                                 dlyLinked, 0xFF38BDF8u,
                                 tr("Link Delay Time L & R", "Połącz czas Delay L i R"),
                                 tr("Locks TIME L = TIME R (and BPM sync) for exact simultaneous stereo echoes without buffer reset", "Blokuje TIME L = TIME R (oraz sync BPM) dla równych powtórzeń stereo bez resetu bufora"),
                                 [this, scope, dlyLinked]() {
                                   model_.setFxParam(scope, "delayLink", Dsp::ParamVal::fromBool(!dlyLinked));
                                 }, 7.4f, true);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 166.0, cr.y + 24.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 201.0, cr.y + 24.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 214.0, 24.0}, pfx + "delayModel", "",
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 166.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 201.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 214.0, 24.0}, pfx + "delayModel", "",
                             {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
                              {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
                              {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
@@ -599,7 +599,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
       else std::snprintf(buf, sizeof(buf), "%.0fms", v * 1000.0);
       return buf;
     };
-    const RectF inner{cr.x + 8.0, cr.y + 54.0, cr.w - 16.0, cr.h - 60.0};
+    const RectF inner{cr.x + 8.0, cr.y + 57.0, cr.w - 16.0, cr.h - 62.0};
     const double cw = inner.w / 3.0;
     const double ch = inner.h * 0.5;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, ch}, pfx + "delayTimeL", "TIME L", tr("Left channel delay time", "Czas opóźnienia lewego kanału"), false, 0xFF2EC4B6u,
@@ -619,15 +619,15 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(0, 1);
     drawSectionCard(ctx, themes_, rt, cr, "REVERB (5)", 0xFFA855F7u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 22.0, 48.0, 22.0}, pfx + "reverbEnabled", "", tr("Enable Reverb", "Włącz Reverb"), 0xFFA855F7u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 72.0, 24.0}, pfx + "reverbModel", "",
+    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "reverbEnabled", "", tr("Enable Reverb", "Włącz Reverb"), 0xFFA855F7u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 72.0, 24.0}, pfx + "reverbModel", "",
                             {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
                              {"plate_140", "140 Steel Plate", "Steel Plate"},
                              {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},
                              {"vrs_room", "VRS Wood Room", "Wood Room"},
                              {"shimmer_verb", "Shimmer", "+12st Shimmer"}},
                             tr("Reverb algorithm", "Algorytm pogłosu"), 0xFFA855F7u);
-    const RectF inner{cr.x + 8.0, cr.y + 54.0, cr.w - 16.0, cr.h - 60.0};
+    const RectF inner{cr.x + 8.0, cr.y + 57.0, cr.w - 16.0, cr.h - 62.0};
     const double cw = inner.w / 3.0;
     const double ch = inner.h * 0.5;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, ch}, pfx + "reverbPreDelay", "PRE-DLY", tr("Reverb pre-delay", "Pre-delay pogłosu"), false, 0xFFA855F7u,
@@ -648,7 +648,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(1, 1);
     drawSectionCard(ctx, themes_, rt, cr, "CONSOLE EQ (3)", 0xFF22C55Eu);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 20.0, 24.0}, pfx + "eqModel", "",
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "eqModel", "",
                             {{"console_4000v", "4000V Console EQ", ""}, {"vqp1a_tube", "VQP1A Tube", ""},
                              {"eq_550v", "550 Proportion V", ""}},
                             tr("EQ topology", "Topologia korektora"), 0xFF22C55Eu);
@@ -657,7 +657,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
       std::snprintf(buf, sizeof(buf), "%+.1fdB", v);
       return buf;
     };
-    const RectF inner{cr.x + 10.0, cr.y + 62.0, cr.w - 20.0, cr.h - 76.0};
+    const RectF inner{cr.x + 10.0, cr.y + 64.0, cr.w - 20.0, cr.h - 72.0};
     const double cw = inner.w / 3.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "eqLowDb", "LOW", tr("Low band (±12 dB)", "Pasmo niskie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "eqMidDb", "MID", tr("Mid band (±12 dB)", "Pasmo średnie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
@@ -668,11 +668,11 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(2, 1);
     drawSectionCard(ctx, themes_, rt, cr, "COMPRESSOR & LIMITER (3)", 0xFFF59E0Bu);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 22.0, cr.w - 20.0, 24.0}, pfx + "compModel", "",
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "compModel", "",
                             {{"vbus_vca", "V-Bus VCA", ""}, {"lava_opto", "LA-VA Opto Tube", ""},
                              {"v176_fet", "V176 FET Limiter", ""}},
                             tr("Compressor circuit", "Model kompresora"), 0xFFF59E0Bu);
-    const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 76.0};
+    const RectF inner{cr.x + 8.0, cr.y + 64.0, cr.w - 16.0, cr.h - 72.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "compThreshold", "THRESH", tr("Compressor threshold", "Próg kompresji"), false, 0xFFF59E0Bu, fmtPct);
     drawAndRegisterKnob(ctx, rt, {inner.x + cw, inner.y, cw, inner.h}, pfx + "compRatio", "RATIO", tr("Compression ratio (1:1 – 12:1)", "Stopień kompresji (1:1 – 12:1)"), false, 0xFFF59E0Bu,

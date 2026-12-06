@@ -1,0 +1,60 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "V35 Screaming Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "mvs20_01_v35_screaming_lead.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 1,
+    "vco1Scale": "8",
+    "vco2Wave": 0,
+    "vco2Scale": "8",
+    "vco2Pitch": 0.08,
+    "vco1Level": 0.82,
+    "vco2Level": 0.78,
+    "hpfCutoff": 0.14,
+    "hpfPeak": 0.42,
+    "hpfMgAmt": 0,
+    "hpfEg2Amt": 0,
+    "lpfCutoff": 0.48,
+    "lpfPeak": 0.78,
+    "mgRate": 0.35,
+    "mgPitchAmt": 0,
+    "mgFilterAmt": 0.06,
+    "eg1PitchAmt": 0,
+    "eg2FilterAmt": 0.65,
+    "modAmt": 1,
+    "eg2Attack": 0.01,
+    "eg2Decay": 0.35,
+    "eg2Sustain": 0.5,
+    "eg2Release": 0.25,
+    "portamento": 0.12
+  },
+  "mvs20Cables": [
+    {
+      "from": "mg_tri",
+      "to": "lpf_cut"
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "mvs20.lpfCutoff",
+      "min": 0.32,
+      "max": 0.92,
+      "depth": 0.36,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "mvs20.lpfPeak",
+      "min": 0.3,
+      "max": 0.84,
+      "depth": 0.28,
+      "bipolar": true
+    }
+  ]
+}

@@ -272,7 +272,9 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
                            : PanelStyle::FlatVector;
     } else if (k == "pbrfinish") {
       const std::string lv = lowerStr(v);
-      if (lv.find("titanium") != std::string::npos || lv.find("oled") != std::string::npos || lv.find("carbon") != std::string::npos) {
+      if (lv.find("chroma") != std::string::npos || lv.find("prism") != std::string::npos || lv.find("ceramic") != std::string::npos) {
+        out.pbrFinish = PbrFinish::ChromaStudio;
+      } else if (lv.find("titanium") != std::string::npos || lv.find("oled") != std::string::npos || lv.find("carbon") != std::string::npos) {
         out.pbrFinish = PbrFinish::TitaniumOled;
       } else if (lv.find("gunmetal") != std::string::npos || lv.find("satin") != std::string::npos || lv.find("silver") != std::string::npos) {
         out.pbrFinish = PbrFinish::SatinGunmetal;
@@ -285,7 +287,9 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       }
     } else if (k == "modindicatorstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("optical") != std::string::npos || lv.find("dead") != std::string::npos || lv.find("fiber") != std::string::npos || lv.find("led") != std::string::npos) {
+      if (lv.find("dual") != std::string::npos || lv.find("edge") != std::string::npos) {
+        out.modIndicatorStyle = ModIndicatorStyle::DualEdgeGlow;
+      } else if (lv.find("optical") != std::string::npos || lv.find("dead") != std::string::npos || lv.find("fiber") != std::string::npos || lv.find("led") != std::string::npos) {
         out.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
       } else if (lv.find("rail") != std::string::npos) {
         out.modIndicatorStyle = ModIndicatorStyle::SideRail;
@@ -380,7 +384,42 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
 
-  // 00. Titanium OLED 3D — Flagship dark bead-blasted titanium + glossy OLED glass + dead-front optical fiber LED windows
+  // 00A. Chroma Studio 3D — Stimulating pro-grade precision studio theme:
+  // Deep midnight-slate satin ceramic chassis, 12-facet chamfered dials, frosted-alloy prism faders,
+  // luminous semantic multi-color module spines, flush glass-matte buttons, ZERO bloat!
+  {
+    UserThemePack p;
+    p.id = "builtin-chroma-studio";
+    p.name = "Chroma Studio 3D";
+    p.author = "12-Facet Dials · Prism Faders · Chroma";
+    p.bg = 0xFF0E131Du;        // Deep midnight-slate anodized chassis
+    p.panel = 0xFF151C2Au;     // Refined slate faceplate with cool depth
+    p.sectionBg = 0xFF101622u; // Clean dark-indigo satin module bay
+    p.header = 0xFF0A0E17u;    // High-contrast precision top bar
+    p.border = 0xFF28354Au;    // Crisp cool-slate hairline frame
+    p.cheek = 0xFF131A26u;
+    // Intentionally leave accent/accent2 unset? No, give vibrant default cyan + rose,
+    // while drawSectionCard & controls preserve vivid per-module semantic accentOverride colors!
+    p.accent = 0xFF22D3EEu;    // Vivid electric studio cyan
+    p.accent2 = 0xFFF472B6u;   // Luminous studio rose-magenta secondary
+    p.text = 0xFFF4F8FFu;      // Crisp high-legibility white-ice text
+    p.dim = 0xFF8DA0B8u;       // Clean readable slate-blue secondary text
+    p.lcdBg = 0xFF050810u;     // Deep sapphire-black glass OLED substrate
+    p.lcdText = 0xFF38BDF8u;   // Electric sky-cyan OLED readout
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::ChromaStudio;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::DualEdgeGlow;
+    p.oledGlassGloss = true;
+    p.borderRadius = 6.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFF22D3EEu;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 00B. Titanium OLED 3D — Flagship dark bead-blasted titanium + glossy OLED glass + dead-front optical fiber LED windows
   // Zero white background, zero gold/copper: pure obsidian/graphite/titanium materials + vivid ice-cyan/emerald LEDs!
   {
     UserThemePack p;
@@ -802,6 +841,9 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       break;
     }
   }
+  if (modIndicatorOverride_ != ModIndicatorStyle::Adaptive) {
+    out.modIndicatorStyle = modIndicatorOverride_;
+  }
   return out;
 }
 
@@ -934,6 +976,11 @@ void ThemeEngine::loadSettingsFromDisk() {
     fontMode_ = (j.value("fontMode", "default") == "system-ui") ? FontMode::SystemUi : FontMode::Default;
     sidebarMode_ = (j.value("sidebarMode", "top-retractable") == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     multiMacroMode_ = (j.value("multiMacroMode", "white") == "split") ? MultiMacroColorMode::SplitColors : MultiMacroColorMode::WhiteLed;
+    const std::string ms = j.value("modIndicatorStyle", "auto");
+    if (ms == "optical-slot") modIndicatorOverride_ = ModIndicatorStyle::DeadFrontOptical;
+    else if (ms == "backlit-ticks") modIndicatorOverride_ = ModIndicatorStyle::MicroTicks;
+    else if (ms == "dual-edge") modIndicatorOverride_ = ModIndicatorStyle::DualEdgeGlow;
+    else modIndicatorOverride_ = ModIndicatorStyle::Adaptive;
     uiScale_ = std::clamp(j.value("uiScale", 1.0f), 0.75f, 1.50f);
   } catch (...) {
   }
@@ -944,17 +991,27 @@ void ThemeEngine::setMultiMacroMode(MultiMacroColorMode mode) {
   saveSettingsToDisk();
 }
 
+void ThemeEngine::setModIndicatorOverride(ModIndicatorStyle style) {
+  modIndicatorOverride_ = style;
+  saveSettingsToDisk();
+}
+
 void ThemeEngine::saveSettingsToDisk() const {
   if (!presetManager_) return;
   const fs::path p = presetManager_->getBaseDir() / "ui-settings.json";
   std::ofstream ofs(p, std::ios::binary | std::ios::trunc);
   if (!ofs) return;
+  const char* msStr = "auto";
+  if (modIndicatorOverride_ == ModIndicatorStyle::DeadFrontOptical) msStr = "optical-slot";
+  else if (modIndicatorOverride_ == ModIndicatorStyle::MicroTicks) msStr = "backlit-ticks";
+  else if (modIndicatorOverride_ == ModIndicatorStyle::DualEdgeGlow) msStr = "dual-edge";
   json j = {
       {"layout", activeLayoutId_},
       {"pack", activePackId_},
       {"fontMode", fontMode_ == FontMode::SystemUi ? "system-ui" : "default"},
       {"sidebarMode", sidebarMode_ == SidebarMode::SidePanel ? "side-panel" : "top-retractable"},
       {"multiMacroMode", multiMacroMode_ == MultiMacroColorMode::SplitColors ? "split" : "white"},
+      {"modIndicatorStyle", msStr},
       {"uiScale", uiScale_},
   };
   ofs << j.dump(2);

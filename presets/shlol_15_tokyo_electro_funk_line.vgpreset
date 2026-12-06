@@ -1,0 +1,58 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Tokyo Electro-Funk Line",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "shlol_15_tokyo_electro_funk_line.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "16",
+    "sawLevel": 0.88,
+    "pulseLevel": 0.62,
+    "subLevel": 0.82,
+    "subMode": "1oct",
+    "cutoff": 0.26,
+    "resonance": 0.54,
+    "envAmt": 0.78,
+    "attack": 0,
+    "decay": 0.24,
+    "sustain": 0.14,
+    "release": 0.14
+  },
+  "shlolNotes": [
+    36,
+    36,
+    48,
+    36,
+    39,
+    43,
+    46,
+    48,
+    36,
+    36,
+    43,
+    39,
+    41,
+    43,
+    46,
+    43
+  ],
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "shlol.cutoff",
+      "min": 0.12,
+      "max": 0.88,
+      "depth": 0.36
+    },
+    {
+      "source": "velocity",
+      "target": "shlol.envAmt",
+      "min": 0.35,
+      "max": 1,
+      "depth": 0.24
+    }
+  ]
+}

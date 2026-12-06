@@ -1,0 +1,47 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Screaming K35 Saw Bite",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "mvs20_19_screaming_k35_saw_bite.vgpreset",
+  "params": {
+    "revision": "k35_rev1",
+    "vco1Wave": "saw",
+    "vco1Octave": "16",
+    "vco2Wave": "saw",
+    "vco2Octave": "16",
+    "vco2Pitch": 0.12,
+    "vco1Level": 0.96,
+    "vco2Level": 0.94,
+    "hpfCutoff": 0.2,
+    "hpfPeak": 0.64,
+    "lpfCutoff": 0.34,
+    "lpfPeak": 0.58,
+    "eg2FilterAmt": 0.78,
+    "modAmt": 1,
+    "eg2Attack": 0,
+    "eg2Decay": 0.22,
+    "eg2Sustain": 0.24,
+    "eg2Release": 0.16
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "mvs20.lpfCutoff",
+      "min": 0.16,
+      "max": 0.84,
+      "depth": 0.38,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "mvs20.hpfPeak",
+      "min": 0.3,
+      "max": 0.86,
+      "depth": 0.3,
+      "bipolar": true
+    }
+  ]
+}

@@ -1485,6 +1485,7 @@ public:
   }
   virtual void setPatternStep(int step, const std::string& voiceId, bool active, int accentTriState = -1) = 0;
   virtual void setSequencerState(bool playing, double bpm) = 0;
+  virtual void stopAllVoices() {}
   virtual int getCurrentStep() const = 0;
   virtual void setEnvironment(const EnvironmentState&) {}
   virtual bool getClockPosition(double /*sampleRate*/, SequencerClockPosition& /*out*/) const { return false; }

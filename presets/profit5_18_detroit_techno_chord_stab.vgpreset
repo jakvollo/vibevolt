@@ -1,0 +1,47 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "Detroit Techno Chord Stab",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "profit5_18_detroit_techno_chord_stab.vgpreset",
+  "params": {
+    "revision": "rev3_cem3320",
+    "oscAFreq": 0,
+    "oscASaw": true,
+    "oscAPulse": true,
+    "oscAPw": 0.3,
+    "oscBFreq": 7,
+    "oscBFine": 0.06,
+    "oscBSaw": true,
+    "cutoff": 0.28,
+    "resonance": 0.48,
+    "fltEnvAmt": 0.76,
+    "kbdTrack": true,
+    "fltAttack": 0.002,
+    "fltDecay": 0.24,
+    "fltSustain": 0.18,
+    "fltRelease": 0.22,
+    "ampAttack": 0.002,
+    "ampDecay": 0.28,
+    "ampSustain": 0.24,
+    "ampRelease": 0.24
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "profit5.cutoff",
+      "min": 0.12,
+      "max": 0.9,
+      "depth": 0.38
+    },
+    {
+      "source": "velocity",
+      "target": "profit5.fltEnvAmt",
+      "min": 0.3,
+      "max": 1,
+      "depth": 0.26
+    }
+  ]
+}

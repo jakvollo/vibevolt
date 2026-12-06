@@ -30,6 +30,7 @@ public:
   void triggerPad(const std::string& padId, double velocity) override;
   void setPatternStep(int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
   void setSequencerState(bool playing, double bpm) override;
+  void stopAllVoices() override;
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
@@ -302,6 +303,7 @@ public:
   void triggerPad(const std::string& padId, double velocity) override;
   void setPatternStep(int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
   void setSequencerState(bool playing, double bpm) override;
+  void stopAllVoices() override;
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
@@ -464,6 +466,7 @@ public:
   void triggerPad(const std::string& padId, double velocity) override;
   void setPatternStep(int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
   void setSequencerState(bool playing, double bpm) override;
+  void stopAllVoices() override;
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;
@@ -648,6 +651,7 @@ public:
   void setParam(const std::string& key, const ParamVal& value) override;
   void setPatternStep(int step, const std::string& voiceId, bool active, int accentTriState = -1) override;
   void setSequencerState(bool playing, double bpm) override;
+  void stopAllVoices() override;
   int getCurrentStep() const override;
   bool getClockPosition(double sampleRate, SequencerClockPosition& out) const override;
   void alignClockPosition(int step, double frac, double sampleRate) override;

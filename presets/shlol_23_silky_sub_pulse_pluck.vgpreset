@@ -1,0 +1,39 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Silky Sub-Pulse Pluck",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "shlol_23_silky_sub_pulse_pluck.vgpreset",
+  "params": {
+    "revision": "shlol_1982",
+    "range": "8'",
+    "sawLevel": 0.35,
+    "pulseLevel": 0.78,
+    "subLevel": 0.52,
+    "subMode": "2oct",
+    "pwmAmt": 0.48,
+    "pwmSource": "lfo",
+    "lfoRate": 0.28,
+    "lfoShape": "tri",
+    "cutoff": 0.36,
+    "resonance": 0.26,
+    "envAmt": 0.54,
+    "kbdTrack": 0.65,
+    "attack": 0,
+    "decay": 0.32,
+    "sustain": 0.12,
+    "release": 0.26,
+    "vcaMode": "env",
+    "masterVol": 0.65
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "space_vibe_201",
+    "delayTimeL": 0.25,
+    "delayTimeR": 0.375,
+    "delayFeedback": 0.42,
+    "delayMix": 0.28
+  }
+}

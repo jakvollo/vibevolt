@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Gothic Darkwave Strings",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "mvs20_17_gothic_darkwave_strings.vgpreset",
+  "params": {
+    "revision": "rev2_ota",
+    "vco1Wave": 1,
+    "vco1Scale": "8",
+    "vco2Wave": 2,
+    "vco2Scale": "8",
+    "vco2Pitch": 0.16,
+    "vco1Level": 0.82,
+    "vco2Level": 0.78,
+    "hpfCutoff": 0.16,
+    "hpfPeak": 0.3,
+    "lpfCutoff": 0.44,
+    "lpfPeak": 0.32,
+    "mgRate": 0.3,
+    "mgPitchAmt": 0.04,
+    "eg2FilterAmt": 0.44,
+    "modAmt": 1,
+    "eg2Attack": 0.32,
+    "eg2Decay": 0.6,
+    "eg2Sustain": 0.72,
+    "eg2Release": 0.52
+  },
+  "mvs20Cables": [],
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "mvs20.lpfCutoff",
+      "min": 0.2,
+      "max": 0.9,
+      "depth": 0.28
+    }
+  ]
+}

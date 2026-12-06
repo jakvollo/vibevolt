@@ -106,6 +106,15 @@ void StrinaVSynth::allNotesOff() {
   paraEnv_ = 0.0;
   bassEnv_ = 0.0;
   tailFrames_ = 0;
+  for (auto& line : bbdLines_) std::fill(line.begin(), line.end(), 0.0f);
+  bbdLp1_.fill(0.0);
+  bbdLp2_.fill(0.0);
+  upperBrilLp_ = 0.0;
+  choirLp_ = 0.0;
+  phaserFbL_ = 0.0;
+  phaserFbR_ = 0.0;
+  for (auto& s : phaserL_) s.reset();
+  for (auto& s : phaserR_) s.reset();
 }
 
 void StrinaVSynth::setPitchBend(double norm) {
@@ -249,15 +258,17 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
   for (int i = 0; i < numSamples; ++i) {
     // Vibrato LFO (zero when vibHz == 0)
     if (heldCount_ > 0) vibDelayEnv_ = std::min(1.0, vibDelayEnv_ + vibDelayInc);
-    const double effVibDepth = (vibDepth_ + modWheel_ * 0.65) * vibDelayEnv_;
+    const double effVibDepth = vibDepth_ * vibDelayEnv_;
     const double vibSig = (vibHz > 0.0 && effVibDepth > 0.001) ? vibLfo_.process(vibHz, sampleRate, LfoShape::Sine) : 0.0;
     const double pitchMult = fastExp2((pitchBend_ * 2.0 + vibSig * effVibDepth * 0.42) * (1.0 / 12.0));
 
     // Paraphonic global upper envelope & dedicated Bass section envelope
     const double paraTarget = heldCount_ > 0 ? 1.0 : 0.0;
     paraEnv_ += (paraTarget - paraEnv_) * (paraTarget > paraEnv_ ? atkCoeff : relCoeff);
+    if (heldCount_ == 0 && paraEnv_ < 1e-6) paraEnv_ = 0.0;
     const double bassTarget = bassSplit_ ? (lowestSplitBassMidi >= 0 ? 1.0 : 0.0) : paraTarget;
     bassEnv_ += (bassTarget - bassEnv_) * (bassTarget > bassEnv_ ? bassAtkCoeff : bassRelCoeff);
+    if (bassTarget == 0.0 && bassEnv_ < 1e-6) bassEnv_ = 0.0;
 
     // Advance 12 Top-Octave-Generator phases (modulo 128.0 preserves exact phase across 7 octaves of division!)
     double togStep[12];
@@ -299,13 +310,24 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       auto& ks = keys_[static_cast<size_t>(kIdx)];
       const double tgt = ks.held ? 1.0 : 0.0;
       ks.env += (tgt - ks.env) * (tgt > ks.env ? atkCoeff : relCoeff);
-      ks.gate += (tgt - ks.gate) * (tgt > ks.gate ? keyGateAtkCoeff : keyGateRelCoeff);
-      // In paraphonic mode, held keys share paraEnv_; released keys decay cleanly on paraEnv_ when no keys remain or gently gate off
-      const double kEnv = (paraphonic_
-                               ? (heldCount_ > 0 ? ks.gate * paraEnv_ : ks.env * paraEnv_)
-                               : ks.env) *
+      if (ks.held) {
+        ks.gate += (1.0 - ks.gate) * keyGateAtkCoeff;
+      } else if (!paraphonic_ || heldCount_ > 0) {
+        ks.gate += (0.0 - ks.gate) * keyGateRelCoeff;
+      }
+      if (paraphonic_ && heldCount_ == 0 && paraEnv_ <= 1e-5) {
+        ks.gate = 0.0;
+        ks.env = 0.0;
+      }
+      // In paraphonic mode, ks.gate smoothly tracks key latching while paraEnv_ drives the shared release tail
+      // without ever jumping back to ks.env when the last key is released.
+      const double kEnv = (paraphonic_ ? (ks.gate * paraEnv_) : ks.env) *
                           computeVoiceAmpScale(ks.velocity);
-      if (kEnv <= 1e-5) continue;
+      if (kEnv <= 1e-5) {
+        if (!ks.held && ks.env <= 1e-5) ks.env = 0.0;
+        if (!ks.held && ks.gate <= 1e-5) ks.gate = 0.0;
+        continue;
+      }
       anyActiveKey = true;
 
       const int midi = BASE_MIDI + kIdx;
@@ -647,6 +669,7 @@ void West259Synth::triggerVoice(WcVoice& v, int midi, double velocity, bool forc
   v.velocity = clamp(velocity, 0.12, 1.0);
   v.age = ++ageCounter_;
   v.strikePulse = strikeAmt_ * v.velocity;
+  v.tailEnv = 1.0;
   v.func1.trigger();
   v.func2.trigger();
 }
@@ -664,12 +687,14 @@ void West259Synth::noteOn(int midi, double velocity) {
         v.midi = midi;
         v.velocity = clamp(velocity, 0.12, 1.0);
         v.strikePulse = strikeAmt_ * v.velocity;
+        v.tailEnv = 1.0;
         v.func1.trigger();
         v.func2.trigger();
       }
     }
     for (int i = count; i < 4; ++i) {
       voices_[static_cast<size_t>(i)].active = false;
+      voices_[static_cast<size_t>(i)].tailEnv = 0.0;
       voices_[static_cast<size_t>(i)].func1.reset();
       voices_[static_cast<size_t>(i)].lpg.reset();
     }
@@ -684,7 +709,7 @@ void West259Synth::noteOn(int midi, double velocity) {
   }
   if (!target) {
     for (auto& v : voices_) {
-      if (!v.active && v.lpg.slowCell < 1e-3) { target = &v; break; }
+      if (!v.active && v.lpg.slowCell < 1e-3 && v.tailEnv < 1e-3) { target = &v; break; }
     }
   }
   if (!target) {
@@ -721,6 +746,7 @@ void West259Synth::allNotesOff() {
   for (auto& v : voices_) {
     v.active = false;
     v.strikePulse = 0.0;
+    v.tailEnv = 0.0;
     v.func1.reset();
     v.func2.reset();
     v.lpg.reset();
@@ -779,14 +805,15 @@ void West259Synth::setParam(const std::string& key, const ParamVal& value) {
 }
 
 bool West259Synth::hasActiveAudio() const {
-  if (lpgOffset_ > 0.03) {
+  if (lpgOffset_ >= 0.35) {
     for (const auto& v : voices_) {
-      if (v.active || v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6) return true;
+      if (v.active || v.tailEnv > 1e-5 || v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6) return true;
     }
   }
   for (const auto& v : voices_) {
-    if (v.active || v.func1.stage != 0 || (f1Loop_ && v.lpg.slowCell > 1e-6) ||
-        v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6) {
+    if (v.active || v.func1.stage != 0 || v.tailEnv > 1e-5 ||
+        v.lpg.slowCell > 1e-6 || v.lpg.fastCell > 1e-6 ||
+        (std::abs(v.lpg.s1) + std::abs(v.lpg.s2)) > 1e-6) {
       return true;
     }
   }
@@ -804,12 +831,16 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
   const double vactrolDecSec = 0.025 + safePow(lpgDecay_, 2.1) * 2.4;
   const double glideTime = glide_ > 0.01 ? (0.004 + safePow(glide_, 2.0) * 0.8) : 0.0004;
   const double glideCoeff = 1.0 - std::exp(-1.0 / (glideTime * sampleRate));
+  const double tailAtkCoeff = 1.0 - std::exp(-1.0 / (0.004 * sampleRate));
+  const double tailRelCoeff = 1.0 - std::exp(-1.0 / (0.065 * sampleRate));
 
   const double rndHz = (rndRate_ <= 0.001) ? 0.0 : (0.15 + safePow(rndRate_, 1.9) * 15.85);
   const double rndSlew = rndSmooth_ > 0.01 ? (1.0 - std::exp(-TWO_PI * (0.8 + (1.0 - rndSmooth_) * 35.0) / sampleRate)) : 1.0;
 
-  const double normGain = (polyMode_ == Wc259PolyMode::Unison ? 0.42 : 0.72) * masterVolToGain(masterVol_);
+  // Calibrated to match the studio RMS target of the other 15 instruments (wavefolder crest factor is ~+8 dB hotter)
+  const double normGain = (polyMode_ == Wc259PolyMode::Unison ? 0.21 : 0.30) * masterVolToGain(masterVol_);
   const double fs2 = sampleRate * 2.0; // 2x oversampled wavefolder core
+  const bool droneMode = (lpgOffset_ >= 0.35);
 
   for (int i = 0; i < numSamples; ++i) {
     // Source of Uncertainty (Random — exact 0.0 when rndRate <= 0.001!)
@@ -829,11 +860,25 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
 
     for (size_t vi = 0; vi < voices_.size(); ++vi) {
       auto& v = voices_[vi];
-      if (!v.active && v.func1.stage == 0 && v.lpg.slowCell < 1e-6 && v.lpg.fastCell < 1e-6) continue;
+      const bool lpgAlive = (v.lpg.slowCell >= 1e-6 || v.lpg.fastCell >= 1e-6);
+      const bool svfAlive = ((std::abs(v.lpg.s1) + std::abs(v.lpg.s2)) >= 1e-6);
+      if (!v.active && v.func1.stage == 0 && !lpgAlive && v.tailEnv < 1e-5 && !svfAlive) {
+        v.lpg.reset();
+        v.tailEnv = 0.0;
+        continue;
+      }
 
       v.glidedMidi += (static_cast<double>(v.midi) - v.glidedMidi) * glideCoeff;
       const double f1 = v.func1.process(sampleRate, f1AtkSec, f1DecSec, f1Curve_, f1Loop_, v.active);
       const double f2 = v.func2.process(sampleRate, f2AtkSec, f2DecSec, 0.55, f2Loop_, v.active);
+
+      // Smooth per-voice post-release gate eliminates hard cutoff pops when lpgOffset > 0
+      const bool voiceExcited = v.active || v.func1.stage != 0 || v.lpg.fastCell > 2e-4 || v.lpg.slowCell > 2e-4 || droneMode;
+      const double tailTarget = voiceExcited ? 1.0 : 0.0;
+      v.tailEnv += (tailTarget - v.tailEnv) * (tailTarget > v.tailEnv ? tailAtkCoeff : tailRelCoeff);
+      if (!voiceExcited && v.tailEnv < 1e-5) {
+        v.tailEnv = 0.0;
+      }
 
       // Decay short vactrol strike impulse
       const double strike = v.strikePulse;
@@ -853,8 +898,8 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
         mHz = 0.15 * fastExp2((modCoarse_ + 24.0) * 0.16);
       }
 
-      const double effFm = clamp(fmIndex_ + f2 * f2ToFm_ * 0.75 + modWheel_ * 0.45, 0.0, 1.35);
-      const double effFold = clamp(foldTimbre_ + f2 * f2ToFold_ * 0.75 + rndSig * rndToFold_ * 0.5 + modWheel_ * 0.35, 0.0, 1.0);
+      const double effFm = clamp(fmIndex_ + f2 * f2ToFm_ * 0.75, 0.0, 1.35);
+      const double effFold = clamp(foldTimbre_ + f2 * f2ToFold_ * 0.75 + rndSig * rndToFold_ * 0.5, 0.0, 1.0);
 
       // 2x oversampled Complex Oscillator + Analog Diode Wavefolder
       double foldedOut = 0.0;
@@ -905,8 +950,9 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
 
       // Vactrol 292 Low-Pass Gate driven by Func 1 + Velocity Strike
       const double lpgCv = clamp((f1 * (0.45 + 0.55 * v.velocity) + strike * 0.85), 0.0, 1.3);
-      const double vOut = v.lpg.process(foldedOut, lpgCv, lpgOffset_, lpgRes_, vactrolDecSec, lpgSpeed_, lpgMode_, sampleRate) *
-                          computeVoiceAmpScale(v.velocity);
+      const double effOffset = lpgOffset_ * v.tailEnv;
+      const double vOut = v.lpg.process(foldedOut, lpgCv, effOffset, lpgRes_, vactrolDecSec, lpgSpeed_, lpgMode_, sampleRate) *
+                          v.tailEnv * computeVoiceAmpScale(v.velocity);
 
       if (polyMode_ == Wc259PolyMode::Mono) {
         sumL += vOut;

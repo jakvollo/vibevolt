@@ -116,6 +116,12 @@ bool UserConfig::loadFrom(const fs::path& filePath) {
         data_.masterTuningHz = std::clamp(std::round(hz * 10.0) / 10.0, 415.0, 465.0);
       }
     }
+    if (doc.contains("pitchBendRange") && doc["pitchBendRange"].is_number()) {
+      const double pbr = doc["pitchBendRange"].get<double>();
+      if (std::isfinite(pbr)) {
+        data_.pitchBendRange = std::clamp(std::round(pbr), 1.0, 48.0);
+      }
+    }
     return true;
   } catch (...) {
     // Corrupt JSON or unexpected schema: never fail or block plugin startup
@@ -146,6 +152,7 @@ bool UserConfig::saveTo(const fs::path& filePath) const {
         {"hostStopPanic", data_.hostStopPanic},
         {"undoLimit", data_.undoLimit},
         {"masterTuningHz", std::round(std::clamp(data_.masterTuningHz, 415.0, 465.0) * 10.0) / 10.0},
+        {"pitchBendRange", std::round(std::clamp(data_.pitchBendRange, 1.0, 48.0))},
     };
     const std::string payload = doc.dump(2) + "\n";
 

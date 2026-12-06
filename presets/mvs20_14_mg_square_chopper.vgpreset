@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "MG Square Chopper",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "mvs20_14_mg_square_chopper.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 1,
+    "vco1Scale": "16",
+    "vco2Wave": 2,
+    "vco2Scale": "8",
+    "vco2Pitch": 0.08,
+    "vco1Level": 0.82,
+    "vco2Level": 0.78,
+    "hpfCutoff": 0.2,
+    "hpfPeak": 0.55,
+    "hpfMgAmt": 0.4,
+    "lpfCutoff": 0.35,
+    "lpfPeak": 0.65,
+    "mgRate": 0.58,
+    "mgShape": 0.5,
+    "mgFilterAmt": 0.52,
+    "eg2FilterAmt": 0.35,
+    "modAmt": 1,
+    "eg2Attack": 0.01,
+    "eg2Decay": 0.4,
+    "eg2Sustain": 0.7,
+    "eg2Release": 0.3
+  },
+  "mvs20Cables": [
+    {
+      "from": "mg_sq",
+      "to": "vca_gain"
+    },
+    {
+      "from": "mg_sq",
+      "to": "lpf_cut"
+    }
+  ]
+}

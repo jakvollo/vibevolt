@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Self-Oscillating Zap",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "vuno106_12_self_oscillating_zap.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "8",
+    "sawOn": false,
+    "pulseOn": false,
+    "subLevel": 0,
+    "noiseLevel": 0.12,
+    "hpfMode": 0,
+    "cutoff": 0.22,
+    "resonance": 0.96,
+    "envAmt": 0.92,
+    "kbdTrack": 1,
+    "attack": 0,
+    "decay": 0.16,
+    "sustain": 0,
+    "release": 0.14,
+    "chorusMode": 0
+  }
+}

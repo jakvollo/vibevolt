@@ -1,0 +1,30 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Analog Jet Flanger Sweep",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "ovxa_14_analog_jet_flanger_sweep.vgpreset",
+  "params": {
+    "revision": "svf_12",
+    "svfMorph": 0.5,
+    "svfBandpass": false,
+    "osc1Saw": true,
+    "osc2Saw": true,
+    "noiseLevel": 0.65,
+    "cutoff": 0.46,
+    "resonance": 0.82,
+    "lfoFltAmt": 0.65,
+    "lfoRate": 0.18,
+    "panSpread": 0.95,
+    "fltAttack": 0.25,
+    "fltDecay": 0.75,
+    "fltSustain": 0.5,
+    "fltRelease": 0.65,
+    "ampAttack": 0.2,
+    "ampDecay": 0.6,
+    "ampSustain": 0.8,
+    "ampRelease": 0.65
+  }
+}

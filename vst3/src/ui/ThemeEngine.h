@@ -20,8 +20,8 @@ namespace VibeVolt::Ui {
 enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D };
 enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D };
 enum class PanelStyle { FlatVector, RecessedPbr3D };
-enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled };
-enum class ModIndicatorStyle { Adaptive, DeadFrontOptical, SideRail, MicroTicks, VintageFilament };
+enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled, ChromaStudio };
+enum class ModIndicatorStyle { Adaptive, DeadFrontOptical, SideRail, MicroTicks, VintageFilament, DualEdgeGlow };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
 enum class KeyPressStyle { Glow, Shadow };
@@ -158,6 +158,7 @@ public:
   FontMode fontMode() const noexcept { return fontMode_; }
   SidebarMode sidebarMode() const noexcept { return sidebarMode_; }
   MultiMacroColorMode multiMacroMode() const noexcept { return multiMacroMode_; }
+  ModIndicatorStyle modIndicatorOverride() const noexcept { return modIndicatorOverride_; }
   float uiScale() const noexcept { return uiScale_; }
 
   void setActiveLayout(const std::string& id);
@@ -165,6 +166,7 @@ public:
   void setFontMode(FontMode mode);
   void setSidebarMode(SidebarMode mode);
   void setMultiMacroMode(MultiMacroColorMode mode);
+  void setModIndicatorOverride(ModIndicatorStyle style);
   void setUiScale(float scale);
 
   ResolvedTheme resolve(const std::string& instrumentId) const;
@@ -205,6 +207,7 @@ private:
   FontMode fontMode_ = FontMode::Default;
   SidebarMode sidebarMode_ = SidebarMode::TopRetractable;
   MultiMacroColorMode multiMacroMode_ = MultiMacroColorMode::WhiteLed;
+  ModIndicatorStyle modIndicatorOverride_ = ModIndicatorStyle::Adaptive;
   float uiScale_ = 1.0f;
 
   // Embedded Space Grotesk & JetBrains Mono

@@ -207,6 +207,7 @@ private:
     VactrolLpg lpg{};
     double pan = 0.0;
     double detuneSeed = 0.0;
+    double tailEnv = 0.0;
   };
 
   static double analogWavefolder(double x, double drive, double symmetry, bool hot7Stage) noexcept;
@@ -249,7 +250,7 @@ private:
   // Vactrol 292 Low-Pass Gate
   Wc259LpgMode lpgMode_ = Wc259LpgMode::Both;
   Wc259LpgSpeed lpgSpeed_ = Wc259LpgSpeed::Med;
-  double lpgOffset_ = 0.08;
+  double lpgOffset_ = 0.0;
   double lpgRes_ = 0.24;
   double lpgDecay_ = 0.45;
   double strikeAmt_ = 0.65;

@@ -1,0 +1,53 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Dual Peak Acid Squelch",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "mvs20_15_dual_peak_acid_squelch.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 1,
+    "vco1Scale": "16",
+    "vco2Wave": 2,
+    "vco2Scale": "16",
+    "vco2Pitch": 0.04,
+    "vco1Level": 0.9,
+    "vco2Level": 0.75,
+    "hpfCutoff": 0.22,
+    "hpfPeak": 0.78,
+    "hpfEg2Amt": 0.26,
+    "lpfCutoff": 0.28,
+    "lpfPeak": 0.84,
+    "eg2FilterAmt": 0.76,
+    "modAmt": 1,
+    "eg2Attack": 0,
+    "eg2Decay": 0.22,
+    "eg2Sustain": 0.12,
+    "eg2Release": 0.14,
+    "portamento": 0.05
+  },
+  "mvs20Cables": [
+    {
+      "from": "eg2",
+      "to": "lpf_cut"
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "mvs20.lpfCutoff",
+      "min": 0.14,
+      "max": 0.88,
+      "depth": 0.36
+    },
+    {
+      "source": "velocity",
+      "target": "mvs20.hpfPeak",
+      "min": 0.35,
+      "max": 0.96,
+      "depth": 0.24
+    }
+  ]
+}

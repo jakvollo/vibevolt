@@ -391,38 +391,44 @@ void UiApp::renderVp8000Panel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   drawSectionWithTip(ctx, rt, cF, "FILTER",
                      tr("12/24dB/oct multimode LP/BP/HP State-Variable Filter", "Wielomodowy filtr State-Variable 12/24dB/okt (LP/BP/HP)"), vpBlue);
   {
-    const RectF in = cF.inset(8.0, 24.0);
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w * 0.65, 30.0}, id + ".filterType", "",
+    const RectF in{cF.x + 8.0, cF.y + 28.0, cF.w - 16.0, cF.h - 34.0};
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w * 0.65, 28.0}, id + ".filterType", "",
                             {{"lpf", "LPF"}, {"bpf", "BPF"}, {"hpf", "HPF"}}, false, tr("Filter mode", "Tryb filtra"), vpBlue);
-    drawAndRegisterSwitch(ctx, rt, {in.x + in.w * 0.68, in.y - 2.0, in.w * 0.32, 32.0}, id + ".slope24", "",
+    drawAndRegisterSwitch(ctx, rt, {in.x + in.w * 0.68, in.y, in.w * 0.32, 28.0}, id + ".slope24", "",
                           "Nachylenie 24dB / 12dB", vpAmber, "24dB", "12dB");
 
     const double cw3 = in.w / 3.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 38.0, cw3, 84.0}, id + ".cutoff", "CUTOFF", tr("Filter cutoff", "Odcięcie filtra"), false, vpBlue,
+    const double remH = std::max(110.0, in.h - 36.0);
+    const double kh = std::min(88.0, remH * 0.49);
+    const double row1Y = in.y + 36.0;
+    const double row2Y = row1Y + kh + 4.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, row1Y, cw3, kh}, id + ".cutoff", "CUTOFF", tr("Filter cutoff", "Odcięcie filtra"), false, vpBlue,
                         [](double v) { return formatHzRange(v, 30.0, 18000.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + cw3, in.y + 38.0, cw3, 84.0}, id + ".resonance", "RESON", tr("Resonance", "Rezonans"), false, vpBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, in.y + 38.0, cw3, 84.0}, id + ".fltEnvAmt", "ENV AMT", tr("Filter envelope (±)", "Obwiednia filtra (±)"), true, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3, row1Y, cw3, kh}, id + ".resonance", "RESON", tr("Resonance", "Rezonans"), false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw3, row1Y, cw3, kh}, id + ".fltEnvAmt", "ENV AMT", tr("Filter envelope (±)", "Obwiednia filtra (±)"), true, vpBlue);
 
-    drawAndRegisterKnob(ctx, rt, {in.x + cw3 * 0.3, in.y + 128.0, cw3, 84.0}, id + ".keyFollow", "KEY FLW", tr("Keyboard tracking", "Śledzenie klawiatury"), false, vpBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + cw3 * 1.6, in.y + 128.0, cw3, 84.0}, id + ".fltLfoAmt", "LFO AMT", "LFO na filtr", false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3 * 0.3, row2Y, cw3, kh}, id + ".keyFollow", "KEY FLW", tr("Keyboard tracking", "Śledzenie klawiatury"), false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw3 * 1.6, row2Y, cw3, kh}, id + ".fltLfoAmt", "LFO AMT", "LFO na filtr", false, vpBlue);
   }
 
   drawSectionCard(ctx, themes_, rt, cE, "FILTER & AMP ENVELOPES", vpBlue);
   {
-    const RectF in = cE.inset(8.0, 24.0);
+    const RectF in{cE.x + 8.0, cE.y + 28.0, cE.w - 16.0, cE.h - 34.0};
     const double cw4 = in.w / 4.0;
+    const double halfH = in.h * 0.5;
+    const double kh = std::min(86.0, halfH - 14.0);
     drawText(ctx, themes_.makeMonoFont(8.0f, true), "FILTER ENV", in.x + 2.0, in.y + 5.0, 120.0, rt.colors.dim, TextAlign::Left);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 12.0, cw4, 86.0}, id + ".fltAttack", "ATK", tr("Filter attack", "Atak filtra"), false, vpBlue, [](double v) { return formatMsExp(v, 0.002, 4.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + cw4, in.y + 12.0, cw4, 86.0}, id + ".fltDecay", "DEC", "Opadek filtra", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, in.y + 12.0, cw4, 86.0}, id + ".fltSustain", "SUS", "Sustain filtra", false, vpBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, in.y + 12.0, cw4, 86.0}, id + ".fltRelease", "REL", "Release filtra", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 13.0, cw4, kh}, id + ".fltAttack", "ATK", tr("Filter attack", "Atak filtra"), false, vpBlue, [](double v) { return formatMsExp(v, 0.002, 4.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw4, in.y + 13.0, cw4, kh}, id + ".fltDecay", "DEC", "Opadek filtra", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, in.y + 13.0, cw4, kh}, id + ".fltSustain", "SUS", "Sustain filtra", false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, in.y + 13.0, cw4, kh}, id + ".fltRelease", "REL", "Release filtra", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
 
-    const double ry2 = in.y + 114.0;
+    const double ry2 = in.y + halfH;
     drawText(ctx, themes_.makeMonoFont(8.0f, true), "AMP ENV", in.x + 2.0, ry2 + 5.0, 120.0, rt.colors.dim, TextAlign::Left);
-    drawAndRegisterKnob(ctx, rt, {in.x, ry2 + 12.0, cw4, 86.0}, id + ".ampAttack", "ATK", tr("Amp attack", "Atak amp"), false, vpBlue, [](double v) { return formatMsExp(v, 0.002, 4.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ry2 + 12.0, cw4, 86.0}, id + ".ampDecay", "DEC", "Opadek amp", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ry2 + 12.0, cw4, 86.0}, id + ".ampSustain", "SUS", "Sustain amp", false, vpBlue);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ry2 + 12.0, cw4, 86.0}, id + ".ampRelease", "REL", "Release amp", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x, ry2 + 13.0, cw4, kh}, id + ".ampAttack", "ATK", tr("Amp attack", "Atak amp"), false, vpBlue, [](double v) { return formatMsExp(v, 0.002, 4.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ry2 + 13.0, cw4, kh}, id + ".ampDecay", "DEC", "Opadek amp", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ry2 + 13.0, cw4, kh}, id + ".ampSustain", "SUS", "Sustain amp", false, vpBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ry2 + 13.0, cw4, kh}, id + ".ampRelease", "REL", "Release amp", false, vpBlue, [](double v) { return formatMsExp(v, 0.005, 5.0); });
   }
 
   drawSectionCard(ctx, themes_, rt, cFx, "TONE · CHORUS · DELAY · OUT", vpBlue);

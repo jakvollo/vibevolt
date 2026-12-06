@@ -1,0 +1,37 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Berlin Dub Chord Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "shlol_20_berlin_dub_chord_lead.vgpreset",
+  "params": {
+    "sawLevel": 0.78,
+    "pulseLevel": 0.45,
+    "subLevel": 0.4,
+    "subMode": "1oct",
+    "cutoff": 0.42,
+    "resonance": 0.48,
+    "envAmt": 0.62,
+    "kbdTrack": 0.65,
+    "attack": 0.006,
+    "decay": 0.28,
+    "sustain": 0.24,
+    "release": 0.26,
+    "masterVol": 0.65
+  },
+  "channelFx": {
+    "chainOrder": "delay,reverb,drive,mod,eq,comp",
+    "delayEnabled": true,
+    "delayModel": "space_vibe_201",
+    "delayTimeL": 0.375,
+    "delayTimeR": 0.5,
+    "delayFeedback": 0.58,
+    "delayMix": 0.4,
+    "reverbEnabled": true,
+    "reverbModel": "spring_tank_3",
+    "reverbSize": 0.64,
+    "reverbMix": 0.28
+  }
+}

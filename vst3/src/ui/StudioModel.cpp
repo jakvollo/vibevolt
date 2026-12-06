@@ -2225,7 +2225,9 @@ void StudioModel::panicAllNotesOff() {
   if (bridge_) {
     bridge_->sendDspMessage(R"({"type":"allNotesOff"})");
   }
-  instParams_["shlol"]["seqPlaying"] = Dsp::ParamVal::fromBool(false);
+  for (const char* cid : {"d808", "d909", "leandrum", "vdsv", "shlol"}) {
+    instParams_[cid]["seqPlaying"] = Dsp::ParamVal::fromBool(false);
+  }
   notifyChanged();
 }
 
@@ -2250,6 +2252,14 @@ void StudioModel::setMasterTuningHz(double hz) {
   Dsp::setMasterTuningHz(clamped);
   if (bridge_) {
     json msg = {{"type", "setMasterTuning"}, {"hz", clamped}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+}
+
+void StudioModel::setPitchBendRange(double semitones) {
+  const double clamped = std::clamp(std::round(semitones), 1.0, 48.0);
+  if (bridge_) {
+    json msg = {{"type", "setPitchBendRange"}, {"semitones", clamped}};
     bridge_->sendDspMessage(msg.dump());
   }
 }

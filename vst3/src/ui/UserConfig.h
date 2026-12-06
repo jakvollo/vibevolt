@@ -18,6 +18,7 @@ struct UserConfigData {
   bool hostStopPanic = true;
   int undoLimit = 100;
   double masterTuningHz = 440.0;
+  double pitchBendRange = 2.0;
 };
 
 // Persistent, versioned per-user global settings stored outside DAW projects/presets.

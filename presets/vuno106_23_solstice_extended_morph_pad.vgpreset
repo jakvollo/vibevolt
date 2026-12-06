@@ -1,0 +1,73 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Solstice Extended Morph Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "vuno106_23_solstice_extended_morph_pad.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "8'",
+    "sawOn": true,
+    "pulseOn": true,
+    "pwmAmt": 0.62,
+    "pwmMode": "lfo",
+    "subLevel": 0.42,
+    "noiseLevel": 0.08,
+    "lfoRate": 0.24,
+    "lfoDelay": 0.28,
+    "lfoPitchAmt": 0.04,
+    "lfoFilterAmt": 0.22,
+    "hpfMode": 0,
+    "cutoff": 0.34,
+    "resonance": 0.34,
+    "envAmt": 0.46,
+    "envPolarity": 1,
+    "kbdTrack": 0.65,
+    "attack": 0.58,
+    "decay": 0.72,
+    "sustain": 0.82,
+    "release": 0.76,
+    "vcaMode": "env",
+    "vcaLevel": 0.65,
+    "chorusMode": 2,
+    "bbdNoise": 0.08,
+    "unison": false,
+    "extEnabled": true,
+    "extFltEnvOn": true,
+    "extFltAttack": 0.68,
+    "extFltDecay": 0.78,
+    "extFltSustain": 0.42,
+    "extFltRelease": 0.74,
+    "extSubShape": "tri",
+    "extVoiceSpread": 0.82,
+    "extVcfDrive": 0.16,
+    "extBassComp": 0.52,
+    "extChorusMix": 0.76,
+    "extChorusWidth": 0.92
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbSize": 0.86,
+    "reverbDecay": 0.78,
+    "reverbMix": 0.36
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "vuno106.cutoff",
+      "min": 0.18,
+      "max": 0.82,
+      "depth": 0.54
+    },
+    {
+      "source": "macro1",
+      "target": "vuno106.pwmAmt",
+      "min": 0.2,
+      "max": 0.9,
+      "depth": 0.38
+    }
+  ]
+}

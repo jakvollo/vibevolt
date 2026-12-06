@@ -240,6 +240,7 @@ public:
   void stopInstrument(const std::string& instId);
   void setHostStopPanic(bool enabled);
   void setMasterTuningHz(double hz);
+  void setPitchBendRange(double semitones);
   void playAllSequencers(bool playing);
   bool isAnySequencerPlaying() const;
   void setSequencerRepeat(const std::string& instId, bool active, int lengthSteps);

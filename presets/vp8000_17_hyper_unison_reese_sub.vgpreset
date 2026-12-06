@@ -1,0 +1,50 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Hyper-Unison Reese Sub",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "vp8000_17_hyper_unison_reese_sub.vgpreset",
+  "params": {
+    "revision": "vp8000_1997",
+    "osc1Wave": "hypersaw",
+    "osc1Ctrl1": 0.74,
+    "osc1Ctrl2": 0.82,
+    "osc2Wave": "saw",
+    "osc2Range": -12,
+    "osc2Fine": 0.12,
+    "oscBalance": 0.44,
+    "filterType": "lpf",
+    "slope24": true,
+    "cutoff": 0.24,
+    "resonance": 0.38,
+    "keyFollow": 0.4,
+    "fltEnvAmt": 0.54,
+    "fltAttack": 0.002,
+    "fltDecay": 0.34,
+    "fltSustain": 0.32,
+    "fltRelease": 0.22,
+    "ampAttack": 0.002,
+    "ampDecay": 0.3,
+    "ampSustain": 0.82,
+    "ampRelease": 0.24,
+    "unison": true,
+    "unisonMode": "mono",
+    "unisonDetune": 0.48,
+    "toneBass": 0.7,
+    "toneTreble": 0.48,
+    "chorusMix": 0.18,
+    "delayMix": 0,
+    "masterVol": 0.67
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vp8000.cutoff",
+      "min": 0.1,
+      "max": 0.82,
+      "depth": 0.32
+    }
+  ]
+}

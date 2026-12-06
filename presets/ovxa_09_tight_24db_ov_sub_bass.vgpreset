@@ -1,0 +1,31 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Tight 24dB OV Sub Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "ovxa_09_tight_24db_ov_sub_bass.vgpreset",
+  "params": {
+    "revision": "ovxa_24",
+    "osc1Pitch": -12,
+    "osc2Pitch": -12,
+    "osc1Saw": true,
+    "osc2Pulse": true,
+    "osc2Saw": false,
+    "osc2Detune": 0.08,
+    "pw": 0.5,
+    "cutoff": 0.2,
+    "resonance": 0.35,
+    "fltEnvAmt": 0.68,
+    "panSpread": 0.15,
+    "fltAttack": 0,
+    "fltDecay": 0.24,
+    "fltSustain": 0.12,
+    "fltRelease": 0.16,
+    "ampAttack": 0,
+    "ampDecay": 0.28,
+    "ampSustain": 0.68,
+    "ampRelease": 0.18
+  }
+}

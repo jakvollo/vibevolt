@@ -1,0 +1,38 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Deep Chorus Reese",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "vuno106_15_deep_chorus_reese.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "16",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.88,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.48,
+    "lfoRate": 0.34,
+    "hpfMode": 0,
+    "cutoff": 0.24,
+    "resonance": 0.36,
+    "envAmt": 0.56,
+    "kbdTrack": 0.45,
+    "attack": 0.002,
+    "decay": 0.32,
+    "sustain": 0.54,
+    "release": 0.22,
+    "chorusMode": 3
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.cutoff",
+      "min": 0.1,
+      "max": 0.82,
+      "depth": 0.32
+    }
+  ]
+}

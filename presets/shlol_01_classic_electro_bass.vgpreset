@@ -1,0 +1,60 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Classic Electro Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "shlol_01_classic_electro_bass.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "16",
+    "sawLevel": 0.85,
+    "pulseLevel": 0.5,
+    "subLevel": 0.78,
+    "subMode": "1oct",
+    "cutoff": 0.28,
+    "resonance": 0.48,
+    "envAmt": 0.74,
+    "attack": 0,
+    "decay": 0.28,
+    "sustain": 0.2,
+    "release": 0.18
+  },
+  "shlolNotes": [
+    36,
+    48,
+    36,
+    43,
+    48,
+    39,
+    43,
+    48,
+    36,
+    48,
+    46,
+    43,
+    39,
+    43,
+    41,
+    39
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "shlol.cutoff",
+      "min": 0.22,
+      "max": 0.78,
+      "depth": 0.36,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "shlol.resonance",
+      "min": 0.18,
+      "max": 0.72,
+      "depth": 0.28,
+      "bipolar": true
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Midnight Tape Pluck",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "vuno106_20_midnight_tape_pluck.vgpreset",
+  "params": {
+    "sawOn": true,
+    "pulseOn": true,
+    "pwmMode": "env",
+    "pwmAmt": 0.38,
+    "subLevel": 0.35,
+    "hpfMode": 1,
+    "cutoff": 0.36,
+    "resonance": 0.32,
+    "envAmt": 0.68,
+    "kbdTrack": 0.62,
+    "attack": 0.004,
+    "decay": 0.32,
+    "sustain": 0.12,
+    "release": 0.28,
+    "chorusMode": 1,
+    "vcaLevel": 0.65
+  },
+  "channelFx": {
+    "chainOrder": "delay,reverb,drive,mod,eq,comp",
+    "delayEnabled": true,
+    "delayModel": "memory_van_vvd",
+    "delayTimeL": 0.375,
+    "delayTimeR": 0.5,
+    "delayFeedback": 0.46,
+    "delayFlutter": 0.32,
+    "delayMix": 0.34,
+    "reverbEnabled": true,
+    "reverbModel": "vrs_room",
+    "reverbSize": 0.52,
+    "reverbMix": 0.24
+  }
+}

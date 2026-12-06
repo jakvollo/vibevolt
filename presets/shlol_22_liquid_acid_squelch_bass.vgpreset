@@ -1,0 +1,31 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Liquid Acid Squelch Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "shlol_22_liquid_acid_squelch_bass.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "range": "16'",
+    "portamento": 0.12,
+    "sawLevel": 0.72,
+    "pulseLevel": 0.54,
+    "subLevel": 0.62,
+    "subMode": "1oct",
+    "pwmAmt": 0.38,
+    "pwmSource": "env",
+    "cutoff": 0.22,
+    "resonance": 0.72,
+    "envAmt": 0.68,
+    "modAmt": 0.06,
+    "kbdTrack": 0.55,
+    "attack": 0,
+    "decay": 0.24,
+    "sustain": 0.14,
+    "release": 0.14,
+    "vcaMode": "env",
+    "masterVol": 0.65
+  }
+}

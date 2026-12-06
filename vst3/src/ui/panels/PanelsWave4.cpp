@@ -653,7 +653,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
         }
         return;
       }
-      if (rt.pbrFinish == PbrFinish::TitaniumOled) {
+      if (rt.pbrFinish == PbrFinish::TitaniumOled || rt.pbrFinish == PbrFinish::ChromaStudio) {
         ctx.blit_image(BLRect(jx - 12.5, cy - 12.5, 25.0, 25.0), themes_.pbrSprites().jackSocketPbr());
         ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : ThemeEngine::withAlpha(ringCol, 195)));
         ctx.set_stroke_width(active ? 1.8 : 0.95);
@@ -773,9 +773,56 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       ctx.fill_circle(x2, y2, 3.8);
     }
 
+    // Global live hanging patch cable attached to cursor until connected or canceled (RMB / Esc)
+    if (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty()) {
+      const std::string key = !mvs20PendingFrom_.empty() ? ("s:" + mvs20PendingFrom_) : ("d:" + mvs20PendingTo_);
+      auto it = jackPos.find(key);
+      if (it != jackPos.end()) {
+        const auto [x1, y1] = it->second;
+        const double x2 = std::clamp(mouseX_, pbStage.x + 4.0, pbStage.right() - 4.0);
+        const double y2 = std::clamp(mouseY_, pbStage.y + 4.0, pbStage.bottom() - 4.0);
+        const double dist = std::hypot(x2 - x1, y2 - y1);
+        const double sag = std::clamp(22.0 + dist * 0.16, 20.0, 68.0);
+        const double cx = (x1 + x2) * 0.5;
+        const double cy = std::max(y1, y2) + sag;
+        const uint32_t liveCol = kCableCols[cables.size() % 6];
+
+        BLPath liveP;
+        liveP.move_to(x1, y1);
+        liveP.quad_to(cx, cy, x2, y2);
+        ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+        // Drop shadow
+        ctx.set_stroke_style(col(0x66000000u));
+        ctx.set_stroke_width(6.4);
+        ctx.stroke_path(liveP);
+        // Main rubber jacket
+        ctx.set_stroke_style(col(liveCol));
+        ctx.set_stroke_width(3.8);
+        ctx.stroke_path(liveP);
+        // Specular highlight
+        ctx.set_stroke_style(col(0x78FFFFFFu));
+        ctx.set_stroke_width(1.2);
+        ctx.stroke_path(liveP);
+        // Anchored source/dest plug barrel
+        ctx.set_fill_style(col(0xFF101319u));
+        ctx.fill_circle(x1, y1, 5.6);
+        ctx.set_fill_style(col(liveCol));
+        ctx.fill_circle(x1, y1, 4.0);
+        // Floating 3.5mm plug tip following cursor
+        ctx.set_fill_style(col(0xFF101319u));
+        ctx.fill_circle(x2, y2, 6.2);
+        ctx.set_fill_style(col(liveCol));
+        ctx.fill_circle(x2, y2, 4.4);
+        ctx.set_fill_style(col(0xFFE2E8F0u));
+        ctx.fill_circle(x2, y2, 2.0);
+      }
+    }
+
     // Subtle footer hint inside patchbay
     drawText(ctx, themes_.makeMonoFont(7.6f, false),
-             tr("CLICK PAIR TO PLUG / UNPLUG · DEPTH VIA MOD AMT", "KLIKNIJ PARĘ ABY PODŁĄCZYĆ / ODŁĄCZYĆ · GŁĘBOKOŚĆ: MOD AMT"),
+             (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty())
+                 ? tr("CLICK TARGET JACK TO CONNECT · RIGHT-CLICK OR ESC TO CANCEL", "KLIKNIJ DOCELOWE GNIAZDO ABY PODŁĄCZYĆ · PPM LUB ESC ANULUJE")
+                 : tr("CLICK PAIR TO PLUG / UNPLUG · DEPTH VIA MOD AMT", "KLIKNIJ PARĘ ABY PODŁĄCZYĆ / ODŁĄCZYĆ · GŁĘBOKOŚĆ: MOD AMT"),
              pbStage.cx(), pbStage.bottom() - 8.0, pbStage.w - 16.0, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
   }
 }
@@ -789,13 +836,13 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   const uint32_t xpTeal = 0xFF2EC4B6u;
   const uint32_t xpGold = 0xFFFFBE0Bu;
   const double gap = rt.panelGap;
-  const double topH = (r.h - gap) * 0.45;
+  const double topH = (r.h - gap) * 0.46;
   const double botH = r.h - gap - topH;
 
-  // TOP ROW: OSCILLATORS (47%) | 15-MODE FILTER (32%) | VOICE, LAG & OUT (21%)
+  // TOP ROW: OSCILLATORS (47%) | 15-MODE FILTER (31%) | VOICE, LAG & OUT (22%)
   const double tw = r.w - 2.0 * gap;
   const double wVco = tw * 0.47;
-  const double wFlt = tw * 0.32;
+  const double wFlt = tw * 0.31;
   const double wOut = tw - wVco - wFlt;
   const RectF cVco{r.x, r.y, wVco, topH};
   const RectF cFlt{cVco.right() + gap, r.y, wFlt, topH};
@@ -805,39 +852,43 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   drawSectionWithTip(ctx, rt, cVco, "OSCILLATORS 1 & 2 · LINEAR FM",
                      tr("Dual CEM3374 VCOs with simultaneous Tri/Saw/Pulse, Hard Sync & Linear FM", "Podwójne VCO CEM3374 z jednoczesnymi falami Tri/Saw/Pulse, Hard Sync i Linear FM"), xpTeal);
   {
-    const RectF in = cVco.inset(8.0, 24.0);
+    const RectF in{cVco.x + 8.0, cVco.y + 28.0, cVco.w - 16.0, cVco.h - 34.0};
     const double cw7 = in.w / 7.0;
-    const double ry1 = in.y + 4.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, ry1, cw7, 82.0}, id + ".vco1Pitch", "V1 PIT", "", true, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + cw7, ry1, cw7, 82.0}, id + ".vco1Pw", "V1 PW", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw7, ry1, cw7, 82.0}, id + ".vco1Level", "V1 LVL", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Pitch", "V2 PIT", "", true, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Fine", "V2 FINE", "", true, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 5.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Pw", "V2 PW", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 6.0 * cw7, ry1, cw7, 82.0}, id + ".vco2Level", "V2 LVL", "", false, xpTeal);
+    const double r1H = std::clamp(in.h * 0.49, 68.0, 84.0);
+    const double ry1 = in.y;
+    drawAndRegisterKnob(ctx, rt, {in.x, ry1, cw7, r1H}, id + ".vco1Pitch", "V1 PIT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw7, ry1, cw7, r1H}, id + ".vco1Pw", "V1 PW", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw7, ry1, cw7, r1H}, id + ".vco1Level", "V1 LVL", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw7, ry1, cw7, r1H}, id + ".vco2Pitch", "V2 PIT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 4.0 * cw7, ry1, cw7, r1H}, id + ".vco2Fine", "V2 FINE", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 5.0 * cw7, ry1, cw7, r1H}, id + ".vco2Pw", "V2 PW", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 6.0 * cw7, ry1, cw7, r1H}, id + ".vco2Level", "V2 LVL", "", false, xpTeal);
 
-    const double ry2 = in.y + 98.0;
-    const double sw = (in.w - 230.0) / 7.0;
-    drawAndRegisterSwitch(ctx, rt, {in.x, ry2 + 12.0, sw, 38.0}, id + ".vco1Tri", "V1 Δ", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + sw, ry2 + 12.0, sw, 38.0}, id + ".vco1Saw", "V1 SAW", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 2.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco1Pulse", "V1 PLS", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 3.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Tri", "V2 Δ", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 4.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Saw", "V2 SAW", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 5.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Pulse", "V2 PLS", "", xpTeal);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 6.0 * sw, ry2 + 12.0, sw, 38.0}, id + ".vco2Sync", "SYNC", "", xpGold);
+    const double ry2 = ry1 + r1H + 4.0;
+    const double r2H = std::max(64.0, in.bottom() - ry2);
+    const double swAreaW = std::max(140.0, in.w - 226.0);
+    const double sw = swAreaW / 7.0;
+    const double swY = ry2 + std::max(4.0, (r2H - 36.0) * 0.42);
+    drawAndRegisterSwitch(ctx, rt, {in.x, swY, sw, 36.0}, id + ".vco1Tri", "V1 Δ", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + sw, swY, sw, 36.0}, id + ".vco1Saw", "V1 SAW", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 2.0 * sw, swY, sw, 36.0}, id + ".vco1Pulse", "V1 PLS", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 3.0 * sw, swY, sw, 36.0}, id + ".vco2Tri", "V2 Δ", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 4.0 * sw, swY, sw, 36.0}, id + ".vco2Saw", "V2 SAW", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 5.0 * sw, swY, sw, 36.0}, id + ".vco2Pulse", "V2 PLS", "", xpTeal);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 6.0 * sw, swY, sw, 36.0}, id + ".vco2Sync", "SYNC", "", xpGold);
 
-    const double fx = in.right() - 224.0;
-    drawAndRegisterKnob(ctx, rt, {fx, ry2, 68.0, 82.0}, id + ".fmAmt", "LIN FM", tr("Linear FM amount", "Liniowa modulacja FM"), false, xpGold);
-    drawAndRegisterSelector(ctx, rt, {fx + 72.0, ry2 + 16.0, 80.0, 38.0}, id + ".fmDest", "FM DEST",
+    const double fx = in.right() - 220.0;
+    drawAndRegisterKnob(ctx, rt, {fx, ry2, 66.0, r2H}, id + ".fmAmt", "LIN FM", tr("Linear FM amount", "Liniowa modulacja FM"), false, xpGold);
+    drawAndRegisterSelector(ctx, rt, {fx + 70.0, swY, 78.0, 36.0}, id + ".fmDest", "FM DEST",
                             {{"vco1", "VCO1"}, {"vcf", "VCF"}}, false, tr("Linear FM destination", "Cel Linear FM"), xpGold);
-    drawAndRegisterKnob(ctx, rt, {fx + 156.0, ry2, 68.0, 82.0}, id + ".noiseLevel", "NOISE", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {fx + 152.0, ry2, 68.0, r2H}, id + ".noiseLevel", "NOISE", "", false, xpTeal);
   }
 
   // --- 15-MODE MULTIMODE FILTER ---
   drawSectionWithTip(ctx, rt, cFlt, "15-MODE MULTIMODE FILTER",
                      tr("CEM3372 4-pole OTA pole-mixing VCF with per-stage saturation & bass-retaining resonance", "4-biegunowy filtr pole-mixing CEM3372 z nasyceniem każdego stopnia OTA i kompensacją basu"), xpTeal);
   {
-    const RectF in = cFlt.inset(8.0, 24.0);
+    const RectF in{cFlt.x + 8.0, cFlt.y + 28.0, cFlt.w - 16.0, cFlt.h - 34.0};
     drawAndRegisterDropdown(ctx, rt, {in.x, in.y, in.w, 34.0}, id + ".filterMode", "FILTER TOPOLOGY (15 MODES)",
                             {{"lp4", "1: 4-Pole Lowpass (24dB)"}, {"lp3", "2: 3-Pole Lowpass (18dB)"},
                              {"lp2", "3: 2-Pole Lowpass (12dB)"}, {"lp1", "4: 1-Pole Lowpass (6dB)"},
@@ -849,30 +900,35 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                              {"notch_lp1", "15: 2P Notch + 1P LP"}},
                             tr("15 analog CEM3372 pole-mix filter modes", "15 analogowych kombinacji biegunów CEM3372"), xpTeal);
     const double cw4 = in.w / 4.0;
-    const double ky = in.y + 62.0;
-    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw4, 96.0}, id + ".cutoff", "CUTOFF", "", false, xpTeal,
+    const double kh = std::clamp(in.h - 52.0, 74.0, 96.0);
+    const double ky = in.y + 48.0 + std::max(0.0, (in.h - 48.0 - kh) * 0.45);
+    drawAndRegisterKnob(ctx, rt, {in.x, ky, cw4, kh}, id + ".cutoff", "CUTOFF", "", false, xpTeal,
                         [](double v) { return formatHzRange(v, 30.0, 18000.0); });
-    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ky, cw4, 96.0}, id + ".resonance", "RESON", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ky, cw4, 96.0}, id + ".fltEnvAmt", "ENV AMT", "", true, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, 96.0}, id + ".kbdTrack", "KBD TRK", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + cw4, ky, cw4, kh}, id + ".resonance", "RESON", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 2.0 * cw4, ky, cw4, kh}, id + ".fltEnvAmt", "ENV AMT", "", true, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + 3.0 * cw4, ky, cw4, kh}, id + ".kbdTrack", "KBD TRK", "", false, xpTeal);
   }
 
   // --- VOICE / LAG PROCESSOR / OUTPUT ---
   drawSectionWithTip(ctx, rt, cOut, "VOICE · LAG · OUTPUT",
                      tr("6-voice assignment, stereo pan spread, Lag Processor & calibrated -dB master", "Przydział 6 głosów, panorama stereo, procesor Lag i kalibrowany master -dB"), xpGold);
   {
-    const RectF in = cOut.inset(8.0, 24.0);
+    const RectF in{cOut.x + 8.0, cOut.y + 28.0, cOut.w - 16.0, cOut.h - 34.0};
     const double hw = in.w * 0.5;
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y, hw - 3.0, 34.0}, id + ".polyMode", "ASSIGN",
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, hw - 3.0, 32.0}, id + ".polyMode", "ASSIGN",
                             {{"poly", "POLY"}, {"unison", "UNI"}}, false, tr("Polyphony mode", "Tryb polifonii"), xpGold);
-    drawAndRegisterDropdown(ctx, rt, {in.x + hw + 3.0, in.y, hw - 3.0, 34.0}, id + ".lagSrc", "LAG SRC",
+    drawAndRegisterDropdown(ctx, rt, {in.x + hw + 3.0, in.y, hw - 3.0, 32.0}, id + ".lagSrc", "LAG SRC",
                             {{"kbd", "KBD"}, {"lfo1", "LFO 1"}, {"env1", "ENV 1"}, {"wheel", "WHEEL"}, {"vel", "VEL"}},
                             tr("Lag Processor input source (route via LAG in Matrix)", "Źródło wejściowe procesora Lag (trasa LAG w matrycy)"), xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 42.0, hw, 76.0}, id + ".unisonDetune", "DETUNE", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 42.0, hw, 76.0}, id + ".panSpread", "SPREAD", "", false, xpTeal);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + 122.0, hw, 76.0}, id + ".lagRate", "LAG", tr("Lag slew / portamento time", "Czas wygładzania Lag / Portamento"), false, xpTeal,
+    const double remH = std::max(108.0, in.h - 38.0);
+    const double kh = (remH - 4.0) * 0.5;
+    const double kr1 = in.y + 38.0;
+    const double kr2 = kr1 + kh + 4.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, kr1, hw, kh}, id + ".unisonDetune", "DETUNE", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, kr1, hw, kh}, id + ".panSpread", "SPREAD", "", false, xpTeal);
+    drawAndRegisterKnob(ctx, rt, {in.x, kr2, hw, kh}, id + ".lagRate", "LAG", tr("Lag slew / portamento time", "Czas wygładzania Lag / Portamento"), false, xpTeal,
                         [](double v) { return formatMsExp(v, 0.001, 1.15, 2.2); });
-    drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + 122.0, hw, 76.0}, id + ".masterVol", "VOLUME", tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, xpGold);
+    drawAndRegisterKnob(ctx, rt, {in.x + hw, kr2, hw, kh}, id + ".masterVol", "VOLUME", tr("Master volume (-dB headroom)", "Głośność główna (skala -dB)"), false, xpGold);
   }
 
   // BOTTOM ROW: 3× ENVELOPES (32%) | LFO 1-3 · RAMPS · TRACKING (30%) | 10-SLOT MATRIX (38%)
@@ -888,14 +944,15 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   drawSectionWithTip(ctx, rt, cEnv, "ENVELOPES (1 · 2 · 3 DADSR)",
                      tr("3 per-voice envelopes: ENV 1 (Filter), ENV 2 (VCA), ENV 3 (Delayed Matrix DADSR)", "3 obwiednie na głos: ENV 1 (Filtr), ENV 2 (VCA), ENV 3 (Opóźniona DADSR do matrycy)"), xpTeal);
   {
-    const RectF in = cEnv.inset(6.0, 23.0);
-    const double rh = in.h / 3.0;
+    const RectF in{cEnv.x + 6.0, cEnv.y + 27.0, cEnv.w - 12.0, cEnv.h - 32.0};
+    const double rowGap = 3.0;
+    const double rh = (in.h - 2.0 * rowGap) / 3.0;
     auto drawEnvRow = [&](int row, const char* tag, const std::string& p, bool hasDelay, double maxAtk, double maxDec) {
-      const double y = in.y + row * rh;
-      drawText(ctx, themes_.makeMonoFont(8.8f, true), tag, in.x + 2.0, y + rh * 0.5, 32.0, xpTeal, TextAlign::Left);
-      const double rx = in.x + 34.0;
+      const double y = in.y + row * (rh + rowGap);
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), tag, in.x + 2.0, y + rh * 0.5, 30.0, xpTeal, TextAlign::Left);
+      const double rx = in.x + 32.0;
       const int cols = hasDelay ? 5 : 4;
-      const double kw = (in.w - 34.0) / cols;
+      const double kw = (in.w - 32.0) / cols;
       int idx = 0;
       if (hasDelay) {
         drawAndRegisterKnob(ctx, rt, {rx + (idx++) * kw, y, kw, rh}, id + "." + p + "Delay", "DLY",
@@ -923,7 +980,7 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
   drawSectionWithTip(ctx, rt, cLfo, "LFO 1–3 · RAMPS · TRACKING",
                      tr("3 multi-wave LFOs, Dual Ramp Generators & 6-Curve Tracking Shaper", "3 wielofalowe LFO, 2 generatory Ramp oraz 6-krzywowy Tracking Generator"), xpTeal);
   {
-    const RectF in = cLfo.inset(8.0, 24.0);
+    const RectF in{cLfo.x + 8.0, cLfo.y + 27.0, cLfo.w - 16.0, cLfo.h - 32.0};
     const double lfoH = 31.0;
     const std::vector<DropdownOption> shapes = {{"tri", "TRI"}, {"saw", "SAW"}, {"square", "SQR"}, {"sh", "S&H"}, {"sine", "SIN"}};
     for (int i = 1; i <= 3; ++i) {
@@ -946,7 +1003,7 @@ void UiApp::renderXpandaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
     }
 
     // Dual Ramp Generators (RAMP 1 & RAMP 2 — time in ms/s!)
-    const double rmpY = in.y + 108.0;
+    const double rmpY = in.y + 106.0;
     const double hw = (in.w - 10.0) * 0.5;
     const std::string r1Txt = formatMsExp(model_.getNum(id, "rampTime", 0.35), 0.008, 4.2, 2.2);
     const std::string r2Txt = formatMsExp(model_.getNum(id, "ramp2Time", 0.55), 0.008, 4.2, 2.2);

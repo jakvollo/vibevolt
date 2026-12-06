@@ -1,0 +1,28 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Classic Vuno Strings",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "vuno106_03_classic_vuno_strings.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.2,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.55,
+    "lfoRate": 0.38,
+    "hpfMode": 2,
+    "cutoff": 0.58,
+    "resonance": 0.15,
+    "envAmt": 0.3,
+    "attack": 0.45,
+    "decay": 0.5,
+    "sustain": 0.85,
+    "release": 0.6,
+    "chorusMode": 2
+  }
+}

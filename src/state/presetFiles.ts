@@ -47,13 +47,12 @@ export function getNativeHost(): VibeVoltNativeBridge | undefined {
   return window.__VIBEVOLT_HOST__;
 }
 
-export function getPresetsDirectoryLabel(instrumentId: string): string {
+export function getPresetsDirectoryLabel(_instrumentId?: string): string {
   const host = getNativeHost();
   if (host?.presetsDir) {
-    const sep = host.presetsDir.includes('\\') ? '\\' : '/';
-    return `${host.presetsDir.replace(/[\\/]+$/, '')}${sep}${instrumentId}`;
+    return host.presetsDir.replace(/[\\/]+$/, '');
   }
-  return `${DOCUMENTS_PRESETS_REL_PATH}/${instrumentId}`;
+  return DOCUMENTS_PRESETS_REL_PATH;
 }
 
 export function slugifyPresetName(name: string): string {

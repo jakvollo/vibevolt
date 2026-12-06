@@ -145,9 +145,8 @@ void PresetManager::ensureDirectories() const {
   fs::create_directories(colorThemesDir_, ec);
   fs::create_directories(layoutThemesDir_, ec);
   fs::create_directories(packsDir_, ec);
-  for (size_t i = 0; i < VibeVolt::Config::INSTRUMENT_COUNT; ++i) {
-    fs::create_directories(rootDir_ / VibeVolt::Config::INSTRUMENT_IDS[i], ec);
-  }
+  // Single flat presets/ folder: instrument ownership is stored in each .vgpreset JSON ("instrument" field).
+  // Legacy presets/<instId>/ subfolders remain transparently readable by listUserPresetsJson().
   createStarterThemePackFiles();
 }
 
@@ -621,12 +620,18 @@ std::string PresetManager::listUserPresetsJson(const std::string& instrumentId) 
 bool PresetManager::saveUserPreset(const std::string& instrumentId,
                                    const std::string& filename,
                                    const std::string& rawJson) const {
-  const fs::path dir = getInstrumentDir(instrumentId);
   std::error_code ec;
-  fs::create_directories(dir, ec);
+  fs::create_directories(rootDir_, ec);
   if (ec) return false;
 
-  const fs::path target = dir / sanitizeFilename(filename);
+  const std::string safeInst = sanitizeSegment(instrumentId);
+  std::string safeFile = sanitizeFilename(filename);
+  const std::string prefix = safeInst + "_";
+  if (!safeInst.empty() && safeFile.compare(0, prefix.size(), prefix) != 0) {
+    safeFile = prefix + safeFile;
+  }
+
+  const fs::path target = rootDir_ / safeFile;
   std::ofstream ofs(target, std::ios::binary | std::ios::trunc);
   if (!ofs) return false;
   ofs.write(rawJson.data(), static_cast<std::streamsize>(rawJson.size()));
@@ -644,9 +649,18 @@ bool PresetManager::deleteUserPreset(const std::string& instrumentId,
     if (ec || !isPathInside(canonTarget, canonRoot)) return false;
     return fs::remove(canonTarget, ec);
   }
-  const fs::path dir = getInstrumentDir(instrumentId);
-  const fs::path target = dir / sanitizeFilename(filename);
-  return fs::remove(target, ec);
+  const std::string safeFile = sanitizeFilename(filename);
+  const fs::path flatTarget = rootDir_ / safeFile;
+  if (fs::exists(flatTarget, ec) && fs::remove(flatTarget, ec)) return true;
+
+  const std::string safeInst = sanitizeSegment(instrumentId);
+  if (!safeInst.empty()) {
+    const fs::path prefixedFlat = rootDir_ / (safeInst + "_" + safeFile);
+    if (fs::exists(prefixedFlat, ec) && fs::remove(prefixedFlat, ec)) return true;
+  }
+  // Backward-compatible fallback for legacy presets/<instId>/ subfolders
+  const fs::path legacyTarget = getInstrumentDir(instrumentId) / safeFile;
+  return fs::remove(legacyTarget, ec);
 }
 
 static void openDirInOs(const fs::path& dir) {
@@ -663,9 +677,8 @@ static void openDirInOs(const fs::path& dir) {
 #endif
 }
 
-void PresetManager::openPresetsFolder(const std::string& instrumentId) const {
-  const fs::path dir = instrumentId.empty() ? rootDir_ : getInstrumentDir(instrumentId);
-  openDirInOs(dir);
+void PresetManager::openPresetsFolder(const std::string& /*instrumentId*/) const {
+  openDirInOs(rootDir_);
 }
 
 void PresetManager::openAppFolder() const {

@@ -1,0 +1,67 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Astral SVF Notch Cathedral Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "ovxa_22_astral_svf_notch_cathedral_pad.vgpreset",
+  "params": {
+    "revision": "svf_12",
+    "svfMorph": 0.48,
+    "svfBandpass": false,
+    "osc1Pitch": 0,
+    "osc1Saw": true,
+    "osc1Pulse": true,
+    "osc2Pitch": 12,
+    "osc2Detune": 0.09,
+    "osc2Saw": true,
+    "osc2Pulse": false,
+    "pw": 0.38,
+    "xmod": 0.14,
+    "noiseLevel": 0.08,
+    "cutoff": 0.38,
+    "resonance": 0.46,
+    "fltEnvAmt": 0.42,
+    "kbdTrack": true,
+    "lfoRate": 0.14,
+    "lfoShape": "sine",
+    "lfoOscAmt": 0.02,
+    "lfoFltAmt": 0.28,
+    "lfoPwmAmt": 0.42,
+    "fltAttack": 0.66,
+    "fltDecay": 0.78,
+    "fltSustain": 0.56,
+    "fltRelease": 0.78,
+    "ampAttack": 0.58,
+    "ampDecay": 0.68,
+    "ampSustain": 0.88,
+    "ampRelease": 0.8,
+    "panSpread": 0.94,
+    "unison": false,
+    "masterVol": 0.65
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbSize": 0.88,
+    "reverbDecay": 0.82,
+    "reverbMix": 0.4
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "ovxa.svfMorph",
+      "min": 0,
+      "max": 0.92,
+      "depth": 0.72
+    },
+    {
+      "source": "macro1",
+      "target": "ovxa.cutoff",
+      "min": 0.22,
+      "max": 0.84,
+      "depth": 0.46
+    }
+  ]
+}

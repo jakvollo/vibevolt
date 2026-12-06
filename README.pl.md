@@ -2,7 +2,7 @@
 
 > **Język / Language:** [English (`README.md`)](README.md) · **Polski**
 
-Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **306 presetów fabrycznych** (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
+Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **353 presety fabryczne** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
@@ -10,7 +10,22 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v42.0)
+## Najważniejsze możliwości (v43.0)
+
+- **Kluczowe poprawki DSP, strojenia i transportu (`v43.0`):**
+  - **Szeroki Pitch Bend (> ±200 centów):** Konfigurowalny zakres Pitch Bend (`±2 | ±7 | ±12 | ±24 | ±48 półtonów`) w **Ustawienia -> AUDIO I STROJENIE** (zapisywany w `userconfig.json`), pełna obsługa MIDI RPN `0,0` (`CC 101 / 100 / 6`) oraz VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 półtonów).
+  - **Natychmiastowy `STOP` na górnym pasku:** Natychmiast zatrzymuje sekwencery, ubija wszystkie głosy syntezatorów i automatów perkusyjnych, czyści wewnętrzne bufory chorus/BBD/delay/spring oraz natychmiast wycisza efekty kanałowe i globalne Reverb/Delay do dokładnego `0.0`.
+  - **Poprawki DSP (`Strina V`, `West 259`, `ModWheel`):** Wyeliminowano skok głośności/puls po release w `Strina V`, skalibrowano głośność startową `West 259` (`-31.3 dB` RMS) z płynnym wygaszaniem bez trzasków oraz usunięto niepożądany, zaszyty na stałe dryf pitchu z `ModWheel` na 10 syntezatorach wraz z czyszczeniem przy zmianie instrumentu.
+  - **Ulepszony silnik akustycznych talerzy B20 w `Lemons VDS-V EXTENDED`:** Zastąpiono aliasujące generatory w trybach Bronze/China nieliniowymi pasmowo-ograniczonymi modami FM blachy brązowej, 3-pasmowym szumem akustycznym i śledzącym filtrem HPF — wraz z **5×16 = 80 realistycznymi studyjnymi wariantami talerzy** (`Ride`, `Splash`, `China`, `Crash`, `Open HH`) i przebudowanym, **czystym zestawem Metal bez saturacji** z głębokimi tomami (`Hex Metal Annihilator (4-Bar)`).
+- **Nowy motyw `Chroma Studio 3D`, wybór wskaźników modulacji i poprawki UX (`v43.0`):**
+  - **`Chroma Studio 3D`:** Zupełnie nowy, stymulujący i przejrzysty motyw PBR ze 100% nowymi sprite'ami 2×2 SSAA — 12-fasetowe pokrętła platynowo-ceramiczne (zero „czarnej dziury” pod gałką), pryzmatyczne dwuskośne suwaki ze szczotkowanego stopu, płaskie przyciski glass-matte, kolorowe semantyczne krawędzie kart i zero zbędnego bloatu (wszystkie dotychczasowe motywy zachowane bez zmian).
+  - **Wybór stylu wskaźników modulacji (`AUTO | A: SLOT | B: TICKS | C: DUAL-EDGE`):** Przełączanie między centralnym światłowodem (Opcja A), podświetlanymi kreskami skali (Opcja B) i podwójną poświatą krawędzi szczeliny (Opcja C) w **Ustawienia -> MOTYWY I WYGLĄD**.
+  - **Globalne usprawnienia UX i układu:** Dodano strzałki `<` / `>` poprzedni/następny instrument w górnym pasku, globalny „kabel przyklejony do kursora” przy podłączaniu w `MVS-20` (anulowanie PPM / `Esc`), usunięto „czarną dziurę” pod pokrętłami w `Titanium OLED 3D` oraz naprawiono nakładanie kontrolek w `X-Panda`, `VP-8000` i `FX Rack`.
+- **Płaski folder presetów, `INIT` dla wszystkich 16 instrumentów i rozszerzona biblioteka (`v43.0`):**
+  - **Jeden płaski folder `presets/`:** Wszystkie presety zapisywane są płasko w `Documents/VibeVolt/presets/` (przynależność do instrumentu opisuje pole `"instrument"` w JSON, z pełną wsteczną obsługą starych podfolderów i paczek wieloinstrumentowych).
+  - **353 presety fabryczne:** Dodano czysty preset `INIT` dla wszystkich 16 instrumentów, rozbudowane wielowymiarowe pady oraz ponad 8 nowych nie-pianinowych brzmień FM dla `XD7` (bas, smyczki, dęte, acid lead, chór, synthwave poly, kalimba).
+
+### Poprzednie wydanie (`v42.0`)
 
 - **Dynamiczny silnik modulacji i uporządkowana szuflada `MOD` (`v42.0`):**
   - **Globalne LFO (`lfo1..16`) i Obwiednie ENV (`env1..16`):** 8 kształtów fal, synchronizacja z tempem DAW, tryb **Audio-Rate AM (`0.5–240 Hz`)** z podblokami co 32 próbki, retrigger, tryb bipolar/unipolar, 5 trybów wyzwalania ENV (`MIDI`, `FOLLOW`, `TRANSIENT`, `PAD`, `STEP`) oraz pełny routing **modulator moduluje modulator** (`mod.lfo*.rate/depth`, `mod.env*.depth/attack/decay/release`) z telemetrią na żywo.

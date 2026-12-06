@@ -1,0 +1,29 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Funky 12dB Detuned Stab",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "ovxa_07_funky_12db_detuned_stab.vgpreset",
+  "params": {
+    "revision": "ovxa_24",
+    "osc1Saw": true,
+    "osc1Pulse": true,
+    "osc2Saw": true,
+    "osc2Detune": 0.15,
+    "pw": 0.3,
+    "cutoff": 0.36,
+    "resonance": 0.36,
+    "fltEnvAmt": 0.72,
+    "panSpread": 0.82,
+    "fltAttack": 0.005,
+    "fltDecay": 0.26,
+    "fltSustain": 0.32,
+    "fltRelease": 0.22,
+    "ampAttack": 0.004,
+    "ampDecay": 0.28,
+    "ampSustain": 0.68,
+    "ampRelease": 0.22
+  }
+}

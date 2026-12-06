@@ -1,0 +1,42 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "RingMod Sci-Fi Bell",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "mvs20_08_ringmod_sci_fi_bell.vgpreset",
+  "params": {
+    "revision": "rev2_ota",
+    "vco1Wave": 0,
+    "vco1Scale": "8",
+    "vco2Wave": 3,
+    "vco2Scale": "4",
+    "vco2Pitch": 7,
+    "vco1Level": 0.4,
+    "vco2Level": 0.9,
+    "hpfCutoff": 0.26,
+    "hpfPeak": 0.35,
+    "hpfMgAmt": 0.25,
+    "hpfEg2Amt": 0,
+    "lpfCutoff": 0.65,
+    "lpfPeak": 0.55,
+    "mgFilterAmt": 0.15,
+    "eg2FilterAmt": 0.5,
+    "modAmt": 1,
+    "eg2Attack": 0,
+    "eg2Decay": 0.6,
+    "eg2Sustain": 0.15,
+    "eg2Release": 0.55
+  },
+  "mvs20Cables": [
+    {
+      "from": "eg1",
+      "to": "vco2_freq"
+    },
+    {
+      "from": "mg_sq",
+      "to": "hpf_cut"
+    }
+  ]
+}

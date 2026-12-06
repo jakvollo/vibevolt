@@ -1,0 +1,39 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Detroit Electro Chord Seq",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "ovxa_18_detroit_electro_chord_seq.vgpreset",
+  "params": {
+    "revision": "ovxa_24",
+    "osc1Saw": true,
+    "osc1Pulse": true,
+    "osc2Pitch": 7,
+    "osc2Saw": true,
+    "osc2Detune": 0.1,
+    "pw": 0.28,
+    "cutoff": 0.26,
+    "resonance": 0.48,
+    "fltEnvAmt": 0.74,
+    "panSpread": 0.8,
+    "fltAttack": 0,
+    "fltDecay": 0.2,
+    "fltSustain": 0.1,
+    "fltRelease": 0.18,
+    "ampAttack": 0,
+    "ampDecay": 0.24,
+    "ampSustain": 0.16,
+    "ampRelease": 0.2
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "ovxa.cutoff",
+      "min": 0.1,
+      "max": 0.86,
+      "depth": 0.4
+    }
+  ]
+}
