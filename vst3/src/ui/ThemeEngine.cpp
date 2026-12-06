@@ -272,7 +272,9 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
                            : PanelStyle::FlatVector;
     } else if (k == "pbrfinish") {
       const std::string lv = lowerStr(v);
-      if (lv.find("gunmetal") != std::string::npos || lv.find("satin") != std::string::npos || lv.find("silver") != std::string::npos) {
+      if (lv.find("titanium") != std::string::npos || lv.find("oled") != std::string::npos || lv.find("carbon") != std::string::npos) {
+        out.pbrFinish = PbrFinish::TitaniumOled;
+      } else if (lv.find("gunmetal") != std::string::npos || lv.find("satin") != std::string::npos || lv.find("silver") != std::string::npos) {
         out.pbrFinish = PbrFinish::SatinGunmetal;
       } else if (lv.find("monolith") != std::string::npos || lv.find("minimal") != std::string::npos || lv.find("matte") != std::string::npos) {
         out.pbrFinish = PbrFinish::MonolithMinimal;
@@ -281,6 +283,21 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       } else {
         out.pbrFinish = PbrFinish::None;
       }
+    } else if (k == "modindicatorstyle") {
+      const std::string lv = lowerStr(v);
+      if (lv.find("optical") != std::string::npos || lv.find("dead") != std::string::npos || lv.find("fiber") != std::string::npos || lv.find("led") != std::string::npos) {
+        out.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
+      } else if (lv.find("rail") != std::string::npos) {
+        out.modIndicatorStyle = ModIndicatorStyle::SideRail;
+      } else if (lv.find("tick") != std::string::npos || lv.find("matrix") != std::string::npos) {
+        out.modIndicatorStyle = ModIndicatorStyle::MicroTicks;
+      } else if (lv.find("vintage") != std::string::npos || lv.find("filament") != std::string::npos) {
+        out.modIndicatorStyle = ModIndicatorStyle::VintageFilament;
+      } else {
+        out.modIndicatorStyle = ModIndicatorStyle::Adaptive;
+      }
+    } else if (k == "oledglassgloss") {
+      out.oledGlassGloss = parseBoolStr(v, true);
     } else if (k == "faderrimwidth") {
       try { out.faderRimWidth = std::clamp(std::stof(v), 0.5f, 3.0f); } catch (...) {}
     } else if (k == "borderradius") {
@@ -310,6 +327,20 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.jackImagePath = folder / v;
     } else if (k == "padimage") {
       out.padImagePath = folder / v;
+    } else if (k == "knobimage") {
+      out.knobImagePath = folder / v;
+    } else if (k == "fadercapimage") {
+      out.faderCapImagePath = folder / v;
+    } else if (k == "fadertrackimage") {
+      out.faderTrackImagePath = folder / v;
+    } else if (k == "switchonimage") {
+      out.switchOnImagePath = folder / v;
+    } else if (k == "switchoffimage") {
+      out.switchOffImagePath = folder / v;
+    } else if (k == "buttonimage") {
+      out.buttonImagePath = folder / v;
+    } else if (k == "oledframeimage") {
+      out.oledFrameImagePath = folder / v;
     }
   };
 
@@ -349,6 +380,38 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
 void ThemeEngine::loadBuiltInPacks() {
   userPacks_.clear();
 
+  // 00. Titanium OLED 3D — Flagship dark bead-blasted titanium + glossy OLED glass + dead-front optical fiber LED windows
+  // Zero white background, zero gold/copper: pure obsidian/graphite/titanium materials + vivid ice-cyan/emerald LEDs!
+  {
+    UserThemePack p;
+    p.id = "builtin-titanium-oled";
+    p.name = "Titanium OLED 3D";
+    p.author = "Bead-Blasted Titanium · Glossy OLED";
+    p.bg = 0xFF0E1116u;        // Deep obsidian titanium chassis outer frame
+    p.panel = 0xFF151921u;     // Micro-blasted dark graphite faceplate
+    p.sectionBg = 0xFF0B0E13u; // Countersunk dark anodized module bay
+    p.header = 0xFF080A0Fu;    // Ultra-clean top bar
+    p.border = 0xFF2B3342u;    // Cool machined titanium hairline bevel
+    p.cheek = 0xFF12161Du;
+    p.accent = 0xFF00D4FFu;    // Vivid optical ice-cyan primary LED
+    p.accent2 = 0xFF34D399u;   // Crisp emerald secondary telemetry LED
+    p.text = 0xFFF3F7FCu;      // Razor-clear studio legibility
+    p.dim = 0xFF8E9BB0u;
+    p.lcdBg = 0xFF03050Au;     // True deep OLED black substrate
+    p.lcdText = 0xFF38E8FFu;   // Crisp cyan OLED phosphor
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::TitaniumOled;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
+    p.oledGlassGloss = true;
+    p.borderRadius = 5.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFF00D4FFu;
+    userPacks_.push_back(std::move(p));
+  }
+
   // 0A. Monolith Matte — Minimalist universal architectural studio console (monochrome slate + restrained focus accents)
   {
     UserThemePack p;
@@ -371,6 +434,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.pbrFinish = PbrFinish::MonolithMinimal;
     p.knobStyle = KnobStyle::MachinedPbr3D;
     p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::SideRail;
+    p.oledGlassGloss = true;
     p.borderRadius = 5.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
@@ -398,6 +463,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.pbrFinish = PbrFinish::ObsidianZones;
     p.knobStyle = KnobStyle::MachinedPbr3D;
     p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
+    p.oledGlassGloss = true;
     p.borderRadius = 6.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
@@ -426,6 +493,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.pbrFinish = PbrFinish::SatinGunmetal;
     p.knobStyle = KnobStyle::MachinedPbr3D;
     p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
+    p.oledGlassGloss = true;
     p.borderRadius = 6.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
@@ -452,6 +521,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.lcdText = 0xFFF59E0Bu;
     p.knobStyle = KnobStyle::VintageFluted;
     p.faderStyle = FaderStyle::VintageConsole;
+    p.modIndicatorStyle = ModIndicatorStyle::VintageFilament;
+    p.oledGlassGloss = true;
     p.borderRadius = 4.0f;
     p.showSideCheeks = true;
     p.keyPressStyle = KeyPressStyle::Shadow;
@@ -478,6 +549,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.lcdText = 0xFFFDBA74u;
     p.knobStyle = KnobStyle::BrushedSilver;
     p.faderStyle = FaderStyle::VintageConsole;
+    p.modIndicatorStyle = ModIndicatorStyle::DeadFrontOptical;
+    p.oledGlassGloss = true;
     p.borderRadius = 3.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Shadow;
@@ -504,6 +577,8 @@ void ThemeEngine::loadBuiltInPacks() {
     p.lcdText = 0xFF22D3EEu;
     p.knobStyle = KnobStyle::DualDeckRing;
     p.faderStyle = FaderStyle::SegmentedVu;
+    p.modIndicatorStyle = ModIndicatorStyle::MicroTicks;
+    p.oledGlassGloss = true;
     p.borderRadius = 2.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Glow;
@@ -567,6 +642,13 @@ void ThemeEngine::loadActivePackResources() {
   hasPackMacroRange_ = false;
   hasPackJack_ = false;
   hasPackPad_ = false;
+  hasPackKnob_ = false;
+  hasPackFaderCap_ = false;
+  hasPackFaderTrack_ = false;
+  hasPackSwitchOn_ = false;
+  hasPackSwitchOff_ = false;
+  hasPackButton_ = false;
+  hasPackOledFrame_ = false;
   if (activePackId_.empty()) return;
 
   for (const auto& p : userPacks_) {
@@ -574,24 +656,24 @@ void ThemeEngine::loadActivePackResources() {
     hasPackSans_ = loadFaceFromPath(packSans_, p.fontPath);
     hasPackMono_ = loadFaceFromPath(packMono_, p.monoFontPath);
     std::error_code ec;
-    if (!p.backgroundImagePath.empty() && fs::is_regular_file(p.backgroundImagePath, ec)) {
-      hasPackBg_ = (packBgImg_.read_from_file(p.backgroundImagePath.string().c_str()) == BL_SUCCESS);
-    }
-    if (!p.panelImagePath.empty() && fs::is_regular_file(p.panelImagePath, ec)) {
-      hasPackPanel_ = (packPanelImg_.read_from_file(p.panelImagePath.string().c_str()) == BL_SUCCESS);
-    }
-    if (!p.logoImagePath.empty() && fs::is_regular_file(p.logoImagePath, ec)) {
-      hasPackLogo_ = (packLogoImg_.read_from_file(p.logoImagePath.string().c_str()) == BL_SUCCESS);
-    }
-    if (!p.macroRangeImagePath.empty() && fs::is_regular_file(p.macroRangeImagePath, ec)) {
-      hasPackMacroRange_ = (packMacroRangeImg_.read_from_file(p.macroRangeImagePath.string().c_str()) == BL_SUCCESS);
-    }
-    if (!p.jackImagePath.empty() && fs::is_regular_file(p.jackImagePath, ec)) {
-      hasPackJack_ = (packJackImg_.read_from_file(p.jackImagePath.string().c_str()) == BL_SUCCESS);
-    }
-    if (!p.padImagePath.empty() && fs::is_regular_file(p.padImagePath, ec)) {
-      hasPackPad_ = (packPadImg_.read_from_file(p.padImagePath.string().c_str()) == BL_SUCCESS);
-    }
+    auto tryLoad = [&](const fs::path& fp, BLImage& dst, bool& flag) {
+      if (!fp.empty() && fs::is_regular_file(fp, ec)) {
+        flag = (dst.read_from_file(fp.string().c_str()) == BL_SUCCESS);
+      }
+    };
+    tryLoad(p.backgroundImagePath, packBgImg_, hasPackBg_);
+    tryLoad(p.panelImagePath, packPanelImg_, hasPackPanel_);
+    tryLoad(p.logoImagePath, packLogoImg_, hasPackLogo_);
+    tryLoad(p.macroRangeImagePath, packMacroRangeImg_, hasPackMacroRange_);
+    tryLoad(p.jackImagePath, packJackImg_, hasPackJack_);
+    tryLoad(p.padImagePath, packPadImg_, hasPackPad_);
+    tryLoad(p.knobImagePath, packKnobImg_, hasPackKnob_);
+    tryLoad(p.faderCapImagePath, packFaderCapImg_, hasPackFaderCap_);
+    tryLoad(p.faderTrackImagePath, packFaderTrackImg_, hasPackFaderTrack_);
+    tryLoad(p.switchOnImagePath, packSwitchOnImg_, hasPackSwitchOn_);
+    tryLoad(p.switchOffImagePath, packSwitchOffImg_, hasPackSwitchOff_);
+    tryLoad(p.buttonImagePath, packButtonImg_, hasPackButton_);
+    tryLoad(p.oledFrameImagePath, packOledFrameImg_, hasPackOledFrame_);
     break;
   }
 }
@@ -690,6 +772,8 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.faderStyle) out.faderStyle = *p.faderStyle;
       if (p.panelStyle) out.panelStyle = *p.panelStyle;
       if (p.pbrFinish) out.pbrFinish = *p.pbrFinish;
+      if (p.modIndicatorStyle) out.modIndicatorStyle = *p.modIndicatorStyle;
+      if (p.oledGlassGloss) out.oledGlassGloss = *p.oledGlassGloss;
       if (p.faderRimWidth) out.faderRimWidth = *p.faderRimWidth;
       if (p.borderRadius) out.borderRadius = *p.borderRadius;
       if (p.panelGap) out.panelGap = *p.panelGap;
@@ -708,6 +792,13 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (hasPackMacroRange_) out.macroRangeImage = &packMacroRangeImg_;
       if (hasPackJack_) out.jackImage = &packJackImg_;
       if (hasPackPad_) out.padImage = &packPadImg_;
+      if (hasPackKnob_) out.knobImage = &packKnobImg_;
+      if (hasPackFaderCap_) out.faderCapImage = &packFaderCapImg_;
+      if (hasPackFaderTrack_) out.faderTrackImage = &packFaderTrackImg_;
+      if (hasPackSwitchOn_) out.switchOnImage = &packSwitchOnImg_;
+      if (hasPackSwitchOff_) out.switchOffImage = &packSwitchOffImg_;
+      if (hasPackButton_) out.buttonImage = &packButtonImg_;
+      if (hasPackOledFrame_) out.oledFrameImage = &packOledFrameImg_;
       break;
     }
   }

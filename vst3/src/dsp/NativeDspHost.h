@@ -41,10 +41,71 @@ struct MacroSlotState {
   bool enabled = true;
 };
 
+enum class ModLfoShape : uint8_t {
+  Sine = 0,
+  Tri,
+  SawUp,
+  SawDown,
+  Square,
+  SampleHold,
+  SmoothRnd,
+  ExpDecay
+};
+
+struct ModLfoState {
+  int id = 1;
+  std::string name = "LFO 1";
+  bool visible = false;
+  bool enabled = true;
+  double rate = 0.28;       // 0..1 (0.05..20 Hz normal, or 0.5..240 Hz audioRate AM/tremolo)
+  bool audioRate = false;
+  bool sync = false;
+  ModLfoShape shape = ModLfoShape::Sine;
+  double depth = 1.0;       // 0..1 overall output scale
+  double phaseOffset = 0.0; // 0..1
+  bool retrigger = false;
+  bool bipolar = true;
+  // Runtime RT state
+  double phase = 0.0;
+  double shVal = 0.5;
+  double shPrev = 0.5;
+  double outVal = 0.5;      // 0..1 normalized output
+  uint32_t rng = 0x12345678u;
+};
+
+enum class ModEnvTrigger : uint8_t {
+  Midi = 0,
+  Follow,
+  Transient,
+  Pad,
+  Step
+};
+
+struct ModEnvState {
+  int id = 1;
+  std::string name = "ENV 1";
+  bool visible = false;
+  bool enabled = true;
+  ModEnvTrigger trigger = ModEnvTrigger::Midi;
+  double attack = 0.06;      // 0..1 -> 1ms..2.5s
+  double decay = 0.34;       // 0..1 -> 5ms..4.0s
+  double sustain = 0.35;     // 0..1
+  double release = 0.28;     // 0..1 -> 5ms..4.0s
+  double depth = 1.0;        // 0..1 overall scale
+  double sensitivity = 0.55; // 0..1 for Follow / Transient
+  // Runtime RT state
+  AnalogEnvelope env{};
+  double followLevel = 0.0;
+  double fastEnv = 0.0;
+  double slowEnv = 0.0;
+  int trigHoldFrames = 0;
+  double outVal = 0.0; // 0..1 normalized output
+};
+
 struct ModRoute {
   std::string id;
-  std::string source; // "modWheel" | "velocity" | "macro1".."macro8"
-  std::string target;
+  std::string source; // "modWheel" | "velocity" | "macro1".."macro8" | "lfo1".."lfo16" | "env1".."env16"
+  std::string target; // canonical param ID OR "mod.lfo1.rate" | "mod.lfo1.depth" | "mod.env1.depth" ...
   double min = 0.0;
   double max = 1.0;
   double depth = 0.0;
@@ -55,6 +116,9 @@ class NativeDspHost {
 public:
   static constexpr int NUM_CHANNELS = 16;
   static constexpr int NUM_BUSES = 17; // Bus 0 = Main Mix, Bus 1..16 = Individual stems
+  static constexpr int MAX_MOD_LFOS = 16;
+  static constexpr int MAX_MOD_ENVS = 16;
+  static constexpr int MAX_MOD_SOURCES = 42; // 0:MW, 1..8:M1..8, 9:VEL, 10..25:LFO1..16, 26..41:ENV1..16
 
   NativeDspHost();
   ~NativeDspHost() = default;
@@ -81,9 +145,9 @@ public:
   std::string exportStateJson() const;
   bool importStateJson(const std::string& json);
 
-  // Renders Main Mix (bus 0) + individual active stems (bus 1..14).
+  // Renders Main Mix (bus 0) + individual active stems (bus 1..16).
   // busL[b] / busR[b] may be null for disabled/unconnected buses.
-  // Returns 15-bit activeBusMask (bit b == 1 means bus b has active non-silent audio).
+  // Returns 17-bit activeBusMask (bit b == 1 means bus b has active non-silent audio).
   uint32_t processMultiBus(float* const* busL, float* const* busR, int numBuses, int numSamples, double sampleRate);
 
   double getHostBpm() const noexcept { return hostBpm_; }
@@ -101,13 +165,15 @@ private:
     bool solo = false;
     double gain = kInternalHeadroomTrim; // -9.0 dB default headroom
     double pan = 0.0;
-    double baseGain = 1.0;
+    double baseGain = kInternalHeadroomTrim;
     double basePan = 0.0;
     double peakL = 0.0;
     double peakR = 0.0;
     bool seqActive = false;
+    int lastSeqStep = -1;
     int awakeFrames = 0;
     int uiActiveHoldFrames = 0;
+    EnvironmentState envImpact{}; // Per-synth REAL ENV (default enabled = false -> 0.0 drift)
     std::unordered_set<int> heldNotes;
     MasterFxRack fx;
     ParamMap paramMirror;
@@ -120,6 +186,10 @@ private:
   static int getSourceCacheIdx(const std::string& source) noexcept;
   static double normalizeParamValue(const ParamDef& def, const ParamVal& raw);
   static ParamVal denormalizeParamValue(const ParamDef& def, double norm);
+  static ModLfoShape parseLfoShape(const std::string& s) noexcept;
+  static std::string lfoShapeToString(ModLfoShape s);
+  static ModEnvTrigger parseEnvTrigger(const std::string& s) noexcept;
+  static std::string envTriggerToString(ModEnvTrigger t);
 
   ChannelSlot* findChannel(const std::string& id);
   const ChannelSlot* findChannel(const std::string& id) const;
@@ -127,12 +197,14 @@ private:
   double getModSourceValue(const std::string& source) const noexcept;
   double computeModulatedNumericValue(double baseVal, double pMin, double pMax, double step,
                                       const std::string& targetId) const noexcept;
+  double computeModulatedModParam(double baseVal, const std::string& targetId) const noexcept;
 
   void setChannelDspEnabled(ChannelSlot& ch, bool enabled);
   void clearDrumMachinePattern(ChannelSlot& ch);
   void wakeChannel(ChannelSlot& ch, int frames);
   bool checkContinuousDrone(const ChannelSlot& ch) const noexcept;
   void propagateEnvironment();
+  void propagateEnvironmentForChannel(ChannelSlot& ch);
   void propagateSyncBpm(double bpm);
   void setInstrumentBpmDirect(ChannelSlot& ch, double bpm);
   static double circularStepDistance(int aStep, double aFrac, int bStep, double bFrac) noexcept;
@@ -141,6 +213,10 @@ private:
   void alignSyncedToReference(ChannelSlot& ch, const std::string& refId = {});
   void applyDawBpmToSynced(double bpm, bool hasPpq, double ppq, bool playing);
   void applyVelocityForNoteOn(double velocity);
+  void triggerModEnvs(ModEnvTrigger trigKind, double vel = 1.0);
+  void releaseModEnvs(ModEnvTrigger trigKind);
+  void retriggerModLfos();
+  void processDynamicModulators(int numSamples, double sampleRate, double audioRms, double audioPeak);
   void rebuildModCaches(const std::unordered_set<std::string>& prevTargets);
   void syncVoiceAmpVelModForChannel(ChannelSlot& ch);
   void syncVoiceAmpVelModAll();
@@ -183,7 +259,7 @@ private:
   MasterFxRack globalFx_;
   ParamMap globalFxMirror_;
 
-  EnvironmentState envImpact_{};
+  EnvironmentState envImpact_{}; // Legacy fallback mirror
   std::string activeId_ = "modelv";
   double hostBpm_ = 120.0;
   bool hasHostClock_ = false;
@@ -206,9 +282,16 @@ private:
   bool velocityEnabled_ = true;
   std::array<double, 8> macroValues_{};
   std::array<MacroSlotState, 8> macroStates_{};
+  std::array<ModLfoState, MAX_MOD_LFOS> modLfos_{};
+  std::array<ModEnvState, MAX_MOD_ENVS> modEnvs_{};
+  bool hasDynamicModRoutes_ = false;
+  bool hasAudioRateModLfo_ = false;
+  double lastBlockAudioRms_ = 0.0;
+  double lastBlockAudioPeak_ = 0.0;
   std::vector<ModRoute> modRoutes_;
   std::unordered_set<std::string> modulatedTargets_;
-  std::array<std::vector<std::string>, 10> sourceTargetCache_{};
+  std::array<std::vector<std::string>, MAX_MOD_SOURCES> sourceTargetCache_{};
+  std::vector<std::string> dynamicModTargets_;
 
   std::unordered_map<uint32_t, ParamDef> paramByVstId_;
   std::unordered_map<std::string, uint32_t> vstIdByCanonical_;

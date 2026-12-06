@@ -42,6 +42,11 @@ struct UiTelemetry {
   std::atomic<int32_t> lastMidiNote{-1};
   std::atomic<uint32_t> lastMidiSeq{0};
 
+  static constexpr int MAX_MOD_LFOS = 16;
+  static constexpr int MAX_MOD_ENVS = 16;
+  std::array<std::atomic<float>, MAX_MOD_LFOS> modLfoOut{};
+  std::array<std::atomic<float>, MAX_MOD_ENVS> modEnvOut{};
+
   std::array<std::atomic<float>, SCOPE_SIZE> scopeRing{};
   std::atomic<uint32_t> scopeWritePos{0};
 
@@ -53,6 +58,12 @@ struct UiTelemetry {
       patternSlot[static_cast<size_t>(i)].store(-1, std::memory_order_relaxed);
       chActive[static_cast<size_t>(i)].store(0, std::memory_order_relaxed);
       chDspEnabled[static_cast<size_t>(i)].store(1, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < MAX_MOD_LFOS; ++i) {
+      modLfoOut[static_cast<size_t>(i)].store(0.5f, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < MAX_MOD_ENVS; ++i) {
+      modEnvOut[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
     }
     for (uint32_t i = 0; i < SCOPE_SIZE; ++i) {
       scopeRing[i].store(0.0f, std::memory_order_relaxed);

@@ -20,7 +20,8 @@ namespace VibeVolt::Ui {
 enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D };
 enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D };
 enum class PanelStyle { FlatVector, RecessedPbr3D };
-enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal };
+enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled };
+enum class ModIndicatorStyle { Adaptive, DeadFrontOptical, SideRail, MicroTicks, VintageFilament };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi };
 enum class KeyPressStyle { Glow, Shadow };
@@ -71,6 +72,8 @@ struct UserThemePack {
   std::optional<FaderStyle> faderStyle;
   std::optional<PanelStyle> panelStyle;
   std::optional<PbrFinish> pbrFinish;
+  std::optional<ModIndicatorStyle> modIndicatorStyle;
+  std::optional<bool> oledGlassGloss;
   std::optional<float> faderRimWidth;
   std::optional<float> borderRadius;
   std::optional<float> panelGap;
@@ -91,6 +94,13 @@ struct UserThemePack {
   std::filesystem::path macroRangeImagePath;
   std::filesystem::path jackImagePath;
   std::filesystem::path padImagePath;
+  std::filesystem::path knobImagePath;
+  std::filesystem::path faderCapImagePath;
+  std::filesystem::path faderTrackImagePath;
+  std::filesystem::path switchOnImagePath;
+  std::filesystem::path switchOffImagePath;
+  std::filesystem::path buttonImagePath;
+  std::filesystem::path oledFrameImagePath;
 };
 
 enum class MultiMacroColorMode {
@@ -104,6 +114,8 @@ struct ResolvedTheme {
   FaderStyle faderStyle = FaderStyle::MatteBlock;
   PanelStyle panelStyle = PanelStyle::FlatVector;
   PbrFinish pbrFinish = PbrFinish::None;
+  ModIndicatorStyle modIndicatorStyle = ModIndicatorStyle::Adaptive;
+  bool oledGlassGloss = false;
   bool showTopVisualizers = false;
   bool showSideCheeks = true;
   float borderRadius = 6.0f;
@@ -122,6 +134,13 @@ struct ResolvedTheme {
   const BLImage* macroRangeImage = nullptr;
   const BLImage* jackImage = nullptr;
   const BLImage* padImage = nullptr;
+  const BLImage* knobImage = nullptr;
+  const BLImage* faderCapImage = nullptr;
+  const BLImage* faderTrackImage = nullptr;
+  const BLImage* switchOnImage = nullptr;
+  const BLImage* switchOffImage = nullptr;
+  const BLImage* buttonImage = nullptr;
+  const BLImage* oledFrameImage = nullptr;
 };
 
 class ThemeEngine {
@@ -210,6 +229,13 @@ private:
   BLImage packMacroRangeImg_;
   BLImage packJackImg_;
   BLImage packPadImg_;
+  BLImage packKnobImg_;
+  BLImage packFaderCapImg_;
+  BLImage packFaderTrackImg_;
+  BLImage packSwitchOnImg_;
+  BLImage packSwitchOffImg_;
+  BLImage packButtonImg_;
+  BLImage packOledFrameImg_;
   bool hasPackSans_ = false;
   bool hasPackMono_ = false;
   bool hasPackBg_ = false;
@@ -218,6 +244,13 @@ private:
   bool hasPackMacroRange_ = false;
   bool hasPackJack_ = false;
   bool hasPackPad_ = false;
+  bool hasPackKnob_ = false;
+  bool hasPackFaderCap_ = false;
+  bool hasPackFaderTrack_ = false;
+  bool hasPackSwitchOn_ = false;
+  bool hasPackSwitchOff_ = false;
+  bool hasPackButton_ = false;
+  bool hasPackOledFrame_ = false;
 
   // Instance-owned procedural surface tiles & baked 3D PBR sprites (never static BLImage!)
   mutable BLImage microGrainTile_;

@@ -466,7 +466,12 @@ void drawSectionCard(BLContext& ctx,
                      const std::string& title,
                      uint32_t accentOverride) {
   const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
-  const uint32_t accent = isMinimal ? rt.colors.accent : (accentOverride ? accentOverride : rt.colors.accent);
+  const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
+  const uint32_t accent = isMinimal
+                              ? rt.colors.accent
+                              : (isTitanium
+                                     ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
+                                     : (accentOverride ? accentOverride : rt.colors.accent));
   const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
 
   if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
@@ -476,19 +481,24 @@ void drawSectionCard(BLContext& ctx,
     // 1. OUTER MACHINED BEVEL STEP
     ctx.set_fill_style(col(isGunmetal ? 0xFF0A0D12u : 0xFF07090Du));
     ctx.fill_round_rect(r.x - 1.2, r.y - 1.2, r.w + 2.4, r.h + 2.4, rad + 1.2);
-    ctx.set_stroke_style(col(isGunmetal ? 0x52FFFFFFu : (isMinimal ? 0x22FFFFFFu : 0x2CFFFFFFu)));
+    ctx.set_stroke_style(col(isGunmetal ? 0x52FFFFFFu : (isTitanium ? 0x30A5D8FFu : (isMinimal ? 0x22FFFFFFu : 0x2CFFFFFFu))));
     ctx.set_stroke_width(1.1);
     ctx.stroke_line(r.x + rad, r.bottom() + 1.3, r.right() - rad, r.bottom() + 1.3);
     ctx.set_stroke_style(col(isGunmetal ? 0x2EFFFFFFu : 0x16FFFFFFu));
     ctx.stroke_line(r.right() + 1.2, r.y + rad, r.right() + 1.2, r.bottom() - rad);
 
-    // 2. DEEPLY RECESSED ANODIZED BRUSHED-METAL WELL
+    // 2. DEEPLY RECESSED ANODIZED BRUSHED-METAL / BEAD-BLASTED TITANIUM WELL
     BLGradient wellBg(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
     if (isGunmetal) {
       wellBg.add_stop(0.00, col(0xFF151A22u));
       wellBg.add_stop(0.18, col(0xFF1D232Cu));
       wellBg.add_stop(0.84, col(0xFF232934u));
       wellBg.add_stop(1.00, col(0xFF2A313Du));
+    } else if (isTitanium) {
+      wellBg.add_stop(0.00, col(0xFF090C11u));
+      wellBg.add_stop(0.18, col(0xFF0F131Au));
+      wellBg.add_stop(0.86, col(0xFF131821u));
+      wellBg.add_stop(1.00, col(0xFF171D28u));
     } else if (isMinimal) {
       wellBg.add_stop(0.00, col(0xFF101318u));
       wellBg.add_stop(0.20, col(0xFF14181Fu));
@@ -503,13 +513,22 @@ void drawSectionCard(BLContext& ctx,
     ctx.set_fill_style(wellBg);
     ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
 
-    // 3. CLIPPED INTERIOR: Brushed metal + deep carved top/side shadows + header finish
+    // 3. CLIPPED INTERIOR: Brushed / Bead-blasted metal + deep carved top/side shadows + header finish
     ctx.save();
     ctx.clip_to_rect(BLRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0)));
 
-    drawBrushedMetal(ctx, themes, r, isGunmetal ? 0.36f : (isMinimal ? 0.22f : 0.32f), isGunmetal);
+    if (isTitanium) {
+      BLPattern pat(themes.pbrSprites().microBlastedTitaniumTile(), BL_EXTEND_MODE_REPEAT);
+      ctx.save();
+      ctx.set_global_alpha(0.32);
+      ctx.set_fill_style(pat);
+      ctx.fill_rect(r.x, r.y, r.w, r.h);
+      ctx.restore();
+    } else {
+      drawBrushedMetal(ctx, themes, r, isGunmetal ? 0.36f : (isMinimal ? 0.22f : 0.32f), isGunmetal);
+    }
 
-    if (!isGunmetal && !isMinimal) {
+    if (!isGunmetal && !isMinimal && !isTitanium) {
       BLGradient wash(BLLinearGradientValues(r.x, r.y + hdrH, r.x, r.bottom()));
       wash.add_stop(0.0, col(ThemeEngine::withAlpha(accent, 34)));
       wash.add_stop(0.35, col(ThemeEngine::withAlpha(accent, 12)));
@@ -518,7 +537,7 @@ void drawSectionCard(BLContext& ctx,
       ctx.fill_rect(r.x, r.y, r.w, r.h);
     }
 
-    const double shadowStartY = (!isGunmetal && !isMinimal && !title.empty()) ? (r.y + hdrH) : r.y;
+    const double shadowStartY = (!isGunmetal && !isMinimal && !isTitanium && !title.empty()) ? (r.y + hdrH) : r.y;
     BLGradient topSh(BLLinearGradientValues(r.x, shadowStartY, r.x, shadowStartY + 15.0));
     topSh.add_stop(0.0, col(isMinimal ? 0x9E000000u : 0xCC000000u));
     topSh.add_stop(0.35, col(isMinimal ? 0x3A000000u : 0x55000000u));
@@ -539,7 +558,19 @@ void drawSectionCard(BLContext& ctx,
     ctx.fill_rect(r.right() - 6.0, r.y, 6.0, r.h);
 
     if (!title.empty()) {
-      if (isMinimal) {
+      if (isTitanium) {
+        // TITANIUM OLED 3D: Dark precision anodized titanium header + top specular catch-light + milled divider
+        BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
+        hdrGrad.add_stop(0.0, col(0xFF171C25u));
+        hdrGrad.add_stop(0.55, col(0xFF11151Cu));
+        hdrGrad.add_stop(1.0, col(0xFF0C0F15u));
+        ctx.set_fill_style(hdrGrad);
+        ctx.fill_rect(r.x, r.y, r.w, hdrH);
+        ctx.set_stroke_style(col(0x28FFFFFFu));
+        ctx.set_stroke_width(0.8);
+        ctx.stroke_line(r.x + rad, r.y + 1.0, r.right() - rad, r.y + 1.0);
+        drawMilledGroove(ctx, r.x + 2.0, r.y + hdrH, r.right() - 2.0);
+      } else if (isMinimal) {
         // MONOLITH MATTE: Restrained architectural dark monochrome header strip (zero visual color clutter!)
         BLGradient hdrGrad(BLLinearGradientValues(r.x, r.y, r.x, r.y + hdrH));
         hdrGrad.add_stop(0.0, col(0xFF191D25u));
@@ -582,7 +613,18 @@ void drawSectionCard(BLContext& ctx,
     ctx.restore();
 
     // 4. SCULPTED PERIMETER BEVEL FRAME
-    if (isMinimal) {
+    if (isTitanium) {
+      ctx.set_stroke_style(col(0xD804060Au));
+      ctx.set_stroke_width(1.8);
+      ctx.stroke_round_rect(r.x, r.y, r.w, r.h, rad);
+      BLGradient rimGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+      rimGrad.add_stop(0.0, col(0xFF475569u));
+      rimGrad.add_stop(0.5, col(0xFF283140u));
+      rimGrad.add_stop(1.0, col(0xFF3A4658u));
+      ctx.set_stroke_style(rimGrad);
+      ctx.set_stroke_width(1.1);
+      ctx.stroke_round_rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, std::max(1.5, rad - 0.6));
+    } else if (isMinimal) {
       ctx.set_stroke_style(col(0xCC07090Du));
       ctx.set_stroke_width(1.5);
       ctx.stroke_round_rect(r.x, r.y, r.w, r.h, rad);
@@ -609,19 +651,30 @@ void drawSectionCard(BLContext& ctx,
       ctx.stroke_round_rect(r.x + 0.9, r.y + 0.9, r.w - 1.8, r.h - 1.8, std::max(1.5, rad - 0.6));
     }
 
-    // 5. BAKED COUNTERSUNK HEX SOCKET SCREWS (omitted on Monolith Matte for ultra-clean minimalism!)
+    // 5. BAKED COUNTERSUNK HEX SOCKET SCREWS
     if (!isMinimal && r.w >= 135.0 && r.h >= 96.0) {
       drawPbrHexScrew(ctx, themes, r.x + 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
       drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.bottom() - 9.5, 3.6, isGunmetal);
-      if (isGunmetal && !title.empty()) {
-        drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.y + 11.0, 3.4, true);
+      if ((isGunmetal || isTitanium) && !title.empty()) {
+        drawPbrHexScrew(ctx, themes, r.right() - 9.5, r.y + 11.0, 3.2, isGunmetal);
       }
     }
 
     // 6. CRISP ENGRAVED HARDWARE TITLE
     if (!title.empty()) {
-      const BLFont f = themes.makeSansFont(isMinimal ? 10.2f : 10.8f, true);
-      if (isMinimal) {
+      const BLFont f = themes.makeSansFont(isMinimal ? 10.2f : 10.6f, true);
+      if (isTitanium) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 115)));
+        ctx.fill_round_rect(r.x + 6.5, r.y + 5.0, 7.0, 12.0, 3.0);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f)));
+        ctx.fill_round_rect(r.x + 8.3, r.y + 6.8, 3.2, 8.4, 1.4);
+        const double titleRightPad = (r.w >= 135.0 && r.h >= 96.0) ? 28.0 : 18.0;
+        drawText(ctx, f, title, r.x + 17.0, r.y + hdrH * 0.5, std::max(24.0, r.w - titleRightPad),
+                 0xFFF2F6FCu, TextAlign::Left);
+      } else if (isMinimal) {
         ctx.set_fill_style(col(0xFF5A6475u));
         ctx.fill_round_rect(r.x + 8.5, r.y + 7.5, 2.8, 7.0, 1.2);
         drawText(ctx, f, title, r.x + 16.5, r.y + hdrH * 0.5, std::max(24.0, r.w - 24.0),
@@ -699,6 +752,194 @@ void drawSectionCard(BLContext& ctx,
   }
 }
 
+namespace {
+ModIndicatorStyle resolveEffectiveModStyle(const ResolvedTheme& rt) {
+  if (rt.modIndicatorStyle != ModIndicatorStyle::Adaptive) {
+    return rt.modIndicatorStyle;
+  }
+  if (rt.faderStyle == FaderStyle::SegmentedVu) {
+    return ModIndicatorStyle::SideRail;
+  }
+  if (rt.pbrFinish == PbrFinish::MonolithMinimal) {
+    return ModIndicatorStyle::MicroTicks;
+  }
+  if (rt.knobStyle == KnobStyle::VintageFluted || rt.knobStyle == KnobStyle::ChickenHead) {
+    return ModIndicatorStyle::VintageFilament;
+  }
+  return ModIndicatorStyle::DeadFrontOptical;
+}
+} // namespace
+
+void drawOledWindow(BLContext& ctx,
+                    const ResolvedTheme& rt,
+                    const RectF& r,
+                    uint32_t accent,
+                    double radius,
+                    bool active) {
+  const uint32_t ac = accent ? accent : rt.colors.accent;
+  const double rad = std::clamp(radius, 2.0, std::min(r.w, r.h) * 0.42);
+  const bool glossy = rt.oledGlassGloss || rt.pbrFinish == PbrFinish::TitaniumOled;
+
+  // Soft recessed housing cavity shadow (ZERO 1px digital border!)
+  ctx.set_fill_style(col(0xAA020306u));
+  ctx.fill_round_rect(r.x - 1.2, r.y - 1.2, r.w + 2.4, r.h + 2.4, rad + 1.2);
+
+  // Deep jet OLED glass substrate
+  const uint32_t oledTop = ThemeEngine::brighten(rt.colors.lcdBg, 0.72f);
+  const uint32_t oledBot = ThemeEngine::brighten(rt.colors.lcdBg, 1.06f);
+  BLGradient bg(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+  bg.add_stop(0.00, col(oledTop));
+  bg.add_stop(0.55, col(rt.colors.lcdBg));
+  bg.add_stop(1.00, col(oledBot));
+  ctx.set_fill_style(bg);
+  ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
+
+  // Clip all interior glass shading & reflection cleanly to the rounded OLED aperture
+  ctx.save();
+  BLPath clipP;
+  clipP.add_round_rect(BLRoundRect(r.x, r.y, r.w, r.h, rad));
+  ctx.clip_to_rect(BLRect(r.x, r.y, r.w, r.h));
+
+  // Optional custom OLED frame/glass artwork from theme pack
+  if (rt.oledFrameImage) {
+    ctx.blit_image(BLRect(r.x, r.y, r.w, r.h), *rt.oledFrameImage);
+  }
+
+  // Subtle ambient OLED phosphor bloom inside deep black glass
+  if (active || glossy) {
+    BLGradient glow(BLRadialGradientValues(r.cx(), r.cy(), r.cx(), r.cy(), std::max(r.w, r.h) * 0.65));
+    glow.add_stop(0.0, col(ThemeEngine::withAlpha(ac, active ? 26 : 12)));
+    glow.add_stop(1.0, col(0x00000000u));
+    ctx.set_fill_style(glow);
+    ctx.fill_path(clipP);
+  }
+
+  // Natural smooth diagonal sapphire glass sheen (NO hard pixel lines!)
+  if (glossy) {
+    BLPath gloss;
+    const double yMidL = r.y + r.h * 0.50;
+    const double yMidR = r.y + r.h * 0.20;
+    gloss.move_to(r.x, r.y);
+    gloss.line_to(r.right(), r.y);
+    gloss.line_to(r.right(), yMidR);
+    gloss.quad_to(r.cx(), r.y + r.h * 0.40, r.x, yMidL);
+    gloss.close();
+    BLGradient gl(BLLinearGradientValues(r.x, r.y, r.x, r.y + r.h * 0.52));
+    gl.add_stop(0.00, col(0x22FFFFFFu));
+    gl.add_stop(0.45, col(0x0DFFFFFFu));
+    gl.add_stop(1.00, col(0x00FFFFFFu));
+    ctx.set_fill_style(gl);
+    ctx.fill_path(gloss);
+  }
+
+  // Multi-sided soft recessed inner bezel shadows (makes glass sit physically inside the metal panel without any 1px pixel stroke!)
+  const double shTop = std::min(9.0, r.h * 0.24);
+  BLGradient topSh(BLLinearGradientValues(r.x, r.y, r.x, r.y + shTop));
+  topSh.add_stop(0.0, col(0xC8000000u));
+  topSh.add_stop(0.45, col(0x48000000u));
+  topSh.add_stop(1.0, col(0x00000000u));
+  ctx.set_fill_style(topSh);
+  ctx.fill_rect(r.x, r.y, r.w, shTop);
+
+  const double shSide = std::min(6.0, r.w * 0.08);
+  BLGradient leftSh(BLLinearGradientValues(r.x, r.y, r.x + shSide, r.y));
+  leftSh.add_stop(0.0, col(0x78000000u));
+  leftSh.add_stop(1.0, col(0x00000000u));
+  ctx.set_fill_style(leftSh);
+  ctx.fill_rect(r.x, r.y, shSide, r.h);
+
+  BLGradient rightSh(BLLinearGradientValues(r.right() - shSide, r.y, r.right(), r.y));
+  rightSh.add_stop(0.0, col(0x00000000u));
+  rightSh.add_stop(1.0, col(0x78000000u));
+  ctx.set_fill_style(rightSh);
+  ctx.fill_rect(r.right() - shSide, r.y, shSide, r.h);
+
+  const double shBot = std::min(5.0, r.h * 0.14);
+  BLGradient botSh(BLLinearGradientValues(r.x, r.bottom() - shBot, r.x, r.bottom()));
+  botSh.add_stop(0.0, col(0x00000000u));
+  botSh.add_stop(1.0, col(0x64000000u));
+  ctx.set_fill_style(botSh);
+  ctx.fill_rect(r.x, r.bottom() - shBot, r.w, shBot);
+
+  ctx.restore();
+}
+
+namespace {
+// Pixel-exact recessed sculpted titanium keycap for Titanium OLED 3D buttons & switches.
+// Adapts seamlessly to ANY aspect ratio (square MULTI, wide ALG 05/32, narrow <, OP 1..6, UNISON)
+// with zero stretched corners, zero outer gaps, and a clean recessed micro-slit LED bar.
+void drawTitaniumKeycap(BLContext& ctx,
+                        const ThemeEngine& themes,
+                        const RectF& r,
+                        double rad,
+                        bool active,
+                        bool hovered,
+                        uint32_t accent,
+                        bool drawLedSlit) {
+  const double rr = std::clamp(rad, 2.0, std::min(r.w, r.h) * 0.35);
+
+  // 1. Tight machined dark recess cavity (exact 1.0px fit around keycap, zero loose gap!)
+  ctx.set_fill_style(col(0xF005070Bu));
+  ctx.fill_round_rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, rr + 0.8);
+
+  // 2. Keycap body fills 100% of r (depressed slightly +0.6px when active)
+  const double dy = active ? 0.6 : 0.0;
+  const RectF cap{r.x + 0.4, r.y + 0.4 + dy, std::max(2.0, r.w - 0.8), std::max(2.0, r.h - 0.8 - dy)};
+
+  // Subtle downward shadow inside cavity when unpressed
+  if (!active) {
+    ctx.set_fill_style(col(0xAA000000u));
+    ctx.fill_round_rect(cap.x, cap.y + 1.0, cap.w, cap.h, rr);
+  }
+
+  // Sculpted titanium metallic gradient
+  BLGradient g(BLLinearGradientValues(cap.x, cap.y, cap.x, cap.bottom()));
+  if (active) {
+    g.add_stop(0.00, col(ThemeEngine::blendColor(0xFF282F3Bu, accent, 0.18f)));
+    g.add_stop(0.35, col(ThemeEngine::blendColor(0xFF1D222Bu, accent, 0.14f)));
+    g.add_stop(1.00, col(ThemeEngine::blendColor(0xFF141820u, accent, 0.10f)));
+  } else {
+    g.add_stop(0.00, col(hovered ? 0xFF394252u : 0xFF2E3542u));
+    g.add_stop(0.22, col(hovered ? 0xFF262D39u : 0xFF1F2530u));
+    g.add_stop(0.85, col(hovered ? 0xFF1B2029u : 0xFF161A22u));
+    g.add_stop(1.00, col(0xFF11141Bu));
+  }
+  ctx.set_fill_style(g);
+  ctx.fill_round_rect(cap.x, cap.y, cap.w, cap.h, rr);
+
+  // Micro-blasted titanium texture overlay (tiled at native 1:1 scale — ZERO stretching!)
+  ctx.save();
+  ctx.clip_to_rect(BLRect(cap.x, cap.y, cap.w, cap.h));
+  BLPattern tex(themes.pbrSprites().microBlastedTitaniumTile());
+  tex.set_extend_mode(BL_EXTEND_MODE_REPEAT);
+  ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+  ctx.set_global_alpha(0.16);
+  ctx.set_fill_style(tex);
+  ctx.fill_round_rect(cap.x, cap.y, cap.w, cap.h, rr);
+  ctx.set_global_alpha(1.0);
+  ctx.restore();
+
+  // Soft overhead titanium bevel catch-light (subtle, zero pixel border!)
+  ctx.set_stroke_style(col(active ? 0x26FFFFFFu : (hovered ? 0x42FFFFFFu : 0x2EFFFFFFu)));
+  ctx.set_stroke_width(0.85);
+  ctx.stroke_line(cap.x + rr, cap.y + 0.7, cap.right() - rr, cap.y + 0.7);
+
+  // Subtle recessed laser-slit LED bar (along bottom edge on active keycaps, clean & hardware-authentic)
+  if (drawLedSlit && active && cap.w >= 18.0) {
+    const double slitW = std::clamp(cap.w * 0.48, 10.0, std::max(10.0, cap.w - 10.0));
+    const double sx = cap.cx() - slitW * 0.5;
+    const double sy = cap.bottom() - 2.6;
+    ctx.save();
+    ctx.set_comp_op(BL_COMP_OP_PLUS);
+    ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 95)));
+    ctx.fill_round_rect(sx - 2.0, sy - 1.2, slitW + 4.0, 4.0, 1.8);
+    ctx.restore();
+    ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f)));
+    ctx.fill_round_rect(sx, sy, slitW, 1.6, 0.8);
+  }
+}
+} // namespace
+
 void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const KnobDrawSpec& s) {
   const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
   const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
@@ -732,15 +973,18 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
   if (!isRing) {
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+    const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
+    const ModIndicatorStyle modStyle = resolveEffectiveModStyle(rt);
     const double trackR = r + (isPbr ? 3.8 : 3.4);
     const double modR = trackR + 4.1;
 
-    // Deeply recessed circular LED channel ring for PBR style
+    // Deeply recessed circular LED channel ring for PBR style (NEVER leaves an empty dark moat when unmodulated!)
     if (isPbr) {
-      const double outerWellR = s.mod.active ? (modR + 2.4) : (trackR + 2.4);
-      ctx.set_fill_style(col(0xDD04060Au));
+      const double outerWellR = (s.mod.active && modStyle != ModIndicatorStyle::MicroTicks) ? (modR + 2.3) : (trackR + 2.3);
+      ctx.set_fill_style(col(isTitanium ? 0xE605070Bu : 0xDD04060Au));
       ctx.fill_circle(cx, cy, outerWellR);
-      drawArcStroke(ctx, cx, cy, outerWellR + 0.2, 0.14 * kPi, 0.72 * kPi, 0.95, isGunmetal ? 0x46FFFFFFu : 0x24FFFFFFu);
+      drawArcStroke(ctx, cx, cy, outerWellR + 0.25, 0.14 * kPi, 0.72 * kPi, 0.95,
+                    isGunmetal ? 0x46FFFFFFu : (isTitanium ? 0x3AFFFFFFu : 0x24FFFFFFu));
       ctx.set_stroke_style(col(0xCC000000u));
       ctx.set_stroke_width(1.1);
       ctx.stroke_circle(cx, cy, outerWellR - 0.4);
@@ -764,10 +1008,10 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
           for (int t = 0; t <= 10; ++t) {
             const double ta = startA + (sweepA * t) / 10.0;
             const bool maj = (t == 0 || t == 5 || t == 10);
-            ctx.set_stroke_style(col(maj ? 0x58FFFFFFu : 0x24FFFFFFu));
+            ctx.set_stroke_style(col(maj ? (isTitanium ? 0x72FFFFFFu : 0x58FFFFFFu) : 0x24FFFFFFu));
             ctx.set_stroke_width(maj ? 0.95 : 0.7);
             ctx.stroke_line(cx + std::cos(ta) * (trackR + 2.0), cy + std::sin(ta) * (trackR + 2.0),
-                            cx + std::cos(ta) * (trackR + (maj ? 3.5 : 2.8)), cy + std::sin(ta) * (trackR + (maj ? 3.5 : 2.8)));
+                            cx + std::cos(ta) * (trackR + (maj ? 3.6 : 2.8)), cy + std::sin(ta) * (trackR + (maj ? 3.6 : 2.8)));
           }
         } else {
           ctx.set_stroke_style(col(0x38FFFFFFu));
@@ -781,16 +1025,17 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       }
     }
 
-    // Bipolar center tick & focused INNER active value arc (never obscured by modulation!)
+    // Bipolar center tick & focused INNER active value arc (clean & refined on Titanium, never bloated!)
     auto drawValueArc = [&](double a0, double sw) {
-      if (isPbr) {
+      if (isTitanium) {
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 1.55, ThemeEngine::withAlpha(accent, active ? 240 : 180));
+      } else if (isPbr) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 8.5 : 6.8, ThemeEngine::withAlpha(accent, active ? 32 : 20));
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 5.2 : 4.2, ThemeEngine::withAlpha(accent, active ? 72 : 50));
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.8, ThemeEngine::withAlpha(accent, active ? 135 : 105));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, active ? 6.2 : 5.0, ThemeEngine::withAlpha(accent, active ? 28 : 18));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.6, ThemeEngine::withAlpha(accent, active ? 125 : 95));
         ctx.restore();
-        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 1.9, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.55f : 0.34f));
+        drawArcStroke(ctx, cx, cy, trackR, a0, sw, 1.8, ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.48f : 0.28f));
       } else {
         if (active) drawArcStroke(ctx, cx, cy, trackR, a0, sw, 4.0, ThemeEngine::withAlpha(accent, 55));
         drawArcStroke(ctx, cx, cy, trackR, a0, sw, 2.1, accent);
@@ -808,71 +1053,87 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       drawValueArc(startA, valA - startA);
     }
 
-    // STYLE 2: SEPARATE OUTER CONCENTRIC LED MODULATION CHANNEL (ZERO COLLISION WITH VALUE ARC!)
+    // OUTER CONCENTRIC MODULATION CHANNEL (Option A: razor-crisp, thin 2.0px symmetric arc — zero bloated neon or chunky tabs!)
     if (s.mod.active) {
-      const auto segs = resolveModSegments(s.mod, themes, chooseModGlowColor(accent));
+      const auto segs = resolveModSegments(s.mod, themes, rt.macroRangeColor ? rt.macroRangeColor : chooseModGlowColor(accent));
       const double a0 = startA + s.mod.minNorm * sweepA;
       const double a1 = startA + s.mod.maxNorm * sweepA;
       const double swMod = std::max(0.04, a1 - a0);
-
-      // Dedicated dark outer recessed groove
-      drawArcStroke(ctx, cx, cy, modR, startA, sweepA, 3.6, 0xCC030509u);
-      drawArcStroke(ctx, cx, cy, modR, startA, sweepA, 1.1, 0x16FFFFFFu);
-
-      // Soft translucent LED glow split cleanly into 1 or N equal 1/N segments
-      ctx.save();
-      ctx.set_comp_op(BL_COMP_OP_PLUS);
       const double segSw = swMod / static_cast<double>(segs.count);
-      for (int k = 0; k < segs.count; ++k) {
-        const double sa = a0 + segSw * static_cast<double>(k);
-        const uint32_t sc = segs.cols[static_cast<size_t>(k)];
-        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 7.0, ThemeEngine::withAlpha(sc, 32));
-        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 3.6, ThemeEngine::withAlpha(sc, 82));
-        drawArcStrokeButt(ctx, cx, cy, modR, sa, segSw, 1.8, ThemeEngine::withAlpha(sc, 145));
-      }
-      ctx.restore();
+      const double cleanR = (modStyle == ModIndicatorStyle::MicroTicks) ? (modR - 0.8) : (modR - 0.4);
 
-      // Crisp MIN & MAX radial boundary ticks on the outer channel + live position pip
-      const uint32_t minCol = ThemeEngine::blendColor(segs.cols[0], 0xFFFFFFFFu, 0.55f);
-      const uint32_t maxCol = ThemeEngine::blendColor(segs.cols[static_cast<size_t>(segs.count - 1)], 0xFFFFFFFFu, 0.55f);
-      const double bAngs[2] = {a0, a1};
-      const uint32_t bCols[2] = {minCol, maxCol};
-      for (int bi = 0; bi < 2; ++bi) {
-        const double bA = bAngs[bi];
-        const double xIn = cx + std::cos(bA) * (modR - 2.2);
-        const double yIn = cy + std::sin(bA) * (modR - 2.2);
-        const double xOut = cx + std::cos(bA) * (modR + 2.4);
-        const double yOut = cy + std::sin(bA) * (modR + 2.4);
-        ctx.set_stroke_style(col(0xDD04070Cu));
-        ctx.set_stroke_width(2.4);
-        ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
-        ctx.stroke_line(xIn, yIn, xOut, yOut);
-        ctx.set_stroke_style(col(bCols[bi]));
-        ctx.set_stroke_width(1.35);
-        ctx.stroke_line(xIn, yIn, xOut, yOut);
+      if (modStyle == ModIndicatorStyle::MicroTicks) {
+        for (int k = 0; k < segs.count; ++k) {
+          drawArcStrokeButt(ctx, cx, cy, cleanR, a0 + segSw * static_cast<double>(k), segSw, 1.4,
+                            ThemeEngine::withAlpha(segs.cols[static_cast<size_t>(k)], 210));
+        }
+      } else if (modStyle == ModIndicatorStyle::VintageFilament) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        for (int k = 0; k < segs.count; ++k) {
+          const uint32_t warm = ThemeEngine::blendColor(segs.cols[static_cast<size_t>(k)], 0xFFFFB454u, 0.35f);
+          drawArcStrokeButt(ctx, cx, cy, cleanR, a0 + segSw * static_cast<double>(k), segSw, 3.6, ThemeEngine::withAlpha(warm, 30));
+          drawArcStrokeButt(ctx, cx, cy, cleanR, a0 + segSw * static_cast<double>(k), segSw, 1.8, ThemeEngine::withAlpha(warm, 175));
+        }
+        ctx.restore();
+      } else if (modStyle == ModIndicatorStyle::SideRail) {
+        drawArcStroke(ctx, cx, cy, cleanR, startA, sweepA, 2.0, 0x88040812u);
+        for (int k = 0; k < segs.count; ++k) {
+          const uint32_t sc = segs.cols[static_cast<size_t>(k)];
+          drawArcStrokeButt(ctx, cx, cy, cleanR, a0 + segSw * static_cast<double>(k), segSw, 2.0, ThemeEngine::withAlpha(sc, 225));
+        }
+      } else {
+        // Option A (Pro-VST Precision Hairline Arc): single thin crisp semi-translucent arc on outer dial,
+        // subtle optical scatter without bloated white glow or chunky rectangular tabs!
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        for (int k = 0; k < segs.count; ++k) {
+          const double sa = a0 + segSw * static_cast<double>(k);
+          const uint32_t sc = segs.cols[static_cast<size_t>(k)];
+          drawArcStrokeButt(ctx, cx, cy, cleanR, sa, segSw, 4.0, ThemeEngine::withAlpha(sc, 26));
+        }
+        ctx.restore();
+        for (int k = 0; k < segs.count; ++k) {
+          const double sa = a0 + segSw * static_cast<double>(k);
+          const uint32_t sc = segs.cols[static_cast<size_t>(k)];
+          drawArcStrokeButt(ctx, cx, cy, cleanR, sa, segSw, 1.9, ThemeEngine::withAlpha(sc, 210));
+        }
       }
-      const double curA = startA + s.mod.currentNorm * sweepA;
-      ctx.set_fill_style(col(0xF0FFFFFFu));
-      ctx.fill_circle(cx + std::cos(curA) * modR, cy + std::sin(curA) * modR, 1.65);
+
+      // Clean razor-fine live position dot clamped strictly inside [minNorm, maxNorm] (zero bloated bloom!)
+      const double curClamped = std::clamp(s.mod.currentNorm, s.mod.minNorm, s.mod.maxNorm);
+      const double curA = startA + curClamped * sweepA;
+      const double bx = cx + std::cos(curA) * cleanR;
+      const double by = cy + std::sin(curA) * cleanR;
+      ctx.set_fill_style(col(0xF8FFFFFFu));
+      ctx.fill_circle(bx, by, 1.65);
     }
 
-    if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
+    if (rt.knobImage != nullptr) {
+      // Custom theme-pack knob image sprite rotated to current value angle
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(valA + kPi * 0.5);
+      ctx.blit_image(BLRect(-r * 1.15, -r * 1.15, r * 2.3, r * 2.3), *rt.knobImage);
+      ctx.restore();
+    } else if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
       // BAKED 160x160 PBR RAY-SHADED CNC KNOB SPRITE (2x2 SSAA, Anisotropic Radial Sheen, Real Gaussian Shadow)
-      const BLImage& knobImg = isGunmetal ? themes.pbrSprites().knobSilver()
-                                          : themes.pbrSprites().knobObsidian();
+      const BLImage& knobImg = isTitanium ? themes.pbrSprites().knobTitanium()
+                                          : (isGunmetal ? themes.pbrSprites().knobSilver()
+                                                        : themes.pbrSprites().knobObsidian());
       const double sc = r / 54.0;
       ctx.blit_image(BLRect(cx - 80.0 * sc, cy - 74.0 * sc, 160.0 * sc, 160.0 * sc), knobImg);
 
       if (active) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 130)));
-        ctx.set_stroke_width(1.3);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, 145)));
+        ctx.set_stroke_width(1.35);
         ctx.stroke_circle(cx, cy, r - 0.3);
         ctx.restore();
       }
 
-      // Clean, uncluttered engraved pointer needle (ZERO colored tip dot!)
+      // Clean, uncluttered engraved pointer needle (with subtle luminous LED line on Titanium OLED!)
       const double p0 = r * 0.24;
       const double p1 = r * 0.78;
       ctx.set_stroke_style(col(0xD804060Au));
@@ -881,10 +1142,21 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.stroke_line(cx + std::cos(valA) * p0, cy + std::sin(valA) * p0,
                       cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
 
-      const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.55f)
-                                     : (isGunmetal ? 0xFF0E131Cu : 0xFFF1F5F9u);
+      if (isTitanium) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, active ? 160 : 90)));
+        ctx.set_stroke_width(3.2);
+        ctx.stroke_line(cx + std::cos(valA) * (r * 0.30), cy + std::sin(valA) * (r * 0.30),
+                        cx + std::cos(valA) * (r * 0.78), cy + std::sin(valA) * (r * 0.78));
+        ctx.restore();
+      }
+
+      const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.58f)
+                                     : (isTitanium ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.72f)
+                                                   : (isGunmetal ? 0xFF0E131Cu : 0xFFF1F5F9u));
       ctx.set_stroke_style(col(ptrCol));
-      ctx.set_stroke_width(1.75);
+      ctx.set_stroke_width(1.8);
       ctx.stroke_line(cx + std::cos(valA) * (r * 0.27), cy + std::sin(valA) * (r * 0.27),
                       cx + std::cos(valA) * (r * 0.76), cy + std::sin(valA) * (r * 0.76));
     } else {
@@ -1038,23 +1310,21 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
     }
     }
 
-    // Recessed OLED/LCD value slot strictly below knob
+    // Clean matte value readout strictly below knob (NO OLED glass box on parameter readouts!)
     const double pillY = cy + r + 2.5;
     const double pillW = std::min(s.rect.w - 3.0, std::max(42.0, s.valueText.size() * 6.5 + 10.0));
     const double pillX = cx - pillW * 0.5;
-    ctx.set_fill_style(col(isPbr ? 0xE605070Bu : 0xCC06080Cu));
-    ctx.fill_round_rect(pillX, pillY, pillW, pillH, 2.0);
-    // Inset top shadow + subtle bottom catch light
-    ctx.set_stroke_style(col(0xAA000000u));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_line(pillX + 2.0, pillY + 0.6, pillX + pillW - 2.0, pillY + 0.6);
-    ctx.set_stroke_style(col(active ? accent : (s.mod.active ? 0xAA38BDF8u : 0x18FFFFFFu)));
-    ctx.set_stroke_width(active ? 1.0 : 0.75);
-    ctx.stroke_round_rect(pillX + 0.5, pillY + 0.5, pillW - 1.0, pillH - 1.0, 2.0);
+    if (!isTitanium) {
+      ctx.set_fill_style(col(isPbr ? 0xD405070Bu : 0xCC06080Cu));
+      ctx.fill_round_rect(pillX, pillY, pillW, pillH, 2.0);
+      ctx.set_stroke_style(col(active ? accent : (s.mod.active ? 0x6638BDF8u : 0x16FFFFFFu)));
+      ctx.set_stroke_width(active ? 0.95 : 0.7);
+      ctx.stroke_round_rect(pillX + 0.5, pillY + 0.5, pillW - 1.0, pillH - 1.0, 2.0);
+    }
 
-    const BLFont vf = themes.makeMonoFont(9.4f, false);
-    drawText(ctx, vf, s.valueText, cx, pillY + pillH * 0.5, pillW - 4.0,
-             active ? 0xFFFFFFFFu : 0xFFC5CFD9u, TextAlign::Center);
+    const BLFont vf = themes.makeMonoFont(9.4f, active);
+    const uint32_t valCol = active ? 0xFFFFFFFFu : (isTitanium ? 0xFFD4DEEBu : 0xFFC5CFD9u);
+    drawText(ctx, vf, s.valueText, cx, pillY + pillH * 0.5, pillW - 2.0, valCol, TextAlign::Center);
 
     if (!s.label.empty()) {
       const BLFont lf = themes.makeSansFont(9.5f, true);
@@ -1139,6 +1409,8 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
 void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const FaderDrawSpec& s) {
   const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
+  const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
+  const ModIndicatorStyle modStyle = resolveEffectiveModStyle(rt);
   const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
   const uint32_t modGlowCol = chooseModGlowColor(accent);
   const double norm = std::clamp(s.norm, 0.0, 1.0);
@@ -1151,13 +1423,13 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
   }
 
   if (s.vertical) {
-    const double valZoneH = s.showValueAbove ? 14.5 : 0.0;
+    const double valZoneH = s.showValueAbove ? 15.0 : 0.0;
     const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 15.0 : 0.0;
     const bool isConsole = (rt.faderStyle == FaderStyle::VintageConsole);
     const bool isSegVu = (rt.faderStyle == FaderStyle::SegmentedVu);
     const bool isPbr = (rt.faderStyle == FaderStyle::RecessedPbr3D);
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
-    const double capW = std::min(s.rect.w - 3.0, isPbr ? 25.0 : (isConsole ? 23.0 : (isSegVu ? 16.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 22.0 : 18.0))));
+    const double capW = std::min(s.rect.w - 3.0, isPbr ? 24.0 : (isConsole ? 23.0 : (isSegVu ? 16.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 22.0 : 18.0))));
     const double capH = isPbr ? 16.0 : (isConsole ? 13.0 : (isSegVu ? 5.0 : (rt.faderStyle == FaderStyle::MatteBlock ? 11.0 : 9.0)));
 
     const double trackTop = s.rect.y + valZoneH + 3.0 + capH * 0.5;
@@ -1166,26 +1438,30 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     const double cx = s.rect.cx();
     const double thumbY = trackBot - norm * trackH;
 
-    // 1. Value readout strictly above track
+    // 1. Clean matte value readout strictly above track (NO OLED glass box on parameter labels!)
     if (s.showValueAbove && !s.valueText.empty()) {
-      const BLFont vf = themes.makeMonoFont(9.4f, false);
-      drawText(ctx, vf, s.valueText, cx, s.rect.y + 7.2, s.rect.w - 2.0,
-               active ? 0xFFFFFFFFu : 0xFFC5CFD9u, TextAlign::Center);
+      const BLFont vf = themes.makeMonoFont(9.2f, active);
+      const uint32_t vCol = active ? 0xFFFFFFFFu : (isTitanium ? 0xFFD4DEEBu : 0xFFC5CFD9u);
+      drawText(ctx, vf, s.valueText, cx, s.rect.y + 7.2, s.rect.w - 3.0, vCol, TextAlign::Center);
     }
 
-    // 2. Calibrated studio scale ruler ticks along both sides
+    // 2. Symmetrical studio scale ruler ticks along BOTH sides of fader well
+    const bool hideRightTicksForMod = (rt.faderLedStrip != false);
     if (isPbr) {
       const int nTicks = 16;
-      const double innerOff = 9.2;
+      const double innerOff = 9.0;
       for (int t = 0; t <= nTicks; ++t) {
         const bool major = (t == 0 || t == nTicks / 2 || t == nTicks);
         const bool mid = (!major && (t % 4 == 0));
-        ctx.set_stroke_style(col(major ? (isMinimal ? 0x62FFFFFFu : 0x82FFFFFFu) : (mid ? 0x44FFFFFFu : 0x22FFFFFFu)));
-        ctx.set_stroke_width(major ? 1.05 : 0.75);
+        ctx.set_stroke_style(col(major ? (isMinimal ? 0x58FFFFFFu : (isTitanium ? 0x62FFFFFFu : 0x78FFFFFFu))
+                                       : (mid ? 0x38FFFFFFu : 0x1AFFFFFFu)));
+        ctx.set_stroke_width(major ? 1.0 : 0.72);
         const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
-        const double tickLen = major ? 6.2 : (mid ? 4.4 : 2.6);
+        const double tickLen = major ? 5.6 : (mid ? 3.8 : 2.2);
         ctx.stroke_line(cx - innerOff - tickLen, ty, cx - innerOff, ty);
-        ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+        if (!hideRightTicksForMod) {
+          ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+        }
       }
     } else {
       const int nTicks = 8;
@@ -1194,14 +1470,20 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.set_stroke_style(col(major ? 0x42FFFFFFu : 0x20FFFFFFu));
         ctx.set_stroke_width(major ? 1.0 : 0.75);
         const double ty = trackTop + (trackH * t) / static_cast<double>(nTicks);
-        const double tickLen = major ? 5.5 : 3.0;
+        const double tickLen = major ? 5.2 : 2.8;
         const double innerOff = 5.2;
         ctx.stroke_line(cx - innerOff - tickLen, ty, cx - innerOff, ty);
-        ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+        if (!hideRightTicksForMod) {
+          ctx.stroke_line(cx + innerOff, ty, cx + innerOff + tickLen, ty);
+        }
       }
     }
 
-    if (isSegVu) {
+    // 3. Fader track well (custom theme track sprite or built-in 3D milled trough)
+    if (rt.faderTrackImage != nullptr) {
+      const double tw = isPbr ? 16.0 : 12.0;
+      ctx.blit_image(BLRect(cx - tw * 0.5, trackTop - 5.0, tw, trackH + 10.0), *rt.faderTrackImage);
+    } else if (isSegVu) {
       const int segs = 12;
       const double segGap = 1.6;
       const double segH = std::max(1.5, (trackH - segGap * (segs - 1)) / segs);
@@ -1214,18 +1496,24 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.fill_round_rect(cx - 5.5, sy, 11.0, segH, 1.0);
       }
     } else if (isPbr) {
-      const double wellW = 14.0;
+      const double wellW = 13.6;
       const double wellX = cx - wellW * 0.5;
       const double wellY = trackTop - 5.0;
       const double wellH = trackH + 10.0;
-      const double wellR = 5.5;
+      const double wellR = 5.2;
 
-      ctx.set_stroke_style(col(isGunmetal ? 0x4EFFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x2AFFFFFFu)));
-      ctx.set_stroke_width(1.1);
+      ctx.set_stroke_style(col(isGunmetal ? 0x4EFFFFFFu : (isTitanium ? 0x3AFFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x2AFFFFFFu))));
+      ctx.set_stroke_width(1.05);
       ctx.stroke_round_rect(wellX + 0.5, wellY + 1.0, wellW - 0.5, wellH - 0.5, wellR);
 
       BLGradient troughBg(BLLinearGradientValues(wellX, wellY, wellX + wellW, wellY));
-      if (!isGunmetal && !isMinimal) {
+      if (isTitanium) {
+        troughBg.add_stop(0.00, col(0xFF040609u));
+        troughBg.add_stop(0.28, col(0xFF0B0F16u));
+        troughBg.add_stop(0.50, col(0xFF10151Eu));
+        troughBg.add_stop(0.76, col(0xFF090D13u));
+        troughBg.add_stop(1.00, col(0xFF040609u));
+      } else if (!isGunmetal && !isMinimal) {
         const uint32_t tintDark = ThemeEngine::blendColor(0xFF04060Au, accent, 0.24f);
         const uint32_t tintMid = ThemeEngine::blendColor(0xFF0A0E16u, accent, 0.30f);
         troughBg.add_stop(0.00, col(0xFF030407u));
@@ -1256,7 +1544,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(wellX + 0.5, wellY + 0.5, wellW - 1.0, wellH - 1.0, wellR);
 
       ctx.set_fill_style(col(0xFF010204u));
-      ctx.fill_round_rect(cx - 2.0, trackTop - 2.0, 4.0, trackH + 4.0, 1.8);
+      ctx.fill_round_rect(cx - 1.9, trackTop - 2.0, 3.8, trackH + 4.0, 1.8);
     } else {
       ctx.set_fill_style(col(0xFF040508u));
       ctx.fill_round_rect(cx - 2.8, trackTop - 2.5, 5.6, trackH + 5.0, 2.2);
@@ -1293,110 +1581,109 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       }
     }
 
-    // PROMINENT WIDE MODULATION RANGE OVERLAY (clearly overrides slider color + supports custom theme graphic!)
+    // Main active LED value fill inside the fader slot:
+    // On TitaniumOled realistic hardware, the slot stays a clean dark mechanical channel (the sculpted 3D cap indicates value!),
+    // leaving the slot 100% uncluttered for the centered symmetrical Option A optical modulation indicator.
+    if (!isSegVu && !isTitanium && norm > 0.005) {
+      if (isPbr) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 64)));
+        ctx.fill_round_rect(cx - 2.6, thumbY, 5.2, trackBot - thumbY + 1.2, 1.8);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.22f)));
+        ctx.fill_round_rect(cx - 1.2, thumbY, 2.4, trackBot - thumbY + 1.0, 1.0);
+      } else {
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, rt.faderStyle == FaderStyle::LedBar ? 235 : 175)));
+        ctx.fill_round_rect(cx - 1.4, thumbY, 2.8, trackBot - thumbY + 1.0, 1.2);
+      }
+    }
+
+    // 3. OPTION A — 100% SYMMETRICAL CENTERED OPTICAL SLOT MODULATION INDICATOR
+    // Zero off-axis protruding bars! Invisible when OFF; cleanly illuminates centered inside the fader channel when ON.
     const auto faderModSegs = s.mod.active ? resolveModSegments(s.mod, themes, rt.macroRangeColor ? rt.macroRangeColor : modGlowCol) : ModSegmentColors{};
     if (s.mod.active) {
       const double yHi = trackBot - s.mod.maxNorm * trackH;
       const double yLo = trackBot - s.mod.minNorm * trackH;
       const double rangeH = std::max(3.0, yLo - yHi);
-      const double outerW = isPbr ? 17.0 : 13.0;
+      const double curClamped = std::clamp(s.mod.currentNorm, s.mod.minNorm, s.mod.maxNorm);
+      const double curY = trackBot - curClamped * trackH;
+      const double segH = rangeH / static_cast<double>(faderModSegs.count);
+
       if (rt.macroRangeImage) {
-        ctx.blit_image(BLRect(cx - outerW * 0.5, yHi, outerW, rangeH), *rt.macroRangeImage);
+        ctx.blit_image(BLRect(cx - 3.0, yHi, 6.0, rangeH), *rt.macroRangeImage);
       } else {
-        const double segH = rangeH / static_cast<double>(faderModSegs.count);
+        // Subtle inner-wall optical reflection confined inside the recessed slot
         ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
         for (int k = 0; k < faderModSegs.count; ++k) {
           const double syBot = yLo - segH * static_cast<double>(k);
           const double syTop = syBot - segH;
           const uint32_t sc = faderModSegs.cols[static_cast<size_t>(k)];
-          ctx.set_comp_op(BL_COMP_OP_PLUS);
-          ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 78)));
-          ctx.fill_round_rect(cx - outerW * 0.5, syTop, outerW, segH + 0.6, 3.0);
-          ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
-          ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 185)));
-          ctx.fill_round_rect(cx - (isPbr ? 5.6 : 4.2), syTop, isPbr ? 11.2 : 8.4, segH + 0.4, 1.8);
+          const uint32_t useCol = (modStyle == ModIndicatorStyle::VintageFilament)
+                                      ? ThemeEngine::blendColor(sc, 0xFFFFB454u, 0.35f)
+                                      : sc;
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(useCol, 34)));
+          ctx.fill_round_rect(cx - 3.2, syTop, 6.4, segH + 0.4, 1.6);
         }
-        const uint32_t capCol = faderModSegs.cols[0];
-        ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(capCol, 240)));
-        ctx.fill_rect(cx - outerW * 0.45, yHi - 1.0, outerW * 0.90, 2.0);
-        ctx.fill_rect(cx - outerW * 0.45, yLo - 1.0, outerW * 0.90, 2.0);
         ctx.restore();
+
+        // Crisp 2.2px centered symmetrical optical range filament
+        const double coreW = (modStyle == ModIndicatorStyle::MicroTicks) ? 1.6 : 2.2;
+        for (int k = 0; k < faderModSegs.count; ++k) {
+          const double syBot = yLo - segH * static_cast<double>(k);
+          const double syTop = syBot - segH;
+          const uint32_t sc = faderModSegs.cols[static_cast<size_t>(k)];
+          const uint32_t useCol = (modStyle == ModIndicatorStyle::VintageFilament)
+                                      ? ThemeEngine::blendColor(sc, 0xFFFFB454u, 0.35f)
+                                      : sc;
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(useCol, 195)));
+          ctx.fill_round_rect(cx - coreW * 0.5, syTop, coreW, segH + 0.3, 0.9);
+        }
+
+        // Symmetrical crisp micro end-ticks strictly inside slot width
+        const double bYs[2] = {yLo, yHi};
+        const uint32_t bCols[2] = {
+            ThemeEngine::blendColor(faderModSegs.cols[0], 0xFFFFFFFFu, 0.45f),
+            ThemeEngine::blendColor(faderModSegs.cols[static_cast<size_t>(faderModSegs.count - 1)], 0xFFFFFFFFu, 0.45f)};
+        for (int bi = 0; bi < 2; ++bi) {
+          ctx.set_fill_style(col(ThemeEngine::withAlpha(bCols[bi], 235)));
+          ctx.fill_rect(cx - 3.0, bYs[bi] - 0.55, 6.0, 1.1);
+        }
+
+        // Razor-crisp live modulated value tick (no bloated white bloom!)
+        ctx.set_fill_style(col(0xF8FFFFFFu));
+        ctx.fill_rect(cx - 2.6, curY - 0.9, 5.2, 1.8);
       }
     }
 
-    // Main active LED value fill (stays cleanly legible on top of the soft mod under-glow!)
-    if (!isSegVu && norm > 0.005) {
-      if (isPbr) {
-        ctx.save();
-        ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 85)));
-        ctx.fill_round_rect(cx - 3.4, thumbY, 6.8, trackBot - thumbY + 1.5, 2.0);
-        ctx.restore();
-        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.22f)));
-        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
-      } else {
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, rt.faderStyle == FaderStyle::LedBar ? 235 : 180)));
-        ctx.fill_round_rect(cx - 1.5, thumbY, 3.0, trackBot - thumbY + 1.0, 1.2);
-      }
-    }
-
-    // Crisp, unmistakable symmetrical MIN & MAX boundary bars + subtle live-position pip
-    if (s.mod.active) {
-      const double yHi = trackBot - s.mod.maxNorm * trackH;
-      const double yLo = trackBot - s.mod.minNorm * trackH;
-      const double capHalfW = isPbr ? 7.8 : 6.4;
-      const double bYs[2] = {yLo, yHi};
-      const uint32_t bCols[2] = {
-          faderModSegs.cols[0],
-          faderModSegs.cols[static_cast<size_t>(faderModSegs.count - 1)]};
-
-      for (int bi = 0; bi < 2; ++bi) {
-        const double by = bYs[bi];
-        const uint32_t bc = bCols[bi];
-        const uint32_t barBright = ThemeEngine::blendColor(bc, 0xFFFFFFFFu, 0.58f);
-        ctx.set_fill_style(col(0xCC04070Cu));
-        ctx.fill_round_rect(cx - capHalfW - 0.7, by - 1.5, (capHalfW + 0.7) * 2.0, 3.0, 0.9);
-        ctx.save();
-        ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(bc, 90)));
-        ctx.fill_round_rect(cx - capHalfW, by - 1.6, capHalfW * 2.0, 3.2, 1.0);
-        ctx.restore();
-        ctx.set_fill_style(col(barBright));
-        ctx.fill_round_rect(cx - capHalfW, by - 0.8, capHalfW * 2.0, 1.6, 0.7);
-      }
-
-      const double curY = trackBot - s.mod.currentNorm * trackH;
-      ctx.set_fill_style(col(0xE8FFFFFFu));
-      ctx.fill_circle(cx, curY, 2.0);
-    }
-
-    // Sculpted 2.5D / Baked-In PBR Fader Cap
+    // 4. Sculpted 2.5D / Baked-In PBR Fader Cap (drawn strictly ON TOP, never obscured!)
     const double capX = cx - capW * 0.5;
     const double capY = thumbY - capH * 0.5;
 
-    if (isPbr) {
-      const BLImage& capImg = themes.pbrSprites().faderCapVert(isGunmetal);
-      const double sx = capW / 70.0;
-      const double sy = capH / 42.0;
+    if (rt.faderCapImage != nullptr) {
+      ctx.blit_image(BLRect(capX - 1.5, capY - 1.5, capW + 3.0, capH + 3.0), *rt.faderCapImage);
+    } else if (isPbr) {
+      const BLImage& capImg = isTitanium ? themes.pbrSprites().faderCapTitaniumVert()
+                                         : themes.pbrSprites().faderCapVert(isGunmetal);
+      const double sx = capW / (isTitanium ? 74.0 : 70.0);
+      const double sy = capH / (isTitanium ? 44.0 : 42.0);
       ctx.blit_image(BLRect(cx - 48.0 * sx, thumbY - 30.0 * sy, 96.0 * sx, 72.0 * sy), capImg);
 
-      if (active) {
+      if (active && !isTitanium) {
         ctx.set_stroke_style(col(ThemeEngine::brighten(accent, 1.25f)));
         ctx.set_stroke_width(1.1);
         ctx.stroke_round_rect(capX + 0.4, capY + 0.4, capW - 0.8, capH - 0.8, 2.0);
       }
 
-      // 3-layer glowing additive LED slit nestled inside the concave valley
+      // Crisp laser LED indicator slit nestled inside the concave finger saddle
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 95 : 60)));
-      ctx.fill_round_rect(capX + 1.5, thumbY - 3.8, capW - 3.0, 7.6, 2.6);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 185 : 130)));
-      ctx.fill_round_rect(capX + 2.5, thumbY - 1.9, capW - 5.0, 3.8, 1.4);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 115 : (isTitanium ? 72 : 60))));
+      ctx.fill_round_rect(capX + 3.5, thumbY - 2.4, capW - 7.0, 4.8, 1.6);
       ctx.restore();
-      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.65f : 0.42f)));
-      ctx.fill_round_rect(capX + 3.4, thumbY - 0.9, capW - 6.8, 1.8, 0.8);
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.65f : 0.45f)));
+      ctx.fill_round_rect(capX + 4.5, thumbY - 0.8, capW - 9.0, 1.6, 0.7);
     } else if (isConsole) {
       ctx.set_fill_style(col(0xAA000000u));
       ctx.fill_round_rect(capX, capY + 2.4, capW, capH, 2.2);
@@ -1450,7 +1737,7 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.fill_round_rect(capX + 3.0, thumbY - 0.8, capW - 6.0, 1.6, 0.75);
     }
 
-    // 3. Label strictly below track + always-visible colored macro source dots when modulated
+    // 5. Label strictly below track + always-visible colored source dots when modulated
     if (s.showLabelBelow && !s.label.empty()) {
       const BLFont lf = themes.makeSansFont(9.4f, true);
       const double lblY = s.rect.bottom() - (s.mod.active ? 8.8 : 7.2);
@@ -1475,8 +1762,10 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     const double thumbX = x0 + norm * span;
 
     // Wide recessed trough
-    if (isPbr) {
-      ctx.set_stroke_style(col(isGunmetal ? 0x46FFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x28FFFFFFu)));
+    if (rt.faderTrackImage != nullptr) {
+      ctx.blit_image(BLRect(x0 - 3.5, cy - 4.5, span + 7.0, 9.0), *rt.faderTrackImage);
+    } else if (isPbr) {
+      ctx.set_stroke_style(col(isGunmetal ? 0x46FFFFFFu : (isTitanium ? 0x38FFFFFFu : (isMinimal ? 0x20FFFFFFu : 0x28FFFFFFu))));
       ctx.set_stroke_width(0.9);
       ctx.stroke_round_rect(x0 - 3.5, cy - 3.5, span + 7.0, 8.0, 3.6);
       ctx.set_fill_style(col(0xFF04060Au));
@@ -1492,77 +1781,74 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       ctx.stroke_round_rect(x0 - 2.5, cy - 2.6, span + 5.0, 5.2, 2.6);
     }
 
-    // Translucent under-glow modulation range underneath active fill (custom Macro color, WhiteLed, or 1/N SplitColors!)
-    const auto hSegs = s.mod.active ? resolveModSegments(s.mod, themes, modGlowCol) : ModSegmentColors{};
+    // Active fill (skipped on TitaniumOled when modulated so centered optical range stays crystal clear)
+    if (norm > 0.005 && !(isTitanium && s.mod.active)) {
+      if (isPbr) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, isTitanium ? 52 : 85)));
+        ctx.fill_round_rect(x0 - 1.5, cy - 2.2, (thumbX - x0) + 1.5, 4.4, 1.8);
+        ctx.restore();
+      }
+      ctx.set_fill_style(col(isTitanium ? ThemeEngine::withAlpha(accent, 190) : accent));
+      ctx.fill_round_rect(x0 - 1.5, cy - 1.4, (thumbX - x0) + 1.5, 2.8, 1.4);
+    }
+
+    // Option A: 100% symmetrical centered horizontal optical filament inside the fader slot (zero protruding lower strip!)
+    const auto hSegs = s.mod.active ? resolveModSegments(s.mod, themes, rt.macroRangeColor ? rt.macroRangeColor : modGlowCol) : ModSegmentColors{};
     if (s.mod.active) {
       const double xLo = x0 + s.mod.minNorm * span;
       const double xHi = x0 + s.mod.maxNorm * span;
-      const double rangeW = std::max(2.0, xHi - xLo);
+      const double rangeW = std::max(2.5, xHi - xLo);
       const double segW = rangeW / static_cast<double>(hSegs.count);
+      const double curClamped = std::clamp(s.mod.currentNorm, s.mod.minNorm, s.mod.maxNorm);
+      const double curX = x0 + curClamped * span;
+
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
       for (int k = 0; k < hSegs.count; ++k) {
         const double sx = xLo + segW * static_cast<double>(k);
         const uint32_t sc = hSegs.cols[static_cast<size_t>(k)];
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 36)));
-        ctx.fill_round_rect(sx, cy - 4.6, segW + 0.5, 9.2, 2.0);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 70)));
-        ctx.fill_round_rect(sx, cy - 2.4, segW + 0.4, 4.8, 1.2);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 34)));
+        ctx.fill_round_rect(sx, cy - 2.6, segW + 0.3, 5.2, 1.4);
       }
       ctx.restore();
-    }
-
-    // Active fill
-    if (norm > 0.005) {
-      if (isPbr) {
-        ctx.save();
-        ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 90)));
-        ctx.fill_round_rect(x0 - 1.5, cy - 2.6, (thumbX - x0) + 1.5, 5.2, 2.0);
-        ctx.restore();
+      for (int k = 0; k < hSegs.count; ++k) {
+        const double sx = xLo + segW * static_cast<double>(k);
+        const uint32_t sc = hSegs.cols[static_cast<size_t>(k)];
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(sc, 195)));
+        ctx.fill_round_rect(sx, cy - 1.0, segW + 0.3, 2.0, 0.8);
       }
-      ctx.set_fill_style(col(accent));
-      ctx.fill_round_rect(x0 - 1.5, cy - 1.7, (thumbX - x0) + 1.5, 3.4, 1.6);
-    }
-
-    // Crisp MIN & MAX vertical boundary bars + live pip + source dots
-    if (s.mod.active) {
-      const double xLo = x0 + s.mod.minNorm * span;
-      const double xHi = x0 + s.mod.maxNorm * span;
-      const double capHalfH = 5.6;
       const double bXs[2] = {xLo, xHi};
       const uint32_t bCols[2] = {
-          ThemeEngine::blendColor(hSegs.cols[0], 0xFFFFFFFFu, 0.58f),
-          ThemeEngine::blendColor(hSegs.cols[static_cast<size_t>(hSegs.count - 1)], 0xFFFFFFFFu, 0.58f)};
-
+          ThemeEngine::blendColor(hSegs.cols[0], 0xFFFFFFFFu, 0.45f),
+          ThemeEngine::blendColor(hSegs.cols[static_cast<size_t>(hSegs.count - 1)], 0xFFFFFFFFu, 0.45f)};
       for (int bi = 0; bi < 2; ++bi) {
-        ctx.set_fill_style(col(0xCC04070Cu));
-        ctx.fill_round_rect(bXs[bi] - 1.5, cy - capHalfH - 0.7, 3.0, (capHalfH + 0.7) * 2.0, 0.9);
-        ctx.set_fill_style(col(bCols[bi]));
-        ctx.fill_round_rect(bXs[bi] - 0.8, cy - capHalfH, 1.6, capHalfH * 2.0, 0.7);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(bCols[bi], 235)));
+        ctx.fill_rect(bXs[bi] - 0.55, cy - 2.8, 1.1, 5.6);
       }
-
-      const double curX = x0 + s.mod.currentNorm * span;
-      ctx.set_fill_style(col(0xE8FFFFFFu));
-      ctx.fill_circle(curX, cy, 1.9);
-      drawModSourceDots(ctx, s.rect.cx(), s.rect.bottom() - 1.8, s.mod);
+      ctx.set_fill_style(col(0xF8FFFFFFu));
+      ctx.fill_rect(curX - 0.9, cy - 2.4, 1.8, 4.8);
     }
 
     // Sculpted 2.5D / Baked-In PBR horizontal thumb
     const double cx0 = thumbX - capW * 0.5;
     const double cy0 = cy - capH * 0.5;
-    if (isPbr) {
-      const BLImage& capImg = themes.pbrSprites().faderCapHoriz(isGunmetal);
-      const double sx = capW / 42.0;
-      const double sy = capH / 70.0;
+    if (rt.faderCapImage != nullptr) {
+      ctx.blit_image(BLRect(cx0 - 1.0, cy0 - 1.0, capW + 2.0, capH + 2.0), *rt.faderCapImage);
+    } else if (isPbr) {
+      const BLImage& capImg = isTitanium ? themes.pbrSprites().faderCapTitaniumHoriz()
+                                         : themes.pbrSprites().faderCapHoriz(isGunmetal);
+      const double sx = capW / (isTitanium ? 44.0 : 42.0);
+      const double sy = capH / (isTitanium ? 74.0 : 70.0);
       ctx.blit_image(BLRect(thumbX - 36.0 * sx, cy - 44.0 * sy, 72.0 * sx, 96.0 * sy), capImg);
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 175 : 120)));
-      ctx.fill_round_rect(thumbX - 1.8, cy0 + 2.0, 3.6, capH - 4.0, 1.4);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 130 : 85)));
+      ctx.fill_round_rect(thumbX - 1.8, cy0 + 2.5, 3.6, capH - 5.0, 1.4);
       ctx.restore();
-      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.45f)));
-      ctx.fill_round_rect(thumbX - 0.8, cy0 + 2.5, 1.6, capH - 5.0, 0.7);
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.48f)));
+      ctx.fill_round_rect(thumbX - 0.75, cy0 + 3.0, 1.5, capH - 6.0, 0.7);
     } else {
       ctx.set_fill_style(col(0x88000000u));
       ctx.fill_round_rect(cx0, cy0 + 1.4, capW, capH, 2.2);
@@ -1593,8 +1879,13 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
 
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
   const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+  const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
-  if (isMatrixLed) {
+  if (s.on && rt.switchOnImage != nullptr) {
+    ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOnImage);
+  } else if (!s.on && rt.switchOffImage != nullptr) {
+    ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOffImage);
+  } else if (isMatrixLed) {
     // Dedicated Cyber Matrix LED segmented switch (e.g. PARAPHONIC in Strina-V, SYNC, etc.)
     ctx.set_fill_style(col(0xFF060A12u));
     ctx.fill_round_rect(b.x, b.y, b.w, b.h, 2.0);
@@ -1622,17 +1913,21 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
                s.rect.w, rt.colors.dim, TextAlign::Center);
     }
     return;
-  }
+  } else {
+  if (isTitanium) {
+    // Pixel-exact sculpted titanium keycap (100% fitted to b, zero outer gap, zero stray bottom line!)
+    drawTitaniumKeycap(ctx, themes, b, 3.0, s.on, s.hovered, activeCol, !s.ledStyle);
+  } else {
   if (isPbr) {
     // Deep countersunk machined switch bezel housing + bottom specular rim
     ctx.set_fill_style(col(0xEE04060Au));
-    ctx.fill_round_rect(b.x - 2.2, b.y - 2.2, b.w + 4.4, b.h + 4.4, 4.8);
-    ctx.set_stroke_style(col(isGunmetal ? 0x42FFFFFFu : 0x26FFFFFFu));
-    ctx.set_stroke_width(0.95);
-    ctx.stroke_line(b.x + 1.0, b.bottom() + 2.3, b.right() - 1.0, b.bottom() + 2.3);
+    ctx.fill_round_rect(b.x - 1.4, b.y - 1.4, b.w + 2.8, b.h + 2.8, 4.2);
+    ctx.set_stroke_style(col(isGunmetal ? 0x38FFFFFFu : 0x22FFFFFFu));
+    ctx.set_stroke_width(0.85);
+    ctx.stroke_line(b.x + 1.5, b.bottom() + 1.5, b.right() - 1.5, b.bottom() + 1.5);
     // Raised 3D keycap cast drop shadow inside recess
     ctx.set_fill_style(col(0xCC000000u));
-    ctx.fill_round_rect(b.x, b.y + 2.0, b.w, b.h, 3.2);
+    ctx.fill_round_rect(b.x, b.y + 1.6, b.w, b.h, 3.2);
   } else {
     ctx.set_fill_style(col(0x66000000u));
     ctx.fill_round_rect(b.x, b.y + 1.4, b.w, b.h, 3.0);
@@ -1688,6 +1983,8 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     ctx.set_stroke_style(col(s.hovered ? ThemeEngine::withAlpha(activeCol, 185) : (isPbr ? 0xCC06080Du : ThemeEngine::withAlpha(rt.colors.border, 175))));
     ctx.set_stroke_width(1.0);
     ctx.stroke_round_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, 3.2);
+  }
+  }
   }
 
   double textCenterX = b.cx();
@@ -1791,8 +2088,40 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
       double cw = (box.w - 4.0) / n;
       cell = {box.x + 2.0 + i * cw, box.y + 2.0, cw, box.h - 4.0};
     }
+    const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
     const bool sel = (i == s.selectedIndex);
     const bool hov = (i == s.hoveredIndex);
+    if (isTitanium) {
+      const RectF sc{cell.x + 0.8, cell.y + 0.8, std::max(2.0, cell.w - 1.6), std::max(2.0, cell.h - 1.6)};
+      BLGradient tg(BLLinearGradientValues(sc.x, sc.y, sc.x, sc.bottom()));
+      if (sel) {
+        tg.add_stop(0.0, col(ThemeEngine::blendColor(0xFF28303Du, accent, 0.20f)));
+        tg.add_stop(1.0, col(ThemeEngine::blendColor(0xFF151A22u, accent, 0.14f)));
+      } else {
+        tg.add_stop(0.0, col(hov ? 0xFF2B3240u : 0xFF1B202Au));
+        tg.add_stop(1.0, col(hov ? 0xFF1B2029u : 0xFF10141Bu));
+      }
+      ctx.set_fill_style(tg);
+      ctx.fill_round_rect(sc.x, sc.y, sc.w, sc.h, 2.2);
+      ctx.set_stroke_style(col(sel ? 0x2EFFFFFFu : (hov ? 0x26FFFFFFu : 0x14FFFFFFu)));
+      ctx.set_stroke_width(0.75);
+      ctx.stroke_line(sc.x + 2.0, sc.y + 0.7, sc.right() - 2.0, sc.y + 0.7);
+      if (sel) {
+        const double sw = std::clamp(sc.w * 0.50, 8.0, std::max(8.0, sc.w - 8.0));
+        const double sx = sc.cx() - sw * 0.5;
+        const double sy = sc.bottom() - 2.3;
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 95)));
+        ctx.fill_round_rect(sx - 1.5, sy - 1.0, sw + 3.0, 3.4, 1.4);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f)));
+        ctx.fill_round_rect(sx, sy, sw, 1.5, 0.75);
+      }
+      drawText(ctx, f, s.options[static_cast<size_t>(i)], cell.cx(), cell.cy() - (sel ? 0.6 : 0.0), cell.w - 3.0,
+               sel ? 0xFFFFFFFFu : (hov ? rt.colors.text : rt.colors.dim), TextAlign::Center);
+      continue;
+    }
     if (sel) {
       if (isPbr) {
         // Raised 3D beveled illuminated hardware segment cap with additive LED halo
@@ -1845,7 +2174,21 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const RectF& r = s.rect;
   const double rad = std::min(static_cast<double>(s.radius), 3.5);
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D || rt.knobStyle == KnobStyle::MachinedPbr3D);
+  const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
+
+  if (rt.buttonImage != nullptr) {
+    ctx.blit_image(BLRect(r.x, r.y, r.w, r.h), *rt.buttonImage);
+    if (s.active) {
+      ctx.set_stroke_style(col(ThemeEngine::brighten(accent, 1.15f)));
+      ctx.set_stroke_width(1.25);
+      ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, rad);
+    }
+    const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
+    drawText(ctx, f, s.text, r.cx(), r.cy(), r.w - 8.0,
+             s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Center);
+    return;
+  }
 
   if (isMatrixLed) {
     ctx.set_fill_style(col(s.active ? ThemeEngine::withAlpha(accent, 42) : 0xFF070C14u));
@@ -1869,6 +2212,14 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     return;
   }
 
+  if (isTitanium) {
+    drawTitaniumKeycap(ctx, themes, r, rad, s.active, s.hovered, accent, true);
+    const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
+    drawText(ctx, f, s.text, r.cx(), r.cy() - (s.active ? 0.6 : 0.0), r.w - 8.0,
+             s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFF1F5F9u : 0xFFB8C4D4u), TextAlign::Center);
+    return;
+  }
+
   if (isPbr) {
     ctx.set_fill_style(col(0xCC030508u));
     ctx.fill_round_rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.5, rad + 1.0);
@@ -1888,6 +2239,11 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     ctx.set_stroke_width(0.85);
     ctx.stroke_line(r.x + rad, r.y + 0.9, r.right() - rad, r.y + 0.9);
     if (s.active) {
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 65)));
+      ctx.fill_round_rect(r.x + 2.0, r.bottom() - 3.6, r.w - 4.0, 3.4, 1.4);
+      ctx.restore();
       ctx.set_fill_style(col(accent));
       ctx.fill_round_rect(r.x + 3.0, r.bottom() - 2.6, r.w - 6.0, 1.8, 0.9);
     }
@@ -1983,17 +2339,17 @@ void drawDropdownTrigger(BLContext& ctx,
                          uint32_t accent,
                          bool mono) {
   const uint32_t ac = accent ? accent : rt.colors.accent;
-  // Recessed LCD-style selector slot
+  // Clean matte recessed selector slot (NEVER glossy OLED glass on Preset Picker / Revision Picker / dropdowns!)
   BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
-  g.add_stop(0.0, col(open ? 0xFF171C26u : (hovered ? 0xFF151922u : 0xFF0B0D13u)));
-  g.add_stop(1.0, col(open ? 0xFF202633u : (hovered ? 0xFF1C212Bu : 0xFF13161Fu)));
+  g.add_stop(0.0, col(open ? 0xFF171C26u : (hovered ? 0xFF151922u : 0xFF0C0E14u)));
+  g.add_stop(1.0, col(open ? 0xFF202633u : (hovered ? 0xFF1C212Bu : 0xFF131720u)));
   ctx.set_fill_style(g);
   ctx.fill_round_rect(r.x, r.y, r.w, r.h, 3.0);
-  ctx.set_stroke_style(col(0x99000000u));
+  ctx.set_stroke_style(col(0x88000000u));
   ctx.set_stroke_width(0.9);
   ctx.stroke_line(r.x + 2.0, r.y + 0.8, r.right() - 2.0, r.y + 0.8);
-  ctx.set_stroke_style(col(open || hovered ? ThemeEngine::withAlpha(ac, 200) : ThemeEngine::withAlpha(rt.colors.border, 170)));
-  ctx.set_stroke_width(1.0);
+  ctx.set_stroke_style(col(open || hovered ? ThemeEngine::withAlpha(ac, 185) : ThemeEngine::withAlpha(rt.colors.border, 145)));
+  ctx.set_stroke_width(0.95);
   ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, 3.0);
 
   const BLFont f = mono ? themes.makeMonoFont(10.2f, false) : themes.makeSansFont(10.6f, false, true);

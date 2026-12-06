@@ -152,6 +152,12 @@ void drawSectionCard(BLContext& ctx,
                      const RectF& r,
                      const std::string& title,
                      uint32_t accentOverride = 0);
+void drawOledWindow(BLContext& ctx,
+                    const ResolvedTheme& rt,
+                    const RectF& r,
+                    uint32_t accent = 0,
+                    double radius = 3.5,
+                    bool active = false);
 
 void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const KnobDrawSpec& s);
 void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt, const FaderDrawSpec& s);

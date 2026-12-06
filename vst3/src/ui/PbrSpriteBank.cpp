@@ -719,4 +719,435 @@ void PbrSpriteBank::bakeSoftGlow(BLImage& out) const {
   }
 }
 
+// =============================================================================
+// 7. TITANIUM OLED 3D SPRITES: KNOB, SCULPTED SWITCH CAP, 3.5MM JACK, MICRO-BLASTED TITANIUM
+// =============================================================================
+
+const BLImage& PbrSpriteBank::knobTitanium() const {
+  if (!hasKnobTitanium_) {
+    bakeKnobTitanium(knobTitanium_);
+    hasKnobTitanium_ = true;
+  }
+  return knobTitanium_;
+}
+
+const BLImage& PbrSpriteBank::faderCapTitaniumVert() const {
+  if (!hasFaderVertTitanium_) {
+    bakeFaderCapTitaniumVert(faderVertTitanium_);
+    hasFaderVertTitanium_ = true;
+  }
+  return faderVertTitanium_;
+}
+
+const BLImage& PbrSpriteBank::faderCapTitaniumHoriz() const {
+  if (!hasFaderHorizTitanium_) {
+    bakeFaderCapTitaniumHoriz(faderHorizTitanium_);
+    hasFaderHorizTitanium_ = true;
+  }
+  return faderHorizTitanium_;
+}
+
+const BLImage& PbrSpriteBank::switchCapPbr(bool pressed) const {
+  if (pressed) {
+    if (!hasSwitchCapDown_) {
+      bakeSwitchCap(switchCapDown_, true);
+      hasSwitchCapDown_ = true;
+    }
+    return switchCapDown_;
+  }
+  if (!hasSwitchCapUp_) {
+    bakeSwitchCap(switchCapUp_, false);
+    hasSwitchCapUp_ = true;
+  }
+  return switchCapUp_;
+}
+
+const BLImage& PbrSpriteBank::jackSocketPbr() const {
+  if (!hasJackSocket_) {
+    bakeJackSocket(jackSocket_);
+    hasJackSocket_ = true;
+  }
+  return jackSocket_;
+}
+
+const BLImage& PbrSpriteBank::microBlastedTitaniumTile() const {
+  if (!hasMicroBlastedTitanium_) {
+    bakeMicroBlastedTitaniumTile(microBlastedTitanium_);
+    hasMicroBlastedTitanium_ = true;
+  }
+  return microBlastedTitanium_;
+}
+
+void PbrSpriteBank::bakeKnobTitanium(BLImage& out) const {
+  // 160x160 2x2 SSAA Boldly Machined 18-Flute CNC Titanium Knob:
+  // Deep sculptural 18-lobe milled grip rim (clearly legible even at 40px!),
+  // bright raw diamond-cut titanium 45-deg bevel ring, and deep concave matte-graphite dish!
+  constexpr int W = 160;
+  constexpr int H = 160;
+  constexpr double cx = 80.0;
+  constexpr double cy = 74.0;
+  constexpr double outerR = 54.0;
+  constexpr double chamfR = 45.5;
+  constexpr double capR = 39.0;
+  constexpr double dishR = 29.0;
+  constexpr double wellR = 57.5;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  std::vector<float> aoMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double dx = (x + 0.5) - cx;
+      const double dy = (y + 0.5) - (cy + 10.0);
+      const double dSh = std::sqrt(dx * dx + dy * dy);
+      if (dSh < outerR + 3.0) {
+        shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 3.0, outerR - 4.0, dSh));
+      }
+      const double dAo = std::sqrt(dx * dx + ((y + 0.5) - cy) * ((y + 0.5) - cy));
+      if (dAo < outerR + 3.0) {
+        aoMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 3.0, outerR - 1.5, dAo));
+      }
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 6.4f);
+  gaussianBlurMask(aoMask, W, H, 2.0f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.72 +
+                                   aoMask[static_cast<size_t>(y * W + x)] * 0.54);
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double r = std::sqrt(px * px + py * py);
+          const double theta = std::atan2(py, px);
+          const double nxDir = (r > 1e-6) ? (px / r) : 0.0;
+          const double nyDir = (r > 1e-6) ? (py / r) : 0.0;
+
+          // Distinct scalloped 18-flute CNC silhouette (visible at native 44px!)
+          const double fluteProfile = std::sin(theta * 18.0);
+          const double scallopedOuter = outerR - 1.4 + 1.8 * fluteProfile;
+
+          if (r <= scallopedOuter) {
+            double rCol = 0.0, gCol = 0.0, bCol = 0.0;
+            if (r > chamfR) {
+              // Deeply milled 18-flute CNC dark-steel knurled skirt
+              const double t = clamp01((r - chamfR) / std::max(1.0, scallopedOuter - chamfR));
+              const double knurlDeriv = std::cos(theta * 18.0) * 0.42;
+              const double tx = -nyDir;
+              const double ty = nxDir;
+              const double slope = 0.54 + 0.36 * t;
+              Vec3 N = normalize({nxDir * slope + tx * knurlDeriv,
+                                  nyDir * slope + ty * knurlDeriv,
+                                  std::max(0.18, 1.0 - slope * 0.62)});
+              const double ao = (0.76 + 0.24 * (0.5 + 0.5 * fluteProfile)) * (1.0 - 0.34 * t * t);
+              const double base = 0.19 + 0.065 * fluteProfile;
+              const auto sh = shadeStudioMetal(N, base * 0.94, base * 0.98, base * 1.06, 0.84, 0.26, ao);
+              rCol = sh.r; gCol = sh.g; bCol = sh.b;
+            } else if (r > capR) {
+              // High-contrast bright diamond-cut raw titanium 45-degree chamfer ring!
+              const double t = (r - capR) / (chamfR - capR);
+              const double bell = std::sin(t * kPi);
+              Vec3 N = normalize({nxDir * 0.72, nyDir * 0.72, 0.69});
+              const auto sh = shadeStudioMetal(N, 0.72, 0.76, 0.82, 0.96, 0.13, 0.94 + 0.06 * bell);
+              rCol = sh.r; gCol = sh.g; bCol = sh.b;
+            } else {
+              // Deep matte satin carbon-graphite recessed dish cap (strong visual contrast against bright titanium ring!)
+              const double rn = r / capR;
+              const double grain = (hash01(static_cast<int>(px * 2.0 + 200), static_cast<int>(py * 2.0 + 200), 41u) - 0.5) * 0.038;
+              const double dishSlope = (r < dishR) ? (-0.18 * (r / dishR)) : (0.14 * smoothstep(dishR, capR, r));
+              Vec3 N = normalize({nxDir * dishSlope, nyDir * dishSlope - 0.04, 0.985});
+              const double aniso = std::pow(std::abs(std::cos(theta + 0.55)), 3.2) * 0.08 * rn;
+              const double base = 0.115 + grain;
+              const auto sh = shadeStudioMetal(N, base * 0.94, base * 0.97, base * 1.05, 0.68, 0.38, 0.95);
+              const double rimDark = 1.0 - 0.22 * smoothstep(0.84, 1.0, rn);
+              rCol = clamp01((sh.r + aniso * 0.92) * rimDark);
+              gCol = clamp01((sh.g + aniso * 0.97) * rimDark);
+              bCol = clamp01((sh.b + aniso * 1.06) * rimDark);
+            }
+            accR += rCol; accG += gCol; accB += bCol; accA += 1.0;
+          } else {
+            double outR = 0.0, outG = 0.0, outB = 0.0, outA = castA;
+            if (r <= wellR) {
+              const double wt = clamp01((r - outerR) / (wellR - outerR));
+              outA = clamp01(std::max(outA, smoothstep(1.0, 0.15, wt) * 0.72));
+            }
+            accR += outR * outA; accG += outG * outA; accB += outB * outA; accA += outA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeFaderCapTitaniumVert(BLImage& out) const {
+  // 96x72 2x2 SSAA Sculpted Titanium Console Bridge Fader Cap:
+  // Distinct wide brushed-titanium upper/lower wedge slopes, deep concave finger saddle,
+  // milled side grip notches, and crisp diamond-cut top/bottom chamfers!
+  constexpr int W = 96;
+  constexpr int H = 72;
+  constexpr double cx = 48.0;
+  constexpr double cy = 30.0;
+  constexpr double bx = 37.0;
+  constexpr double by = 22.0;
+  constexpr double rad = 5.5;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundBox((x + 0.5) - cx, (y + 0.5) - (cy + 8.5), bx + 1.0, by + 0.5, rad);
+      if (d < 4.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(4.0, -3.0, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 5.2f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = shMask[static_cast<size_t>(y * W + x)] * 0.72;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundBox(px, py, bx, by, rad);
+          if (d <= 0.0) {
+            const double edgeDist = -d;
+            const double uy = py / by; // -1 top, 0 center saddle, +1 bottom
+            const double ux = px / bx;
+            // Pronounced concave console saddle with sharp machined ridges at |uy| ~ 0.72
+            const double saddleSlopeY = (std::abs(uy) < 0.74)
+                                            ? (-std::sin(uy * kPi * 1.15) * 0.62)
+                                            : ((uy > 0 ? 1.0 : -1.0) * 0.78);
+            // Machined grip grooves near left/right shoulders
+            const double grip = (std::abs(ux) > 0.68 && std::abs(uy) < 0.72) ? (std::sin(px * 1.9) * 0.22) : 0.0;
+            const double sideSlopeX = (std::abs(ux) > 0.84) ? ((ux > 0 ? 1.0 : -1.0) * 0.65) : (ux * 0.12 + grip);
+            Vec3 N = normalize({sideSlopeX, saddleSlopeY, 0.76});
+
+            const double brush = (hash01(static_cast<int>(px * 0.5 + 100), static_cast<int>(py * 2.0 + 100), 89u) - 0.5) * 0.045;
+            // Bright machined titanium shoulders, dark carbon-graphite center valley
+            const double ridgeBright = smoothstep(0.45, 0.78, std::abs(uy)) * 0.26;
+            const double bevelBright = smoothstep(3.2, 0.3, edgeDist) * 0.16;
+            const double base = 0.18 + ridgeBright + bevelBright + brush;
+            const double ao = 0.80 + 0.20 * smoothstep(0.0, 0.55, std::abs(uy));
+            const auto sh = shadeStudioMetal(N, base * 0.94, base * 0.98, base * 1.06, 0.86, 0.24, ao);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeFaderCapTitaniumHoriz(BLImage& out) const {
+  // 72x96 2x2 SSAA Sculpted Titanium Console Horizontal Fader Cap
+  constexpr int W = 72;
+  constexpr int H = 96;
+  constexpr double cx = 36.0;
+  constexpr double cy = 44.0;
+  constexpr double bx = 22.0;
+  constexpr double by = 37.0;
+  constexpr double rad = 5.5;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundBox((x + 0.5) - cx, (y + 0.5) - (cy + 7.5), bx + 0.5, by + 1.0, rad);
+      if (d < 4.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(4.0, -3.0, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 5.0f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = shMask[static_cast<size_t>(y * W + x)] * 0.70;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundBox(px, py, bx, by, rad);
+          if (d <= 0.0) {
+            const double edgeDist = -d;
+            const double ux = px / bx;
+            const double uy = py / by;
+            const double saddleSlopeX = (std::abs(ux) < 0.74)
+                                            ? (-std::sin(ux * kPi * 1.15) * 0.62)
+                                            : ((ux > 0 ? 1.0 : -1.0) * 0.78);
+            const double sideSlopeY = (std::abs(uy) > 0.84) ? ((uy > 0 ? 1.0 : -1.0) * 0.65) : (uy * 0.12);
+            Vec3 N = normalize({saddleSlopeX, sideSlopeY, 0.76});
+            const double brush = (hash01(static_cast<int>(px * 2.0 + 100), static_cast<int>(py * 0.5 + 100), 91u) - 0.5) * 0.045;
+            const double ridgeBright = smoothstep(0.45, 0.78, std::abs(ux)) * 0.26;
+            const double bevelBright = smoothstep(3.2, 0.3, edgeDist) * 0.16;
+            const double base = 0.18 + ridgeBright + bevelBright + brush;
+            const double ao = 0.80 + 0.20 * smoothstep(0.0, 0.55, std::abs(ux));
+            const auto sh = shadeStudioMetal(N, base * 0.94, base * 0.98, base * 1.06, 0.86, 0.24, ao);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeSwitchCap(BLImage& out, bool pressed) const {
+  // 128x64 full-bleed 2x2 SSAA sculpted anodized titanium-graphite hardware keycap (ZERO wasted outer padding!)
+  constexpr int W = 128;
+  constexpr int H = 64;
+  constexpr double cx = 64.0;
+  constexpr double cy = 32.0;
+  constexpr double bx = 63.0;
+  constexpr double by = 31.0;
+  constexpr double rad = 6.0;
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundBox(px, py, bx, by, rad);
+          if (d <= 0.0) {
+            const double edgeDist = -d;
+            const double bevelW = 4.2;
+            const double ux = px / bx;
+            const double uy = py / by;
+            Vec3 N{0.0, 0.0, 1.0};
+            if (edgeDist < bevelW) {
+              const double eps = 0.6;
+              const double gx = sdRoundBox(px + eps, py, bx, by, rad) - sdRoundBox(px - eps, py, bx, by, rad);
+              const double gy = sdRoundBox(px, py + eps, bx, by, rad) - sdRoundBox(px, py - eps, bx, by, rad);
+              const double bt = 1.0 - edgeDist / bevelW;
+              N = normalize({gx * bt * 0.62, gy * bt * 0.62, 0.76});
+            } else {
+              N = normalize({-ux * 0.08, -uy * 0.12, 0.988});
+            }
+            const double grain = (hash01(x, y, pressed ? 77u : 53u) - 0.5) * 0.025;
+            const double base = (pressed ? 0.155 : 0.205) + grain;
+            const auto sh = shadeStudioMetal(N, base * 0.93, base * 0.97, base * 1.06, 0.70, 0.34, pressed ? 0.90 : 1.0);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeJackSocket(BLImage& out) const {
+  // 64x64 baked 3D machined 3.5mm modular patch jack with hexagonal nut & countersunk dark sleeve
+  constexpr int S = 64;
+  constexpr double c = 32.0;
+  out.create(S, S, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < S; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < S; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - c;
+          const double py = y + (sy + 0.5) * 0.5 - c;
+          const double r = std::sqrt(px * px + py * py);
+          const double dHex = sdHexagon(px, py, 24.5);
+          if (r < 10.5) {
+            // Deep hollow jack bore
+            const double shade = 0.015 + 0.03 * smoothstep(7.0, 10.5, r);
+            accR += shade; accG += shade; accB += shade * 1.1; accA += 1.0;
+          } else if (r < 17.5) {
+            // Chamfered steel inner bushing
+            const double t = (r - 10.5) / 7.0;
+            const double nx = px / std::max(1e-6, r);
+            const double ny = py / std::max(1e-6, r);
+            const double slope = (t < 0.35) ? -0.65 : (t > 0.72 ? 0.55 : 0.05);
+            Vec3 N = normalize({nx * slope, ny * slope, 0.82});
+            const auto sh = shadeStudioMetal(N, 0.42, 0.46, 0.52, 0.90, 0.22, 0.95);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else if (dHex <= 0.0) {
+            // Hexagonal anodized steel mounting nut
+            const double edge = -dHex;
+            const double eps = 0.5;
+            const double gx = sdHexagon(px + eps, py, 24.5) - sdHexagon(px - eps, py, 24.5);
+            const double gy = sdHexagon(px, py + eps, 24.5) - sdHexagon(px, py - eps, 24.5);
+            const double bt = smoothstep(3.0, 0.0, edge);
+            Vec3 N = normalize({gx * bt * 0.65, gy * bt * 0.65, 0.78});
+            const auto sh = shadeStudioMetal(N, 0.24, 0.27, 0.31, 0.84, 0.28, 0.94);
+            accR += sh.r; accG += sh.g; accB += sh.b; accA += 1.0;
+          } else if (dHex < 5.0) {
+            const double dSh = sdHexagon(px, py - 2.2, 24.5);
+            const double sa = smoothstep(4.5, -0.5, dSh) * 0.58;
+            accA += sa;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeMicroBlastedTitaniumTile(BLImage& out) const {
+  // 512x256 seamless ultra-fine bead-blasted dark titanium / anodized graphite surface
+  constexpr int W = 512;
+  constexpr int H = 256;
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    const double v = static_cast<double>(y) / static_cast<double>(H);
+    for (int x = 0; x < W; ++x) {
+      const double u = static_cast<double>(x) / static_cast<double>(W);
+      // Subtle broad satin tonal clouding + fine isotropic bead-blasted mineral sparkle (100% seamless)
+      const double cloud =
+          std::sin(u * 2.0 * kPi * 2.0 + v * 2.0 * kPi * 1.0) * 0.012 +
+          std::cos(u * 2.0 * kPi * 3.0 - v * 2.0 * kPi * 2.0) * 0.009;
+      const double fine1 = (hash01(x, y, 311u) - 0.5) * 0.048;
+      const double fine2 = (hash01(x >> 1, y >> 1, 521u) - 0.5) * 0.022;
+      const double lum = 0.118 + cloud + fine1 + fine2;
+      row[x] = packPrgb32(lum * 0.94, lum * 0.98, lum * 1.05, 1.0);
+    }
+  }
+}
+
 } // namespace VibeVolt::Ui

@@ -230,6 +230,11 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
   const uint32_t vunoRed = 0xFFEF476Fu;
   const uint32_t vunoBlue = 0xFF4895EFu;
 
+  if (vunoExtendedView_) {
+    renderVuno106ExtendedPanel(ctx, rt, r);
+    return;
+  }
+
   // Signature Vuno-106 dual horizontal accent stripe (compact 6px!)
   ctx.set_fill_style(col(vunoRed));
   ctx.fill_round_rect(r.x, r.y, r.w, 2.5, 1.0);
@@ -350,26 +355,178 @@ void UiApp::renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
                          [](double v) { return formatMsExp(v, 0.005, 6.0); });
   }
 
-  // --- BOTTOM DECK: CHORUS & UNISON (100% visible, zero scroll!) ---
+  // --- BOTTOM DECK: CHORUS & UNISON + [EXT] / [EXTENDED >] ---
   const RectF cBot{r.x, mainY + mainH + gap, r.w, botH};
   drawSectionWithTip(ctx, rt, cBot, "CHORUS & UNISON",
-                     tr("MN3009 dual analog Bucket-Brigade Delay (BBD) stereo chorus & unison", "Podwójny analogowy stereo chorus BBD MN3009 i tryb Unison"), vunoBlue);
+                     tr("MN3009 dual analog Bucket-Brigade Delay (BBD) stereo chorus, unison & EXTENDED mode",
+                        "Podwójny analogowy stereo chorus BBD MN3009, tryb Unison oraz moduł EXTENDED"), vunoBlue);
   {
     const RectF in = cBot.inset(10.0, 22.0);
-    drawAndRegisterSelector(ctx, rt, {in.x, in.y + 4.0, 290.0, 36.0}, id + ".chorusMode", "",
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y + 4.0, 260.0, 36.0}, id + ".chorusMode", "",
                             {{"0", "OFF"}, {"1", "CHORUS I"}, {"2", "CHORUS II"}, {"3", "I + II"}},
-                            false, "Analogowy stereo BBD Chorus MN3009", 0xFFF59E0Bu);
-    drawAndRegisterSwitch(ctx, rt, {in.x + 306.0, in.y + 6.0, 106.0, 34.0}, id + ".bbdNoise", "",
-                          "Autentyczny szum zegara BBD MN3009", vunoBlue, "BBD HISS", "CLEAN");
-    drawAndRegisterSwitch(ctx, rt, {in.x + 422.0, in.y + 6.0, 96.0, 34.0}, id + ".unison", "",
+                            false, tr("Analog stereo BBD Chorus MN3009", "Analogowy stereo BBD Chorus MN3009"), 0xFFF59E0Bu);
+    drawAndRegisterSwitch(ctx, rt, {in.x + 270.0, in.y + 6.0, 96.0, 34.0}, id + ".bbdNoise", "",
+                          tr("Authentic BBD MN3009 clock hiss", "Autentyczny szum zegara BBD MN3009"), vunoBlue, "BBD HISS", "CLEAN");
+    drawAndRegisterSwitch(ctx, rt, {in.x + 374.0, in.y + 6.0, 86.0, 34.0}, id + ".unison", "",
                           tr("Unison mode (stack all voices)", "Tryb Unison (wszystkie głosy razem)"), vunoRed, "UNISON", "UNISON");
-    drawAndRegisterSelector(ctx, rt, {in.x + 528.0, in.y + 4.0, 146.0, 36.0}, id + ".unisonMode", "",
-                            {{"mono", "MONO"}, {"poly", "POLY"}}, false, "Zachowanie Unison", vunoBlue);
-    drawAndRegisterFader(ctx, rt, {in.x + 692.0, in.y + 12.0, 220.0, 20.0}, id + ".unisonDetune", "",
-                         "Rozstrojenie Unison (Detune)", false, vunoBlue);
+    drawAndRegisterSelector(ctx, rt, {in.x + 468.0, in.y + 4.0, 126.0, 36.0}, id + ".unisonMode", "",
+                            {{"mono", "MONO"}, {"poly", "POLY"}}, false, tr("Unison voicing mode", "Zachowanie Unison"), vunoBlue);
+    drawAndRegisterFader(ctx, rt, {in.x + 606.0, in.y + 12.0, 150.0, 20.0}, id + ".unisonDetune", "",
+                         tr("Unison Detune", "Rozstrojenie Unison (Detune)"), false, vunoBlue);
     char detBuf[24]{};
-    std::snprintf(detBuf, sizeof(detBuf), "DETUNE %d%%", static_cast<int>(std::llround(model_.getNum(id, "unisonDetune", 0.25) * 100.0)));
-    drawText(ctx, themes_.makeMonoFont(9.0f, true), detBuf, in.x + 924.0, in.y + 22.0, 120.0, rt.colors.text, TextAlign::Left);
+    std::snprintf(detBuf, sizeof(detBuf), "DET %d%%", static_cast<int>(std::llround(model_.getNum(id, "unisonDetune", 0.25) * 100.0)));
+    drawText(ctx, themes_.makeMonoFont(8.8f, true), detBuf, in.x + 762.0, in.y + 22.0, 68.0, rt.colors.text, TextAlign::Left);
+
+    // EXTENDED bypass toggle + [EXTENDED >] full deck button on far right
+    const bool extOn = model_.getBool(id, "extEnabled", false);
+    drawAndRegisterActionButton(ctx, rt, {in.right() - 178.0, in.y + 8.0, 68.0, 28.0}, "vuno.ext.en",
+                                extOn ? "EXT: ON" : "EXT: OFF", extOn, 0xFF38BDF8u,
+                                tr("Vuno-106 EXTENDED Master Bypass", "Główny przełącznik Vuno-106 EXTENDED"),
+                                tr("OFF = bit-exact classic Vuno-106 DSP · ON = Filter ADSR, Sub Shape, Drive, Spread, Glide & Chorus Mix",
+                                   "WYŁ = bitowo identyczny klasyczny Vuno-106 · WŁ = Filter ADSR, Sub Shape, Drive, Spread, Glide i Chorus Mix"),
+                                [this, id, extOn]() {
+                                  model_.setInstrumentParam(id, "extEnabled", Dsp::ParamVal::fromBool(!extOn));
+                                }, 8.2f, true);
+    drawAndRegisterActionButton(ctx, rt, {in.right() - 104.0, in.y + 8.0, 104.0, 28.0}, "vuno.ext.open",
+                                "EXTENDED >", extOn, vunoRed,
+                                tr("Open Vuno-106 EXTENDED Deck", "Otwórz widok Vuno-106 EXTENDED"),
+                                tr("Dedicated Filter ADSR, DCO Fatness & Glide, VCF Drive & Bass Comp, Extended BBD Chorus",
+                                   "Dedykowany Filter ADSR, DCO Fatness i Glide, VCF Drive i Bass Comp, Rozszerzony BBD Chorus"),
+                                [this]() { setVunoExtendedView(true); }, 8.4f, true);
+  }
+}
+
+void UiApp::renderVuno106ExtendedPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r) {
+  const std::string id = "vuno106";
+  const uint32_t vunoRed = 0xFFEF476Fu;
+  const uint32_t vunoBlue = 0xFF4895EFu;
+  const uint32_t extCyan = 0xFF38BDF8u;
+  const double gap = rt.panelGap;
+  const bool extOn = model_.getBool(id, "extEnabled", false);
+
+  // Header strip
+  const RectF hdr{r.x, r.y, r.w, 30.0};
+  ctx.set_fill_style(col(0xFF0E131Du));
+  ctx.fill_round_rect(hdr.x, hdr.y, hdr.w, hdr.h, 5.0);
+  ctx.set_stroke_style(col(ThemeEngine::withAlpha(extOn ? extCyan : vunoBlue, 180)));
+  ctx.set_stroke_width(1.0);
+  ctx.stroke_round_rect(hdr.x + 0.5, hdr.y + 0.5, hdr.w - 1.0, hdr.h - 1.0, 5.0);
+  drawText(ctx, themes_.makeMonoFont(10.0f, true), "VUNO-106  ·  EXTENDED DECK",
+           hdr.x + 12.0, hdr.cy(), 260.0, extOn ? extCyan : rt.colors.text, TextAlign::Left);
+  drawText(ctx, themes_.makeSansFont(9.0f, false),
+           extOn ? tr("Extended DSP ACTIVE — 4 modulation & tone expansion blocks", "Rozszerzone DSP AKTYWNE — 4 bloki brzmieniowe i obwiedni")
+                 : tr("BYPASSED (bit-exact classic Vuno-106) — enable EXT: ON to hear changes", "OBEJŚCIE (bitowo klasyczny Vuno-106) — włącz EXT: ON aby usłyszeć zmiany"),
+           hdr.x + 250.0, hdr.cy(), hdr.w - 490.0, extOn ? 0xFF7DD3FCu : rt.colors.dim, TextAlign::Left);
+
+  drawAndRegisterActionButton(ctx, rt, {hdr.right() - 224.0, hdr.y + 4.0, 76.0, 22.0}, "vuno.ext.en2",
+                              extOn ? "EXT: ON" : "EXT: OFF", extOn, 0xFF22C55Eu,
+                              tr("Enable / bypass Vuno-106 EXTENDED DSP", "Włącz / wyłącz DSP Vuno-106 EXTENDED"), "",
+                              [this, id, extOn]() { model_.setInstrumentParam(id, "extEnabled", Dsp::ParamVal::fromBool(!extOn)); }, 8.4f, true);
+  drawAndRegisterActionButton(ctx, rt, {hdr.right() - 142.0, hdr.y + 4.0, 68.0, 22.0}, "vuno.ext.rst",
+                              "RESET", false, 0xFFF59E0Bu,
+                              tr("Reset all EXTENDED parameters to neutral defaults", "Przywróć wszystkie parametry EXTENDED do domyślnych"), "",
+                              [this]() { pushUndoSnapshot(); model_.resetVunoExtended(); }, 8.2f, true);
+  drawAndRegisterActionButton(ctx, rt, {hdr.right() - 68.0, hdr.y + 4.0, 62.0, 22.0}, "vuno.ext.close",
+                              "BACK [X]", false, vunoRed,
+                              tr("Return to main Vuno-106 faceplate (Esc)", "Wróć do głównego panelu Vuno-106 (Esc)"), "",
+                              [this]() { setVunoExtendedView(false); }, 8.2f, true);
+
+  // Body: Left BASIC quick column (25%) + Right 2x2 EXTENDED grid (75%)
+  const double bodyY = hdr.bottom() + gap;
+  const double bodyH = r.bottom() - bodyY;
+  const double leftW = (r.w - gap) * 0.26;
+  const double rightW = r.w - gap - leftW;
+
+  const RectF cBasic{r.x, bodyY, leftW, bodyH};
+  drawSectionCard(ctx, themes_, rt, cBasic, "BASIC (QUICK)", vunoBlue);
+  {
+    const RectF in = cBasic.inset(8.0, 26.0);
+    const double rowH = (in.h - 46.0) * 0.5;
+    const double kw = in.w / 2.0;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y, kw, rowH}, id + ".cutoff", "FREQ", tr("IR3109 filter cutoff", "Odcięcie filtra IR3109"), false, vunoRed,
+                        [](double v) { return formatHzRange(v, 30.0, 18000.0); });
+    drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y, kw, rowH}, id + ".resonance", "RES", tr("IR3109 resonance", "Rezonans IR3109"), false, vunoRed);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + rowH, kw, rowH}, id + ".envAmt", "ENV AMT", tr("Filter envelope amount", "Głębokość obwiedni filtra"), false, vunoRed);
+    drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y + rowH, kw, rowH}, id + ".subLevel", "SUB LVL", tr("Sub-oscillator level", "Poziom sub-oscylatora"), false, vunoBlue);
+    drawAndRegisterSelector(ctx, rt, {in.x, in.bottom() - 38.0, in.w, 34.0}, id + ".chorusMode", "CHORUS",
+                            {{"0", "OFF"}, {"1", "I"}, {"2", "II"}, {"3", "I+II"}}, false, "BBD Chorus", 0xFFF59E0Bu);
+  }
+
+  const double rx0 = cBasic.right() + gap;
+  const double colW = (rightW - gap) * 0.5;
+  const double rowH = (bodyH - gap) * 0.5;
+  const RectF b1{rx0, bodyY, colW, rowH};
+  const RectF b2{rx0 + colW + gap, bodyY, colW, rowH};
+  const RectF b3{rx0, bodyY + rowH + gap, colW, rowH};
+  const RectF b4{rx0 + colW + gap, bodyY + rowH + gap, colW, rowH};
+
+  // Block 1: Dedicated Filter ADSR
+  drawSectionWithTip(ctx, rt, b1, "1. DEDICATED FILTER ADSR",
+                     tr("Independent 4-stage filter envelope decoupled from VCA ADSR", "Niezależna 4-etapowa obwiednia filtra rozdzielona od obwiedni VCA"), vunoRed);
+  {
+    const RectF in = b1.inset(8.0, 26.0);
+    drawAndRegisterSwitch(ctx, rt, {in.x, in.y, 112.0, 32.0}, id + ".extFltEnvOn", "",
+                          tr("Use dedicated Filter ADSR instead of shared VCA ADSR", "Użyj osobnej obwiedni filtra zamiast współdzielonej z VCA"),
+                          vunoRed, "FLT ENV ON", "SHARED ENV");
+    const double fy = in.y + 36.0;
+    const double fh = std::max(80.0, in.bottom() - fy);
+    const double fw = in.w / 4.0;
+    drawAndRegisterFader(ctx, rt, {in.x, fy, fw, fh}, id + ".extFltAttack", "A", "Filter Attack", true, vunoRed,
+                         [](double v) { return formatMsExp(v, 0.002, 3.5); });
+    drawAndRegisterFader(ctx, rt, {in.x + fw, fy, fw, fh}, id + ".extFltDecay", "D", "Filter Decay", true, vunoRed,
+                         [](double v) { return formatMsExp(v, 0.005, 6.0); });
+    drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, fy, fw, fh}, id + ".extFltSustain", "S", "Filter Sustain", true, vunoRed);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, fy, fw, fh}, id + ".extFltRelease", "R", "Filter Release", true, vunoRed,
+                         [](double v) { return formatMsExp(v, 0.005, 6.0); });
+  }
+
+  // Block 2: DCO Fatness & Glide
+  drawSectionWithTip(ctx, rt, b2, "2. DCO FATNESS & GLIDE",
+                     tr("Extended sub-oscillator waveshapes, stereo poly voice spread & portamento glide",
+                        "Dodatkowe kształty sub-oscylatora, rozrzut stereo głosów i płynne portamento"), extCyan);
+  {
+    const RectF in = b2.inset(8.0, 26.0);
+    drawAndRegisterSelector(ctx, rt, {in.x, in.y, in.w, 36.0}, id + ".extSubShape", "SUB OSCILLATOR SHAPE",
+                            {{"square", "SQR -1"}, {"tri", "TRI -1"}, {"saw", "SAW -1"}, {"sub2", "SUB -2 OCT"}},
+                            false, tr("Sub-oscillator waveform", "Kształt sub-oscylatora"), extCyan);
+    const double ky = in.y + 46.0;
+    const double kh = std::max(72.0, in.bottom() - ky);
+    const double kw = in.w * 0.5;
+    drawAndRegisterKnob(ctx, rt, {in.x, ky, kw, kh}, id + ".extVoiceSpread", "VOICE SPREAD",
+                        tr("Stereo voice pan & micro-detune width", "Rozrzut stereo i subtelne rozstrojenie głosów"), false, extCyan);
+    drawAndRegisterKnob(ctx, rt, {in.x + kw, ky, kw, kh}, id + ".extGlideMs", "GLIDE",
+                        tr("Poly/mono portamento glide time (ms)", "Czas płynnego przejścia wysokości (ms)"), false, extCyan,
+                        [](double v) {
+                          char b[16]{};
+                          std::snprintf(b, sizeof(b), "%.0fms", v);
+                          return std::string(b);
+                        });
+  }
+
+  // Block 3: Filter Drive & Bass Comp
+  drawSectionWithTip(ctx, rt, b3, "3. FILTER DRIVE & BASS COMP",
+                     tr("Pre-filter OTA analog overdrive and low-end resonance loss compensation",
+                        "Przesterowanie wejścia OTA filtra oraz kompensacja ubytku basu przy rezonansie"), 0xFFF59E0Bu);
+  {
+    const RectF in = b3.inset(12.0, 30.0);
+    const double kw = in.w * 0.5;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y, kw, in.h}, id + ".extVcfDrive", "VCF DRIVE",
+                        tr("Pre-VCF analog OTA saturation", "Nasycenie analogowe przed filtrem VCF"), false, 0xFFF59E0Bu);
+    drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y, kw, in.h}, id + ".extBassComp", "BASS COMP",
+                        tr("Restores low-end weight at high filter resonance", "Odzyskuje dół pasma przy wysokim rezonansie filtra"), false, 0xFFF59E0Bu);
+  }
+
+  // Block 4: Extended BBD Chorus
+  drawSectionWithTip(ctx, rt, b4, "4. EXTENDED BBD CHORUS",
+                     tr("Continuous wet/dry blend and stereo width control for the MN3009 BBD chorus",
+                        "Płynny balans Wet/Dry oraz szerokość stereo dla analogowego chorusa BBD MN3009"), vunoBlue);
+  {
+    const RectF in = b4.inset(12.0, 30.0);
+    const double kw = in.w * 0.5;
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y, kw, in.h}, id + ".extChorusMix", "CHORUS MIX",
+                        tr("Wet/dry mix of the BBD chorus stage", "Balans sygnału mokrego chorusa BBD"), false, vunoBlue);
+    drawAndRegisterKnob(ctx, rt, {in.x + kw, in.y, kw, in.h}, id + ".extChorusWidth", "STEREO WIDTH",
+                        tr("Mono-to-ultra-wide stereo spread of BBD chorus", "Szerokość pola stereo chorusa BBD"), false, vunoBlue);
   }
 }
 

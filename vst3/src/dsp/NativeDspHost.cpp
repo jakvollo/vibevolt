@@ -130,6 +130,31 @@ NativeDspHost::NativeDspHost()
         i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true};
     macroValues_[static_cast<size_t>(i)] = 0.0;
   }
+  for (int i = 0; i < MAX_MOD_LFOS; ++i) {
+    auto& lfo = modLfos_[static_cast<size_t>(i)];
+    lfo.id = i + 1;
+    lfo.name = "LFO " + std::to_string(i + 1);
+    lfo.visible = (i < 2);
+    lfo.enabled = true;
+    lfo.rate = (i == 0) ? 0.28 : 0.42;
+    lfo.shape = (i == 1) ? ModLfoShape::Tri : ModLfoShape::Sine;
+    lfo.depth = 1.0;
+    lfo.rng = 0x9E3779B9u ^ static_cast<uint32_t>((i + 1) * 2654435761u);
+  }
+  for (int i = 0; i < MAX_MOD_ENVS; ++i) {
+    auto& env = modEnvs_[static_cast<size_t>(i)];
+    env.id = i + 1;
+    env.name = "ENV " + std::to_string(i + 1);
+    env.visible = (i < 2);
+    env.enabled = true;
+    env.trigger = (i == 1) ? ModEnvTrigger::Follow : ModEnvTrigger::Midi;
+    env.attack = 0.06;
+    env.decay = 0.34;
+    env.sustain = 0.35;
+    env.release = 0.28;
+    env.depth = 1.0;
+    env.sensitivity = 0.55;
+  }
 
   for (int i = 0; i < NUM_CHANNELS; ++i) {
     auto& ch = channels_[static_cast<size_t>(i)];
@@ -139,8 +164,9 @@ NativeDspHost::NativeDspHost()
     ch.solo = false;
     ch.gain = kInternalHeadroomTrim;
     ch.pan = 0.0;
-    ch.baseGain = 1.0;
+    ch.baseGain = kInternalHeadroomTrim;
     ch.basePan = 0.0;
+    ch.envImpact = EnvironmentState{}; // enabled = false by default -> 0.0 drift
     ch.channelFxMirror = createDefaultFxState();
     channelIndexById_[ch.id] = i;
   }
@@ -164,6 +190,7 @@ NativeDspHost::NativeDspHost()
   channels_[channelIndexById_["vdsv"]].drum = vdsv_.get();
 
   propagateSyncBpm(hostBpm_);
+  propagateEnvironment();
 
   loadParamMapJson(std::string(
       reinterpret_cast<const char*>(VibeVolt::Assets::PARAM_MAP_JSON_BYTES),
@@ -184,7 +211,59 @@ int NativeDspHost::getSourceCacheIdx(const std::string& source) noexcept {
     const int m = source[5] - '0';
     if (m >= 1 && m <= 8) return m;
   }
+  if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
+    const int idx = std::atoi(source.c_str() + 3);
+    if (idx >= 1 && idx <= MAX_MOD_LFOS) return 10 + (idx - 1);
+  }
+  if (source.size() >= 4 && source.compare(0, 3, "env") == 0) {
+    const int idx = std::atoi(source.c_str() + 3);
+    if (idx >= 1 && idx <= MAX_MOD_ENVS) return 26 + (idx - 1);
+  }
   return -1;
+}
+
+ModLfoShape NativeDspHost::parseLfoShape(const std::string& s) noexcept {
+  if (s == "tri") return ModLfoShape::Tri;
+  if (s == "sawUp" || s == "saw") return ModLfoShape::SawUp;
+  if (s == "sawDown" || s == "ramp") return ModLfoShape::SawDown;
+  if (s == "square" || s == "sq") return ModLfoShape::Square;
+  if (s == "sh" || s == "sampleHold") return ModLfoShape::SampleHold;
+  if (s == "smoothRnd" || s == "smooth") return ModLfoShape::SmoothRnd;
+  if (s == "expDecay" || s == "exp") return ModLfoShape::ExpDecay;
+  return ModLfoShape::Sine;
+}
+
+std::string NativeDspHost::lfoShapeToString(ModLfoShape s) {
+  switch (s) {
+    case ModLfoShape::Sine: return "sine";
+    case ModLfoShape::Tri: return "tri";
+    case ModLfoShape::SawUp: return "sawUp";
+    case ModLfoShape::SawDown: return "sawDown";
+    case ModLfoShape::Square: return "square";
+    case ModLfoShape::SampleHold: return "sh";
+    case ModLfoShape::SmoothRnd: return "smoothRnd";
+    case ModLfoShape::ExpDecay: return "expDecay";
+  }
+  return "sine";
+}
+
+ModEnvTrigger NativeDspHost::parseEnvTrigger(const std::string& s) noexcept {
+  if (s == "follow") return ModEnvTrigger::Follow;
+  if (s == "transient" || s == "trans") return ModEnvTrigger::Transient;
+  if (s == "pad" || s == "drum") return ModEnvTrigger::Pad;
+  if (s == "step" || s == "seq") return ModEnvTrigger::Step;
+  return ModEnvTrigger::Midi;
+}
+
+std::string NativeDspHost::envTriggerToString(ModEnvTrigger t) {
+  switch (t) {
+    case ModEnvTrigger::Midi: return "midi";
+    case ModEnvTrigger::Follow: return "follow";
+    case ModEnvTrigger::Transient: return "transient";
+    case ModEnvTrigger::Pad: return "pad";
+    case ModEnvTrigger::Step: return "step";
+  }
+  return "midi";
 }
 
 double NativeDspHost::normalizeParamValue(const ParamDef& def, const ParamVal& raw) {
@@ -288,6 +367,14 @@ bool NativeDspHost::isModSourceEnabled(const std::string& source) const noexcept
     const int idx = source[5] - '1';
     if (idx >= 0 && idx < 8) return macroStates_[static_cast<size_t>(idx)].enabled;
   }
+  if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
+    const int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) return modLfos_[static_cast<size_t>(idx)].enabled;
+  }
+  if (source.size() >= 4 && source.compare(0, 3, "env") == 0) {
+    const int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) return modEnvs_[static_cast<size_t>(idx)].enabled;
+  }
   return true;
 }
 
@@ -298,7 +385,34 @@ double NativeDspHost::getModSourceValue(const std::string& source) const noexcep
     const int idx = source[5] - '1';
     if (idx >= 0 && idx < 8) return macroValues_[static_cast<size_t>(idx)];
   }
+  if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
+    const int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) return modLfos_[static_cast<size_t>(idx)].outVal;
+  }
+  if (source.size() >= 4 && source.compare(0, 3, "env") == 0) {
+    const int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) return modEnvs_[static_cast<size_t>(idx)].outVal;
+  }
   return 0.0;
+}
+
+double NativeDspHost::computeModulatedModParam(double baseVal, const std::string& targetId) const noexcept {
+  if (modRoutes_.empty()) return baseVal;
+  double delta = 0.0;
+  bool matched = false;
+  for (const auto& rt : modRoutes_) {
+    if (rt.target != targetId) continue;
+    if (!isModSourceEnabled(rt.source)) continue;
+    matched = true;
+    const double srcVal = getModSourceValue(rt.source);
+    const double rMin = std::min(rt.min, rt.max);
+    const double rMax = std::max(rt.min, rt.max);
+    const double span = rMax - rMin;
+    const double u = rt.bipolar ? (srcVal * 2.0 - 1.0) : srcVal;
+    delta += u * rt.depth * span * (rt.bipolar ? 0.5 : 1.0);
+  }
+  if (!matched) return baseVal;
+  return clamp(baseVal + delta, 0.0, 1.0);
 }
 
 double NativeDspHost::computeModulatedNumericValue(
@@ -493,10 +607,14 @@ bool NativeDspHost::checkContinuousDrone(const ChannelSlot& ch) const noexcept {
   return false;
 }
 
+void NativeDspHost::propagateEnvironmentForChannel(ChannelSlot& ch) {
+  if (ch.synth) ch.synth->setEnvironment(ch.envImpact);
+  if (ch.drum) ch.drum->setEnvironment(ch.envImpact);
+}
+
 void NativeDspHost::propagateEnvironment() {
   for (auto& ch : channels_) {
-    if (ch.synth) ch.synth->setEnvironment(envImpact_);
-    if (ch.drum) ch.drum->setEnvironment(envImpact_);
+    propagateEnvironmentForChannel(ch);
   }
 }
 
@@ -666,7 +784,9 @@ void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetI
   wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.15)));
   const double effVel = velocityEnabled_ ? clamp(velocity, 0.0, 1.0) : 1.0;
   applyVelocityForNoteOn(velocity);
+  retriggerModLfos();
   if (ch->synth) {
+    triggerModEnvs(ModEnvTrigger::Midi, effVel);
     ch->synth->noteOn(midi, effVel);
   } else if (ch->drum) {
     std::string_view padId;
@@ -676,6 +796,7 @@ void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetI
       padId = drumPadForMidiStatic(ch->id, midi);
     }
     if (!padId.empty()) {
+      triggerModEnvs(ModEnvTrigger::Pad, effVel);
       ch->drum->triggerPad(std::string(padId), effVel);
     }
   }
@@ -684,6 +805,7 @@ void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetI
 void NativeDspHost::noteOff(int midi, const std::string& targetId) {
   if (targetId.empty()) {
     bool matchedAny = false;
+    bool anyHeldLeft = false;
     for (auto& ch : channels_) {
       if (ch.heldNotes.erase(midi) > 0) {
         matchedAny = true;
@@ -692,6 +814,7 @@ void NativeDspHost::noteOff(int midi, const std::string& targetId) {
           if (ch.synth) ch.synth->noteOff(midi);
         }
       }
+      if (!ch.heldNotes.empty()) anyHeldLeft = true;
     }
     if (!matchedAny) {
       if (auto* ch = findChannel(activeId_)) {
@@ -701,12 +824,14 @@ void NativeDspHost::noteOff(int midi, const std::string& targetId) {
         }
       }
     }
+    if (!anyHeldLeft) releaseModEnvs(ModEnvTrigger::Midi);
     syncHeldNotesTelemetry();
     return;
   }
   auto* ch = findChannel(targetId);
   if (!ch) return;
   ch->heldNotes.erase(midi);
+  if (ch->heldNotes.empty()) releaseModEnvs(ModEnvTrigger::Midi);
   syncHeldNotesTelemetry();
   if (!ch->dspEnabled) return;
   wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
@@ -802,6 +927,178 @@ void NativeDspHost::setMacro(int index, double value, const std::string* name,
   }
 }
 
+void NativeDspHost::triggerModEnvs(ModEnvTrigger trigKind, double /*vel*/) {
+  for (auto& env : modEnvs_) {
+    if (!env.enabled || env.trigger != trigKind) continue;
+    env.env.trigger();
+    if (trigKind == ModEnvTrigger::Pad || trigKind == ModEnvTrigger::Step || trigKind == ModEnvTrigger::Transient) {
+      env.trigHoldFrames = static_cast<int>(std::llround(lastSampleRate_ * 0.045));
+    }
+  }
+}
+
+void NativeDspHost::releaseModEnvs(ModEnvTrigger trigKind) {
+  for (auto& env : modEnvs_) {
+    if (env.trigger != trigKind) continue;
+    env.env.release();
+  }
+}
+
+void NativeDspHost::retriggerModLfos() {
+  for (auto& lfo : modLfos_) {
+    if (!lfo.enabled || !lfo.retrigger) continue;
+    lfo.phase = 0.0;
+  }
+}
+
+void NativeDspHost::processDynamicModulators(int numSamples, double sampleRate, double audioRms, double audioPeak) {
+  const double dt = static_cast<double>(numSamples) / std::max(1.0, sampleRate);
+
+  auto evalLfoWave = [](ModLfoState& lfo, double p) -> double {
+    const double ph = p - std::floor(p);
+    switch (lfo.shape) {
+      case ModLfoShape::Sine:
+        return 0.5 + 0.5 * std::sin(ph * TWO_PI);
+      case ModLfoShape::Tri:
+        return (ph < 0.5) ? (ph * 2.0) : (2.0 - ph * 2.0);
+      case ModLfoShape::SawUp:
+        return ph;
+      case ModLfoShape::SawDown:
+        return 1.0 - ph;
+      case ModLfoShape::Square:
+        return (ph < 0.5) ? 1.0 : 0.0;
+      case ModLfoShape::SampleHold:
+        return lfo.shVal;
+      case ModLfoShape::SmoothRnd: {
+        const double t = ph * ph * (3.0 - 2.0 * ph);
+        return lfo.shPrev + (lfo.shVal - lfo.shPrev) * t;
+      }
+      case ModLfoShape::ExpDecay:
+        return std::exp(-5.0 * ph);
+    }
+    return 0.5;
+  };
+
+  auto syncDivBeats = [](double r) -> double {
+    static constexpr double kDivs[12] = {16.0, 8.0, 4.0, 2.0, 1.5, 1.0, 0.75, 0.5, 0.375, 0.25, 0.125, 0.0625};
+    const int idx = std::clamp(static_cast<int>(std::llround(r * 11.0)), 0, 11);
+    return kDivs[idx];
+  };
+
+  // Pass 1: Advance all visible or routed LFOs (modulator-modulates-modulator evaluated on rate/depth)
+  for (int i = 0; i < MAX_MOD_LFOS; ++i) {
+    auto& lfo = modLfos_[static_cast<size_t>(i)];
+    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(10 + i)].empty();
+    if (!lfo.visible && !hasRoutes) continue;
+    if (!lfo.enabled) {
+      lfo.outVal = lfo.bipolar ? 0.5 : 0.0;
+      if (telemetry_) telemetry_->modLfoOut[static_cast<size_t>(i)].store(static_cast<float>(lfo.outVal), std::memory_order_relaxed);
+      continue;
+    }
+
+    const std::string pfx = "mod.lfo" + std::to_string(lfo.id) + ".";
+    const double effRate = computeModulatedModParam(lfo.rate, pfx + "rate");
+    const double effDepth = computeModulatedModParam(lfo.depth, pfx + "depth");
+
+    double hz = 0.0;
+    if (lfo.sync && !lfo.audioRate) {
+      const double beatsPerSec = clamp(hostBpm_, 20.0, 300.0) / 60.0;
+      hz = beatsPerSec / std::max(0.03125, syncDivBeats(effRate));
+    } else if (lfo.audioRate) {
+      // Audio-rate AM / tremolo mode: 0.5 Hz .. 240 Hz exponential
+      hz = 0.5 * std::pow(480.0, clamp(effRate, 0.0, 1.0));
+    } else {
+      // Standard LFO: 0.05 Hz .. 20.0 Hz exponential
+      hz = 0.05 * std::pow(400.0, clamp(effRate, 0.0, 1.0));
+    }
+
+    const double prevPhase = lfo.phase;
+    lfo.phase += hz * dt;
+    if (lfo.phase >= 1.0 || prevPhase > lfo.phase) {
+      lfo.phase -= std::floor(lfo.phase);
+      lfo.shPrev = lfo.shVal;
+      lfo.rng = lfo.rng * 1664525u + 1013904223u;
+      lfo.shVal = static_cast<double>((lfo.rng >> 8) & 0xFFFFFFu) / static_cast<double>(0xFFFFFFu);
+    }
+
+    const double raw = evalLfoWave(lfo, lfo.phase + lfo.phaseOffset);
+    const double scaled = lfo.bipolar ? (0.5 + (raw - 0.5) * effDepth) : (raw * effDepth);
+    lfo.outVal = clamp(scaled, 0.0, 1.0);
+    if (telemetry_) {
+      telemetry_->modLfoOut[static_cast<size_t>(i)].store(static_cast<float>(lfo.outVal), std::memory_order_relaxed);
+    }
+  }
+
+  // Pass 2: Advance all visible or routed ENVs
+  const double attCoeffBase = 1.0 - std::exp(-dt / 0.012);
+  const double relCoeffBase = 1.0 - std::exp(-dt / 0.140);
+  for (int i = 0; i < MAX_MOD_ENVS; ++i) {
+    auto& env = modEnvs_[static_cast<size_t>(i)];
+    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(26 + i)].empty();
+    if (!env.visible && !hasRoutes) continue;
+    if (!env.enabled) {
+      env.outVal = 0.0;
+      if (telemetry_) telemetry_->modEnvOut[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
+      continue;
+    }
+
+    const std::string pfx = "mod.env" + std::to_string(env.id) + ".";
+    const double effDepth = computeModulatedModParam(env.depth, pfx + "depth");
+    const double effAtkNorm = computeModulatedModParam(env.attack, pfx + "attack");
+    const double effDecNorm = computeModulatedModParam(env.decay, pfx + "decay");
+    const double effRelNorm = computeModulatedModParam(env.release, pfx + "release");
+
+    const double atkSec = 0.001 * std::pow(2500.0, clamp(effAtkNorm, 0.0, 1.0));
+    const double decSec = 0.005 * std::pow(800.0, clamp(effDecNorm, 0.0, 1.0));
+    const double relSec = 0.005 * std::pow(800.0, clamp(effRelNorm, 0.0, 1.0));
+
+    double val = 0.0;
+    if (env.trigger == ModEnvTrigger::Follow) {
+      const double gain = 0.6 + env.sensitivity * 4.4;
+      const double target = clamp(audioRms * gain, 0.0, 1.0);
+      const double atkC = 1.0 - std::exp(-dt / std::max(0.001, atkSec * 0.35));
+      const double relC = 1.0 - std::exp(-dt / std::max(0.004, relSec * 0.50));
+      env.followLevel += (target - env.followLevel) * ((target > env.followLevel) ? atkC : relC);
+      val = clamp(env.followLevel, 0.0, 1.0);
+    } else {
+      if (env.trigger == ModEnvTrigger::Transient) {
+        env.fastEnv += (audioPeak - env.fastEnv) * attCoeffBase;
+        env.slowEnv += (audioPeak - env.slowEnv) * relCoeffBase;
+        const double thresh = 0.025 + (1.0 - env.sensitivity) * 0.22;
+        if ((env.fastEnv - env.slowEnv) > thresh && env.trigHoldFrames <= 0) {
+          env.env.trigger();
+          env.trigHoldFrames = static_cast<int>(std::llround(sampleRate * 0.055));
+        }
+      }
+      if (env.trigHoldFrames > 0) {
+        env.trigHoldFrames -= numSamples;
+        if (env.trigHoldFrames <= 0) {
+          env.trigHoldFrames = 0;
+          env.env.release();
+        }
+      }
+      // Step the AnalogEnvelope smoothly across the block
+      const int subSteps = std::max(1, std::min(numSamples, 16));
+      const double subSr = sampleRate * (static_cast<double>(subSteps) / static_cast<double>(std::max(1, numSamples)));
+      for (int s = 0; s < subSteps; ++s) {
+        val = env.env.process(subSr, atkSec, decSec, env.sustain, relSec);
+      }
+    }
+
+    env.outVal = clamp(val * effDepth, 0.0, 1.0);
+    if (telemetry_) {
+      telemetry_->modEnvOut[static_cast<size_t>(i)].store(static_cast<float>(env.outVal), std::memory_order_relaxed);
+    }
+  }
+
+  // Pass 3: Apply all non-modulator targets driven by dynamic LFOs/ENVs
+  if (hasDynamicModRoutes_) {
+    for (const auto& t : dynamicModTargets_) {
+      applyEffectiveValueForTarget(t);
+    }
+  }
+}
+
 void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled) {
   if (source == "modWheel") {
     modWheelEnabled_ = enabled;
@@ -817,9 +1114,19 @@ void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled)
     if (slot >= 0 && slot < 8) {
       macroStates_[static_cast<size_t>(slot)].enabled = enabled;
     }
+  } else if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
+    const int slot = std::atoi(source.c_str() + 3) - 1;
+    if (slot >= 0 && slot < MAX_MOD_LFOS) {
+      modLfos_[static_cast<size_t>(slot)].enabled = enabled;
+    }
+  } else if (source.size() >= 4 && source.compare(0, 3, "env") == 0) {
+    const int slot = std::atoi(source.c_str() + 3) - 1;
+    if (slot >= 0 && slot < MAX_MOD_ENVS) {
+      modEnvs_[static_cast<size_t>(slot)].enabled = enabled;
+    }
   }
   const int cacheIdx = getSourceCacheIdx(source);
-  if (cacheIdx >= 0 && cacheIdx < 10) {
+  if (cacheIdx >= 0 && cacheIdx < MAX_MOD_SOURCES) {
     for (const auto& t : sourceTargetCache_[static_cast<size_t>(cacheIdx)]) {
       applyEffectiveValueForTarget(t);
     }
@@ -878,7 +1185,11 @@ void NativeDspHost::applyPatternChainMirrorToChannel(ChannelSlot& ch) {
 void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prevTargets) {
   modulatedTargets_.clear();
   for (auto& vec : sourceTargetCache_) vec.clear();
-  std::array<std::unordered_set<std::string>, 10> perSourceSets;
+  dynamicModTargets_.clear();
+  hasDynamicModRoutes_ = false;
+  hasAudioRateModLfo_ = false;
+  std::array<std::unordered_set<std::string>, MAX_MOD_SOURCES> perSourceSets;
+  std::unordered_set<std::string> dynTargetSet;
 
   for (const auto& r : modRoutes_) {
     if (r.target.empty()) continue;
@@ -886,15 +1197,29 @@ void NativeDspHost::rebuildModCaches(const std::unordered_set<std::string>& prev
     if (r.target.size() > 9 && r.target.compare(r.target.size() - 9, 9, ".voiceAmp") == 0) {
       continue;
     }
-    modulatedTargets_.insert(r.target);
     const int srcIdx = getSourceCacheIdx(r.source);
-    if (srcIdx >= 0 && srcIdx <= 9) {
-      perSourceSets[static_cast<size_t>(srcIdx)].insert(r.target);
+    const bool isModTarget = (r.target.compare(0, 4, "mod.") == 0);
+    if (!isModTarget) {
+      modulatedTargets_.insert(r.target);
+    }
+    if (srcIdx >= 0 && srcIdx < MAX_MOD_SOURCES) {
+      if (!isModTarget) {
+        perSourceSets[static_cast<size_t>(srcIdx)].insert(r.target);
+      }
+      if (srcIdx >= 10) {
+        hasDynamicModRoutes_ = true;
+        if (!isModTarget) dynTargetSet.insert(r.target);
+        if (srcIdx < 26) {
+          const auto& lfo = modLfos_[static_cast<size_t>(srcIdx - 10)];
+          if (lfo.enabled && lfo.audioRate) hasAudioRateModLfo_ = true;
+        }
+      }
     }
   }
-  for (size_t s = 0; s < 10; ++s) {
+  for (size_t s = 0; s < MAX_MOD_SOURCES; ++s) {
     sourceTargetCache_[s].assign(perSourceSets[s].begin(), perSourceSets[s].end());
   }
+  dynamicModTargets_.assign(dynTargetSet.begin(), dynTargetSet.end());
   for (const auto& oldT : prevTargets) {
     if (modulatedTargets_.find(oldT) == modulatedTargets_.end()) {
       applyEffectiveValueForTarget(oldT);
@@ -1094,7 +1419,7 @@ bool NativeDspHost::setParamByVstId(uint32_t vstId, double normValue) {
   if (def.scope == "mixer") {
     if (auto* ch = findChannel(def.instrumentId)) {
       if (def.key == "gain") {
-        ch->baseGain = clamp(raw.asNumber(1.0), 0.0, 1.5);
+        ch->baseGain = clamp(raw.asNumber(kInternalHeadroomTrim), 0.0, 1.5);
         const std::string cid = "mixer." + ch->id + ".gain";
         if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
           applyEffectiveValueForTarget(cid);
@@ -1131,13 +1456,22 @@ bool NativeDspHost::setParamByVstId(uint32_t vstId, double normValue) {
       if (mIdx >= 1 && mIdx <= 8) setMacro(mIdx, raw.asNumber(0.0));
     } else if (def.key == "enabled") {
       envImpact_.enabled = raw.asBool();
-      propagateEnvironment();
+      if (auto* ch = findChannel(activeId_)) {
+        ch->envImpact.enabled = envImpact_.enabled;
+        propagateEnvironmentForChannel(*ch);
+      }
     } else if (def.key == "tempC") {
       envImpact_.tempC = clamp(raw.asNumber(22.0), -15.0, 55.0);
-      propagateEnvironment();
+      if (auto* ch = findChannel(activeId_)) {
+        ch->envImpact.tempC = envImpact_.tempC;
+        propagateEnvironmentForChannel(*ch);
+      }
     } else if (def.key == "humidityPct") {
       envImpact_.humidityPct = clamp(raw.asNumber(45.0), 5.0, 98.0);
-      propagateEnvironment();
+      if (auto* ch = findChannel(activeId_)) {
+        ch->envImpact.humidityPct = envImpact_.humidityPct;
+        propagateEnvironmentForChannel(*ch);
+      }
     }
     return true;
   }
@@ -1279,6 +1613,7 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
           const double effVel = velocityEnabled_ ? clamp(vel, 0.0, 1.0) : 1.0;
           applyVelocityForNoteOn(vel);
           const std::string padId = msg.contains("padId") ? msg["padId"].get<std::string>() : msg.value("voice", "bd");
+          triggerModEnvs(ModEnvTrigger::Pad, effVel);
           ch->drum->triggerPad(padId, effVel);
         }
       }
@@ -1615,7 +1950,7 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       }
     } else if (type == "setChannelGain") {
       if (auto* ch = findChannel(msg.value("id", ""))) {
-        ch->baseGain = clamp(msg.value("gain", 1.0), 0.0, 1.5);
+        ch->baseGain = clamp(msg.value("gain", kInternalHeadroomTrim), 0.0, 1.5);
         const std::string cid = "mixer." + ch->id + ".gain";
         if (modulatedTargets_.find(cid) != modulatedTargets_.end()) {
           applyEffectiveValueForTarget(cid);
@@ -1636,14 +1971,60 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
         updateNormCache(cid, ParamVal::fromNumber(ch->basePan));
       }
     } else if (type == "setEnvImpact") {
+      // Legacy global REAL ENV message: apply to all channels for lossless old-project migration
       const json& e = (msg.contains("env") && msg["env"].is_object()) ? msg["env"] : msg;
       envImpact_.enabled = e.value("enabled", envImpact_.enabled);
       envImpact_.tempC = clamp(e.value("tempC", envImpact_.tempC), -15.0, 55.0);
       envImpact_.humidityPct = clamp(e.value("humidityPct", envImpact_.humidityPct), 5.0, 98.0);
+      for (auto& ch : channels_) {
+        ch.envImpact = envImpact_;
+      }
       propagateEnvironment();
       updateNormCache("env.enabled", ParamVal::fromBool(envImpact_.enabled));
       updateNormCache("env.tempC", ParamVal::fromNumber(envImpact_.tempC));
       updateNormCache("env.humidityPct", ParamVal::fromNumber(envImpact_.humidityPct));
+    } else if (type == "setInstEnvImpact") {
+      const std::string chId = msg.value("id", activeId_);
+      if (auto* ch = findChannel(chId)) {
+        const json& e = (msg.contains("env") && msg["env"].is_object()) ? msg["env"] : msg;
+        ch->envImpact.enabled = e.value("enabled", ch->envImpact.enabled);
+        ch->envImpact.tempC = clamp(e.value("tempC", ch->envImpact.tempC), -15.0, 55.0);
+        ch->envImpact.humidityPct = clamp(e.value("humidityPct", ch->envImpact.humidityPct), 5.0, 98.0);
+        propagateEnvironmentForChannel(*ch);
+      }
+    } else if (type == "setModLfo") {
+      const int idx = msg.value("id", 0) - 1;
+      if (idx >= 0 && idx < MAX_MOD_LFOS) {
+        auto& lfo = modLfos_[static_cast<size_t>(idx)];
+        if (msg.contains("name") && msg["name"].is_string()) lfo.name = msg["name"].get<std::string>();
+        if (msg.contains("visible") && msg["visible"].is_boolean()) lfo.visible = msg["visible"].get<bool>();
+        if (msg.contains("enabled") && msg["enabled"].is_boolean()) lfo.enabled = msg["enabled"].get<bool>();
+        if (msg.contains("rate") && msg["rate"].is_number()) lfo.rate = clamp(msg["rate"].get<double>(), 0.0, 1.0);
+        if (msg.contains("audioRate") && msg["audioRate"].is_boolean()) lfo.audioRate = msg["audioRate"].get<bool>();
+        if (msg.contains("sync") && msg["sync"].is_boolean()) lfo.sync = msg["sync"].get<bool>();
+        if (msg.contains("shape") && msg["shape"].is_string()) lfo.shape = parseLfoShape(msg["shape"].get<std::string>());
+        if (msg.contains("depth") && msg["depth"].is_number()) lfo.depth = clamp(msg["depth"].get<double>(), 0.0, 1.0);
+        if (msg.contains("phaseOffset") && msg["phaseOffset"].is_number()) lfo.phaseOffset = clamp(msg["phaseOffset"].get<double>(), 0.0, 1.0);
+        if (msg.contains("retrigger") && msg["retrigger"].is_boolean()) lfo.retrigger = msg["retrigger"].get<bool>();
+        if (msg.contains("bipolar") && msg["bipolar"].is_boolean()) lfo.bipolar = msg["bipolar"].get<bool>();
+        rebuildModCaches(modulatedTargets_);
+      }
+    } else if (type == "setModEnv") {
+      const int idx = msg.value("id", 0) - 1;
+      if (idx >= 0 && idx < MAX_MOD_ENVS) {
+        auto& env = modEnvs_[static_cast<size_t>(idx)];
+        if (msg.contains("name") && msg["name"].is_string()) env.name = msg["name"].get<std::string>();
+        if (msg.contains("visible") && msg["visible"].is_boolean()) env.visible = msg["visible"].get<bool>();
+        if (msg.contains("enabled") && msg["enabled"].is_boolean()) env.enabled = msg["enabled"].get<bool>();
+        if (msg.contains("trigger") && msg["trigger"].is_string()) env.trigger = parseEnvTrigger(msg["trigger"].get<std::string>());
+        if (msg.contains("attack") && msg["attack"].is_number()) env.attack = clamp(msg["attack"].get<double>(), 0.0, 1.0);
+        if (msg.contains("decay") && msg["decay"].is_number()) env.decay = clamp(msg["decay"].get<double>(), 0.0, 1.0);
+        if (msg.contains("sustain") && msg["sustain"].is_number()) env.sustain = clamp(msg["sustain"].get<double>(), 0.0, 1.0);
+        if (msg.contains("release") && msg["release"].is_number()) env.release = clamp(msg["release"].get<double>(), 0.0, 1.0);
+        if (msg.contains("depth") && msg["depth"].is_number()) env.depth = clamp(msg["depth"].get<double>(), 0.0, 1.0);
+        if (msg.contains("sensitivity") && msg["sensitivity"].is_number()) env.sensitivity = clamp(msg["sensitivity"].get<double>(), 0.0, 1.0);
+        rebuildModCaches(modulatedTargets_);
+      }
     } else if (type == "setMacro") {
       const int idx = msg.value("index", 0);
       const double val = msg.value("value", 0.0);
@@ -1707,6 +2088,43 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
                           ParamVal::fromNumber(macroStates_[i].value));
         }
       }
+      if (msg.contains("modLfos") && msg["modLfos"].is_array()) {
+        for (size_t i = 0; i < MAX_MOD_LFOS && i < msg["modLfos"].size(); ++i) {
+          const auto& st = msg["modLfos"][i];
+          if (!st.is_object()) continue;
+          auto& lfo = modLfos_[i];
+          lfo.id = st.value("id", static_cast<int>(i + 1));
+          lfo.name = st.value("name", "LFO " + std::to_string(i + 1));
+          lfo.visible = st.value("visible", i < 2);
+          lfo.enabled = st.value("enabled", true);
+          lfo.rate = clamp(st.value("rate", 0.28), 0.0, 1.0);
+          lfo.audioRate = st.value("audioRate", false);
+          lfo.sync = st.value("sync", false);
+          lfo.shape = parseLfoShape(st.value("shape", "sine"));
+          lfo.depth = clamp(st.value("depth", 1.0), 0.0, 1.0);
+          lfo.phaseOffset = clamp(st.value("phaseOffset", 0.0), 0.0, 1.0);
+          lfo.retrigger = st.value("retrigger", false);
+          lfo.bipolar = st.value("bipolar", true);
+        }
+      }
+      if (msg.contains("modEnvs") && msg["modEnvs"].is_array()) {
+        for (size_t i = 0; i < MAX_MOD_ENVS && i < msg["modEnvs"].size(); ++i) {
+          const auto& st = msg["modEnvs"][i];
+          if (!st.is_object()) continue;
+          auto& env = modEnvs_[i];
+          env.id = st.value("id", static_cast<int>(i + 1));
+          env.name = st.value("name", "ENV " + std::to_string(i + 1));
+          env.visible = st.value("visible", i < 2);
+          env.enabled = st.value("enabled", true);
+          env.trigger = parseEnvTrigger(st.value("trigger", "midi"));
+          env.attack = clamp(st.value("attack", 0.06), 0.0, 1.0);
+          env.decay = clamp(st.value("decay", 0.34), 0.0, 1.0);
+          env.sustain = clamp(st.value("sustain", 0.35), 0.0, 1.0);
+          env.release = clamp(st.value("release", 0.28), 0.0, 1.0);
+          env.depth = clamp(st.value("depth", 1.0), 0.0, 1.0);
+          env.sensitivity = clamp(st.value("sensitivity", 0.55), 0.0, 1.0);
+        }
+      }
       rebuildModCaches(prevTargets);
     } else if (type == "importStudioState") {
       if (msg.contains("json") && msg["json"].is_string()) {
@@ -1730,6 +2148,7 @@ std::string NativeDspHost::exportStateJson() const {
       {"humidityPct", envImpact_.humidityPct},
   };
 
+  json instEnvObj = json::object();
   json instObj = json::object();
   json chFxObj = json::object();
   json chObj = json::object();
@@ -1749,10 +2168,16 @@ std::string NativeDspHost::exportStateJson() const {
         {"gain", ch.gain},
         {"pan", ch.pan},
     };
+    instEnvObj[ch.id] = {
+        {"enabled", ch.envImpact.enabled},
+        {"tempC", ch.envImpact.tempC},
+        {"humidityPct", ch.envImpact.humidityPct},
+    };
   }
   j["instruments"] = std::move(instObj);
   j["channelFx"] = std::move(chFxObj);
   j["channels"] = std::move(chObj);
+  j["instEnvImpact"] = std::move(instEnvObj);
 
   json cablesArr = json::array();
   for (const auto& c : mvs20CablesMirror_) {
@@ -1805,6 +2230,43 @@ std::string NativeDspHost::exportStateJson() const {
   }
   j["macros"] = std::move(macArr);
 
+  json lfoArr = json::array();
+  for (const auto& l : modLfos_) {
+    lfoArr.push_back({
+        {"id", l.id},
+        {"name", l.name},
+        {"visible", l.visible},
+        {"enabled", l.enabled},
+        {"rate", l.rate},
+        {"audioRate", l.audioRate},
+        {"sync", l.sync},
+        {"shape", lfoShapeToString(l.shape)},
+        {"depth", l.depth},
+        {"phaseOffset", l.phaseOffset},
+        {"retrigger", l.retrigger},
+        {"bipolar", l.bipolar},
+    });
+  }
+  j["modLfos"] = std::move(lfoArr);
+
+  json envArr = json::array();
+  for (const auto& e : modEnvs_) {
+    envArr.push_back({
+        {"id", e.id},
+        {"name", e.name},
+        {"visible", e.visible},
+        {"enabled", e.enabled},
+        {"trigger", envTriggerToString(e.trigger)},
+        {"attack", e.attack},
+        {"decay", e.decay},
+        {"sustain", e.sustain},
+        {"release", e.release},
+        {"depth", e.depth},
+        {"sensitivity", e.sensitivity},
+    });
+  }
+  j["modEnvs"] = std::move(envArr);
+
   json rtArr = json::array();
   for (const auto& r : modRoutes_) {
     rtArr.push_back({
@@ -1842,7 +2304,15 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
 
     activeId_ = st["activeId"].get<std::string>();
 
-    if (st.contains("envImpact") && st["envImpact"].is_object()) {
+    if (st.contains("instEnvImpact") && st["instEnvImpact"].is_object()) {
+      for (auto& ch : channels_) ch.envImpact = EnvironmentState{};
+      for (auto it = st["instEnvImpact"].begin(); it != st["instEnvImpact"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        json msg = {{"type", "setInstEnvImpact"}, {"id", it.key()}, {"env", it.value()}};
+        handleMessageJson(msg.dump());
+      }
+      propagateEnvironment();
+    } else if (st.contains("envImpact") && st["envImpact"].is_object()) {
       json msg = {{"type", "setEnvImpact"}, {"env", st["envImpact"]}};
       handleMessageJson(msg.dump());
     }
@@ -1982,6 +2452,12 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
     if (st.contains("macros") && st["macros"].is_array()) {
       modMsg["macroStates"] = st["macros"];
     }
+    if (st.contains("modLfos") && st["modLfos"].is_array()) {
+      modMsg["modLfos"] = st["modLfos"];
+    }
+    if (st.contains("modEnvs") && st["modEnvs"].is_array()) {
+      modMsg["modEnvs"] = st["modEnvs"];
+    }
     handleMessageJson(modMsg.dump());
     return true;
   } catch (...) {
@@ -1998,6 +2474,30 @@ uint32_t NativeDspHost::processMultiBus(
   if (numSamples <= 0) return 0u;
   const double fs = (std::isfinite(sampleRate) && sampleRate > 0.0) ? sampleRate : 48000.0;
   lastSampleRate_ = fs;
+
+  // Audio-rate LFO AM/tremolo: slice into 32-sample sub-blocks (~1.5 kHz mod update rate) with zero heap allocations
+  if (hasAudioRateModLfo_ && numSamples > 32) {
+    uint32_t mask = 0u;
+    std::array<float*, NUM_BUSES> subL{};
+    std::array<float*, NUM_BUSES> subR{};
+    const int nb = std::min(numBuses, NUM_BUSES);
+    int offset = 0;
+    while (offset < numSamples) {
+      const int chunk = std::min(32, numSamples - offset);
+      for (int b = 0; b < nb; ++b) {
+        subL[static_cast<size_t>(b)] = (busL && busL[b]) ? (busL[b] + offset) : nullptr;
+        subR[static_cast<size_t>(b)] = (busR && busR[b]) ? (busR[b] + offset) : nullptr;
+      }
+      const bool savedAr = hasAudioRateModLfo_;
+      hasAudioRateModLfo_ = false;
+      mask |= processMultiBus(subL.data(), subR.data(), nb, chunk, fs);
+      hasAudioRateModLfo_ = savedAr;
+      offset += chunk;
+    }
+    return mask;
+  }
+
+  processDynamicModulators(numSamples, fs, lastBlockAudioRms_, lastBlockAudioPeak_);
 
   const size_t n = static_cast<size_t>(numSamples);
   if (mixL_.size() < n) {
@@ -2031,6 +2531,7 @@ uint32_t NativeDspHost::processMultiBus(
       ch.peakR = 0.0;
       ch.awakeFrames = 0;
       ch.uiActiveHoldFrames = 0;
+      ch.lastSeqStep = -1;
       if (telemetry_) {
         telemetry_->peakL[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
         telemetry_->peakR[static_cast<size_t>(ci)].store(0.0f, std::memory_order_relaxed);
@@ -2061,6 +2562,7 @@ uint32_t NativeDspHost::processMultiBus(
       if (ch.peakL < 1e-6) ch.peakL = 0.0;
       if (ch.peakR < 1e-6) ch.peakR = 0.0;
       ch.uiActiveHoldFrames = std::max(0, ch.uiActiveHoldFrames - numSamples);
+      ch.lastSeqStep = -1;
       if (telemetry_) {
         telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
         telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
@@ -2158,32 +2660,56 @@ uint32_t NativeDspHost::processMultiBus(
       ch.uiActiveHoldFrames = std::max(0, ch.uiActiveHoldFrames - numSamples);
     }
 
+    int32_t stepOut = -1;
+    int32_t slotOut = -1;
+    if (ch.drum) {
+      slotOut = ch.drum->getActivePatternSlot();
+    } else if (ch.id == "shlol" && shlol_) {
+      slotOut = shlol_->getActivePatternSlot();
+    }
+    if (ch.seqActive) {
+      if (ch.drum) {
+        stepOut = ch.drum->getCurrentStep();
+      } else if (ch.id == "shlol" && shlol_) {
+        stepOut = shlol_->getCurrentStep();
+      } else {
+        SequencerClockPosition pos{};
+        if (getClockPos(ch, fs, pos) && pos.playing) {
+          stepOut = pos.step & 15;
+        }
+      }
+      if (stepOut >= 0 && stepOut != ch.lastSeqStep) {
+        ch.lastSeqStep = stepOut;
+        triggerModEnvs(ModEnvTrigger::Step, 1.0);
+      }
+    } else {
+      ch.lastSeqStep = -1;
+    }
+
     if (telemetry_) {
       telemetry_->peakL[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakL), std::memory_order_relaxed);
       telemetry_->peakR[static_cast<size_t>(ci)].store(static_cast<float>(ch.peakR), std::memory_order_relaxed);
       telemetry_->chActive[static_cast<size_t>(ci)].store(ch.uiActiveHoldFrames > 0 ? 1u : 0u, std::memory_order_relaxed);
-      int32_t stepOut = -1;
-      int32_t slotOut = -1;
-      if (ch.drum) {
-        slotOut = ch.drum->getActivePatternSlot();
-      } else if (ch.id == "shlol" && shlol_) {
-        slotOut = shlol_->getActivePatternSlot();
-      }
-      if (ch.seqActive) {
-        if (ch.drum) {
-          stepOut = ch.drum->getCurrentStep();
-        } else if (ch.id == "shlol" && shlol_) {
-          stepOut = shlol_->getCurrentStep();
-        } else {
-          SequencerClockPosition pos{};
-          if (getClockPos(ch, fs, pos) && pos.playing) {
-            stepOut = pos.step & 15;
-          }
-        }
-      }
       telemetry_->seqStep[static_cast<size_t>(ci)].store(stepOut, std::memory_order_relaxed);
       telemetry_->patternSlot[static_cast<size_t>(ci)].store(slotOut, std::memory_order_relaxed);
     }
+  }
+
+  // Feed RMS and Peak into MOD Follow/Transient ENVs for next modulation tick
+  if (anyMixContributed) {
+    double sumSq = 0.0;
+    double pk = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+      const double m = 0.5 * (static_cast<double>(mixL_[i]) + static_cast<double>(mixR_[i]));
+      sumSq += m * m;
+      const double am = std::abs(m);
+      if (am > pk) pk = am;
+    }
+    lastBlockAudioRms_ = std::sqrt(sumSq / static_cast<double>(std::max<size_t>(1, n)));
+    lastBlockAudioPeak_ = pk;
+  } else {
+    lastBlockAudioRms_ = 0.0;
+    lastBlockAudioPeak_ = 0.0;
   }
 
   float* masterL = (numBuses > 0 && busL) ? busL[0] : nullptr;

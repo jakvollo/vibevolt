@@ -44,6 +44,8 @@ struct Modifiers {
   bool alt = false;
 };
 
+enum class ModSectionTab { All, CtrlMacros, Lfo, Env, Analog };
+
 class UiApp {
 public:
   explicit UiApp(IHostBridge* bridge = nullptr);
@@ -89,6 +91,8 @@ public:
   void setKeyboardMode(KeyboardMode mode);
   KeyboardMode keyboardMode() const noexcept { return kbdMode_; }
   void setMacroDrawerOpen(bool open);
+  void setModSectionTab(ModSectionTab tab) noexcept { modSectionTab_ = tab; macroScrollX_ = 0.0; modScrollY_ = 0.0; dirty_ = true; }
+  void setModMultiRow(bool multi) noexcept { modMultiRow_ = multi; modScrollY_ = 0.0; dirty_ = true; }
   void setOverlay(OverlayKind ov);
   void setSettingsAppearanceOpen(bool open) noexcept { settingsAppearanceOpen_ = open; dirty_ = true; }
   void openParamContextMenu(double lx, double ly, const std::string& canonicalId);
@@ -195,6 +199,8 @@ public:
   int& shlolRecStep() noexcept { return shlolRecStep_; }
   bool& vdsvExtendedView() noexcept { return vdsvExtendedView_; }
   void setVdsVExtendedView(bool open) noexcept { vdsvExtendedView_ = open; dirty_ = true; }
+  bool& vunoExtendedView() noexcept { return vunoExtendedView_; }
+  void setVunoExtendedView(bool open) noexcept { vunoExtendedView_ = open; dirty_ = true; }
   std::string& vdsvMidiLearnPad() noexcept { return vdsvMidiLearnPad_; }
   void armVdsVMidiLearn(const std::string& padId);
   bool isHovered(const std::string& id) const noexcept { return hoveredId_ == id; }
@@ -231,6 +237,7 @@ public:
   static std::string formatBpmDivision(double norm);
   static std::string formatDelayDivision(double norm);
   static std::string shortInstrumentLabel(const std::string& id);
+  static bool isMixerGainParam(const std::string& canonicalId);
 
 private:
   struct HitItem {
@@ -243,6 +250,7 @@ private:
     bool isNumericParam = false;
     bool verticalDrag = true;
     bool isFader = false;
+    bool isLogGainFader = false;
     double trackStart = 0.0;
     double trackEnd = 0.0;
     std::function<void(double, double, int, Modifiers)> onDown;
@@ -287,6 +295,7 @@ private:
   // 16 Instrument Panels (Waves 1–5)
   void renderModelVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderVuno106Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
+  void renderVuno106ExtendedPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderCcarp2600Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderProfit5Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
   void renderOvXaPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF& r);
@@ -320,6 +329,19 @@ private:
   OverlayKind overlay_ = OverlayKind::None;
   bool macroDrawerOpen_ = false;
   RectF macroDrawerRect_{};
+  ModSectionTab modSectionTab_ = ModSectionTab::All;
+  bool modMultiRow_ = false;
+  bool modCompact_ = false;
+  double modScrollY_ = 0.0;
+  double modMaxScrollY_ = 0.0;
+  std::string modDragCardId_;
+  std::string modDragHoverCardId_;
+  double modDragStartX_ = 0.0;
+  double modDragStartY_ = 0.0;
+  double modDragCurX_ = 0.0;
+  double modDragCurY_ = 0.0;
+  bool modDragMoved_ = false;
+  std::vector<std::pair<std::string, RectF>> modCardRects_;
   bool wc259DarkMode_ = false;
   double topBarScrollX_ = 0.0;
   double topBarDragStartX_ = 0.0;
@@ -348,6 +370,7 @@ private:
   bool dragVertical_ = true;
   bool dragIsCustom_ = false;
   bool activeDragIsFader_ = false;
+  bool activeDragIsLogGain_ = false;
   double dragTrackStart_ = 0.0;
   double dragTrackEnd_ = 0.0;
   bool dragShiftFine_ = false;
@@ -431,6 +454,7 @@ private:
   bool shlolRecActive_ = false;
   int shlolRecStep_ = 0;
   bool vdsvExtendedView_ = false;
+  bool vunoExtendedView_ = false;
   std::string vdsvMidiLearnPad_;
   uint32_t lastSeenMidiSeq_ = 0;
   bool settingsChangelogOpen_ = false;

@@ -77,11 +77,71 @@ uint32_t StudioModel::defaultMacroColor(int macroId) noexcept {
   return kDefaults[idx];
 }
 
+uint32_t StudioModel::defaultLfoColor(int lfoId) noexcept {
+  static constexpr uint32_t kCols[8] = {
+      0xFF34D399u, 0xFF2DD4BFu, 0xFF38BDF8u, 0xFF818CF8u,
+      0xFFA78BFAu, 0xFF60A5FAu, 0xFF4ADE80u, 0xFF22D3EEu,
+  };
+  return kCols[static_cast<size_t>(std::max(0, lfoId - 1) & 7)];
+}
+
+uint32_t StudioModel::defaultEnvColor(int envId) noexcept {
+  static constexpr uint32_t kCols[8] = {
+      0xFFFBBF24u, 0xFFFB923Cu, 0xFFF472B6u, 0xFFFB7185u,
+      0xFFE879F9u, 0xFFF59E0Bu, 0xFFF97316u, 0xFFFACC15u,
+  };
+  return kCols[static_cast<size_t>(std::max(0, envId - 1) & 7)];
+}
+
+double StudioModel::mixerGainToFaderPos(double gain) noexcept {
+  const double g = std::clamp(gain, 0.0, 1.5);
+  return std::clamp(std::cbrt(g / 1.5), 0.0, 1.0);
+}
+
+double StudioModel::faderPosToMixerGain(double pos) noexcept {
+  const double t = std::clamp(pos, 0.0, 1.0);
+  return std::clamp(1.5 * t * t * t, 0.0, 1.5);
+}
+
 StudioModel::StudioModel(IHostBridge* bridge) : bridge_(bridge) {
   for (int i = 0; i < 8; ++i) {
     macros_[static_cast<size_t>(i)] =
         MacroSlotUi{i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true, defaultMacroColor(i + 1)};
   }
+  for (int i = 0; i < MAX_MOD_LFOS; ++i) {
+    auto& l = modLfos_[static_cast<size_t>(i)];
+    l.id = i + 1;
+    l.name = "LFO " + std::to_string(i + 1);
+    l.visible = (i < 2);
+    l.enabled = true;
+    l.rate = (i == 0) ? 0.28 : 0.42;
+    l.shape = (i == 1) ? "tri" : "sine";
+    l.depth = 1.0;
+    l.color = defaultLfoColor(i + 1);
+  }
+  for (int i = 0; i < MAX_MOD_ENVS; ++i) {
+    auto& e = modEnvs_[static_cast<size_t>(i)];
+    e.id = i + 1;
+    e.name = "ENV " + std::to_string(i + 1);
+    e.visible = (i < 2);
+    e.enabled = true;
+    e.trigger = (i == 1) ? "follow" : "midi";
+    e.attack = 0.06;
+    e.decay = 0.34;
+    e.sustain = 0.35;
+    e.release = 0.28;
+    e.depth = 1.0;
+    e.sensitivity = 0.55;
+    e.color = defaultEnvColor(i + 1);
+  }
+  modCardOrder_.clear();
+  modCardOrder_.push_back("modWheel");
+  modCardOrder_.push_back("velocity");
+  for (int i = 1; i <= 8; ++i) modCardOrder_.push_back("macro" + std::to_string(i));
+  for (int i = 1; i <= MAX_MOD_LFOS; ++i) modCardOrder_.push_back("lfo" + std::to_string(i));
+  for (int i = 1; i <= MAX_MOD_ENVS; ++i) modCardOrder_.push_back("env" + std::to_string(i));
+  modCardOrder_.push_back("realEnv");
+
   loadEmbeddedCatalog();
   resetToFactoryDefaults();
   refreshAllUserPresets();
@@ -456,6 +516,78 @@ void StudioModel::loadEmbeddedCatalog() {
     }
   }
 
+  // Synthesize non-VST3 UI/DSP metadata for Vuno-106 EXTENDED (Portion 1, vstId = 0 -> preserves 1333 Golden v32)
+  {
+    auto addVunoExt = [&](const std::string& key, const std::string& label, const std::string& kind,
+                          double mn, double mx, double stp, Dsp::ParamVal defVal,
+                          std::vector<std::string> opts = {}) {
+      const std::string cid = "vuno106." + key;
+      if (paramIdxByCanonical_.count(cid) > 0) return;
+      ParamInfo pi;
+      pi.vstId = 0;
+      pi.canonicalId = cid;
+      pi.scope = "instrument";
+      pi.instrumentId = "vuno106";
+      pi.key = key;
+      pi.label = label;
+      pi.kind = kind;
+      pi.min = mn;
+      pi.max = mx;
+      pi.step = stp;
+      pi.defaultValue = defVal;
+      pi.options = std::move(opts);
+      pi.defaultNormalized = normalize(pi, pi.defaultValue);
+      paramIdxByCanonical_[pi.canonicalId] = params_.size();
+      params_.push_back(std::move(pi));
+    };
+    addVunoExt("extEnabled",     "EXTENDED Mode",   "bool",  0.0, 1.0, 1.0, Dsp::ParamVal::fromBool(false));
+    addVunoExt("extFltEnvOn",    "Filter ADSR On",  "bool",  0.0, 1.0, 1.0, Dsp::ParamVal::fromBool(false));
+    addVunoExt("extFltAttack",   "Filter Attack",   "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.01));
+    addVunoExt("extFltDecay",    "Filter Decay",    "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.35));
+    addVunoExt("extFltSustain",  "Filter Sustain",  "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.25));
+    addVunoExt("extFltRelease",  "Filter Release",  "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.30));
+    addVunoExt("extSubShape",    "Sub-Osc Shape",   "enum",  0.0, 3.0, 1.0, Dsp::ParamVal::fromString("square"), {"square", "tri", "saw", "sub2"});
+    addVunoExt("extVoiceSpread", "Voice Spread",    "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.0));
+    addVunoExt("extGlideMs",     "Glide / Porta",   "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.0));
+    addVunoExt("extVcfDrive",    "IR3109 Drive",    "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.0));
+    addVunoExt("extBassComp",    "Bass Comp",       "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.0));
+    addVunoExt("extChorusMix",   "Chorus Mix",      "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(0.50));
+    addVunoExt("extChorusWidth", "Chorus Width",    "float", 0.0, 1.0, 0.0, Dsp::ParamVal::fromNumber(1.0));
+  }
+
+  // Synthesize modulator-modulates-modulator targets (mod.lfo1..16.rate/depth, mod.env1..16.depth/attack/decay/release)
+  {
+    auto addModTarget = [&](const std::string& cid, const std::string& key, const std::string& label, double defV) {
+      if (paramIdxByCanonical_.count(cid) > 0) return;
+      ParamInfo pi;
+      pi.vstId = 0;
+      pi.canonicalId = cid;
+      pi.scope = "mod";
+      pi.key = key;
+      pi.label = label;
+      pi.kind = "float";
+      pi.min = 0.0;
+      pi.max = 1.0;
+      pi.step = 0.0;
+      pi.defaultValue = Dsp::ParamVal::fromNumber(defV);
+      pi.defaultNormalized = defV;
+      paramIdxByCanonical_[pi.canonicalId] = params_.size();
+      params_.push_back(std::move(pi));
+    };
+    for (int i = 1; i <= MAX_MOD_LFOS; ++i) {
+      const std::string s = std::to_string(i);
+      addModTarget("mod.lfo" + s + ".rate",  "rate",  "LFO " + s + " Rate",  0.28);
+      addModTarget("mod.lfo" + s + ".depth", "depth", "LFO " + s + " Depth", 1.0);
+    }
+    for (int i = 1; i <= MAX_MOD_ENVS; ++i) {
+      const std::string s = std::to_string(i);
+      addModTarget("mod.env" + s + ".depth",   "depth",   "ENV " + s + " Depth",   1.0);
+      addModTarget("mod.env" + s + ".attack",  "attack",  "ENV " + s + " Attack",  0.06);
+      addModTarget("mod.env" + s + ".decay",   "decay",   "ENV " + s + " Decay",   0.34);
+      addModTarget("mod.env" + s + ".release", "release", "ENV " + s + " Release", 0.28);
+    }
+  }
+
   // 3. Factory presets (239 presets across 14 instruments)
   factoryPresets_.clear();
   try {
@@ -581,6 +713,7 @@ std::vector<const ParamInfo*> StudioModel::modulatableParamsFor(const std::strin
 std::vector<const ParamInfo*> StudioModel::modulatableParamsAllGrouped(const std::string& activeInstId) const {
   std::vector<const ParamInfo*> actSynth;
   std::vector<const ParamInfo*> actChFx;
+  std::vector<const ParamInfo*> modTargets;
   std::vector<const ParamInfo*> globFx;
   std::vector<const ParamInfo*> mixer;
   std::vector<const ParamInfo*> otherSynth;
@@ -588,9 +721,24 @@ std::vector<const ParamInfo*> StudioModel::modulatableParamsAllGrouped(const std
   for (const auto& p : params_) {
     if (p.kind != "float" && p.kind != "int") continue;
     if (p.scope == "instrument") {
-      if (p.vstId == 0) continue;
+      if (p.vstId == 0) {
+        if (p.instrumentId == "vuno106" && activeInstId == "vuno106" && p.key.rfind("ext", 0) == 0) {
+          actSynth.push_back(&p);
+        }
+        continue;
+      }
       if (p.instrumentId == activeInstId) actSynth.push_back(&p);
       else otherSynth.push_back(&p);
+    } else if (p.scope == "mod") {
+      bool vis = false;
+      if (p.canonicalId.rfind("mod.lfo", 0) == 0) {
+        const int idx = std::atoi(p.canonicalId.c_str() + 7) - 1;
+        if (idx >= 0 && idx < MAX_MOD_LFOS) vis = modLfos_[static_cast<size_t>(idx)].visible;
+      } else if (p.canonicalId.rfind("mod.env", 0) == 0) {
+        const int idx = std::atoi(p.canonicalId.c_str() + 7) - 1;
+        if (idx >= 0 && idx < MAX_MOD_ENVS) vis = modEnvs_[static_cast<size_t>(idx)].visible;
+      }
+      if (vis) modTargets.push_back(&p);
     } else if (p.scope == "channelFx" && p.instrumentId == activeInstId) {
       actChFx.push_back(&p);
     } else if (p.scope == "globalFx") {
@@ -601,9 +749,10 @@ std::vector<const ParamInfo*> StudioModel::modulatableParamsAllGrouped(const std
   }
 
   std::vector<const ParamInfo*> out;
-  out.reserve(actSynth.size() + actChFx.size() + globFx.size() + mixer.size() + otherSynth.size());
+  out.reserve(actSynth.size() + actChFx.size() + modTargets.size() + globFx.size() + mixer.size() + otherSynth.size());
   out.insert(out.end(), actSynth.begin(), actSynth.end());
   out.insert(out.end(), actChFx.begin(), actChFx.end());
+  out.insert(out.end(), modTargets.begin(), modTargets.end());
   out.insert(out.end(), globFx.begin(), globFx.end());
   out.insert(out.end(), mixer.begin(), mixer.end());
   out.insert(out.end(), otherSynth.begin(), otherSynth.end());
@@ -785,6 +934,71 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       autoSaveActiveSequenceSlot(instId);
     }
 
+    // Multi-slot A-D preset support (patternSlots + patternChainEnabled + patternRepeatCounts)
+    if (doc.contains("patternSlots") && doc["patternSlots"].is_array()) {
+      auto& slots = sequenceSlots_[instId];
+      auto& chain = patternChains_[instId];
+      for (size_t s = 0; s < 4; ++s) {
+        slots[s] = SavedSequenceSlot{};
+      }
+      int populatedCount = 0;
+      for (size_t s = 0; s < 4 && s < doc["patternSlots"].size(); ++s) {
+        const auto& sj = doc["patternSlots"][s];
+        if (!sj.is_object()) continue;
+        auto& dst = slots[s];
+        dst.version = 1;
+        dst.populated = sj.value("populated", true);
+        dst.label = sj.value("label", std::string(1, static_cast<char>('A' + s)));
+        dst.drumPattern.clear();
+        if (sj.contains("drumPattern") && sj["drumPattern"].is_object()) {
+          for (auto vit = sj["drumPattern"].begin(); vit != sj["drumPattern"].end(); ++vit) {
+            if (!vit.value().is_array()) continue;
+            std::array<bool, 16> stArr{};
+            for (size_t k = 0; k < 16 && k < vit.value().size(); ++k) {
+              stArr[k] = vit.value()[k].is_boolean() ? vit.value()[k].get<bool>() : (vit.value()[k].get<int>() != 0);
+            }
+            dst.drumPattern[vit.key()] = stArr;
+          }
+        }
+        dst.drumAccents.fill(false);
+        if (sj.contains("drumAccents") && sj["drumAccents"].is_array()) {
+          for (size_t k = 0; k < 16 && k < sj["drumAccents"].size(); ++k) {
+            dst.drumAccents[k] = sj["drumAccents"][k].is_boolean() ? sj["drumAccents"][k].get<bool>() : (sj["drumAccents"][k].get<int>() != 0);
+          }
+        }
+        if (sj.contains("shlolNotes") && sj["shlolNotes"].is_array()) {
+          for (size_t k = 0; k < 16 && k < sj["shlolNotes"].size(); ++k) {
+            dst.shlolNotes[k] = sj["shlolNotes"][k].get<int>();
+          }
+        }
+        if (dst.populated) ++populatedCount;
+      }
+      chain.activeSlot = 0;
+      chain.barsPlayedInSlot = 0;
+      chain.lastObservedStep = -1;
+      chain.enabled = doc.value("patternChainEnabled", populatedCount > 1);
+      if (doc.contains("patternRepeatCounts") && doc["patternRepeatCounts"].is_array()) {
+        for (size_t s = 0; s < 4 && s < doc["patternRepeatCounts"].size(); ++s) {
+          chain.repeatCounts[s] = std::clamp(doc["patternRepeatCounts"][s].get<int>(), 0, 8);
+        }
+      } else {
+        for (size_t s = 0; s < 4; ++s) {
+          chain.repeatCounts[s] = slots[s].populated ? 1 : 0;
+        }
+      }
+      if (slots[0].populated && !slots[0].drumPattern.empty()) {
+        drumPatterns_[instId] = slots[0].drumPattern;
+        drumAccents_[instId] = slots[0].drumAccents;
+        if (bridge_) {
+          json pobj = json::object();
+          for (const auto& [vk, stArr] : slots[0].drumPattern) pobj[vk] = stArr;
+          json msg = {{"type", "drumPattern"}, {"id", instId}, {"pattern", pobj}, {"accents", slots[0].drumAccents}};
+          bridge_->sendDspMessage(msg.dump());
+        }
+      }
+      syncPatternChainToDsp(instId);
+    }
+
     // Replace instrument's modRoutes with preset's modRoutes (strictly per-preset, preserving other instruments' routes)
     const std::string pfx = instId + ".";
     const std::string fxPfx = "fx." + instId + ".";
@@ -929,6 +1143,31 @@ std::string StudioModel::serializePresetJson(const std::string& instId,
   if (auto ait = drumAccents_.find(instId); ait != drumAccents_.end()) {
     doc["drumAccents"] = ait->second;
   }
+  if (auto sit = sequenceSlots_.find(instId); sit != sequenceSlots_.end()) {
+    bool anyMulti = false;
+    for (size_t s = 1; s < 4; ++s) {
+      if (sit->second[s].populated) anyMulti = true;
+    }
+    if (anyMulti) {
+      json sArr = json::array();
+      for (size_t s = 0; s < 4; ++s) {
+        const auto& sl = sit->second[s];
+        json dp = json::object();
+        for (const auto& [vk, stArr] : sl.drumPattern) dp[vk] = stArr;
+        sArr.push_back({
+            {"populated", sl.populated},
+            {"label", sl.label},
+            {"drumPattern", std::move(dp)},
+            {"drumAccents", sl.drumAccents},
+            {"shlolNotes", sl.shlolNotes},
+        });
+      }
+      doc["patternSlots"] = std::move(sArr);
+      const auto& ch = patternChain(instId);
+      doc["patternChainEnabled"] = ch.enabled;
+      doc["patternRepeatCounts"] = ch.repeatCounts;
+    }
+  }
   json rArr = json::array();
   const std::string pfx = instId + ".";
   for (const auto& r : modRoutes_) {
@@ -1045,11 +1284,25 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
     if (doc.contains("hostBpm") && doc["hostBpm"].is_number()) {
       hostBpm_ = std::clamp(doc["hostBpm"].get<double>(), 40.0, 240.0);
     }
-    if (doc.contains("envImpact") && doc["envImpact"].is_object()) {
+    if (doc.contains("instEnvImpact") && doc["instEnvImpact"].is_object()) {
+      instEnvImpact_.clear();
+      for (auto it = doc["instEnvImpact"].begin(); it != doc["instEnvImpact"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        Dsp::EnvironmentState es{};
+        es.enabled = it.value().value("enabled", false);
+        es.tempC = std::clamp(it.value().value("tempC", 22.0), -15.0, 55.0);
+        es.humidityPct = std::clamp(it.value().value("humidityPct", 45.0), 5.0, 98.0);
+        instEnvImpact_[it.key()] = es;
+      }
+    } else if (doc.contains("envImpact") && doc["envImpact"].is_object()) {
       const auto& e = doc["envImpact"];
       envImpact_.enabled = e.value("enabled", false);
       envImpact_.tempC = std::clamp(e.value("tempC", 22.0), -15.0, 55.0);
       envImpact_.humidityPct = std::clamp(e.value("humidityPct", 45.0), 5.0, 98.0);
+      instEnvImpact_.clear();
+      if (envImpact_.enabled) {
+        for (const auto& m : instruments_) instEnvImpact_[m.id] = envImpact_;
+      }
     }
     if (doc.contains("instruments") && doc["instruments"].is_object()) {
       for (auto it = doc["instruments"].begin(); it != doc["instruments"].end(); ++it) {
@@ -1085,7 +1338,7 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
         ch.dspEnabled = it.value().value("dspEnabled", true);
         ch.outputEnabled = it.value().value("outputEnabled", true);
         ch.solo = it.value().value("solo", false);
-        ch.gain = std::clamp(it.value().value("gain", 1.0), 0.0, 1.5);
+        ch.gain = std::clamp(it.value().value("gain", Dsp::kInternalHeadroomTrim), 0.0, 1.5);
         ch.pan = std::clamp(it.value().value("pan", 0.0), -1.0, 1.0);
       }
     }
@@ -1163,6 +1416,64 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
           macros_[i].color = defaultMacroColor(static_cast<int>(i + 1));
         }
       }
+    }
+    if (doc.contains("modLfos") && doc["modLfos"].is_array()) {
+      for (size_t i = 0; i < MAX_MOD_LFOS && i < doc["modLfos"].size(); ++i) {
+        const auto& l = doc["modLfos"][i];
+        if (!l.is_object()) continue;
+        modLfos_[i].id = l.value("id", static_cast<int>(i + 1));
+        modLfos_[i].name = l.value("name", "LFO " + std::to_string(i + 1));
+        modLfos_[i].visible = l.value("visible", i < 2);
+        modLfos_[i].enabled = l.value("enabled", true);
+        modLfos_[i].rate = std::clamp(l.value("rate", 0.28), 0.0, 1.0);
+        modLfos_[i].audioRate = l.value("audioRate", false);
+        modLfos_[i].sync = l.value("sync", false);
+        modLfos_[i].shape = l.value("shape", "sine");
+        modLfos_[i].depth = std::clamp(l.value("depth", 1.0), 0.0, 1.0);
+        modLfos_[i].phaseOffset = std::clamp(l.value("phaseOffset", 0.0), 0.0, 1.0);
+        modLfos_[i].retrigger = l.value("retrigger", false);
+        modLfos_[i].bipolar = l.value("bipolar", true);
+        if (l.contains("color") && l["color"].is_number_unsigned()) {
+          modLfos_[i].color = l["color"].get<uint32_t>() | 0xFF000000u;
+        } else {
+          modLfos_[i].color = defaultLfoColor(static_cast<int>(i + 1));
+        }
+      }
+    }
+    if (doc.contains("modEnvs") && doc["modEnvs"].is_array()) {
+      for (size_t i = 0; i < MAX_MOD_ENVS && i < doc["modEnvs"].size(); ++i) {
+        const auto& e = doc["modEnvs"][i];
+        if (!e.is_object()) continue;
+        modEnvs_[i].id = e.value("id", static_cast<int>(i + 1));
+        modEnvs_[i].name = e.value("name", "ENV " + std::to_string(i + 1));
+        modEnvs_[i].visible = e.value("visible", i < 2);
+        modEnvs_[i].enabled = e.value("enabled", true);
+        modEnvs_[i].trigger = e.value("trigger", "midi");
+        modEnvs_[i].attack = std::clamp(e.value("attack", 0.06), 0.0, 1.0);
+        modEnvs_[i].decay = std::clamp(e.value("decay", 0.34), 0.0, 1.0);
+        modEnvs_[i].sustain = std::clamp(e.value("sustain", 0.35), 0.0, 1.0);
+        modEnvs_[i].release = std::clamp(e.value("release", 0.28), 0.0, 1.0);
+        modEnvs_[i].depth = std::clamp(e.value("depth", 1.0), 0.0, 1.0);
+        modEnvs_[i].sensitivity = std::clamp(e.value("sensitivity", 0.55), 0.0, 1.0);
+        if (e.contains("color") && e["color"].is_number_unsigned()) {
+          modEnvs_[i].color = e["color"].get<uint32_t>() | 0xFF000000u;
+        } else {
+          modEnvs_[i].color = defaultEnvColor(static_cast<int>(i + 1));
+        }
+      }
+    }
+    if (doc.contains("modCardOrder") && doc["modCardOrder"].is_array()) {
+      std::vector<std::string> ord;
+      for (const auto& item : doc["modCardOrder"]) {
+        if (item.is_string()) {
+          const std::string s = item.get<std::string>();
+          if (std::find(ord.begin(), ord.end(), s) == ord.end()) ord.push_back(s);
+        }
+      }
+      for (const auto& cur : modCardOrder_) {
+        if (std::find(ord.begin(), ord.end(), cur) == ord.end()) ord.push_back(cur);
+      }
+      modCardOrder_ = std::move(ord);
     }
     if (doc.contains("modRoutes") && doc["modRoutes"].is_array()) {
       modRoutes_.clear();
@@ -1399,6 +1710,35 @@ std::string StudioModel::exportStateJson() const {
   }
   doc["macros"] = std::move(macArr);
 
+  json instEnvObj = json::object();
+  for (const auto& [id, es] : instEnvImpact_) {
+    instEnvObj[id] = {{"enabled", es.enabled}, {"tempC", es.tempC}, {"humidityPct", es.humidityPct}};
+  }
+  doc["instEnvImpact"] = std::move(instEnvObj);
+
+  json lfoArr = json::array();
+  for (const auto& l : modLfos_) {
+    lfoArr.push_back({
+        {"id", l.id}, {"name", l.name}, {"visible", l.visible}, {"enabled", l.enabled},
+        {"rate", l.rate}, {"audioRate", l.audioRate}, {"sync", l.sync}, {"shape", l.shape},
+        {"depth", l.depth}, {"phaseOffset", l.phaseOffset}, {"retrigger", l.retrigger},
+        {"bipolar", l.bipolar}, {"color", l.color},
+    });
+  }
+  doc["modLfos"] = std::move(lfoArr);
+
+  json envArr = json::array();
+  for (const auto& e : modEnvs_) {
+    envArr.push_back({
+        {"id", e.id}, {"name", e.name}, {"visible", e.visible}, {"enabled", e.enabled},
+        {"trigger", e.trigger}, {"attack", e.attack}, {"decay", e.decay},
+        {"sustain", e.sustain}, {"release", e.release}, {"depth", e.depth},
+        {"sensitivity", e.sensitivity}, {"color", e.color},
+    });
+  }
+  doc["modEnvs"] = std::move(envArr);
+  doc["modCardOrder"] = modCardOrder_;
+
   json rtArr = json::array();
   for (const auto& r : modRoutes_) {
     rtArr.push_back({
@@ -1434,7 +1774,7 @@ void StudioModel::applyHostParamNormalized(uint32_t vstId, double normVal) {
       auto& ch = channels_[static_cast<size_t>(idx)];
       if (p->key == "outputEnabled") ch.outputEnabled = raw.asBool();
       else if (p->key == "solo") ch.solo = raw.asBool();
-      else if (p->key == "gain") ch.gain = std::clamp(raw.asNumber(1.0), 0.0, 1.5);
+      else if (p->key == "gain") ch.gain = std::clamp(raw.asNumber(Dsp::kInternalHeadroomTrim), 0.0, 1.5);
       else if (p->key == "pan") ch.pan = std::clamp(raw.asNumber(0.0), -1.0, 1.0);
     }
   } else if (p->scope == "studio") {
@@ -1817,6 +2157,9 @@ void StudioModel::setEnvImpact(bool enabled, double tempC, double humidityPct) {
   envImpact_.enabled = enabled;
   envImpact_.tempC = std::clamp(tempC, -15.0, 55.0);
   envImpact_.humidityPct = std::clamp(humidityPct, 5.0, 98.0);
+  for (const auto& m : instruments_) {
+    instEnvImpact_[m.id] = envImpact_;
+  }
   if (bridge_) {
     json msg = {{"type", "setEnvImpact"},
                 {"env",
@@ -1829,6 +2172,37 @@ void StudioModel::setEnvImpact(bool enabled, double tempC, double humidityPct) {
     emitVstParamEditIfMapped("env.humidityPct", Dsp::ParamVal::fromNumber(envImpact_.humidityPct));
   }
   notifyChanged();
+}
+
+const Dsp::EnvironmentState& StudioModel::instEnvImpact(const std::string& instId) const {
+  static const Dsp::EnvironmentState kDefaultOff{};
+  auto it = instEnvImpact_.find(instId);
+  return (it != instEnvImpact_.end()) ? it->second : kDefaultOff;
+}
+
+void StudioModel::setInstEnvImpact(const std::string& instId, bool enabled, double tempC, double humidityPct) {
+  auto& es = instEnvImpact_[instId];
+  es.enabled = enabled;
+  es.tempC = std::clamp(tempC, -15.0, 55.0);
+  es.humidityPct = std::clamp(humidityPct, 5.0, 98.0);
+  if (bridge_) {
+    json msg = {{"type", "setInstEnvImpact"},
+                {"id", instId},
+                {"env", {{"enabled", es.enabled}, {"tempC", es.tempC}, {"humidityPct", es.humidityPct}}}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::resetVunoExtended() {
+  static const char* kKeys[] = {
+      "extFltEnvOn", "extFltAttack", "extFltDecay", "extFltSustain", "extFltRelease",
+      "extSubShape", "extVoiceSpread", "extGlideMs", "extVcfDrive", "extBassComp",
+      "extChorusMix", "extChorusWidth"};
+  for (const char* k : kKeys) {
+    resetParamToDefault(std::string("vuno106.") + k);
+  }
 }
 
 void StudioModel::noteOn(int midi, double velocity, const std::string& targetId) {
@@ -1946,6 +2320,12 @@ void StudioModel::setModSourceEnabled(const std::string& source, bool enabled) {
   else if (source.rfind("macro", 0) == 0 && source.size() == 6) {
     int idx = source[5] - '1';
     if (idx >= 0 && idx < 8) macros_[static_cast<size_t>(idx)].enabled = enabled;
+  } else if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) modLfos_[static_cast<size_t>(idx)].enabled = enabled;
+  } else if (source.rfind("env", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) modEnvs_[static_cast<size_t>(idx)].enabled = enabled;
   }
   if (bridge_) {
     json msg = {{"type", "setModSourceEnabled"}, {"source", source}, {"enabled", enabled}};
@@ -1961,6 +2341,14 @@ bool StudioModel::isModSourceEnabled(const std::string& source) const {
   if (source.rfind("macro", 0) == 0 && source.size() == 6) {
     int idx = source[5] - '1';
     if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].enabled;
+  }
+  if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) return modLfos_[static_cast<size_t>(idx)].enabled;
+  }
+  if (source.rfind("env", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) return modEnvs_[static_cast<size_t>(idx)].enabled;
   }
   return true;
 }
@@ -3068,6 +3456,137 @@ void StudioModel::removeModRoute(const std::string& routeId) {
   notifyChanged();
 }
 
+double StudioModel::liveModSourceValue(const std::string& source) const {
+  if (source == "modWheel") return modWheelVal_;
+  if (source == "velocity") return velocityVal_;
+  if (source.rfind("macro", 0) == 0 && source.size() == 6) {
+    int idx = source[5] - '1';
+    if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].value;
+  }
+  auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
+  if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) {
+      return tel ? static_cast<double>(tel->modLfoOut[static_cast<size_t>(idx)].load(std::memory_order_relaxed)) : 0.5;
+    }
+  }
+  if (source.rfind("env", 0) == 0 && source.size() >= 4) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) {
+      return tel ? static_cast<double>(tel->modEnvOut[static_cast<size_t>(idx)].load(std::memory_order_relaxed)) : 0.0;
+    }
+  }
+  return 0.0;
+}
+
+void StudioModel::reorderModCard(const std::string& srcId, const std::string& dstId) {
+  if (srcId.empty() || dstId.empty() || srcId == dstId) return;
+  auto itSrc = std::find(modCardOrder_.begin(), modCardOrder_.end(), srcId);
+  auto itDst = std::find(modCardOrder_.begin(), modCardOrder_.end(), dstId);
+  if (itSrc == modCardOrder_.end() || itDst == modCardOrder_.end()) return;
+  std::iter_swap(itSrc, itDst);
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+int StudioModel::addNextVisibleLfo() {
+  for (auto& l : modLfos_) {
+    if (!l.visible) {
+      l.visible = true;
+      l.enabled = true;
+      pushModRoutesToDsp();
+      syncStateToHostNow();
+      notifyChanged();
+      return l.id;
+    }
+  }
+  return 0;
+}
+
+void StudioModel::removeModLfo(int lfoId) {
+  if (lfoId < 1 || lfoId > MAX_MOD_LFOS) return;
+  auto& l = modLfos_[static_cast<size_t>(lfoId - 1)];
+  l.visible = false;
+  l.enabled = false;
+  const std::string src = "lfo" + std::to_string(lfoId);
+  const std::string tgtPfx = "mod.lfo" + std::to_string(lfoId) + ".";
+  modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                  [&](const ModRouteUi& r) {
+                                    return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
+                                  }),
+                   modRoutes_.end());
+  pushModRoutesToDsp();
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::updateModLfo(const ModLfoUi& updated) {
+  if (updated.id < 1 || updated.id > MAX_MOD_LFOS) return;
+  modLfos_[static_cast<size_t>(updated.id - 1)] = updated;
+  if (bridge_) {
+    json msg = {
+        {"type", "setModLfo"}, {"id", updated.id}, {"name", updated.name},
+        {"visible", updated.visible}, {"enabled", updated.enabled},
+        {"rate", updated.rate}, {"audioRate", updated.audioRate},
+        {"sync", updated.sync}, {"shape", updated.shape},
+        {"depth", updated.depth}, {"phaseOffset", updated.phaseOffset},
+        {"retrigger", updated.retrigger}, {"bipolar", updated.bipolar},
+    };
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+int StudioModel::addNextVisibleEnv() {
+  for (auto& e : modEnvs_) {
+    if (!e.visible) {
+      e.visible = true;
+      e.enabled = true;
+      pushModRoutesToDsp();
+      syncStateToHostNow();
+      notifyChanged();
+      return e.id;
+    }
+  }
+  return 0;
+}
+
+void StudioModel::removeModEnv(int envId) {
+  if (envId < 1 || envId > MAX_MOD_ENVS) return;
+  auto& e = modEnvs_[static_cast<size_t>(envId - 1)];
+  e.visible = false;
+  e.enabled = false;
+  const std::string src = "env" + std::to_string(envId);
+  const std::string tgtPfx = "mod.env" + std::to_string(envId) + ".";
+  modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                  [&](const ModRouteUi& r) {
+                                    return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
+                                  }),
+                   modRoutes_.end());
+  pushModRoutesToDsp();
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+void StudioModel::updateModEnv(const ModEnvUi& updated) {
+  if (updated.id < 1 || updated.id > MAX_MOD_ENVS) return;
+  modEnvs_[static_cast<size_t>(updated.id - 1)] = updated;
+  if (bridge_) {
+    json msg = {
+        {"type", "setModEnv"}, {"id", updated.id}, {"name", updated.name},
+        {"visible", updated.visible}, {"enabled", updated.enabled},
+        {"trigger", updated.trigger}, {"attack", updated.attack},
+        {"decay", updated.decay}, {"sustain", updated.sustain},
+        {"release", updated.release}, {"depth", updated.depth},
+        {"sensitivity", updated.sensitivity},
+    };
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
 void StudioModel::pushModRoutesToDsp() {
   if (!bridge_) return;
   json arr = json::array();
@@ -3092,12 +3611,32 @@ void StudioModel::pushModRoutesToDsp() {
         {"enabled", m.enabled},
     });
   }
+  json lfoStates = json::array();
+  for (const auto& l : modLfos_) {
+    lfoStates.push_back({
+        {"id", l.id}, {"name", l.name}, {"visible", l.visible}, {"enabled", l.enabled},
+        {"rate", l.rate}, {"audioRate", l.audioRate}, {"sync", l.sync}, {"shape", l.shape},
+        {"depth", l.depth}, {"phaseOffset", l.phaseOffset}, {"retrigger", l.retrigger},
+        {"bipolar", l.bipolar},
+    });
+  }
+  json envStates = json::array();
+  for (const auto& e : modEnvs_) {
+    envStates.push_back({
+        {"id", e.id}, {"name", e.name}, {"visible", e.visible}, {"enabled", e.enabled},
+        {"trigger", e.trigger}, {"attack", e.attack}, {"decay", e.decay},
+        {"sustain", e.sustain}, {"release", e.release}, {"depth", e.depth},
+        {"sensitivity", e.sensitivity},
+    });
+  }
   json msg = {
       {"type", "setModRoutes"},
       {"routes", arr},
       {"modWheelEnabled", modWheelEnabled_},
       {"velocityEnabled", velocityEnabled_},
       {"macroStates", macStates},
+      {"modLfos", lfoStates},
+      {"modEnvs", envStates},
   };
   bridge_->sendDspMessage(msg.dump());
 }
@@ -3118,20 +3657,21 @@ StudioModel::ModVisualRange StudioModel::getModVisualFor(const std::string& cano
     if (r.target != canonicalId) continue;
     if (!isModSourceEnabled(r.source)) continue;
     any = true;
-    double srcVal = 0.0;
+    double srcVal = liveModSourceValue(r.source);
     uint32_t srcColor = 0xFF38BDF8u;
     if (r.source == "modWheel") {
-      srcVal = modWheelVal_;
       srcColor = 0xFF38BDF8u; // Ice cyan
     } else if (r.source == "velocity") {
-      srcVal = velocityVal_;
-      srcColor = 0xFFF59E0Bu; // Warm amber
+      srcColor = 0xFF22D3EEu; // Bright aqua
     } else if (r.source.rfind("macro", 0) == 0 && r.source.size() == 6) {
       int idx = r.source[5] - '1';
-      if (idx >= 0 && idx < 8) {
-        srcVal = macros_[static_cast<size_t>(idx)].value;
-        srcColor = macros_[static_cast<size_t>(idx)].color;
-      }
+      if (idx >= 0 && idx < 8) srcColor = macros_[static_cast<size_t>(idx)].color;
+    } else if (r.source.rfind("lfo", 0) == 0 && r.source.size() >= 4) {
+      int idx = std::atoi(r.source.c_str() + 3) - 1;
+      if (idx >= 0 && idx < MAX_MOD_LFOS) srcColor = modLfos_[static_cast<size_t>(idx)].color;
+    } else if (r.source.rfind("env", 0) == 0 && r.source.size() >= 4) {
+      int idx = std::atoi(r.source.c_str() + 3) - 1;
+      if (idx >= 0 && idx < MAX_MOD_ENVS) srcColor = modEnvs_[static_cast<size_t>(idx)].color;
     }
 
     bool alreadySeen = false;
@@ -3228,6 +3768,23 @@ double StudioModel::getCanonicalNormalized(const std::string& canonicalId) const
     if (p->key == "outputEnabled") return ch.outputEnabled ? 1.0 : 0.0;
     if (p->key == "solo") return ch.solo ? 1.0 : 0.0;
   }
+  if (p->scope == "mod") {
+    if (canonicalId.rfind("mod.lfo", 0) == 0) {
+      const int idx = std::atoi(canonicalId.c_str() + 7) - 1;
+      if (idx >= 0 && idx < MAX_MOD_LFOS) {
+        if (p->key == "rate") return modLfos_[static_cast<size_t>(idx)].rate;
+        if (p->key == "depth") return modLfos_[static_cast<size_t>(idx)].depth;
+      }
+    } else if (canonicalId.rfind("mod.env", 0) == 0) {
+      const int idx = std::atoi(canonicalId.c_str() + 7) - 1;
+      if (idx >= 0 && idx < MAX_MOD_ENVS) {
+        if (p->key == "depth") return modEnvs_[static_cast<size_t>(idx)].depth;
+        if (p->key == "attack") return modEnvs_[static_cast<size_t>(idx)].attack;
+        if (p->key == "decay") return modEnvs_[static_cast<size_t>(idx)].decay;
+        if (p->key == "release") return modEnvs_[static_cast<size_t>(idx)].release;
+      }
+    }
+  }
   if (p->scope == "studio") {
     if (p->key == "modWheel") return modWheelVal_;
     if (p->key == "velocity") return velocityVal_;
@@ -3247,10 +3804,30 @@ void StudioModel::setCanonicalNormalized(const std::string& canonicalId, double 
   else if (p->scope == "globalFx") setFxParam("global", p->key, raw);
   else if (p->scope == "channelFx") setFxParam(p->instrumentId, p->key, raw);
   else if (p->scope == "mixer") {
-    if (p->key == "gain") setChannelGain(p->instrumentId, raw.asNumber(1.0));
+    if (p->key == "gain") setChannelGain(p->instrumentId, raw.asNumber(Dsp::kInternalHeadroomTrim));
     else if (p->key == "pan") setChannelPan(p->instrumentId, raw.asNumber(0.0));
     else if (p->key == "outputEnabled") setChannelOutput(p->instrumentId, raw.asBool());
     else if (p->key == "solo") setChannelSolo(p->instrumentId, raw.asBool());
+  } else if (p->scope == "mod") {
+    if (canonicalId.rfind("mod.lfo", 0) == 0) {
+      const int idx = std::atoi(canonicalId.c_str() + 7) - 1;
+      if (idx >= 0 && idx < MAX_MOD_LFOS) {
+        auto copy = modLfos_[static_cast<size_t>(idx)];
+        if (p->key == "rate") copy.rate = std::clamp(norm, 0.0, 1.0);
+        else if (p->key == "depth") copy.depth = std::clamp(norm, 0.0, 1.0);
+        updateModLfo(copy);
+      }
+    } else if (canonicalId.rfind("mod.env", 0) == 0) {
+      const int idx = std::atoi(canonicalId.c_str() + 7) - 1;
+      if (idx >= 0 && idx < MAX_MOD_ENVS) {
+        auto copy = modEnvs_[static_cast<size_t>(idx)];
+        if (p->key == "depth") copy.depth = std::clamp(norm, 0.0, 1.0);
+        else if (p->key == "attack") copy.attack = std::clamp(norm, 0.0, 1.0);
+        else if (p->key == "decay") copy.decay = std::clamp(norm, 0.0, 1.0);
+        else if (p->key == "release") copy.release = std::clamp(norm, 0.0, 1.0);
+        updateModEnv(copy);
+      }
+    }
   } else if (p->scope == "studio") {
     if (p->key == "modWheel") setModWheel(norm);
     else if (p->key == "velocity") setVelocity(norm);

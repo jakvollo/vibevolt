@@ -330,14 +330,19 @@ private:
   enum class VcaMode : uint8_t { Env = 0, Gate };
   enum class UnisonMode : uint8_t { Mono = 0, Poly };
 
+  enum class ExtSubShape : uint8_t { Square = 0, Tri, Saw, Sub2Oct };
+
   struct VunoVoice {
     bool active = false;
     int midi = 60;
+    double glidedMidi = 60.0;
     double velocity = 1.0;
     uint64_t age = 0;
     VunoDco dco{};
     Ir3109Filter filter{};
     AnalogEnvelope env{};
+    AnalogEnvelope extFltEnv{};
+    double extSubPhase = 0.0;
     double hpfState = 0.0;
     double hp180State = 0.0;
     double lp105State = 0.0;
@@ -352,6 +357,7 @@ private:
   Mn3009BbdChorus chorus_{2048};
   EnvironmentState envImpact_{};
   uint64_t ageCounter_ = 0;
+  int lastTriggeredMidi_ = 60;
   double pitchBend_ = 0.0;
   double modWheel_ = 0.0;
 
@@ -389,6 +395,23 @@ private:
   bool unison_ = false;
   UnisonMode unisonMode_ = UnisonMode::Poly;
   double unisonDetune_ = 0.35;
+
+  // Vuno-106 EXTENDED (Portion 1) — 100% bit-exact bypass when extEnabled_ == false
+  bool extEnabled_ = false;
+  bool extFltEnvOn_ = false;
+  double extFltAttack_ = 0.01;
+  double extFltDecay_ = 0.35;
+  double extFltSustain_ = 0.25;
+  double extFltRelease_ = 0.30;
+  ExtSubShape extSubShape_ = ExtSubShape::Square;
+  double extVoiceSpread_ = 0.0;
+  double extGlideMs_ = 0.0;
+  double extVcfDrive_ = 0.0;
+  double extBassComp_ = 0.0;
+  double extChorusMix_ = 0.50;
+  double extChorusWidth_ = 1.0;
+  double busHpfStateR_ = 0.0;
+  double busLpBassStateR_ = 0.0;
 
   double lfoDelayGain_ = 0.0;
   int chorusTailFrames_ = 0;

@@ -848,7 +848,7 @@ for (const chId of CHANNEL_ORDER) {
     min: 0,
     max: 1.5,
     step: 0,
-    defaultValue: 1.0,
+    defaultValue: 0.35481338923357547, // -9.0 dB default headroom
   });
   addParam({
     canonicalId: `mixer.${chId}.pan`,

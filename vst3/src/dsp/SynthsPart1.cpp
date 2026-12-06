@@ -958,9 +958,16 @@ void Vuno106Synth::allocVoice(int poolLimit, int midi, bool forceNew, double vel
   }
   target->active = true;
   target->midi = midi;
+  if (extEnabled_ && extGlideMs_ > 0.001) {
+    target->glidedMidi = static_cast<double>(lastTriggeredMidi_);
+  } else {
+    target->glidedMidi = static_cast<double>(midi);
+  }
+  lastTriggeredMidi_ = midi;
   target->velocity = clamp(velocity, 0.0, 1.0);
   target->age = ++ageCounter_;
   target->env.trigger();
+  target->extFltEnv.trigger();
 }
 
 void Vuno106Synth::noteOn(int midi, double velocity) {
@@ -978,13 +985,21 @@ void Vuno106Synth::noteOn(int midi, double velocity) {
       VunoVoice& v = voices_[static_cast<size_t>(i)];
       v.active = true;
       v.midi = midi;
+      if (wasEmpty || !(extEnabled_ && extGlideMs_ > 0.001)) {
+        v.glidedMidi = static_cast<double>(midi);
+      }
       v.velocity = vClamped;
       v.age = ++ageCounter_;
-      if (wasEmpty || v.env.stage == EnvStage::Idle) v.env.trigger();
+      if (wasEmpty || v.env.stage == EnvStage::Idle) {
+        v.env.trigger();
+        v.extFltEnv.trigger();
+      }
     }
+    lastTriggeredMidi_ = midi;
     for (int i = 6; i < 12; ++i) {
       voices_[static_cast<size_t>(i)].active = false;
       voices_[static_cast<size_t>(i)].env.reset();
+      voices_[static_cast<size_t>(i)].extFltEnv.reset();
     }
   } else if (unison_ && unisonMode_ == UnisonMode::Poly) {
     // POLY STACK: 2 detuned DCO voices per chord note across 12-voice pool
@@ -992,6 +1007,7 @@ void Vuno106Synth::noteOn(int midi, double velocity) {
       if (v.active && v.midi == midi) {
         v.active = false;
         v.env.release();
+        v.extFltEnv.release();
       }
     }
     allocVoice(12, midi, true, vClamped);
@@ -1014,7 +1030,10 @@ void Vuno106Synth::noteOff(int midi) {
         VunoVoice& v = voices_[static_cast<size_t>(i)];
         v.active = true;
         v.midi = prevMidi;
-        if (v.env.stage == EnvStage::Idle) v.env.trigger();
+        if (v.env.stage == EnvStage::Idle) {
+          v.env.trigger();
+          v.extFltEnv.trigger();
+        }
       }
       return;
     }
@@ -1023,6 +1042,7 @@ void Vuno106Synth::noteOff(int midi) {
       if (v.active) {
         v.active = false;
         v.env.release();
+        v.extFltEnv.release();
       }
     }
     return;
@@ -1031,6 +1051,7 @@ void Vuno106Synth::noteOff(int midi) {
     if (v.active && v.midi == midi) {
       v.active = false;
       v.env.release();
+      v.extFltEnv.release();
     }
   }
 }
@@ -1040,6 +1061,7 @@ void Vuno106Synth::allNotesOff() {
   for (VunoVoice& v : voices_) {
     v.active = false;
     v.env.reset();
+    v.extFltEnv.reset();
   }
 }
 
@@ -1089,6 +1111,24 @@ void Vuno106Synth::setParam(const std::string& key, const ParamVal& value) {
   else if (key == "unisonMode") {
     unisonMode_ = paramEquals(value, "mono") ? UnisonMode::Mono : UnisonMode::Poly;
   } else if (key == "unisonDetune") unisonDetune_ = value.asNumber(unisonDetune_);
+  // EXTENDED (Portion 1) parameters — bypassed bit-exact when extEnabled_ == false
+  else if (key == "extEnabled") extEnabled_ = value.asBool();
+  else if (key == "extFltEnvOn") extFltEnvOn_ = value.asBool();
+  else if (key == "extFltAttack") extFltAttack_ = clamp(value.asNumber(extFltAttack_), 0.0, 1.0);
+  else if (key == "extFltDecay") extFltDecay_ = clamp(value.asNumber(extFltDecay_), 0.0, 1.0);
+  else if (key == "extFltSustain") extFltSustain_ = clamp(value.asNumber(extFltSustain_), 0.0, 1.0);
+  else if (key == "extFltRelease") extFltRelease_ = clamp(value.asNumber(extFltRelease_), 0.0, 1.0);
+  else if (key == "extSubShape") {
+    if (paramEquals(value, "tri")) extSubShape_ = ExtSubShape::Tri;
+    else if (paramEquals(value, "saw")) extSubShape_ = ExtSubShape::Saw;
+    else if (paramEquals(value, "sub2")) extSubShape_ = ExtSubShape::Sub2Oct;
+    else extSubShape_ = ExtSubShape::Square;
+  } else if (key == "extVoiceSpread") extVoiceSpread_ = clamp(value.asNumber(extVoiceSpread_), 0.0, 1.0);
+  else if (key == "extGlideMs") extGlideMs_ = clamp(value.asNumber(extGlideMs_), 0.0, 1.0);
+  else if (key == "extVcfDrive") extVcfDrive_ = clamp(value.asNumber(extVcfDrive_), 0.0, 1.0);
+  else if (key == "extBassComp") extBassComp_ = clamp(value.asNumber(extBassComp_), 0.0, 1.0);
+  else if (key == "extChorusMix") extChorusMix_ = clamp(value.asNumber(extChorusMix_), 0.0, 1.0);
+  else if (key == "extChorusWidth") extChorusWidth_ = clamp(value.asNumber(extChorusWidth_), 0.0, 1.0);
 }
 
 bool Vuno106Synth::hasActiveAudio() const {
@@ -1146,84 +1186,223 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
   const double norm = (unison_ && unisonMode_ == UnisonMode::Mono) ? 0.36 : (unison_ ? 0.46 : 0.58);
   double sumPeak = 0.0;
 
-  for (int i = 0; i < numSamples; ++i) {
-    smCutoff_ += (cutoff_ - smCutoff_) * smoothAlpha;
-    smResonance_ += (resonance_ - smResonance_) * smoothAlpha;
-    smVcaLevel_ += (vcaLevel_ - smVcaLevel_) * smoothAlpha;
-    smSubLevel_ += (subLevel_ - smSubLevel_) * smoothAlpha;
-    smNoiseLevel_ += (noiseLevel_ - smNoiseLevel_) * smoothAlpha;
-    smPwmAmt_ += (pwmAmt_ - smPwmAmt_) * smoothAlpha;
+  // STRICT BIT-EXACT BYPASS PATH WHEN EXTENDED == OFF
+  if (!extEnabled_) {
+    for (int i = 0; i < numSamples; ++i) {
+      smCutoff_ += (cutoff_ - smCutoff_) * smoothAlpha;
+      smResonance_ += (resonance_ - smResonance_) * smoothAlpha;
+      smVcaLevel_ += (vcaLevel_ - smVcaLevel_) * smoothAlpha;
+      smSubLevel_ += (subLevel_ - smSubLevel_) * smoothAlpha;
+      smNoiseLevel_ += (noiseLevel_ - smNoiseLevel_) * smoothAlpha;
+      smPwmAmt_ += (pwmAmt_ - smPwmAmt_) * smoothAlpha;
 
-    const double baseCutHz = 24.0 * std::pow(720.0, clamp(smCutoff_, 0.0, 1.0)) * envF.cutoffMult;
-    const double effRes = clamp(smResonance_ * envF.resMult, 0.0, 1.0);
+      const double baseCutHz = 24.0 * std::pow(720.0, clamp(smCutoff_, 0.0, 1.0)) * envF.cutoffMult;
+      const double effRes = clamp(smResonance_ * envF.resMult, 0.0, 1.0);
 
-    lfoDelayGain_ = clamp(lfoDelayGain_ + delayStep, 0.0, 1.0);
-    // Hardware Vuno-106 LFO is a triangle relaxation oscillator
-    const double lfoVal = lfo_.process(lfoHz, sampleRate, LfoShape::Tri) * lfoDelayGain_;
-    const double nSample = noise_.nextWhite();
+      lfoDelayGain_ = clamp(lfoDelayGain_ + delayStep, 0.0, 1.0);
+      // Hardware Vuno-106 LFO is a triangle relaxation oscillator
+      const double lfoVal = lfo_.process(lfoHz, sampleRate, LfoShape::Tri) * lfoDelayGain_;
+      const double nSample = noise_.nextWhite();
 
-    double sum = 0.0;
+      double sum = 0.0;
 
-    for (int vIdx = 0; vIdx < 12; ++vIdx) {
-      VunoVoice& v = voices_[static_cast<size_t>(vIdx)];
-      v.gateLevel += ((v.active ? 1.0 : 0.0) - v.gateLevel) * gateAlpha;
-      if (v.env.stage == EnvStage::Idle && v.gateLevel < 0.0002) continue;
+      for (int vIdx = 0; vIdx < 12; ++vIdx) {
+        VunoVoice& v = voices_[static_cast<size_t>(vIdx)];
+        v.gateLevel += ((v.active ? 1.0 : 0.0) - v.gateLevel) * gateAlpha;
+        if (v.env.stage == EnvStage::Idle && v.gateLevel < 0.0002) continue;
 
-      const double env = v.env.process(sampleRate, atkSec, decSec, sustain_, relSec);
+        const double env = v.env.process(sampleRate, atkSec, decSec, sustain_, relSec);
 
-      double unisonDetuneSemis = 0.0;
-      if (unison_) {
-        unisonDetuneSemis =
-            (unisonMode_ == UnisonMode::Mono)
-                ? (static_cast<double>(vIdx) - 2.5) * uniBase
-                : (((vIdx & 1) == 0 ? -1.0 : 1.0) * uniBase);
+        double unisonDetuneSemis = 0.0;
+        if (unison_) {
+          unisonDetuneSemis =
+              (unisonMode_ == UnisonMode::Mono)
+                  ? (static_cast<double>(vIdx) - 2.5) * uniBase
+                  : (((vIdx & 1) == 0 ? -1.0 : 1.0) * uniBase);
+        }
+        const double pitchMod =
+            lfoVal * (lfoPitchAmt_ + modWheel_ * 0.45) * 2.5 + pitchBend_ * 2.0;
+        const double freq = midiToHz(static_cast<double>(v.midi) + pitchMod + unisonDetuneSemis) * rangeMult;
+
+        double pw = 0.5;
+        if (pwmMode_ == PwmMode::Man) pw = 0.5 - smPwmAmt_ * 0.44;
+        else if (pwmMode_ == PwmMode::Lfo) pw = 0.5 + lfoVal * smPwmAmt_ * 0.44;
+        else pw = 0.5 - env * smPwmAmt_ * 0.44;
+
+        v.dco.processSample(freq, sampleRate, pw);
+        double raw = 0.0;
+        if (sawOn_) raw += v.dco.saw * 0.42;
+        if (pulseOn_) raw += v.dco.pulse * 0.42;
+        raw += v.dco.sub * smSubLevel_ * 0.48;
+        raw += nSample * smNoiseLevel_ * 0.32;
+
+        const double kbdOct = (static_cast<double>(v.midi - 48) / 12.0) * kbdTrack_;
+        const double envOct = env * envAmt_ * 7.2 * envPolarity_;
+        const double lfoOct = lfoVal * lfoFilterAmt_ * 3.5;
+        const double cutHz = baseCutHz * fastExp2(kbdOct + envOct + lfoOct);
+
+        // 1:1 hardware signal chain: DCO Mixer -> IR3109 24dB OTA VCF -> BA662 VCA
+        const double vcfIn = is106 ? raw : raw * 1.12;
+        const double filtered = v.filter.process(vcfIn, cutHz, effRes, sampleRate, false);
+        const double vca = (vcaMode_ == VcaMode::Gate) ? v.gateLevel : env;
+        sum += filtered * vca * computeVoiceAmpScale(v.velocity);
       }
-      const double pitchMod =
-          lfoVal * (lfoPitchAmt_ + modWheel_ * 0.45) * 2.5 + pitchBend_ * 2.0;
-      const double freq = midiToHz(static_cast<double>(v.midi) + pitchMod + unisonDetuneSemis) * rangeMult;
 
-      double pw = 0.5;
-      if (pwmMode_ == PwmMode::Man) pw = 0.5 - smPwmAmt_ * 0.44;
-      else if (pwmMode_ == PwmMode::Lfo) pw = 0.5 + lfoVal * smPwmAmt_ * 0.44;
-      else pw = 0.5 - env * smPwmAmt_ * 0.44;
+      // 1:1 hardware global post-VCA 4-position HPF (Pos 0 = +3.8 dB 125 Hz Bass Boost on 106)
+      busHpfState_ += (sum - busHpfState_) * hpfCoeff;
+      busLpBassState_ += (sum - busLpBassState_) * lpBassCoeff;
+      double busOut = sum;
+      if (hpfMode_ == 0 && is106) {
+        busOut = sum + busLpBassState_ * 0.55;
+      } else if (hpfMode_ == 1 && !is106) {
+        busOut = sum - busHpfState_;
+      } else if (hpfMode_ >= 2) {
+        busOut = sum - busHpfState_;
+      }
 
-      v.dco.processSample(freq, sampleRate, pw);
-      double raw = 0.0;
-      if (sawOn_) raw += v.dco.saw * 0.42;
-      if (pulseOn_) raw += v.dco.pulse * 0.42;
-      raw += v.dco.sub * smSubLevel_ * 0.48;
-      raw += nSample * smNoiseLevel_ * 0.32;
-
-      const double kbdOct = (static_cast<double>(v.midi - 48) / 12.0) * kbdTrack_;
-      const double envOct = env * envAmt_ * 7.2 * envPolarity_;
-      const double lfoOct = lfoVal * lfoFilterAmt_ * 3.5;
-      const double cutHz = baseCutHz * fastExp2(kbdOct + envOct + lfoOct);
-
-      // 1:1 hardware signal chain: DCO Mixer -> IR3109 24dB OTA VCF -> BA662 VCA
-      const double vcfIn = is106 ? raw : raw * 1.12;
-      const double filtered = v.filter.process(vcfIn, cutHz, effRes, sampleRate, false);
-      const double vca = (vcaMode_ == VcaMode::Gate) ? v.gateLevel : env;
-      sum += filtered * vca * computeVoiceAmpScale(v.velocity);
+      const double absSum = std::abs(busOut);
+      if (absSum > sumPeak) sumPeak = absSum;
+      const double mono = softLimit(busOut * norm * masterVolToGain(smVcaLevel_) * 1.05);
+      chorus_.processStereo(mono, sampleRate, chorusMode_, bbdNoise_);
+      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.90));
+      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.90));
     }
+  } else {
+    // EXTENDED PATH (Portion 1): Dedicated Filter ADSR, Sub-Osc Shapes, Glide, Stereo Voice Spread, VCF Drive + Bass Comp, Extended Chorus Mix/Width
+    static constexpr double kVoicePans[12] = {-0.85, 0.85, -0.55, 0.55, -0.25, 0.25, -0.95, 0.95, -0.65, 0.65, -0.35, 0.35};
+    const double fAtkSec = (0.001 + std::pow(extFltAttack_, 2.5) * 3.5) * tM;
+    const double fDecSec = (0.005 + std::pow(extFltDecay_, 2.5) * 5.5) * tM;
+    const double fRelSec = (0.005 + std::pow(extFltRelease_, 2.5) * 5.5) * tM;
+    const double glideSec = (extGlideMs_ > 0.001) ? (0.004 + extGlideMs_ * extGlideMs_ * 0.95) : 0.0;
+    const double glideAlpha = (glideSec > 0.0) ? (1.0 - std::exp(-1.0 / (glideSec * sampleRate))) : 1.0;
+    const double driveGain = 1.0 + extVcfDrive_ * 3.8;
+    const double driveComp = 1.0 / (1.0 + extVcfDrive_ * 0.85);
 
-    // 1:1 hardware global post-VCA 4-position HPF (Pos 0 = +3.8 dB 125 Hz Bass Boost on 106)
-    busHpfState_ += (sum - busHpfState_) * hpfCoeff;
-    busLpBassState_ += (sum - busLpBassState_) * lpBassCoeff;
-    double busOut = sum;
-    if (hpfMode_ == 0 && is106) {
-      busOut = sum + busLpBassState_ * 0.55;
-    } else if (hpfMode_ == 1 && !is106) {
-      busOut = sum - busHpfState_;
-    } else if (hpfMode_ >= 2) {
-      busOut = sum - busHpfState_;
+    for (int i = 0; i < numSamples; ++i) {
+      smCutoff_ += (cutoff_ - smCutoff_) * smoothAlpha;
+      smResonance_ += (resonance_ - smResonance_) * smoothAlpha;
+      smVcaLevel_ += (vcaLevel_ - smVcaLevel_) * smoothAlpha;
+      smSubLevel_ += (subLevel_ - smSubLevel_) * smoothAlpha;
+      smNoiseLevel_ += (noiseLevel_ - smNoiseLevel_) * smoothAlpha;
+      smPwmAmt_ += (pwmAmt_ - smPwmAmt_) * smoothAlpha;
+
+      const double baseCutHz = 24.0 * std::pow(720.0, clamp(smCutoff_, 0.0, 1.0)) * envF.cutoffMult;
+      const double effRes = clamp(smResonance_ * envF.resMult, 0.0, 1.0);
+      const double bassCompBoost = 1.0 + extBassComp_ * effRes * 0.85;
+
+      lfoDelayGain_ = clamp(lfoDelayGain_ + delayStep, 0.0, 1.0);
+      const double lfoVal = lfo_.process(lfoHz, sampleRate, LfoShape::Tri) * lfoDelayGain_;
+      const double nSample = noise_.nextWhite();
+
+      double sumL = 0.0;
+      double sumR = 0.0;
+
+      for (int vIdx = 0; vIdx < 12; ++vIdx) {
+        VunoVoice& v = voices_[static_cast<size_t>(vIdx)];
+        v.gateLevel += ((v.active ? 1.0 : 0.0) - v.gateLevel) * gateAlpha;
+        if (v.env.stage == EnvStage::Idle && v.gateLevel < 0.0002) continue;
+
+        const double ampEnv = v.env.process(sampleRate, atkSec, decSec, sustain_, relSec);
+        const double fltEnv = extFltEnvOn_
+                                  ? v.extFltEnv.process(sampleRate, fAtkSec, fDecSec, extFltSustain_, fRelSec)
+                                  : ampEnv;
+
+        v.glidedMidi += (static_cast<double>(v.midi) - v.glidedMidi) * glideAlpha;
+
+        double unisonDetuneSemis = 0.0;
+        if (unison_) {
+          unisonDetuneSemis =
+              (unisonMode_ == UnisonMode::Mono)
+                  ? (static_cast<double>(vIdx) - 2.5) * uniBase
+                  : (((vIdx & 1) == 0 ? -1.0 : 1.0) * uniBase);
+        }
+        const double pitchMod =
+            lfoVal * (lfoPitchAmt_ + modWheel_ * 0.45) * 2.5 + pitchBend_ * 2.0;
+        const double freq = midiToHz(v.glidedMidi + pitchMod + unisonDetuneSemis) * rangeMult;
+
+        double pw = 0.5;
+        if (pwmMode_ == PwmMode::Man) pw = 0.5 - smPwmAmt_ * 0.44;
+        else if (pwmMode_ == PwmMode::Lfo) pw = 0.5 + lfoVal * smPwmAmt_ * 0.44;
+        else pw = 0.5 - fltEnv * smPwmAmt_ * 0.44;
+
+        v.dco.processSample(freq, sampleRate, pw);
+
+        // Extended Sub-Oscillator shapes
+        double subOut = v.dco.sub;
+        if (extSubShape_ != ExtSubShape::Square) {
+          const double subFreq = (extSubShape_ == ExtSubShape::Sub2Oct) ? (freq * 0.25) : (freq * 0.5);
+          v.extSubPhase += subFreq / sampleRate;
+          if (v.extSubPhase >= 1.0) v.extSubPhase -= std::floor(v.extSubPhase);
+          if (extSubShape_ == ExtSubShape::Tri) {
+            subOut = (v.extSubPhase < 0.5) ? (4.0 * v.extSubPhase - 1.0) : (3.0 - 4.0 * v.extSubPhase);
+          } else if (extSubShape_ == ExtSubShape::Saw) {
+            subOut = 2.0 * v.extSubPhase - 1.0;
+          } else {
+            subOut = (v.extSubPhase < 0.5) ? 1.0 : -1.0;
+          }
+        }
+
+        double raw = 0.0;
+        if (sawOn_) raw += v.dco.saw * 0.42;
+        if (pulseOn_) raw += v.dco.pulse * 0.42;
+        raw += subOut * smSubLevel_ * 0.48;
+        raw += nSample * smNoiseLevel_ * 0.32;
+
+        const double kbdOct = (static_cast<double>(v.midi - 48) / 12.0) * kbdTrack_;
+        const double envOct = fltEnv * envAmt_ * 7.2 * envPolarity_;
+        const double lfoOct = lfoVal * lfoFilterAmt_ * 3.5;
+        const double cutHz = baseCutHz * fastExp2(kbdOct + envOct + lfoOct);
+
+        // Pre-VCF analog overdrive + IR3109 24dB OTA VCF + resonance bass compensation
+        double vcfIn = (is106 ? raw : raw * 1.12);
+        if (extVcfDrive_ > 0.001) {
+          vcfIn = std::tanh(vcfIn * driveGain) * driveComp;
+        }
+        const double filtered = v.filter.process(vcfIn, cutHz, effRes, sampleRate, false) * bassCompBoost;
+        const double vca = (vcaMode_ == VcaMode::Gate) ? v.gateLevel : ampEnv;
+        const double voiceSig = filtered * vca * computeVoiceAmpScale(v.velocity);
+
+        // Stereo voice spread
+        const double pan = kVoicePans[static_cast<size_t>(vIdx)] * extVoiceSpread_;
+        const double pAng = (pan + 1.0) * 0.25 * PI;
+        sumL += voiceSig * std::cos(pAng) * SQRT2;
+        sumR += voiceSig * std::sin(pAng) * SQRT2;
+      }
+
+      busHpfState_ += (sumL - busHpfState_) * hpfCoeff;
+      busLpBassState_ += (sumL - busLpBassState_) * lpBassCoeff;
+      busHpfStateR_ += (sumR - busHpfStateR_) * hpfCoeff;
+      busLpBassStateR_ += (sumR - busLpBassStateR_) * lpBassCoeff;
+      double busOutL = sumL;
+      double busOutR = sumR;
+      if (hpfMode_ == 0 && is106) {
+        busOutL = sumL + busLpBassState_ * 0.55;
+        busOutR = sumR + busLpBassStateR_ * 0.55;
+      } else if ((hpfMode_ == 1 && !is106) || hpfMode_ >= 2) {
+        busOutL = sumL - busHpfState_;
+        busOutR = sumR - busHpfStateR_;
+      }
+
+      const double absSum = std::max(std::abs(busOutL), std::abs(busOutR));
+      if (absSum > sumPeak) sumPeak = absSum;
+
+      const double gainMul = norm * masterVolToGain(smVcaLevel_) * 1.05;
+      const double dryL = softLimit(busOutL * gainMul);
+      const double dryR = softLimit(busOutR * gainMul);
+      const double monoSum = 0.5 * (dryL + dryR);
+      chorus_.processStereo(monoSum, sampleRate, chorusMode_, bbdNoise_);
+
+      // Extended BBD Chorus wet/dry & stereo width blending
+      const double cMid = 0.5 * (chorus_.outL + chorus_.outR);
+      const double cSide = 0.5 * (chorus_.outL - chorus_.outR) * extChorusWidth_;
+      const double wetL = cMid + cSide;
+      const double wetR = cMid - cSide;
+      const double mixAmt = (chorusMode_ > 0) ? extChorusMix_ : 0.0;
+      const double mixL = dryL * (1.0 - mixAmt * 0.5) + wetL * mixAmt;
+      const double mixR = dryR * (1.0 - mixAmt * 0.5) + wetR * mixAmt;
+      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(mixL * 0.90));
+      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(mixR * 0.90));
     }
-
-    const double absSum = std::abs(busOut);
-    if (absSum > sumPeak) sumPeak = absSum;
-    const double mono = softLimit(busOut * norm * masterVolToGain(smVcaLevel_) * 1.05);
-    chorus_.processStereo(mono, sampleRate, chorusMode_, bbdNoise_);
-    outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.90));
-    outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.90));
   }
 
   if (chorusMode_ > 0 && sumPeak > 1e-4) {

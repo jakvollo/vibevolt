@@ -30,6 +30,14 @@ export interface PresetMacroSpec {
   enabled?: boolean;
 }
 
+export interface PresetSlotSpec {
+  label?: string;
+  populated?: boolean;
+  drumPattern?: Record<string, boolean[]>;
+  drumAccents?: boolean[];
+  shlolNotes?: number[];
+}
+
 export interface SynthPreset {
   name: string;
   category: PresetCategory;
@@ -40,6 +48,9 @@ export interface SynthPreset {
   shlolNotes?: number[];
   drumPattern?: Record<string, boolean[]>;
   drumAccents?: boolean[];
+  patternSlots?: PresetSlotSpec[];
+  patternChainEnabled?: boolean;
+  patternRepeatCounts?: number[];
   channelFx?: Record<string, number | string | boolean>;
   masterLevel?: number;
   macros?: PresetMacroSpec[];
@@ -3181,6 +3192,65 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         ch: grid('x.xxx.xxx.xxx.xx'), oh: grid('..x...x...x...x.'), tam: grid('x.x.x.x.x.x.x.x.'),
       },
     },
+    {
+      name: 'Iron Thrash Assault (4-Bar)',
+      category: 'Drum Kits',
+      params: {
+        revision: 'lmv_35khz', bpm: 156, shuffle: 0.0,
+        tuneBass: -0.18, tuneSnare: 0.14, tuneTom: -0.12, hiHatDecay: 0.48,
+      },
+      drumPattern: {
+        bd: grid('xxx.xxx.xxx.xxx.'), sd: grid('....x.......x...'),
+        ch: grid('x.x.x.x.x.x.x.x.'), cr: grid('x...............'),
+      },
+      drumAccents: grid('x...x...x...x...'),
+      patternChainEnabled: true,
+      patternRepeatCounts: [1, 1, 1, 1],
+      patternSlots: [
+        {
+          label: 'A',
+          populated: true,
+          drumPattern: {
+            bd: grid('xxx.xxx.xxx.xxx.'), sd: grid('....x.......x...'),
+            ch: grid('x.x.x.x.x.x.x.x.'), cr: grid('x...............'),
+          },
+          drumAccents: grid('x...x...x...x...'),
+        },
+        {
+          label: 'B',
+          populated: true,
+          drumPattern: {
+            bd: grid('xxxxxxxxxxxxxxxx'), sd: grid('....x.......x...'),
+            oh: grid('x.x.x.x.x.x.x.x.'), cr: grid('x.......x.......'),
+          },
+          drumAccents: grid('x...x...x...x...'),
+        },
+        {
+          label: 'C',
+          populated: true,
+          drumPattern: {
+            bd: grid('x..xx...x..x.x..'), sd: grid('........x.......'),
+            cr: grid('x...x...x...x...'), oh: grid('..x...x...x...x.'),
+          },
+          drumAccents: grid('x.......x.......'),
+        },
+        {
+          label: 'D',
+          populated: true,
+          drumPattern: {
+            bd: grid('xxxxxxxxx..x....'), sd: grid('.x.x.x.x........'),
+            ht: grid('..........xx....'), mt: grid('............xx..'), lt: grid('..............xx'),
+            cr: grid('x.......x.......'),
+          },
+          drumAccents: grid('x.x.x.x.x.x.x.x.'),
+        },
+      ],
+      channelFx: {
+        driveEnabled: true, driveMode: 'tape', driveAmount: 0.34,
+        eqEnabled: true, eqLow: 3.2, eqMid: -2.0, eqHigh: 3.6,
+        compEnabled: true, compThreshold: -14, compRatio: 4.5, compAttack: 0.008, compRelease: 0.09,
+      },
+    },
   ],
 
   // =========================================================================
@@ -4078,6 +4148,71 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       { name: '15 FUNK',   color: '#CBD5E1', Pitch: 0.70, Bend: 0.03, Decay: 0.40, Tone: 0.92, Balance: 0.44, Click: 0.64, ExtWave: 0.66, ExtHarm: 0.36, ExtShimmer: 0.24, ExtFmDepth: 0.10, ExtNoiseHpf: 0.82, ExtNoiseDecay: 0.38, ExtPunch: 0.24, ExtHighEq: 0.26, ExtWidth: 0.30 },
       { name: '16 STUDIO', color: '#F1F5F9', Pitch: 0.62, Bend: 0.01, Decay: 0.58, Tone: 0.90, Balance: 0.38, Click: 0.48, ExtWave: 0.46, ExtHarm: 0.38, ExtShimmer: 0.24, ExtFmDepth: 0.08, ExtNoiseDecay: 0.56, ExtNoiseHpf: 0.80, ExtNoiseLpf: 0.96, ExtTransTone: 0.76, ExtTransDecay: 0.15, ExtRes: 0.08, ExtHighEq: 0.18, ExtWidth: 0.34 },
     ]),
+    {
+      name: 'Hex Metal Annihilator (4-Bar)',
+      category: 'Drum Kits',
+      params: {
+        revision: 'vds7_mod', bpm: 162, shuffle: 0.0, masterVol: 0.98,
+        bdPitch: 0.26, bdBend: 0.72, bdDecay: 0.36, bdTone: 0.74, bdBalance: 0.22, bdClick: 0.94,
+        sdPitch: 0.52, sdBend: 0.34, sdDecay: 0.44, sdTone: 0.80, sdBalance: 0.78, sdClick: 0.86,
+        htPitch: 0.66, htBend: 0.58, htDecay: 0.46, htTone: 0.74, htBalance: 0.18, htClick: 0.80,
+        mtPitch: 0.46, mtBend: 0.60, mtDecay: 0.50, mtTone: 0.68, mtBalance: 0.18, mtClick: 0.78,
+        ltPitch: 0.24, ltBend: 0.64, ltDecay: 0.58, ltTone: 0.62, ltBalance: 0.16, ltClick: 0.76,
+        hhPitch: 0.68, hhBend: 0.04, hhDecay: 0.22, hhTone: 0.88, hhBalance: 0.48, hhClick: 0.64,
+        cyPitch: 0.56, cyBend: -0.02, cyDecay: 0.84, cyTone: 0.92, cyBalance: 0.44, cyClick: 0.72,
+      },
+      drumPattern: {
+        bd: grid('xxx.xx..xxx.xx..'), sd: grid('....x.......x...'),
+        hh: grid('x.x.x.x.x.x.x.x.'), cy: grid('x...............'),
+      },
+      drumAccents: grid('x...x...x...x...'),
+      patternChainEnabled: true,
+      patternRepeatCounts: [1, 1, 1, 1],
+      patternSlots: [
+        {
+          label: 'A',
+          populated: true,
+          drumPattern: {
+            bd: grid('xxx.xx..xxx.xx..'), sd: grid('....x.......x...'),
+            hh: grid('x.x.x.x.x.x.x.x.'), cy: grid('x...............'),
+          },
+          drumAccents: grid('x...x...x...x...'),
+        },
+        {
+          label: 'B',
+          populated: true,
+          drumPattern: {
+            bd: grid('x..x..x.x..x..x.'), sd: grid('..x...x...x...x.'),
+            hh: grid('x.x.x.x.x.x.x.x.'), cy: grid('x.......x.......'),
+          },
+          drumAccents: grid('x.x...x.x.x...x.'),
+        },
+        {
+          label: 'C',
+          populated: true,
+          drumPattern: {
+            bd: grid('x..x.x..x.xx....'), sd: grid('........x.....x.'),
+            lt: grid('............xx..'), cy: grid('x...x...x...x...'),
+          },
+          drumAccents: grid('x.......x...x.x.'),
+        },
+        {
+          label: 'D',
+          populated: true,
+          drumPattern: {
+            bd: grid('xxxxxxxx........'), sd: grid('.x.x.x.x........'),
+            ht: grid('........xxx.....'), mt: grid('...........xxx..'), lt: grid('..............xx'),
+            cy: grid('x...............'),
+          },
+          drumAccents: grid('x.x.x.x.x..x..x.'),
+        },
+      ],
+      channelFx: {
+        driveEnabled: true, driveMode: 'fuzz', driveAmount: 0.24,
+        eqEnabled: true, eqLow: 3.5, eqMid: -2.4, eqHigh: 4.0,
+        compEnabled: true, compThreshold: -15, compRatio: 5.0, compAttack: 0.006, compRelease: 0.08,
+      },
+    },
   ],
 
   // =========================================================================

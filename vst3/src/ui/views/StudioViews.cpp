@@ -86,11 +86,7 @@ void UiApp::renderDualDeckVisualizers(BLContext& ctx, const ResolvedTheme& rt, c
   const std::string& id = model_.activeInstrumentId();
 
   auto drawScreen = [&](const RectF& sr, const char* title) {
-    ctx.set_fill_style(col(rt.colors.lcdBg));
-    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 5.0);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 110)));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 5.0);
+    drawOledWindow(ctx, rt, sr, rt.colors.accent, 5.0, false);
 
     // Subtle oscilloscope grid
     ctx.set_stroke_style(col(0x16FFFFFFu));

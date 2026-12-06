@@ -75,6 +75,37 @@ struct MacroSlotUi {
   uint32_t color = 0xFF38BDF8u; // ARGB32 custom LED color
 };
 
+struct ModLfoUi {
+  int id = 1;
+  std::string name = "LFO 1";
+  bool visible = false;
+  bool enabled = true;
+  double rate = 0.28;
+  bool audioRate = false;
+  bool sync = false;
+  std::string shape = "sine"; // sine|tri|sawUp|sawDown|square|sh|smoothRnd|expDecay
+  double depth = 1.0;
+  double phaseOffset = 0.0;
+  bool retrigger = false;
+  bool bipolar = true;
+  uint32_t color = 0xFF34D399u;
+};
+
+struct ModEnvUi {
+  int id = 1;
+  std::string name = "ENV 1";
+  bool visible = false;
+  bool enabled = true;
+  std::string trigger = "midi"; // midi|follow|transient|pad|step
+  double attack = 0.06;
+  double decay = 0.34;
+  double sustain = 0.35;
+  double release = 0.28;
+  double depth = 1.0;
+  double sensitivity = 0.55;
+  uint32_t color = 0xFFFBBF24u;
+};
+
 struct ChannelUiState {
   std::string id;
   bool dspEnabled = true;
@@ -197,6 +228,10 @@ public:
 
   const Dsp::EnvironmentState& envImpact() const noexcept { return envImpact_; }
   void setEnvImpact(bool enabled, double tempC, double humidityPct);
+  const Dsp::EnvironmentState& instEnvImpact(const std::string& instId) const;
+  void setInstEnvImpact(const std::string& instId, bool enabled, double tempC, double humidityPct);
+  static double mixerGainToFaderPos(double gain) noexcept;
+  static double faderPosToMixerGain(double pos) noexcept;
 
   // Notes, Wheels, Sequencers, Patchbay
   void noteOn(int midi, double velocity, const std::string& targetId = {});
@@ -289,6 +324,7 @@ public:
   void resetVdsVPadExtended(const std::string& padId);
   void reorderVdsVPad(const std::string& srcPadId, const std::string& dstPadId);
   void resetVdsVPadOrder();
+  void resetVunoExtended();
 
   const std::array<int, 16>& shlolNotes() const noexcept { return shlolNotes_; }
   void setShLolStepNote(int step, int midi);
@@ -298,10 +334,19 @@ public:
   const std::vector<Dsp::Mvs20PatchCable>& mvs20Cables() const noexcept { return mvs20Cables_; }
   void setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables);
 
-  // Macros & Mod Routes
+  // MOD Engine (Macros, Global LFO 1..16, Global ENV 1..16, Card Order & Mod Routes)
+  static constexpr int MAX_MOD_LFOS = 16;
+  static constexpr int MAX_MOD_ENVS = 16;
   const std::array<MacroSlotUi, 8>& macros() const noexcept { return macros_; }
+  const std::array<ModLfoUi, MAX_MOD_LFOS>& modLfos() const noexcept { return modLfos_; }
+  const std::array<ModEnvUi, MAX_MOD_ENVS>& modEnvs() const noexcept { return modEnvs_; }
   const std::vector<ModRouteUi>& modRoutes() const noexcept { return modRoutes_; }
+  const std::vector<std::string>& modCardOrder() const noexcept { return modCardOrder_; }
+  void reorderModCard(const std::string& srcId, const std::string& dstId);
   static uint32_t defaultMacroColor(int macroId) noexcept;
+  static uint32_t defaultLfoColor(int lfoId) noexcept;
+  static uint32_t defaultEnvColor(int envId) noexcept;
+  double liveModSourceValue(const std::string& source) const;
   void setMacroValue(int macroId, double norm);
   void setMacroEnabled(int macroId, bool enabled);
   void setMacroColor(int macroId, uint32_t argb);
@@ -309,6 +354,12 @@ public:
   void renameMacro(int macroId, const std::string& name);
   int addNextVisibleMacro();
   void removeMacroSlot(int macroId);
+  int addNextVisibleLfo();
+  void removeModLfo(int lfoId);
+  void updateModLfo(const ModLfoUi& updated);
+  int addNextVisibleEnv();
+  void removeModEnv(int envId);
+  void updateModEnv(const ModEnvUi& updated);
   void addModRoute(const std::string& source, const std::string& targetCanonicalId);
   void updateModRoute(const std::string& routeId, double minV, double maxV, double depth, bool bipolar);
   void setModRouteTarget(const std::string& routeId, const std::string& newTarget);
@@ -363,6 +414,7 @@ private:
   bool hostPlaying_ = false;
   bool hasHostClock_ = false;
   Dsp::EnvironmentState envImpact_{};
+  std::unordered_map<std::string, Dsp::EnvironmentState> instEnvImpact_;
 
   std::unordered_map<std::string, Dsp::ParamMap> instParams_;
   Dsp::ParamMap globalFx_;
@@ -384,6 +436,9 @@ private:
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;
   std::array<MacroSlotUi, 8> macros_;
+  std::array<ModLfoUi, MAX_MOD_LFOS> modLfos_;
+  std::array<ModEnvUi, MAX_MOD_ENVS> modEnvs_;
+  std::vector<std::string> modCardOrder_;
   std::unordered_map<std::string, uint8_t> userAddedMacrosByInst_;
   std::vector<ModRouteUi> modRoutes_;
   uint64_t nextRouteSeq_ = 1;

@@ -73,7 +73,7 @@ execFileSync(
       const first = SYNTH_PRESETS[id]?.[0];
       instruments[id] = first ? { ...first.params } : {};
       channelFx[id] = createDefaultFxState();
-      channels[id] = { outputEnabled: true, solo: false, gain: 1.0, pan: 0.0 };
+      channels[id] = { outputEnabled: true, solo: false, gain: 0.35481338923357547, pan: 0.0 };
       if (first?.mvs20Cables) mvs20Cables = first.mvs20Cables.map(c => ({ ...c }));
       if (first?.shlolNotes) shlolNotes = first.shlolNotes.slice(0, 16);
       if (first?.drumPattern) drumPatterns[id] = first.drumPattern;

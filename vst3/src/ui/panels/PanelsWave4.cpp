@@ -191,16 +191,12 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
   const RectF cGlb{cLcd.right() + gap, r.y, wGlb, topH};
   const RectF cAlg{cGlb.right() + gap, r.y, wAlg, topH};
 
-  // 16×2 Backlit Green LCD
+  // 16×2 Backlit Green LCD / Glossy OLED
   drawSectionWithTip(ctx, rt, cLcd, "6-OP FM · DISPLAY",
                      tr("YM21280 6-operator phase-modulation FM engine & patch display", "6-operatorowy silnik FM z modulacją fazy YM21280 i wyświetlaczem patcha"), xdTeal);
   {
     const RectF lcd{cLcd.x + 10.0, cLcd.y + 28.0, cLcd.w - 20.0, cLcd.h - 38.0};
-    ctx.set_fill_style(col(0xFF081A14u));
-    ctx.fill_round_rect(lcd.x, lcd.y, lcd.w, lcd.h, 5.0);
-    ctx.set_stroke_style(col(0xAA2EC4B6u));
-    ctx.set_stroke_width(1.2);
-    ctx.stroke_round_rect(lcd.x + 0.5, lcd.y + 0.5, lcd.w - 1.0, lcd.h - 1.0, 5.0);
+    drawOledWindow(ctx, rt, lcd, xdTeal, 5.0, false);
 
     const int opLvl = static_cast<int>(std::llround(model_.getNum(id, opPfx + "level", 99.0)));
     const double opRat = model_.getNum(id, opPfx + "ratio", 1.0);
@@ -236,10 +232,7 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
   drawSectionCard(ctx, themes_, rt, cAlg, "FM ALGORITHM TOPOLOGY (32)", xdTeal);
   {
     const RectF oled{cAlg.x + 10.0, cAlg.y + 24.0, cAlg.w - 20.0, cAlg.h - 56.0};
-    ctx.set_fill_style(col(0xFF061310u));
-    ctx.fill_round_rect(oled.x, oled.y, oled.w, oled.h, 5.0);
-    ctx.set_stroke_style(col(hoveredId_ == "xd7.alg.open" ? 0xFF5EEAD4u : 0x882EC4B6u));
-    ctx.stroke_round_rect(oled.x + 0.5, oled.y + 0.5, oled.w - 1.0, oled.h - 1.0, 5.0);
+    drawOledWindow(ctx, rt, oled, xdTeal, 5.0, hoveredId_ == "xd7.alg.open");
     drawXd7Topology(ctx, themes_, curAlg, oled, false);
     registerCustomHit(oled, "xd7.alg.open", "Algorytm FM #" + std::to_string(curAlg),
                       tr("Click to open 4×4 visual picker for all 32 algorithms", "Kliknij aby otworzyć graficzny wybierak 4×4 wszystkich 32 algorytmów"),
@@ -330,10 +323,7 @@ void UiApp::renderXd7Panel(BLContext& ctx, const ResolvedTheme& rt, const RectF&
 
     // Live EG Curve Canvas (top 94px)
     const RectF egR{opRight.x + 10.0, opRight.y + 10.0, opRight.w - 20.0, 96.0};
-    ctx.set_fill_style(col(0xFF06110Eu));
-    ctx.fill_round_rect(egR.x, egR.y, egR.w, egR.h, 5.0);
-    ctx.set_stroke_style(col(0x662EC4B6u));
-    ctx.stroke_round_rect(egR.x + 0.5, egR.y + 0.5, egR.w - 1.0, egR.h - 1.0, 5.0);
+    drawOledWindow(ctx, rt, egR, xdTeal, 5.0, false);
 
     const double r1 = std::clamp(model_.getNum(id, opPfx + "r1", 95.0), 0.0, 99.0);
     const double r2 = std::clamp(model_.getNum(id, opPfx + "r2", 55.0), 0.0, 99.0);
@@ -661,6 +651,13 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
           ctx.set_stroke_width(1.6);
           ctx.stroke_circle(jx, cy, 11.5);
         }
+        return;
+      }
+      if (rt.pbrFinish == PbrFinish::TitaniumOled) {
+        ctx.blit_image(BLRect(jx - 12.5, cy - 12.5, 25.0, 25.0), themes_.pbrSprites().jackSocketPbr());
+        ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : ThemeEngine::withAlpha(ringCol, 195)));
+        ctx.set_stroke_width(active ? 1.8 : 0.95);
+        ctx.stroke_circle(jx, cy, 10.8);
         return;
       }
       // 3D hex-nut audio jack graphic matching hardware & PBR themes
