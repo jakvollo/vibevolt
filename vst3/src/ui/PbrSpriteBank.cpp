@@ -1638,16 +1638,12 @@ void PbrSpriteBank::bakeFaderCapCryoVert(BLImage& out) const {
             if (std::abs(py) < 2.4) nySlope = (py / 2.4) * -0.55;
             const double nxSlope = (px / hw) * 0.22;
             Vec3 N = normalize({nxSlope, nySlope, 0.90});
-            const double base = 0.28 + 0.16 * (1.0 - edgeT * 0.45) + frost;
-            auto sh = shadeStudioMetal(N, base * 0.72, base * 1.02, base * 1.28, 0.78, 0.22, 0.95);
-            const double rimCyan = edgeT * 0.22;
-            double rC = clamp01(sh.r + rimCyan * 0.25);
-            double gC = clamp01(sh.g + rimCyan * 0.85);
-            double bC = clamp01(sh.b + rimCyan * 1.00);
-            if (std::abs(py) < 1.35) {
-              // Glowing arctic ice-cyan center index line
-              rC = 0.62; gC = 0.95; bC = 1.00;
-            }
+            const double base = 0.27 + 0.16 * (1.0 - edgeT * 0.42) + frost;
+            auto sh = shadeStudioMetal(N, base * 0.95, base * 0.98, base * 1.03, 0.78, 0.22, 0.96);
+            const double rimFrost = edgeT * 0.18;
+            double rC = clamp01(sh.r + rimFrost * 0.88);
+            double gC = clamp01(sh.g + rimFrost * 0.92);
+            double bC = clamp01(sh.b + rimFrost * 0.98);
             accR += rC; accG += gC; accB += bC; accA += 1.0;
           } else {
             accA += castA;
@@ -1662,7 +1658,7 @@ void PbrSpriteBank::bakeFaderCapCryoVert(BLImage& out) const {
 }
 
 void PbrSpriteBank::bakeFaderCapCryoHoriz(BLImage& out) const {
-  // 72x96 2x2 SSAA Frosted Cryo-Glass Horizontal Fader Cap
+  // 72x96 2x2 SSAA Frosted Cryo-Glass Horizontal Fader Cap (neutral crystal body for per-fader light tint)
   constexpr int W = 72;
   constexpr int H = 96;
   constexpr double cx = 36.0;
@@ -1701,15 +1697,12 @@ void PbrSpriteBank::bakeFaderCapCryoHoriz(BLImage& out) const {
             if (std::abs(px) < 2.4) nxSlope = (px / 2.4) * -0.55;
             const double nySlope = (py / hh) * 0.22;
             Vec3 N = normalize({nxSlope, nySlope, 0.90});
-            const double base = 0.28 + 0.16 * (1.0 - edgeT * 0.45) + frost;
-            auto sh = shadeStudioMetal(N, base * 0.72, base * 1.02, base * 1.28, 0.78, 0.22, 0.95);
-            const double rimCyan = edgeT * 0.22;
-            double rC = clamp01(sh.r + rimCyan * 0.25);
-            double gC = clamp01(sh.g + rimCyan * 0.85);
-            double bC = clamp01(sh.b + rimCyan * 1.00);
-            if (std::abs(px) < 1.35) {
-              rC = 0.62; gC = 0.95; bC = 1.00;
-            }
+            const double base = 0.27 + 0.16 * (1.0 - edgeT * 0.42) + frost;
+            auto sh = shadeStudioMetal(N, base * 0.95, base * 0.98, base * 1.03, 0.78, 0.22, 0.96);
+            const double rimFrost = edgeT * 0.18;
+            double rC = clamp01(sh.r + rimFrost * 0.88);
+            double gC = clamp01(sh.g + rimFrost * 0.92);
+            double bC = clamp01(sh.b + rimFrost * 0.98);
             accR += rC; accG += gC; accB += bC; accA += 1.0;
           } else {
             accA += castA;

@@ -2369,6 +2369,24 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       const double sy = capH / ((isChroma || isCryo) ? 41.0 : (isTitanium ? 44.0 : 42.0));
       ctx.blit_image(BLRect(cx - 48.0 * sx, thumbY - 30.0 * sy, 96.0 * sx, 72.0 * sy), capImg);
 
+      if (isCryo) {
+        // Cryo Glass Lab: tint the frosted crystal cap to match the fader's own light color
+        const double cw = 60.0 * sx;
+        const double ch = 38.0 * sy;
+        const double gx = cx - cw * 0.5;
+        const double gy = thumbY - ch * 0.5;
+        const double gr = 5.0 * std::min(sx, sy);
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 76 : 54)));
+        ctx.fill_round_rect(gx, gy, cw, ch, gr);
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f), active ? 165 : 115)));
+        ctx.set_stroke_width(1.0);
+        ctx.stroke_round_rect(gx + 0.5, gy + 0.5, cw - 1.0, ch - 1.0, gr);
+        ctx.restore();
+      }
+
       if (active && !isTitanium && !isChroma && !isCryo) {
         ctx.set_stroke_style(col(ThemeEngine::brighten(accent, 1.25f)));
         ctx.set_stroke_width(1.1);
@@ -2378,11 +2396,11 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       // Crisp laser LED indicator light-pipe nestled along the prism crest / concave saddle
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 140 : (isChroma ? 108 : (isTitanium ? 72 : 60)))));
-      ctx.fill_round_rect(capX + (isChroma ? 2.5 : 3.5), thumbY - 2.3, capW - (isChroma ? 5.0 : 7.0), 4.6, 1.6);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 140 : (isChroma ? 108 : (isCryo ? 115 : (isTitanium ? 72 : 60))))));
+      ctx.fill_round_rect(capX + (isChroma ? 2.5 : (isCryo ? 3.0 : 3.5)), thumbY - 2.3, capW - (isChroma ? 5.0 : (isCryo ? 6.0 : 7.0)), 4.6, 1.6);
       ctx.restore();
-      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.68f : (isChroma ? 0.50f : 0.45f))));
-      ctx.fill_round_rect(capX + (isChroma ? 3.5 : 4.5), thumbY - 0.85, capW - (isChroma ? 7.0 : 9.0), 1.7, 0.75);
+      ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, active ? 0.68f : (isChroma ? 0.50f : 0.48f))));
+      ctx.fill_round_rect(capX + (isChroma ? 3.5 : (isCryo ? 3.5 : 4.5)), thumbY - 0.85, capW - (isChroma ? 7.0 : (isCryo ? 7.0 : 9.0)), 1.7, 0.75);
     } else if (isConsole) {
       ctx.set_fill_style(col(0xAA000000u));
       ctx.fill_round_rect(capX, capY + 2.4, capW, capH, 2.2);
@@ -2589,9 +2607,25 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       const double sx = capW / ((isChroma || isCryo) ? 41.0 : (isTitanium ? 44.0 : 42.0));
       const double sy = capH / ((isChroma || isCryo) ? 72.0 : (isTitanium ? 74.0 : 70.0));
       ctx.blit_image(BLRect(thumbX - 36.0 * sx, cy - 44.0 * sy, 72.0 * sx, 96.0 * sy), capImg);
+      if (isCryo) {
+        const double cw = 38.0 * sx;
+        const double ch = 60.0 * sy;
+        const double gx = thumbX - cw * 0.5;
+        const double gy = cy - ch * 0.5;
+        const double gr = 5.0 * std::min(sx, sy);
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 76 : 54)));
+        ctx.fill_round_rect(gx, gy, cw, ch, gr);
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f), active ? 165 : 115)));
+        ctx.set_stroke_width(1.0);
+        ctx.stroke_round_rect(gx + 0.5, gy + 0.5, cw - 1.0, ch - 1.0, gr);
+        ctx.restore();
+      }
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
-      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 145 : (isChroma ? 110 : 85))));
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, active ? 145 : (isChroma ? 110 : (isCryo ? 115 : 85)))));
       ctx.fill_round_rect(thumbX - 1.8, cy0 + 2.2, 3.6, capH - 4.4, 1.4);
       ctx.restore();
       ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.52f)));
