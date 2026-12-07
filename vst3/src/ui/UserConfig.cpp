@@ -92,7 +92,8 @@ bool UserConfig::loadFrom(const fs::path& filePath) {
     }
     if (doc.contains("fontMode") && doc["fontMode"].is_string()) {
       const std::string fm = doc["fontMode"].get<std::string>();
-      data_.fontMode = (fm == "system") ? "system" : "default";
+      if (fm == "system" || fm == "dosis" || fm == "terminal3270") data_.fontMode = fm;
+      else data_.fontMode = "default";
     }
     if (doc.contains("sidebarMode") && doc["sidebarMode"].is_string()) {
       const std::string sm = doc["sidebarMode"].get<std::string>();

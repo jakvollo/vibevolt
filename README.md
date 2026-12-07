@@ -10,8 +10,13 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.0)
+## Highlights (v43.1)
 
+- **New Themes (`Cryo Glass Lab 3D` & `BIOS / Pixel-Grid`), Embedded SIL OFL Fonts & FX Rack Top Bar ON/OFF (`v43.1`):**
+  - **`Cryo Glass Lab` (3D PBR):** Frosted arctic sapphire-glass 3D dials with Fresnel rim refraction, brushed cryo-alloy faders, frosted substrate texture, and embedded **`Dosis`** (SIL OFL) typography.
+  - **`BIOS / Pixel-Grid`:** Pure retro BIOS setup theme with zero OLED glass, zero glow, and zero gradients — every dial, arc, fader, and frame snaps to a unified `2×2 px` logical pixel grid with Bresenham pointers and embedded **`3270`** terminal typography.
+  - **4-Way Embedded Typography Selector:** Added `Dosis` (SIL OFL) and `3270 Terminal` alongside `Space Grotesk` + `JetBrains Mono` in **Settings → Appearance → Typography** (`STUDIO | DOSIS | 3270 | SYSTEM`), persisted in `userconfig.json`.
+  - **FX Rack Top Bar ON/OFF Toggle:** Click anywhere on the top bar of Drive, Modulation, Stereo Delay, or Reverb to toggle the module ON/OFF consistently across every theme, freeing extra horizontal space for model dropdowns.
 - **Critical DSP, Tuning & Transport Upgrades (`v43.0`):**
   - **Wide Pitch Bend (> ±200 cents):** Added configurable Pitch Bend Range (`±2 | ±7 | ±12 | ±24 | ±48 st`) in **Settings -> AUDIO & TUNING** (saved in `userconfig.json`), full MIDI RPN `0,0` (`CC 101 / 100 / 6`) support, and VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 st) support.
   - **Immediate Hard-Kill TopBar `STOP` Button:** Stops all sequencers, kills all melodic synth and drum machine voices, clears internal synth BBD/chorus/delay/spring buffers, and instantly clears channel FX and global Reverb/Delay tails to exact `0.0` silence.

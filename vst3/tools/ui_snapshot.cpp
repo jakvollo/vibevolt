@@ -181,6 +181,21 @@ int main(int argc, char** argv) {
   if (renderPng(app, W, H, outDir / "view_theme_silver.png")) ++saved;
   app.themes().setActivePack("builtin-cyber-matrix");
   if (renderPng(app, W, H, outDir / "view_theme_cyber.png")) ++saved;
+
+  // v43.1 New Themes: Cryo Glass Lab (3D PBR + Dosis) & BIOS / Pixel-Grid (2x2 pixel grid + 3270)
+  app.model().setActiveInstrument("vuno106");
+  app.themes().setActivePack("builtin-cryo-glass");
+  if (renderPng(app, W, H, outDir / "view_theme_cryo.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
+  if (renderPng(app, W, H, outDir / "view_theme_cryo_fx.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
+
+  app.model().setActiveInstrument("profit5");
+  app.themes().setActivePack("builtin-bios-pixel");
+  if (renderPng(app, W, H, outDir / "view_theme_bios.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
+  if (renderPng(app, W, H, outDir / "view_theme_bios_fx.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.themes().setActivePack("");
 
   // Scale verification: 75% (900x538) and 150% (1800x1077)

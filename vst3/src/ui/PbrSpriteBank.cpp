@@ -1454,4 +1454,297 @@ void PbrSpriteBank::bakeChromaSatinTile(BLImage& out) const {
   }
 }
 
+// ============================================================================
+// Cryo Glass Lab 3D PBR Sprites (Frosted Arctic Sapphire + Brushed Cryo Alloy)
+// ============================================================================
+
+const BLImage& PbrSpriteBank::knobCryo() const {
+  if (!hasKnobCryo_) {
+    hasKnobCryo_ = true;
+    bakeKnobCryo(knobCryo_);
+  }
+  return knobCryo_;
+}
+
+const BLImage& PbrSpriteBank::faderCapCryoVert() const {
+  if (!hasFaderVertCryo_) {
+    hasFaderVertCryo_ = true;
+    bakeFaderCapCryoVert(faderVertCryo_);
+  }
+  return faderVertCryo_;
+}
+
+const BLImage& PbrSpriteBank::faderCapCryoHoriz() const {
+  if (!hasFaderHorizCryo_) {
+    hasFaderHorizCryo_ = true;
+    bakeFaderCapCryoHoriz(faderHorizCryo_);
+  }
+  return faderHorizCryo_;
+}
+
+const BLImage& PbrSpriteBank::cryoFrostTile() const {
+  if (!hasCryoFrost_) {
+    hasCryoFrost_ = true;
+    bakeCryoFrostTile(cryoFrost_);
+  }
+  return cryoFrost_;
+}
+
+void PbrSpriteBank::bakeKnobCryo(BLImage& out) const {
+  // 160x160 2x2 SSAA Frosted Cryo-Glass & Arctic Silver Bezel Precision Dial:
+  // - Smooth machined cryo-silver chamfered outer ring with ice-cyan Fresnel rim refraction
+  // - Deep frosted sapphire-glass convex dome with crisp specular crescent
+  // - Soft downward cast shadow directly over panel background (ZERO black hole!)
+  constexpr int W = 160;
+  constexpr int H = 160;
+  constexpr double cx = 80.0;
+  constexpr double cy = 74.0;
+  constexpr double outerR = 54.0;
+  constexpr double bezelInnerR = 43.0;
+  constexpr double glassR = 41.2;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  std::vector<float> aoMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double dx = x + 0.5 - cx;
+      const double dySh = y + 0.5 - (cy + 7.0);
+      const double dSh = std::sqrt(dx * dx + dySh * dySh);
+      if (dSh <= outerR + 1.0) {
+        shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 1.0, outerR - 4.0, dSh));
+      }
+      const double dyAo = y + 0.5 - cy;
+      const double dAo = std::sqrt(dx * dx + dyAo * dyAo);
+      if (dAo <= outerR + 3.0) {
+        aoMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(outerR + 3.0, outerR - 1.5, dAo));
+      }
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 6.0f);
+  gaussianBlurMask(aoMask, W, H, 2.0f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.44 +
+                                   aoMask[static_cast<size_t>(y * W + x)] * 0.20);
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double r = std::sqrt(px * px + py * py);
+          const double theta = std::atan2(py, px);
+          const double nxDir = (r > 1e-6) ? (px / r) : 0.0;
+          const double nyDir = (r > 1e-6) ? (py / r) : 0.0;
+
+          if (r <= outerR) {
+            double rCol = 0.0, gCol = 0.0, bCol = 0.0;
+            if (r > bezelInnerR) {
+              // Precision-milled brushed cryo-aluminum chamfered collar with subtle 36-groove micro-knurl
+              const double t = clamp01((r - bezelInnerR) / (outerR - bezelInnerR));
+              const double knurl = std::sin(theta * 36.0) * 0.12 * smoothstep(0.15, 0.85, t);
+              const double slope = 0.44 + 0.40 * t;
+              Vec3 N = normalize({nxDir * slope - nyDir * knurl,
+                                  nyDir * slope + nxDir * knurl,
+                                  std::max(0.24, 1.0 - slope * 0.58)});
+              const double ridge = smoothstep(0.30, 0.0, t) * 0.26;
+              const double ao = 0.82 + 0.18 * (1.0 - t * 0.5);
+              const double base = 0.42 + ridge;
+              const auto sh = shadeStudioMetal(N, base * 0.82, base * 0.98, base * 1.18, 0.92, 0.15, ao);
+              rCol = sh.r; gCol = sh.g; bCol = sh.b;
+            } else if (r > glassR) {
+              // Crisp luminous optical refraction ring sealing the frosted sapphire lens
+              const double topLight = clamp01(0.55 - nyDir * 0.45);
+              rCol = 0.22 + 0.30 * topLight;
+              gCol = 0.62 + 0.30 * topLight;
+              bCol = 0.80 + 0.18 * topLight;
+            } else {
+              // Deep frosted cryo-sapphire glass dome with Fresnel ice-cyan edge glow
+              const double rn = r / glassR;
+              const double domeSlope = 0.34 * rn;
+              const double frost = (hash01(static_cast<int>(px * 2.0 + 400), static_cast<int>(py * 2.0 + 400), 193u) - 0.5) * 0.028;
+              Vec3 N = normalize({nxDir * domeSlope, nyDir * domeSlope - 0.08, std::sqrt(std::max(0.08, 1.0 - domeSlope * domeSlope))});
+              const double fresnel = std::pow(clamp01(rn), 3.0) * 0.42;
+              const double specTop = std::pow(clamp01(1.0 - std::hypot(px / glassR + 0.18, py / glassR + 0.34)), 3.2) * 0.36;
+              const double base = 0.115 + frost;
+              const auto sh = shadeStudioMetal(N, base * 0.65, base * 1.08, base * 1.55, 0.48, 0.22, 0.96);
+              rCol = clamp01(sh.r + fresnel * 0.24 + specTop * 0.72);
+              gCol = clamp01(sh.g + fresnel * 0.74 + specTop * 0.92);
+              bCol = clamp01(sh.b + fresnel * 0.96 + specTop * 1.00);
+            }
+            accR += rCol; accG += gCol; accB += bCol; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+namespace {
+inline double sdRoundedBoxCryo(double px, double py, double bx, double by, double r) noexcept {
+  const double qx = std::abs(px) - bx + r;
+  const double qy = std::abs(py) - by + r;
+  return std::hypot(std::max(qx, 0.0), std::max(qy, 0.0)) + std::min(std::max(qx, qy), 0.0) - r;
+}
+} // namespace
+
+void PbrSpriteBank::bakeFaderCapCryoVert(BLImage& out) const {
+  // 96x72 2x2 SSAA Frosted Cryo-Glass & Brushed Ice-Alloy Vertical Fader Cap
+  constexpr int W = 96;
+  constexpr int H = 72;
+  constexpr double cx = 48.0;
+  constexpr double cy = 30.0;
+  constexpr double hw = 30.0;
+  constexpr double hh = 19.0;
+  constexpr double rad = 5.0;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundedBoxCryo(x + 0.5 - cx, y + 0.5 - (cy + 5.5), hw, hh, rad);
+      if (d <= 1.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(1.0, -2.5, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 4.4f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.54);
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundedBoxCryo(px, py, hw, hh, rad);
+          if (d <= 0.0) {
+            const double edgeT = smoothstep(-5.0, 0.0, d);
+            const double frost = (hash01(x * 2 + sx, y * 2 + sy, 509u) - 0.5) * 0.026;
+            double nySlope = (py / hh) * 0.36;
+            if (std::abs(py) < 2.4) nySlope = (py / 2.4) * -0.55;
+            const double nxSlope = (px / hw) * 0.22;
+            Vec3 N = normalize({nxSlope, nySlope, 0.90});
+            const double base = 0.28 + 0.16 * (1.0 - edgeT * 0.45) + frost;
+            auto sh = shadeStudioMetal(N, base * 0.72, base * 1.02, base * 1.28, 0.78, 0.22, 0.95);
+            const double rimCyan = edgeT * 0.22;
+            double rC = clamp01(sh.r + rimCyan * 0.25);
+            double gC = clamp01(sh.g + rimCyan * 0.85);
+            double bC = clamp01(sh.b + rimCyan * 1.00);
+            if (std::abs(py) < 1.35) {
+              // Glowing arctic ice-cyan center index line
+              rC = 0.62; gC = 0.95; bC = 1.00;
+            }
+            accR += rC; accG += gC; accB += bC; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeFaderCapCryoHoriz(BLImage& out) const {
+  // 72x96 2x2 SSAA Frosted Cryo-Glass Horizontal Fader Cap
+  constexpr int W = 72;
+  constexpr int H = 96;
+  constexpr double cx = 36.0;
+  constexpr double cy = 44.0;
+  constexpr double hw = 19.0;
+  constexpr double hh = 30.0;
+  constexpr double rad = 5.0;
+
+  std::vector<float> shMask(static_cast<size_t>(W * H), 0.0f);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const double d = sdRoundedBoxCryo(x + 0.5 - cx, y + 0.5 - (cy + 5.5), hw, hh, rad);
+      if (d <= 1.0) shMask[static_cast<size_t>(y * W + x)] = static_cast<float>(smoothstep(1.0, -2.5, d));
+    }
+  }
+  gaussianBlurMask(shMask, W, H, 4.4f);
+
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < W; ++x) {
+      double accR = 0.0, accG = 0.0, accB = 0.0, accA = 0.0;
+      const double castA = clamp01(shMask[static_cast<size_t>(y * W + x)] * 0.54);
+      for (int sy = 0; sy < 2; ++sy) {
+        for (int sx = 0; sx < 2; ++sx) {
+          const double px = x + (sx + 0.5) * 0.5 - cx;
+          const double py = y + (sy + 0.5) * 0.5 - cy;
+          const double d = sdRoundedBoxCryo(px, py, hw, hh, rad);
+          if (d <= 0.0) {
+            const double edgeT = smoothstep(-5.0, 0.0, d);
+            const double frost = (hash01(x * 2 + sx, y * 2 + sy, 521u) - 0.5) * 0.026;
+            double nxSlope = (px / hw) * 0.36;
+            if (std::abs(px) < 2.4) nxSlope = (px / 2.4) * -0.55;
+            const double nySlope = (py / hh) * 0.22;
+            Vec3 N = normalize({nxSlope, nySlope, 0.90});
+            const double base = 0.28 + 0.16 * (1.0 - edgeT * 0.45) + frost;
+            auto sh = shadeStudioMetal(N, base * 0.72, base * 1.02, base * 1.28, 0.78, 0.22, 0.95);
+            const double rimCyan = edgeT * 0.22;
+            double rC = clamp01(sh.r + rimCyan * 0.25);
+            double gC = clamp01(sh.g + rimCyan * 0.85);
+            double bC = clamp01(sh.b + rimCyan * 1.00);
+            if (std::abs(px) < 1.35) {
+              rC = 0.62; gC = 0.95; bC = 1.00;
+            }
+            accR += rC; accG += gC; accB += bC; accA += 1.0;
+          } else {
+            accA += castA;
+          }
+        }
+      }
+      const double a = accA * 0.25;
+      if (a > 1e-5) row[x] = packPrgb32((accR * 0.25) / a, (accG * 0.25) / a, (accB * 0.25) / a, a);
+      else row[x] = 0u;
+    }
+  }
+}
+
+void PbrSpriteBank::bakeCryoFrostTile(BLImage& out) const {
+  // 512x256 seamless frosted cryogenic glass laboratory substrate
+  constexpr int W = 512;
+  constexpr int H = 256;
+  out.create(W, H, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  out.make_mutable(&data);
+
+  for (int y = 0; y < H; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    const double v = static_cast<double>(y) / static_cast<double>(H);
+    for (int x = 0; x < W; ++x) {
+      const double u = static_cast<double>(x) / static_cast<double>(W);
+      // Fine isotropic frost crystals + subtle arctic shimmer wave (100% seamless)
+      const double shimmer = std::sin((u * 3.0 + v * 2.0) * 2.0 * kPi) * 0.010 +
+                             std::cos((u * 5.0 - v * 3.0) * 2.0 * kPi) * 0.006;
+      const double frost = (hash01(x, y, 911u) - 0.5) * 0.036;
+      const double sparkle = (hash01(x, y, 977u) > 0.985) ? 0.045 : 0.0;
+      const double lum = 0.118 + shimmer + frost + sparkle;
+      row[x] = packPrgb32(lum * 0.62, lum * 1.02, lum * 1.38, 1.0);
+    }
+  }
+}
+
 } // namespace VibeVolt::Ui

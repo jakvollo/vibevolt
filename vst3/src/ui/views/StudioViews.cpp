@@ -218,12 +218,14 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   const std::string activeName = activeIm ? activeIm->name : model_.activeInstrumentId();
   const uint32_t activeAcc = activeIm ? activeIm->accentColor : rt.colors.accent;
 
+  const bool isBiosFx = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+
   // Compact Header Bar: INSTRUMENT (<Active>) | MASTER toggle + Active FX Summary + DRY/BYPASS + Live Mini Oscilloscope
   const RectF bar{r.x + 10.0, r.y + 8.0, r.w - 20.0, 30.0};
-  ctx.set_fill_style(col(0xFF10131Bu));
-  ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, 5.0);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 160)));
-  ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, 5.0);
+  ctx.set_fill_style(col(isBiosFx ? rt.colors.header : 0xFF10131Bu));
+  ctx.fill_round_rect(bar.x, bar.y, bar.w, bar.h, isBiosFx ? 0.0 : 5.0);
+  ctx.set_stroke_style(col(isBiosFx ? rt.colors.border : ThemeEngine::withAlpha(rt.colors.border, 160)));
+  ctx.stroke_round_rect(bar.x + 0.5, bar.y + 0.5, bar.w - 1.0, bar.h - 1.0, isBiosFx ? 0.0 : 5.0);
 
   // Right side of header bar: Live Mini Oscilloscope + DRY / BYPASS reset button
   const double scopeW = 132.0;
@@ -275,11 +277,11 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   // Compact Interactive Signal Chain Bar (Drag & drop stages to reorder DSP routing while keeping panels fixed!)
   const RectF chainBar{r.x + 10.0, bar.bottom() + 5.0, r.w - 20.0, 26.0};
   {
-    ctx.set_fill_style(col(0xFF0D1119u));
-    ctx.fill_round_rect(chainBar.x, chainBar.y, chainBar.w, chainBar.h, 4.5);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 145)));
-    ctx.set_stroke_width(0.9);
-    ctx.stroke_round_rect(chainBar.x + 0.5, chainBar.y + 0.5, chainBar.w - 1.0, chainBar.h - 1.0, 4.5);
+    ctx.set_fill_style(col(isBiosFx ? rt.colors.sectionBg : 0xFF0D1119u));
+    ctx.fill_round_rect(chainBar.x, chainBar.y, chainBar.w, chainBar.h, isBiosFx ? 0.0 : 4.5);
+    ctx.set_stroke_style(col(isBiosFx ? rt.colors.border : ThemeEngine::withAlpha(rt.colors.border, 145)));
+    ctx.set_stroke_width(isBiosFx ? 1.0 : 0.9);
+    ctx.stroke_round_rect(chainBar.x + 0.5, chainBar.y + 0.5, chainBar.w - 1.0, chainBar.h - 1.0, isBiosFx ? 0.0 : 4.5);
 
     const std::string curChainCsv = model_.getFxStr(scope, "chainOrder", "drive,mod,delay,reverb,eq,comp");
     auto order = parseFxChainOrder(curChainCsv);
@@ -415,6 +417,77 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     return std::to_string(static_cast<int>(std::llround(v * 100.0))) + "%";
   };
 
+  // Universal theme-consistent FX Card Top Bar ON/OFF toggle (click anywhere on card header to toggle!)
+  auto drawFxToggleCard = [&](const RectF& cr,
+                              const std::string& title,
+                              const std::string& enabledParamKey,
+                              const std::string& tipTitle,
+                              uint32_t accent) {
+    const std::string canonId = pfx + enabledParamKey;
+    const bool isOn = model_.getCanonicalNormalized(canonId) >= 0.5;
+    const std::string hitId = "fx.hdr." + enabledParamKey;
+    const bool hov = (hoveredId_ == hitId);
+    const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+
+    const uint32_t cardAcc = isOn ? accent : ThemeEngine::blendColor(accent, rt.colors.dim, 0.62f);
+    drawSectionCard(ctx, themes_, rt, cr, title, cardAcc);
+
+    const double hdrH = isBios ? 20.0 : 22.0;
+    const RectF hdrR{cr.x + 1.0, cr.y + 1.0, cr.w - 2.0, hdrH};
+    if (hov) {
+      ctx.set_fill_style(col(isBios ? 0x33FFFFFFu : ThemeEngine::withAlpha(accent, isOn ? 28 : 20)));
+      ctx.fill_rect(hdrR.x + 1.0, hdrR.y + 1.0, hdrR.w - 2.0, hdrR.h - 2.0);
+    }
+
+    // Crisp right-aligned ON/OFF status badge inside the card Top Bar (vector-pure, works on all themes!)
+    const double badgeW = 46.0;
+    const double badgeH = 14.0;
+    const RectF badge{cr.right() - badgeW - 6.0, cr.y + (hdrH - badgeH) * 0.5 + 0.5, badgeW, badgeH};
+    if (isBios) {
+      ctx.set_fill_style(col(isOn ? rt.colors.accent : 0xFF00005Au));
+      ctx.fill_rect(std::floor(badge.x / 2.0) * 2.0, std::floor(badge.y / 2.0) * 2.0, 46.0, 14.0);
+      ctx.set_stroke_style(col(isOn ? 0xFFFFFFFFu : rt.colors.border));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_rect(std::floor(badge.x / 2.0) * 2.0 + 0.5, std::floor(badge.y / 2.0) * 2.0 + 0.5, 45.0, 13.0);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), isOn ? "ON" : "OFF", badge.cx(), badge.cy(), badge.w - 4.0,
+               isOn ? 0xFF000000u : rt.colors.dim, TextAlign::Center);
+    } else {
+      ctx.set_fill_style(col(isOn ? ThemeEngine::blendColor(0xFF0B1018u, accent, 0.30f)
+                                  : (hov ? 0xCC1A2130u : 0xAA0B0E15u)));
+      ctx.fill_round_rect(badge.x, badge.y, badge.w, badge.h, 3.0);
+      ctx.set_stroke_style(col(isOn ? ThemeEngine::withAlpha(accent, 225)
+                                    : ThemeEngine::withAlpha(rt.colors.border, hov ? 200 : 120)));
+      ctx.set_stroke_width(0.9);
+      ctx.stroke_round_rect(badge.x + 0.45, badge.y + 0.45, badge.w - 0.9, badge.h - 0.9, 3.0);
+      // Status LED dot
+      const double dotX = badge.x + 8.5;
+      if (isOn) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 120)));
+        ctx.fill_circle(dotX, badge.cy(), 4.2);
+        ctx.restore();
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.32f)));
+        ctx.fill_circle(dotX, badge.cy(), 2.3);
+      } else {
+        ctx.set_fill_style(col(0xFF3A4454u));
+        ctx.fill_circle(dotX, badge.cy(), 2.1);
+      }
+      drawText(ctx, themes_.makeMonoFont(7.6f, true), isOn ? "ON" : "OFF",
+               badge.x + 15.0, badge.cy(), badge.w - 17.0,
+               isOn ? 0xFFFFFFFFu : ThemeEngine::withAlpha(rt.colors.dim, 210), TextAlign::Left);
+    }
+
+    registerCustomHit(hdrR, hitId, tipTitle,
+                      tr("Click module top bar to toggle ON / OFF", "Kliknij górny pasek modułu, aby włączyć / wyłączyć efekt"),
+                      [this, canonId, isOn](double, double, int btn, Modifiers) {
+                        if (btn == 0) {
+                          model_.setCanonicalNormalized(canonId, isOn ? 0.0 : 1.0);
+                          dirty_ = true;
+                        }
+                      });
+  };
+
   // 1. DRIVE / SATURATION (12 authentic circuits with dynamic per-model knob labels & formatters!)
   {
     const RectF cr = cardRect(0, 0);
@@ -489,11 +562,12 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
             nullptr};
     }
 
-    drawSectionCard(ctx, themes_, rt, cr, std::string("DRIVE · ") + ds.subnote, 0xFFF97316u);
+    drawFxToggleCard(cr, std::string("DRIVE · ") + ds.subnote, "driveEnabled",
+                     tr("Toggle Drive ON / OFF", "Włącz / Wyłącz Drive"), 0xFFF97316u);
     const double curBoostDb = model_.getFxNum(scope, "driveBoost", 0.0);
     const int boostInt = static_cast<int>(std::llround(curBoostDb));
     const std::string boostLbl = boostInt > 0 ? ("+" + std::to_string(boostInt) + "dB") : "0dB";
-    const RectF boostR{cr.right() - 102.0, cr.y + 27.0, 42.0, 22.0};
+    const RectF boostR{cr.right() - 54.0, cr.y + 27.0, 44.0, 24.0};
     drawAndRegisterActionButton(ctx, rt, boostR, "fx.drv.boost", boostLbl, boostInt > 0,
                                 boostInt >= 18 ? 0xFFEF4444u : 0xFFF59E0Bu,
                                 std::string(tr("Input Pre-Gain Boost: +", "Pre-Gain Boost wejścia: +")) + std::to_string(boostInt) + " dB",
@@ -519,8 +593,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                         model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                       });
 
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "driveEnabled", "", tr("Enable Drive", "Włącz Drive"), 0xFFF97316u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 116.0, 24.0}, pfx + "driveModel", "",
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, pfx + "driveModel", "",
                             {{"tape_1073", "1073 Vape", "1073 Inductor + V-Reel Flux"},
                              {"tar_dist", "TAR", "LM308 + 1N914 Si + Ruetz"},
                              {"ivanez_808", "Ivanez VS-808", "720Hz Mid Split + 1S1588"},
@@ -545,9 +618,9 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   // 2. MODULATION (6 models + BPM Sync)
   {
     const RectF cr = cardRect(1, 0);
-    drawSectionCard(ctx, themes_, rt, cr, "MODULATION (6)", 0xFF38BDF8u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "modEnabled", "", tr("Enable Modulation", "Włącz Modulację"), 0xFF38BDF8u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 118.0, 24.0}, pfx + "modMode", "",
+    drawFxToggleCard(cr, "MODULATION (6)", "modEnabled",
+                     tr("Toggle Modulation ON / OFF", "Włącz / Wyłącz Modulację"), 0xFF38BDF8u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, pfx + "modMode", "",
                             {{"chorus", "GROSS CE-V Chorus", "MN3009 Analog BBD"},
                              {"dimension_v", "Dimension V", "VDD-320 Spatial Matrix"},
                              {"ensemble", "Volina Ensemble", "3-Phase 120° BBD"},
@@ -555,7 +628,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                              {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
                              {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
                             tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 104.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 54.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
     const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
     const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
@@ -570,20 +643,20 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(2, 0);
     const std::string curDly = model_.getFxStr(scope, "delayModel", "space_vibe_201");
-    drawSectionCard(ctx, themes_, rt, cr, "STEREO DELAY (5)", 0xFF2EC4B6u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 50.0, cr.y + 27.0, 44.0, 22.0}, pfx + "delayEnabled", "", tr("Enable Delay", "Włącz Delay"), 0xFF2EC4B6u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 92.0, cr.y + 29.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
+    drawFxToggleCard(cr, "STEREO DELAY (5)", "delayEnabled",
+                     tr("Toggle Stereo Delay ON / OFF", "Włącz / Wyłącz Stereo Delay"), 0xFF2EC4B6u);
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 49.0, cr.y + 29.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
     const bool dlyLinked = model_.getFxBool(scope, "delayLink", false);
-    drawAndRegisterActionButton(ctx, rt, {cr.right() - 131.0, cr.y + 29.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
+    drawAndRegisterActionButton(ctx, rt, {cr.right() - 88.0, cr.y + 29.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
                                 dlyLinked, 0xFF38BDF8u,
                                 tr("Link Delay Time L & R", "Połącz czas Delay L i R"),
                                 tr("Locks TIME L = TIME R (and BPM sync) for exact simultaneous stereo echoes without buffer reset", "Blokuje TIME L = TIME R (oraz sync BPM) dla równych powtórzeń stereo bez resetu bufora"),
                                 [this, scope, dlyLinked]() {
                                   model_.setFxParam(scope, "delayLink", Dsp::ParamVal::fromBool(!dlyLinked));
                                 }, 7.4f, true);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 166.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 201.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 214.0, 24.0}, pfx + "delayModel", "",
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 123.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 158.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 172.0, 24.0}, pfx + "delayModel", "",
                             {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
                              {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
                              {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
@@ -618,9 +691,9 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   // 4. REVERB (5 models)
   {
     const RectF cr = cardRect(0, 1);
-    drawSectionCard(ctx, themes_, rt, cr, "REVERB (5)", 0xFFA855F7u);
-    drawAndRegisterSwitch(ctx, rt, {cr.right() - 56.0, cr.y + 27.0, 48.0, 22.0}, pfx + "reverbEnabled", "", tr("Enable Reverb", "Włącz Reverb"), 0xFFA855F7u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 72.0, 24.0}, pfx + "reverbModel", "",
+    drawFxToggleCard(cr, "REVERB (5)", "reverbEnabled",
+                     tr("Toggle Reverb ON / OFF", "Włącz / Wyłącz Reverb"), 0xFFA855F7u);
+    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "reverbModel", "",
                             {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
                              {"plate_140", "140 Steel Plate", "Steel Plate"},
                              {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},

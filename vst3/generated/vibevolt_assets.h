@@ -25,6 +25,12 @@ extern const uint8_t FONT_JETBRAINS_MONO_REGULAR_BYTES[];
 extern const size_t FONT_JETBRAINS_MONO_REGULAR_SIZE;
 extern const uint8_t FONT_JETBRAINS_MONO_BOLD_BYTES[];
 extern const size_t FONT_JETBRAINS_MONO_BOLD_SIZE;
+extern const uint8_t FONT_DOSIS_MEDIUM_BYTES[];
+extern const size_t FONT_DOSIS_MEDIUM_SIZE;
+extern const uint8_t FONT_DOSIS_BOLD_BYTES[];
+extern const size_t FONT_DOSIS_BOLD_SIZE;
+extern const uint8_t FONT_TERMINAL_3270_REGULAR_BYTES[];
+extern const size_t FONT_TERMINAL_3270_REGULAR_SIZE;
 
 inline std::string_view asStringView(const uint8_t* data, size_t size) noexcept {
   return std::string_view(reinterpret_cast<const char*>(data), size);

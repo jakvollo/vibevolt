@@ -17,13 +17,13 @@ class PresetManager;
 
 namespace VibeVolt::Ui {
 
-enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D };
-enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D };
-enum class PanelStyle { FlatVector, RecessedPbr3D };
-enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled, ChromaStudio };
+enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D, PixelBios };
+enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D, PixelBios };
+enum class PanelStyle { FlatVector, RecessedPbr3D, PixelBios };
+enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled, ChromaStudio, CryoGlassLab, BiosPixelGrid };
 enum class ModIndicatorStyle { Adaptive, DeadFrontOptical, SideRail, MicroTicks, VintageFilament, DualEdgeGlow };
 enum class SidebarMode { TopRetractable, SidePanel };
-enum class FontMode { Default, SystemUi };
+enum class FontMode { Default, SystemUi, Dosis, Terminal3270 };
 enum class KeyPressStyle { Glow, Shadow };
 
 struct Palette {
@@ -84,6 +84,7 @@ struct UserThemePack {
   std::optional<uint32_t> macroRangeColor;
   std::optional<bool> faderLedStrip;
   std::optional<bool> useMonoUiFont;
+  std::optional<FontMode> preferredFontMode;
 
   float panelOpacity = 0.22f;
   std::filesystem::path fontPath;
@@ -210,12 +211,15 @@ private:
   ModIndicatorStyle modIndicatorOverride_ = ModIndicatorStyle::Adaptive;
   float uiScale_ = 1.0f;
 
-  // Embedded Space Grotesk & JetBrains Mono
+  // Embedded Space Grotesk, JetBrains Mono, Dosis & 3270 Terminal
   BLFontFace sansRegular_;
   BLFontFace sansMedium_;
   BLFontFace sansBold_;
   BLFontFace monoRegular_;
   BLFontFace monoBold_;
+  BLFontFace dosisMedium_;
+  BLFontFace dosisBold_;
+  BLFontFace term3270_;
 
   // SYSTEM UI fallback faces
   BLFontFace sysSansRegular_;

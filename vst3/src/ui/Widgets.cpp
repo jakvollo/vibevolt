@@ -13,6 +13,141 @@ inline BLRgba32 col(uint32_t argb) noexcept {
   return BLRgba32(argb);
 }
 
+// ============================================================================
+// BIOS / Pixel-Grid 2x2 Logical Pixel Rasterizer (Zero AA, Strict Shared Grid)
+// ============================================================================
+constexpr double kBiosPx = 2.0;
+
+inline double snapBios(double v) noexcept {
+  return std::floor(v / kBiosPx) * kBiosPx;
+}
+
+inline int toBiosGrid(double v) noexcept {
+  return static_cast<int>(std::floor(v / kBiosPx));
+}
+
+inline void fillBiosCell(BLContext& ctx, int gx, int gy, uint32_t argb) {
+  ctx.set_fill_style(col(argb));
+  ctx.fill_rect(gx * kBiosPx, gy * kBiosPx, kBiosPx, kBiosPx);
+}
+
+void drawBiosRectOutline(BLContext& ctx, double x, double y, double w, double h, uint32_t argb) {
+  const double sx = snapBios(x);
+  const double sy = snapBios(y);
+  const double ex = snapBios(x + w);
+  const double ey = snapBios(y + h);
+  const double sw = std::max(kBiosPx * 2.0, ex - sx);
+  const double sh = std::max(kBiosPx * 2.0, ey - sy);
+  ctx.set_fill_style(col(argb));
+  ctx.fill_rect(sx, sy, sw, kBiosPx);
+  ctx.fill_rect(sx, sy + sh - kBiosPx, sw, kBiosPx);
+  ctx.fill_rect(sx, sy, kBiosPx, sh);
+  ctx.fill_rect(sx + sw - kBiosPx, sy, kBiosPx, sh);
+}
+
+void drawBiosLine(BLContext& ctx, double x0, double y0, double x1, double y1, uint32_t argb) {
+  int gx0 = toBiosGrid(x0);
+  int gy0 = toBiosGrid(y0);
+  const int gx1 = toBiosGrid(x1);
+  const int gy1 = toBiosGrid(y1);
+  const int dx = std::abs(gx1 - gx0);
+  const int sx = (gx0 < gx1) ? 1 : -1;
+  const int dy = -std::abs(gy1 - gy0);
+  const int sy = (gy0 < gy1) ? 1 : -1;
+  int err = dx + dy;
+  ctx.set_fill_style(col(argb));
+  while (true) {
+    ctx.fill_rect(gx0 * kBiosPx, gy0 * kBiosPx, kBiosPx, kBiosPx);
+    if (gx0 == gx1 && gy0 == gy1) break;
+    const int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; gx0 += sx; }
+    if (e2 <= dx) { err += dx; gy0 += sy; }
+  }
+}
+
+void drawBiosCircle(BLContext& ctx, double cx, double cy, double r, uint32_t fillCol, uint32_t borderCol) {
+  const int gcx = toBiosGrid(cx);
+  const int gcy = toBiosGrid(cy);
+  const int gr = std::max(2, static_cast<int>(std::lround(r / kBiosPx)));
+  const int r2Out = gr * gr + gr;
+  const int r2In = std::max(0, (gr - 1) * (gr - 1));
+  for (int dy = -gr; dy <= gr; ++dy) {
+    for (int dx = -gr; dx <= gr; ++dx) {
+      const int d2 = dx * dx + dy * dy;
+      if (d2 <= r2Out) {
+        fillBiosCell(ctx, gcx + dx, gcy + dy, (d2 >= r2In) ? borderCol : fillCol);
+      }
+    }
+  }
+}
+
+void drawBiosArc(BLContext& ctx, double cx, double cy, double r, double a0, double sweep, uint32_t argb) {
+  if (std::abs(sweep) < 0.01) return;
+  const int steps = std::max(6, static_cast<int>(std::ceil(std::abs(sweep) * r * 0.85)));
+  ctx.set_fill_style(col(argb));
+  int prevGx = -999999;
+  int prevGy = -999999;
+  for (int i = 0; i <= steps; ++i) {
+    const double a = a0 + (sweep * i) / static_cast<double>(steps);
+    const int gx = toBiosGrid(cx + std::cos(a) * r);
+    const int gy = toBiosGrid(cy + std::sin(a) * r);
+    if (gx != prevGx || gy != prevGy) {
+      ctx.fill_rect(gx * kBiosPx, gy * kBiosPx, kBiosPx, kBiosPx);
+      prevGx = gx;
+      prevGy = gy;
+    }
+  }
+}
+
+void drawCryoKeycap(BLContext& ctx,
+                    const RectF& r,
+                    double rad,
+                    bool active,
+                    bool hovered,
+                    uint32_t accent,
+                    bool showLedBar = true) {
+  ctx.set_fill_style(col(0x6402060Cu));
+  ctx.fill_round_rect(r.x, r.y + 1.4, r.w, r.h, rad);
+
+  BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+  if (active) {
+    g.add_stop(0.00, col(ThemeEngine::blendColor(0xFF17314Au, accent, 0.34f)));
+    g.add_stop(0.45, col(ThemeEngine::blendColor(0xFF102438u, accent, 0.24f)));
+    g.add_stop(1.00, col(ThemeEngine::blendColor(0xFF0A1828u, accent, 0.16f)));
+  } else if (hovered) {
+    g.add_stop(0.00, col(0xFF1A2F46u));
+    g.add_stop(1.00, col(0xFF0F1E30u));
+  } else {
+    g.add_stop(0.00, col(0xFF122336u));
+    g.add_stop(1.00, col(0xFF0B1523u));
+  }
+  ctx.set_fill_style(g);
+  ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
+
+  // Frosted arctic glass top specular edge
+  ctx.set_stroke_style(col(active ? 0x62C8F8FFu : (hovered ? 0x3C9CE8FFu : 0x2486D4FFu)));
+  ctx.set_stroke_width(0.85);
+  ctx.stroke_line(r.x + rad, r.y + 0.8, r.right() - rad, r.y + 0.8);
+
+  if (active && showLedBar && r.h >= 15.0) {
+    const double bw = std::clamp(r.w * 0.48, 8.0, std::max(8.0, r.w - 10.0));
+    const double bx = r.cx() - bw * 0.5;
+    const double by = r.bottom() - 2.4;
+    ctx.save();
+    ctx.set_comp_op(BL_COMP_OP_PLUS);
+    ctx.set_fill_style(col(ThemeEngine::withAlpha(accent, 92)));
+    ctx.fill_round_rect(bx - 2.0, by - 0.9, bw + 4.0, 3.2, 1.4);
+    ctx.restore();
+    ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.40f)));
+    ctx.fill_round_rect(bx, by, bw, 1.5, 0.75);
+  }
+
+  ctx.set_stroke_style(col(active ? ThemeEngine::withAlpha(accent, 230)
+                                  : (hovered ? 0xFF386088u : 0xFF1F3B5Cu)));
+  ctx.set_stroke_width(active ? 1.15 : 0.9);
+  ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
+}
+
 void drawArcStroke(BLContext& ctx,
                    double cx,
                    double cy,
@@ -468,16 +603,117 @@ void drawSectionCard(BLContext& ctx,
   const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
   const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+  const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isBios = (rt.panelStyle == PanelStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid);
   const uint32_t accent = isMinimal
                               ? rt.colors.accent
-                              : (isTitanium
-                                     ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
-                                     : (accentOverride ? accentOverride : rt.colors.accent));
+                              : (isBios
+                                     ? rt.colors.accent
+                                     : (isTitanium
+                                            ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
+                                            : (accentOverride ? accentOverride : rt.colors.accent)));
   const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
+
+  if (isBios) {
+    // BIOS / PIXEL-GRID: Zero glow, zero gradients, strict 2x2 pixel-grid aligned classic BIOS setup frame!
+    const double sx = snapBios(r.x);
+    const double sy = snapBios(r.y);
+    const double sw = std::max(8.0, snapBios(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapBios(r.y + r.h) - sy);
+    // Hard black BIOS drop shadow (+2px, +2px)
+    ctx.set_fill_style(col(0xFF000000u));
+    ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
+    // Solid BIOS blue panel background
+    ctx.set_fill_style(col(rt.colors.sectionBg));
+    ctx.fill_rect(sx, sy, sw, sh);
+    // Classic crisp 2px VGA border
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, rt.colors.border);
+    if (!title.empty()) {
+      const double hdrH = 20.0;
+      ctx.set_fill_style(col(rt.colors.header));
+      ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw - kBiosPx * 2.0, hdrH - kBiosPx);
+      ctx.set_fill_style(col(rt.colors.border));
+      ctx.fill_rect(sx, sy + hdrH, sw, kBiosPx);
+      const BLFont f = themes.makeMonoFont(10.0f, true);
+      drawText(ctx, f, title, sx + 8.0, sy + hdrH * 0.5 + 0.5, std::max(24.0, sw - 16.0),
+               rt.colors.accent, TextAlign::Left);
+    }
+    return;
+  }
 
   if (rt.panelStyle == PanelStyle::RecessedPbr3D) {
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
     const double hdrH = 22.0;
+
+    if (isCryo) {
+      // CRYO GLASS LAB: Frosted arctic cryogenic glass card — deep sapphire-ice substrate,
+      // frosted crystal texture weave, luminous ice-cyan top refraction edge, crisp glass hairline
+      ctx.set_fill_style(col(0x7402060Cu));
+      ctx.fill_round_rect(r.x + 0.5, r.y + 1.8, r.w, r.h, rad);
+
+      BLGradient cardBg(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+      cardBg.add_stop(0.00, col(0xFF102036u));
+      cardBg.add_stop(0.22, col(0xFF0C1829u));
+      cardBg.add_stop(0.84, col(0xFF091321u));
+      cardBg.add_stop(1.00, col(0xFF070F1Bu));
+      ctx.set_fill_style(cardBg);
+      ctx.fill_round_rect(r.x, r.y, r.w, r.h, rad);
+
+      ctx.save();
+      ctx.clip_to_rect(BLRect(r.x + 0.5, r.y + 0.5, std::max(0.0, r.w - 1.0), std::max(0.0, r.h - 1.0)));
+
+      BLPattern pat(themes.pbrSprites().cryoFrostTile(), BL_EXTEND_MODE_REPEAT);
+      ctx.save();
+      ctx.set_global_alpha(0.28);
+      ctx.set_fill_style(pat);
+      ctx.fill_rect(r.x, r.y, r.w, r.h);
+      ctx.restore();
+
+      if (!title.empty()) {
+        BLGradient hdrBg(BLLinearGradientValues(r.x, r.y, r.right(), r.y));
+        hdrBg.add_stop(0.00, col(ThemeEngine::withAlpha(accent, 46)));
+        hdrBg.add_stop(0.48, col(0x1838E8FFu));
+        hdrBg.add_stop(1.00, col(0x16050A14u));
+        ctx.set_fill_style(hdrBg);
+        ctx.fill_rect(r.x, r.y, r.w, hdrH);
+
+        BLGradient divG(BLLinearGradientValues(r.x, r.y + hdrH, r.right(), r.y + hdrH));
+        divG.add_stop(0.00, col(ThemeEngine::withAlpha(accent, 175)));
+        divG.add_stop(0.55, col(0x387DF9FFu));
+        divG.add_stop(1.00, col(0x1438BDF8u));
+        ctx.set_stroke_style(divG);
+        ctx.set_stroke_width(0.95);
+        ctx.stroke_line(r.x + 2.0, r.y + hdrH, r.right() - 2.0, r.y + hdrH);
+
+        ctx.set_fill_style(col(ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.35f)));
+        ctx.fill_round_rect(r.x + 2.5, r.y + 4.5, 2.8, hdrH - 9.0, 1.4);
+      }
+
+      // Frosted arctic glass upper refraction specular line
+      BLGradient topEdge(BLLinearGradientValues(r.x, r.y + 0.9, r.right(), r.y + 0.9));
+      topEdge.add_stop(0.00, col(0x887DF9FFu));
+      topEdge.add_stop(0.45, col(0x46C8F8FFu));
+      topEdge.add_stop(1.00, col(0x227DF9FFu));
+      ctx.set_stroke_style(topEdge);
+      ctx.set_stroke_width(1.05);
+      ctx.stroke_line(r.x + rad, r.y + 0.9, r.right() - rad, r.y + 0.9);
+      ctx.restore();
+
+      BLGradient rimGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+      rimGrad.add_stop(0.0, col(0xFF2B527Au));
+      rimGrad.add_stop(0.5, col(0xFF1B3552u));
+      rimGrad.add_stop(1.0, col(0xFF13263Cu));
+      ctx.set_stroke_style(rimGrad);
+      ctx.set_stroke_width(1.05);
+      ctx.stroke_round_rect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, rad);
+
+      if (!title.empty()) {
+        const BLFont f = themes.makeSansFont(10.6f, true);
+        drawText(ctx, f, title, r.x + 12.0, r.y + hdrH * 0.5, std::max(24.0, r.w - 22.0),
+                 0xFFEFF8FFu, TextAlign::Left);
+      }
+      return;
+    }
 
     if (isChroma) {
       // CHROMA STUDIO 3D: Architectural precision studio card — deep midnight-slate satin surface,
@@ -846,10 +1082,13 @@ ModIndicatorStyle resolveEffectiveModStyle(const ResolvedTheme& rt) {
   if (rt.modIndicatorStyle != ModIndicatorStyle::Adaptive) {
     return rt.modIndicatorStyle;
   }
+  if (rt.pbrFinish == PbrFinish::BiosPixelGrid) {
+    return ModIndicatorStyle::MicroTicks;
+  }
   if (rt.faderStyle == FaderStyle::SegmentedVu) {
     return ModIndicatorStyle::SideRail;
   }
-  if (rt.pbrFinish == PbrFinish::ChromaStudio) {
+  if (rt.pbrFinish == PbrFinish::ChromaStudio || rt.pbrFinish == PbrFinish::CryoGlassLab) {
     return ModIndicatorStyle::DualEdgeGlow;
   }
   if (rt.pbrFinish == PbrFinish::MonolithMinimal) {
@@ -869,8 +1108,20 @@ void drawOledWindow(BLContext& ctx,
                     double radius,
                     bool active) {
   const uint32_t ac = accent ? accent : rt.colors.accent;
+  if (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios) {
+    // BIOS / Pixel-Grid: Pure flat CRT terminal window — ZERO OLED glass, ZERO gloss, ZERO glow!
+    const double sx = snapBios(r.x);
+    const double sy = snapBios(r.y);
+    const double sw = std::max(8.0, snapBios(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapBios(r.y + r.h) - sy);
+    ctx.set_fill_style(col(0xFF000000u));
+    ctx.fill_rect(sx, sy, sw, sh);
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, active ? ac : rt.colors.border);
+    return;
+  }
   const double rad = std::clamp(radius, 2.0, std::min(r.w, r.h) * 0.42);
-  const bool glossy = rt.oledGlassGloss || rt.pbrFinish == PbrFinish::TitaniumOled || rt.pbrFinish == PbrFinish::ChromaStudio;
+  const bool glossy = rt.oledGlassGloss || rt.pbrFinish == PbrFinish::TitaniumOled ||
+                      rt.pbrFinish == PbrFinish::ChromaStudio || rt.pbrFinish == PbrFinish::CryoGlassLab;
 
   // Soft recessed housing cavity shadow (ZERO 1px digital border!)
   ctx.set_fill_style(col(0xAA020306u));
@@ -1112,6 +1363,65 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
   const double valA = startA + norm * sweepA;
   const double zeroA = s.bipolar ? (startA + 0.5 * sweepA) : startA;
 
+  if (rt.knobStyle == KnobStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid) {
+    // BIOS / PIXEL-GRID KNOB: Strict 2x2 shared pixel grid, 21 discrete angles, Bresenham pointer & arc,
+    // ZERO glow, ZERO gradients, ZERO anti-aliasing blur!
+    const double scx = snapBios(cx) + 1.0;
+    const double scy = snapBios(cy) + 1.0;
+    const double trackR = r + 3.0;
+
+    // Quantize pointer angle to 21 discrete pixel-art steps so pixels align consistently at every stop
+    const double qNorm = std::round(norm * 20.0) / 20.0;
+    const double qValA = startA + qNorm * sweepA;
+
+    // Background pixel arc (dark gray) + active value pixel arc (BIOS cyan or yellow)
+    drawBiosArc(ctx, scx, scy, trackR, startA, sweepA, 0xFF555555u);
+    if (s.bipolar) {
+      drawBiosArc(ctx, scx, scy, trackR, std::min(zeroA, qValA), std::abs(qValA - zeroA),
+                  active ? 0xFFFFFFFFu : rt.colors.accent2);
+    } else if (qNorm > 0.01) {
+      drawBiosArc(ctx, scx, scy, trackR, startA, qValA - startA,
+                  active ? 0xFFFFFFFFu : rt.colors.accent2);
+    }
+    if (s.mod.active) {
+      const double a0 = startA + std::clamp(s.mod.minNorm, 0.0, 1.0) * sweepA;
+      const double a1 = startA + std::clamp(s.mod.maxNorm, 0.0, 1.0) * sweepA;
+      drawBiosArc(ctx, scx, scy, trackR + 3.0, a0, std::max(0.05, a1 - a0), rt.colors.accent);
+    }
+
+    // Hard black pixel offset shadow (+2, +2)
+    drawBiosCircle(ctx, scx + kBiosPx, scy + kBiosPx, r, 0xFF000000u, 0xFF000000u);
+    // Solid pixel-grid dial body
+    drawBiosCircle(ctx, scx, scy, r, active ? 0xFF0000AAu : 0xFF00005Au,
+                   active ? rt.colors.accent : rt.colors.border);
+
+    // Bresenham pixel pointer line snapped to the exact same 2x2 grid
+    drawBiosLine(ctx,
+                 scx + std::cos(qValA) * 2.0, scy + std::sin(qValA) * 2.0,
+                 scx + std::cos(qValA) * (r - 2.0), scy + std::sin(qValA) * (r - 2.0),
+                 active ? 0xFFFFFFFFu : rt.colors.accent);
+    // Center pixel pivot dot
+    fillBiosCell(ctx, toBiosGrid(scx), toBiosGrid(scy), rt.colors.border);
+
+    // Crisp BIOS value & label below knob
+    double curY = cy + r + 5.5;
+    if (!s.valueText.empty()) {
+      const double vw = std::min(s.rect.w - 4.0, 56.0);
+      const double vx = snapBios(cx - vw * 0.5);
+      const double vy = snapBios(curY);
+      ctx.set_fill_style(col(active ? rt.colors.accent : 0xFF000000u));
+      ctx.fill_rect(vx, vy, snapBios(vw), 12.0);
+      drawText(ctx, themes.makeMonoFont(8.4f, true), s.valueText, cx, vy + 6.0, vw - 2.0,
+               active ? 0xFF000000u : rt.colors.lcdText, TextAlign::Center);
+      curY += 13.0;
+    }
+    if (!s.label.empty()) {
+      drawText(ctx, themes.makeMonoFont(8.2f, true), s.label, cx, curY + 5.5, s.rect.w - 2.0,
+               active ? rt.colors.accent : rt.colors.text, TextAlign::Center);
+    }
+    return;
+  }
+
   if (s.multiSelected) {
     ctx.set_stroke_style(col(0xCC38BDF8u));
     ctx.set_stroke_width(1.4);
@@ -1122,13 +1432,14 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
     const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
     const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
     const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+    const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
     const ModIndicatorStyle modStyle = resolveEffectiveModStyle(rt);
     const double trackR = r + (isPbr ? 3.8 : 3.4);
     const double modR = trackR + 4.1;
 
     // Recessed circular LED channel ring for Obsidian/Gunmetal PBR styles;
-    // Titanium and Chroma Studio let the chassis background show cleanly beneath the knob (ZERO black hole!).
-    if (isPbr && !isTitanium && !isChroma) {
+    // Titanium, Chroma Studio and Cryo Glass Lab let the chassis background show cleanly beneath the knob (ZERO black hole!).
+    if (isPbr && !isTitanium && !isChroma && !isCryo) {
       const double outerWellR = (s.mod.active && modStyle != ModIndicatorStyle::MicroTicks) ? (modR + 2.3) : (trackR + 2.3);
       ctx.set_fill_style(col(0xDD04060Au));
       ctx.fill_circle(cx, cy, outerWellR);
@@ -1149,7 +1460,7 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
         ctx.stroke_line(cx + std::cos(ta) * rIn, cy + std::sin(ta) * rIn,
                         cx + std::cos(ta) * (trackR + 1.8), cy + std::sin(ta) * (trackR + 1.8));
       }
-    } else if (isChroma) {
+    } else if (isChroma || isCryo) {
       // Chroma Studio: Crisp thin dark track groove + subtle outer micro dots (airy & stimulating)
       drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 2.4, 0x88060A12u);
       drawArcStroke(ctx, cx, cy, trackR, startA, sweepA, 1.0, 0x26FFFFFFu);
@@ -1340,10 +1651,11 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.restore();
     } else if (rt.knobStyle == KnobStyle::MachinedPbr3D) {
       // BAKED 160x160 PBR RAY-SHADED CNC KNOB SPRITE (2x2 SSAA, Anisotropic Radial Sheen, Real Gaussian Shadow)
-      const BLImage& knobImg = isChroma ? themes.pbrSprites().knobChroma()
-                                        : (isTitanium ? themes.pbrSprites().knobTitanium()
-                                                      : (isGunmetal ? themes.pbrSprites().knobSilver()
-                                                                    : themes.pbrSprites().knobObsidian()));
+      const BLImage& knobImg = isCryo ? themes.pbrSprites().knobCryo()
+                                      : (isChroma ? themes.pbrSprites().knobChroma()
+                                                  : (isTitanium ? themes.pbrSprites().knobTitanium()
+                                                                : (isGunmetal ? themes.pbrSprites().knobSilver()
+                                                                              : themes.pbrSprites().knobObsidian())));
       const double sc = r / 54.0;
       ctx.blit_image(BLRect(cx - 80.0 * sc, cy - 74.0 * sc, 160.0 * sc, 160.0 * sc), knobImg);
 
@@ -1356,37 +1668,38 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
         ctx.restore();
       }
 
-      // Clean engraved pointer needle (Chroma Studio features a luminous ceramic-slot pointer + bright tip jewel!)
-      const double p0 = r * (isChroma ? 0.16 : 0.24);
-      const double p1 = r * (isChroma ? 0.72 : 0.78);
+      // Clean engraved pointer needle (Chroma & Cryo feature luminous slot pointer + bright tip jewel!)
+      const double p0 = r * ((isChroma || isCryo) ? 0.16 : 0.24);
+      const double p1 = r * ((isChroma || isCryo) ? 0.72 : 0.78);
       ctx.set_stroke_style(col(0xD804060Au));
-      ctx.set_stroke_width(isChroma ? 3.2 : 3.0);
+      ctx.set_stroke_width((isChroma || isCryo) ? 3.2 : 3.0);
       ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
       ctx.stroke_line(cx + std::cos(valA) * p0, cy + std::sin(valA) * p0,
                       cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
 
-      if (isTitanium || isChroma) {
+      if (isTitanium || isChroma || isCryo) {
         ctx.save();
         ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, active ? 185 : (isChroma ? 125 : 90))));
-        ctx.set_stroke_width(isChroma ? 3.4 : 3.2);
-        ctx.stroke_line(cx + std::cos(valA) * (r * (isChroma ? 0.22 : 0.30)),
-                        cy + std::sin(valA) * (r * (isChroma ? 0.22 : 0.30)),
+        ctx.set_stroke_style(col(ThemeEngine::withAlpha(accent, active ? 185 : ((isChroma || isCryo) ? 135 : 90))));
+        ctx.set_stroke_width((isChroma || isCryo) ? 3.4 : 3.2);
+        ctx.stroke_line(cx + std::cos(valA) * (r * ((isChroma || isCryo) ? 0.22 : 0.30)),
+                        cy + std::sin(valA) * (r * ((isChroma || isCryo) ? 0.22 : 0.30)),
                         cx + std::cos(valA) * p1, cy + std::sin(valA) * p1);
         ctx.restore();
       }
 
       const uint32_t ptrCol = active ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.58f)
-                                     : (isChroma ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.42f)
-                                                 : (isTitanium ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.72f)
-                                                               : (isGunmetal ? 0xFF0E131Cu : 0xFFF1F5F9u)));
+                                     : (isCryo ? 0xFFE6FCFFu
+                                               : (isChroma ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.42f)
+                                                           : (isTitanium ? ThemeEngine::blendColor(accent, 0xFFFFFFFFu, 0.72f)
+                                                                         : (isGunmetal ? 0xFF0E131Cu : 0xFFF1F5F9u))));
       ctx.set_stroke_style(col(ptrCol));
-      ctx.set_stroke_width(isChroma ? 2.0 : 1.8);
-      ctx.stroke_line(cx + std::cos(valA) * (r * (isChroma ? 0.20 : 0.27)),
-                      cy + std::sin(valA) * (r * (isChroma ? 0.20 : 0.27)),
-                      cx + std::cos(valA) * (r * (isChroma ? 0.70 : 0.76)),
-                      cy + std::sin(valA) * (r * (isChroma ? 0.70 : 0.76)));
-      if (isChroma) {
+      ctx.set_stroke_width((isChroma || isCryo) ? 2.0 : 1.8);
+      ctx.stroke_line(cx + std::cos(valA) * (r * ((isChroma || isCryo) ? 0.20 : 0.27)),
+                      cy + std::sin(valA) * (r * ((isChroma || isCryo) ? 0.20 : 0.27)),
+                      cx + std::cos(valA) * (r * ((isChroma || isCryo) ? 0.70 : 0.76)),
+                      cy + std::sin(valA) * (r * ((isChroma || isCryo) ? 0.70 : 0.76)));
+      if (isChroma || isCryo) {
         ctx.set_fill_style(col(0xF8FFFFFFu));
         ctx.fill_circle(cx + std::cos(valA) * (r * 0.68), cy + std::sin(valA) * (r * 0.68), 1.15);
       }
@@ -1642,11 +1955,79 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
   const bool isMinimal = (rt.pbrFinish == PbrFinish::MonolithMinimal);
   const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+  const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isBios = (rt.faderStyle == FaderStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid);
   const ModIndicatorStyle modStyle = resolveEffectiveModStyle(rt);
   const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
   const uint32_t modGlowCol = chooseModGlowColor(accent);
   const double norm = std::clamp(s.norm, 0.0, 1.0);
   const bool active = s.dragging || s.hovered;
+
+  if (isBios) {
+    // BIOS / PIXEL-GRID FADER: Strict 2x2 pixel grid, quantized block slider, ZERO glow/gradient!
+    if (s.vertical) {
+      const double valZoneH = s.showValueAbove ? 14.0 : 0.0;
+      const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 14.0 : 0.0;
+      const double capW = snapBios(std::min(s.rect.w - 4.0, 20.0));
+      const double capH = 10.0;
+      const double trackTop = snapBios(s.rect.y + valZoneH + 4.0 + capH * 0.5);
+      const double trackBot = snapBios(s.rect.bottom() - lblZoneH - 4.0 - capH * 0.5);
+      const double trackH = std::max(12.0, trackBot - trackTop);
+      const double scx = snapBios(s.rect.cx());
+      const double thumbY = snapBios(trackBot - norm * trackH);
+
+      if (s.showValueAbove && !s.valueText.empty()) {
+        drawText(ctx, themes.makeMonoFont(8.4f, true), s.valueText, s.rect.cx(), s.rect.y + 6.5, s.rect.w - 2.0,
+                 active ? rt.colors.accent : rt.colors.lcdText, TextAlign::Center);
+      }
+      // Track slot (black recessed bar + active cyan fill)
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(scx - 2.0, trackTop, 6.0, trackH);
+      drawBiosRectOutline(ctx, scx - 2.0, trackTop, 6.0, trackH, 0xFF555555u);
+      const double fillH = std::max(0.0, trackBot - thumbY);
+      if (fillH >= kBiosPx) {
+        ctx.set_fill_style(col(rt.colors.accent2));
+        ctx.fill_rect(scx, thumbY, 2.0, fillH);
+      }
+      // Hard black drop shadow + BIOS block cap
+      const double capX = snapBios(scx - capW * 0.5 + 1.0);
+      const double capY = snapBios(thumbY - capH * 0.5);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(capX + kBiosPx, capY + kBiosPx, capW, capH);
+      ctx.set_fill_style(col(active ? rt.colors.accent : 0xFFAAAAAAu));
+      ctx.fill_rect(capX, capY, capW, capH);
+      drawBiosRectOutline(ctx, capX, capY, capW, capH, active ? 0xFFFFFFFFu : 0xFF555555u);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(capX + 2.0, capY + 4.0, capW - 4.0, 2.0);
+      if (s.showLabelBelow && !s.label.empty()) {
+        drawText(ctx, themes.makeMonoFont(8.2f, true), s.label, s.rect.cx(), s.rect.bottom() - 6.5, s.rect.w - 2.0,
+                 active ? rt.colors.accent : rt.colors.text, TextAlign::Center);
+      }
+    } else {
+      const double capW = 10.0;
+      const double capH = snapBios(std::min(s.rect.h - 2.0, 14.0));
+      const double trackL = snapBios(s.rect.x + 2.0 + capW * 0.5);
+      const double trackR = snapBios(s.rect.right() - 2.0 - capW * 0.5);
+      const double trackW = std::max(12.0, trackR - trackL);
+      const double scy = snapBios(s.rect.cy());
+      const double thumbX = snapBios(trackL + norm * trackW);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(trackL, scy - 2.0, trackW, 6.0);
+      const double fillW = std::max(0.0, thumbX - trackL);
+      if (fillW >= kBiosPx) {
+        ctx.set_fill_style(col(rt.colors.accent2));
+        ctx.fill_rect(trackL, scy, fillW, 2.0);
+      }
+      const double capX = snapBios(thumbX - capW * 0.5);
+      const double capY = snapBios(scy - capH * 0.5 + 1.0);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(capX + kBiosPx, capY + kBiosPx, capW, capH);
+      ctx.set_fill_style(col(active ? rt.colors.accent : 0xFFAAAAAAu));
+      ctx.fill_rect(capX, capY, capW, capH);
+      drawBiosRectOutline(ctx, capX, capY, capW, capH, active ? 0xFFFFFFFFu : 0xFF555555u);
+    }
+    return;
+  }
 
   if (s.multiSelected) {
     ctx.set_stroke_style(col(0xCC38BDF8u));
@@ -1971,14 +2352,15 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     if (rt.faderCapImage != nullptr) {
       ctx.blit_image(BLRect(capX - 1.5, capY - 1.5, capW + 3.0, capH + 3.0), *rt.faderCapImage);
     } else if (isPbr) {
-      const BLImage& capImg = isChroma ? themes.pbrSprites().faderCapChromaVert()
-                                       : (isTitanium ? themes.pbrSprites().faderCapTitaniumVert()
-                                                     : themes.pbrSprites().faderCapVert(isGunmetal));
-      const double sx = capW / (isChroma ? 72.0 : (isTitanium ? 74.0 : 70.0));
-      const double sy = capH / (isChroma ? 41.0 : (isTitanium ? 44.0 : 42.0));
+      const BLImage& capImg = isCryo ? themes.pbrSprites().faderCapCryoVert()
+                                     : (isChroma ? themes.pbrSprites().faderCapChromaVert()
+                                                 : (isTitanium ? themes.pbrSprites().faderCapTitaniumVert()
+                                                               : themes.pbrSprites().faderCapVert(isGunmetal)));
+      const double sx = capW / ((isChroma || isCryo) ? 72.0 : (isTitanium ? 74.0 : 70.0));
+      const double sy = capH / ((isChroma || isCryo) ? 41.0 : (isTitanium ? 44.0 : 42.0));
       ctx.blit_image(BLRect(cx - 48.0 * sx, thumbY - 30.0 * sy, 96.0 * sx, 72.0 * sy), capImg);
 
-      if (active && !isTitanium && !isChroma) {
+      if (active && !isTitanium && !isChroma && !isCryo) {
         ctx.set_stroke_style(col(ThemeEngine::brighten(accent, 1.25f)));
         ctx.set_stroke_width(1.1);
         ctx.stroke_round_rect(capX + 0.4, capY + 0.4, capW - 0.8, capH - 0.8, 2.0);
@@ -2191,11 +2573,12 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
     if (rt.faderCapImage != nullptr) {
       ctx.blit_image(BLRect(cx0 - 1.0, cy0 - 1.0, capW + 2.0, capH + 2.0), *rt.faderCapImage);
     } else if (isPbr) {
-      const BLImage& capImg = isChroma ? themes.pbrSprites().faderCapChromaHoriz()
-                                       : (isTitanium ? themes.pbrSprites().faderCapTitaniumHoriz()
-                                                     : themes.pbrSprites().faderCapHoriz(isGunmetal));
-      const double sx = capW / (isChroma ? 41.0 : (isTitanium ? 44.0 : 42.0));
-      const double sy = capH / (isChroma ? 72.0 : (isTitanium ? 74.0 : 70.0));
+      const BLImage& capImg = isCryo ? themes.pbrSprites().faderCapCryoHoriz()
+                                     : (isChroma ? themes.pbrSprites().faderCapChromaHoriz()
+                                                 : (isTitanium ? themes.pbrSprites().faderCapTitaniumHoriz()
+                                                               : themes.pbrSprites().faderCapHoriz(isGunmetal)));
+      const double sx = capW / ((isChroma || isCryo) ? 41.0 : (isTitanium ? 44.0 : 42.0));
+      const double sy = capH / ((isChroma || isCryo) ? 72.0 : (isTitanium ? 74.0 : 70.0));
       ctx.blit_image(BLRect(thumbX - 36.0 * sx, cy - 44.0 * sy, 72.0 * sx, 96.0 * sy), capImg);
       ctx.save();
       ctx.set_comp_op(BL_COMP_OP_PLUS);
@@ -2236,11 +2619,33 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
   const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+  const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
   if (s.on && rt.switchOnImage != nullptr) {
     ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOnImage);
   } else if (!s.on && rt.switchOffImage != nullptr) {
     ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOffImage);
+  } else if (isBios) {
+    const double sx = snapBios(b.x);
+    const double sy = snapBios(b.y);
+    const double sw = std::max(8.0, snapBios(b.x + b.w) - sx);
+    const double sh = std::max(8.0, snapBios(b.y + b.h) - sy);
+    ctx.set_fill_style(col(0xFF000000u));
+    ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
+    ctx.set_fill_style(col(s.on ? rt.colors.accent : 0xFF00005Au));
+    ctx.fill_rect(sx, sy, sw, sh);
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.on ? 0xFFFFFFFFu : (s.hovered ? rt.colors.accent : rt.colors.border));
+    const std::string txt = s.on ? s.onText : s.offText;
+    drawText(ctx, themes.makeMonoFont(9.2f, true), txt, sx + sw * 0.5, sy + sh * 0.5, sw - 6.0,
+             s.on ? 0xFF000000u : rt.colors.text, TextAlign::Center);
+    if (!s.label.empty()) {
+      drawText(ctx, themes.makeMonoFont(8.2f, true), s.label, s.rect.cx(), b.bottom() + 7.5, s.rect.w - 2.0,
+               s.hovered ? rt.colors.accent : rt.colors.dim, TextAlign::Center);
+    }
+    return;
+  } else if (isCryo) {
+    drawCryoKeycap(ctx, b, 3.5, s.on, s.hovered, activeCol, true);
   } else if (isMatrixLed) {
     // Dedicated Cyber Matrix LED segmented switch (e.g. PARAPHONIC in Strina-V, SYNC, etc.)
     ctx.set_fill_style(col(0xFF060A12u));
@@ -2448,8 +2853,31 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
     }
     const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
     const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+    const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+    const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
     const bool sel = (i == s.selectedIndex);
     const bool hov = (i == s.hoveredIndex);
+    if (isBios) {
+      const double sx = snapBios(cell.x);
+      const double sy = snapBios(cell.y);
+      const double sw = std::max(4.0, snapBios(cell.x + cell.w) - sx);
+      const double sh = std::max(4.0, snapBios(cell.y + cell.h) - sy);
+      ctx.set_fill_style(col(sel ? rt.colors.accent : (hov ? 0xFF0000AAu : 0xFF00005Au)));
+      ctx.fill_rect(sx, sy, sw, sh);
+      drawBiosRectOutline(ctx, sx, sy, sw, sh, sel ? 0xFFFFFFFFu : 0xFF555555u);
+      drawText(ctx, f, s.options[static_cast<size_t>(i)], cell.cx(), cell.cy(), cell.w - 3.0,
+               sel ? 0xFF000000u : rt.colors.text, TextAlign::Center);
+      continue;
+    }
+    if (isCryo) {
+      const bool ultraCompact = (cell.h < 15.5);
+      const double pad = ultraCompact ? 0.5 : 1.0;
+      const RectF sc{cell.x + pad, cell.y + pad, std::max(2.0, cell.w - pad * 2.0), std::max(2.0, cell.h - pad * 2.0)};
+      drawCryoKeycap(ctx, sc, ultraCompact ? 2.0 : 3.0, sel, hov, accent, !ultraCompact);
+      drawText(ctx, f, s.options[static_cast<size_t>(i)], cell.cx(), cell.cy() - (sel && !ultraCompact ? 0.5 : 0.0), cell.w - 3.0,
+               sel ? 0xFFFFFFFFu : (hov ? 0xFFE6F6FFu : rt.colors.dim), TextAlign::Center);
+      continue;
+    }
     if (isChroma) {
       const bool ultraCompact = (cell.h < 15.5);
       const double pad = ultraCompact ? 0.5 : 1.0;
@@ -2548,6 +2976,8 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D || rt.knobStyle == KnobStyle::MachinedPbr3D);
   const bool isTitanium = (rt.pbrFinish == PbrFinish::TitaniumOled);
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
+  const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
 
   if (rt.buttonImage != nullptr) {
@@ -2560,6 +2990,30 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
     drawText(ctx, f, s.text, r.cx(), r.cy(), r.w - 8.0,
              s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Center);
+    return;
+  }
+
+  if (isBios) {
+    const double sx = snapBios(r.x);
+    const double sy = snapBios(r.y);
+    const double sw = std::max(6.0, snapBios(r.x + r.w) - sx);
+    const double sh = std::max(6.0, snapBios(r.y + r.h) - sy);
+    ctx.set_fill_style(col(0xFF000000u));
+    ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
+    ctx.set_fill_style(col(s.active ? rt.colors.accent : (s.hovered ? 0xFF0000AAu : 0xFF00005Au)));
+    ctx.fill_rect(sx, sy, sw, sh);
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.active ? 0xFFFFFFFFu : (s.hovered ? rt.colors.accent : rt.colors.border));
+    const BLFont f = themes.makeMonoFont(s.fontSize, true);
+    drawText(ctx, f, s.text, sx + sw * 0.5, sy + sh * 0.5, sw - 6.0,
+             s.active ? 0xFF000000u : rt.colors.text, TextAlign::Center);
+    return;
+  }
+
+  if (isCryo) {
+    drawCryoKeycap(ctx, r, std::max(rad, 3.5), s.active, s.hovered, accent, true);
+    const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
+    drawText(ctx, f, s.text, r.cx(), r.cy() - (s.active ? 0.5 : 0.0), r.w - 8.0,
+             s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFEFF8FFu : 0xFFBED8ECu), TextAlign::Center);
     return;
   }
 
@@ -2720,6 +3174,19 @@ void drawDropdownTrigger(BLContext& ctx,
                          uint32_t accent,
                          bool mono) {
   const uint32_t ac = accent ? accent : rt.colors.accent;
+  if (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios) {
+    const double sx = snapBios(r.x);
+    const double sy = snapBios(r.y);
+    const double sw = std::max(8.0, snapBios(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapBios(r.y + r.h) - sy);
+    ctx.set_fill_style(col(open ? rt.colors.accent : 0xFF000000u));
+    ctx.fill_rect(sx, sy, sw, sh);
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, (open || hovered) ? rt.colors.accent : rt.colors.border);
+    const BLFont f = themes.makeMonoFont(9.8f, true);
+    drawText(ctx, f, text, sx + 8.0, sy + sh * 0.5, sw - 22.0, open ? 0xFF000000u : rt.colors.lcdText, TextAlign::Left);
+    drawText(ctx, f, "v", sx + sw - 10.0, sy + sh * 0.5, 12.0, open ? 0xFF000000u : rt.colors.accent, TextAlign::Center);
+    return;
+  }
   // Clean matte recessed selector slot (NEVER glossy OLED glass on Preset Picker / Revision Picker / dropdowns!)
   BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
   g.add_stop(0.0, col(open ? 0xFF171C26u : (hovered ? 0xFF151922u : 0xFF0C0E14u)));

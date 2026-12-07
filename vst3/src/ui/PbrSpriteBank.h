@@ -21,16 +21,19 @@ public:
   const BLImage& knobSilver() const;
   const BLImage& knobTitanium() const;
   const BLImage& knobChroma() const;
+  const BLImage& knobCryo() const;
 
   // 96x72 baked 3D sculpted concave vertical fader cap (body centered at 48, 30; soft downward cast shadow)
   const BLImage& faderCapVert(bool silver) const;
   const BLImage& faderCapTitaniumVert() const;
   const BLImage& faderCapChromaVert() const;
+  const BLImage& faderCapCryoVert() const;
 
   // 72x96 baked 3D sculpted concave horizontal fader cap (body centered at 36, 44; soft downward cast shadow)
   const BLImage& faderCapHoriz(bool silver) const;
   const BLImage& faderCapTitaniumHoriz() const;
   const BLImage& faderCapChromaHoriz() const;
+  const BLImage& faderCapCryoHoriz() const;
 
   // 128x64 baked 3D sculpted concave hardware push-switch / toggle cap
   const BLImage& switchCapPbr(bool pressed) const;
@@ -46,6 +49,7 @@ public:
   const BLImage& brushedGunmetalTile() const;
   const BLImage& microBlastedTitaniumTile() const;
   const BLImage& chromaSatinTile() const;
+  const BLImage& cryoFrostTile() const;
 
   // Soft 128x128 radial LED bloom sprite (white premultiplied Gaussian halo, tinted via mask/fill)
   const BLImage& softGlowSprite() const;
@@ -54,18 +58,22 @@ private:
   void bakeKnob(BLImage& out, bool silverCap) const;
   void bakeKnobTitanium(BLImage& out) const;
   void bakeKnobChroma(BLImage& out) const;
+  void bakeKnobCryo(BLImage& out) const;
   void bakeFaderCapVert(BLImage& out, bool silver) const;
   void bakeFaderCapTitaniumVert(BLImage& out) const;
   void bakeFaderCapChromaVert(BLImage& out) const;
+  void bakeFaderCapCryoVert(BLImage& out) const;
   void bakeFaderCapHoriz(BLImage& out, bool silver) const;
   void bakeFaderCapTitaniumHoriz(BLImage& out) const;
   void bakeFaderCapChromaHoriz(BLImage& out) const;
+  void bakeFaderCapCryoHoriz(BLImage& out) const;
   void bakeSwitchCap(BLImage& out, bool pressed) const;
   void bakeJackSocket(BLImage& out) const;
   void bakeHexScrew(BLImage& out, bool silver) const;
   void bakeBrushedMetalTile(BLImage& out, bool gunmetal) const;
   void bakeMicroBlastedTitaniumTile(BLImage& out) const;
   void bakeChromaSatinTile(BLImage& out) const;
+  void bakeCryoFrostTile(BLImage& out) const;
   void bakeSoftGlow(BLImage& out) const;
 
   mutable BLImage knobObsidian_;
@@ -76,6 +84,8 @@ private:
   mutable bool hasKnobTitanium_ = false;
   mutable BLImage knobChroma_;
   mutable bool hasKnobChroma_ = false;
+  mutable BLImage knobCryo_;
+  mutable bool hasKnobCryo_ = false;
 
   mutable BLImage faderVertDark_;
   mutable bool hasFaderVertDark_ = false;
@@ -85,6 +95,8 @@ private:
   mutable bool hasFaderVertTitanium_ = false;
   mutable BLImage faderVertChroma_;
   mutable bool hasFaderVertChroma_ = false;
+  mutable BLImage faderVertCryo_;
+  mutable bool hasFaderVertCryo_ = false;
 
   mutable BLImage faderHorizDark_;
   mutable bool hasFaderHorizDark_ = false;
@@ -94,6 +106,8 @@ private:
   mutable bool hasFaderHorizTitanium_ = false;
   mutable BLImage faderHorizChroma_;
   mutable bool hasFaderHorizChroma_ = false;
+  mutable BLImage faderHorizCryo_;
+  mutable bool hasFaderHorizCryo_ = false;
 
   mutable BLImage switchCapUp_;
   mutable bool hasSwitchCapUp_ = false;
@@ -116,6 +130,8 @@ private:
   mutable bool hasMicroBlastedTitanium_ = false;
   mutable BLImage chromaSatin_;
   mutable bool hasChromaSatin_ = false;
+  mutable BLImage cryoFrost_;
+  mutable bool hasCryoFrost_ = false;
 
   mutable BLImage softGlow_;
   mutable bool hasSoftGlow_ = false;

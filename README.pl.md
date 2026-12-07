@@ -10,8 +10,13 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.0)
+## Najważniejsze możliwości (v43.1)
 
+- **Nowe motywy (`Cryo Glass Lab 3D` i `BIOS / Pixel-Grid`), wbudowane czcionki SIL OFL oraz przełącznik ON/OFF w Top Bar FX Rack (`v43.1`):**
+  - **`Cryo Glass Lab` (3D PBR):** Szronione szafirowo-lodowe pokrętła 3D z refrakcją Fresnela, szczotkowane suwaki z kryształowym rowkiem, tekstura szronionego szkła i wbudowana czcionka **`Dosis`** (SIL OFL).
+  - **`BIOS / Pixel-Grid`:** Czysty motyw w stylu klasycznego BIOS-u — zero szkła OLED, zero blasku i zero gradientów; wszystkie pokrętła, łuki, suwaki i ramki są wyrównane do wspólnej siatki `2×2 px` z algorytmem Bresenhama i wbudowaną czcionką terminalową **`3270`**.
+  - **4-pozycyjny selektor typografii:** Do `Space Grotesk` i `JetBrains Mono` dołączyły osadzone czcionki `Dosis` (SIL OFL) i `3270 Terminal` dostępne w **Ustawienia → Motywy i Wygląd → Typografia** (`STUDIO | DOSIS | 3270 | SYSTEM`) z trwałym zapisem w `userconfig.json`.
+  - **Przełącznik ON/OFF w górnym pasku kart FX Rack:** Kliknięcie dowolnego miejsca na górnym pasku kart Drive, Modulation, Stereo Delay i Reverb przełącza efekt ON/OFF spójnie we wszystkich motywach, zwalniając dodatkowe miejsce na listy modeli.
 - **Kluczowe poprawki DSP, strojenia i transportu (`v43.0`):**
   - **Szeroki Pitch Bend (> ±200 centów):** Konfigurowalny zakres Pitch Bend (`±2 | ±7 | ±12 | ±24 | ±48 półtonów`) w **Ustawienia -> AUDIO I STROJENIE** (zapisywany w `userconfig.json`), pełna obsługa MIDI RPN `0,0` (`CC 101 / 100 / 6`) oraz VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 półtonów).
   - **Natychmiastowy `STOP` na górnym pasku:** Natychmiast zatrzymuje sekwencery, ubija wszystkie głosy syntezatorów i automatów perkusyjnych, czyści wewnętrzne bufory chorus/BBD/delay/spring oraz natychmiast wycisza efekty kanałowe i globalne Reverb/Delay do dokładnego `0.0`.

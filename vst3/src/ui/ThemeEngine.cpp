@@ -121,6 +121,9 @@ void ThemeEngine::loadEmbeddedFonts() {
   loadFaceFromMemory(sansBold_, Assets::FONT_SPACE_GROTESK_BOLD_BYTES, Assets::FONT_SPACE_GROTESK_BOLD_SIZE);
   loadFaceFromMemory(monoRegular_, Assets::FONT_JETBRAINS_MONO_REGULAR_BYTES, Assets::FONT_JETBRAINS_MONO_REGULAR_SIZE);
   loadFaceFromMemory(monoBold_, Assets::FONT_JETBRAINS_MONO_BOLD_BYTES, Assets::FONT_JETBRAINS_MONO_BOLD_SIZE);
+  loadFaceFromMemory(dosisMedium_, Assets::FONT_DOSIS_MEDIUM_BYTES, Assets::FONT_DOSIS_MEDIUM_SIZE);
+  loadFaceFromMemory(dosisBold_, Assets::FONT_DOSIS_BOLD_BYTES, Assets::FONT_DOSIS_BOLD_SIZE);
+  loadFaceFromMemory(term3270_, Assets::FONT_TERMINAL_3270_REGULAR_BYTES, Assets::FONT_TERMINAL_3270_REGULAR_SIZE);
 }
 
 void ThemeEngine::loadSystemFonts() {
@@ -252,7 +255,8 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.sidebarMode = (lowerStr(v) == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     } else if (k == "knobstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("machined") != std::string::npos) out.knobStyle = KnobStyle::MachinedPbr3D;
+      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.knobStyle = KnobStyle::PixelBios;
+      else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("machined") != std::string::npos) out.knobStyle = KnobStyle::MachinedPbr3D;
       else if (lv.find("flut") != std::string::npos || lv.find("bakelite") != std::string::npos) out.knobStyle = KnobStyle::VintageFluted;
       else if (lv.find("chicken") != std::string::npos || lv.find("pointer") != std::string::npos) out.knobStyle = KnobStyle::ChickenHead;
       else if (lv.find("silver") != std::string::npos || lv.find("alum") != std::string::npos || lv.find("hifi") != std::string::npos) out.knobStyle = KnobStyle::BrushedSilver;
@@ -260,19 +264,24 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       else out.knobStyle = KnobStyle::TonalMatte;
     } else if (k == "faderstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.faderStyle = FaderStyle::RecessedPbr3D;
+      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.faderStyle = FaderStyle::PixelBios;
+      else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.faderStyle = FaderStyle::RecessedPbr3D;
       else if (lv.find("console") != std::string::npos || lv.find("vintage") != std::string::npos) out.faderStyle = FaderStyle::VintageConsole;
       else if (lv.find("seg") != std::string::npos || lv.find("vu") != std::string::npos || lv.find("ladder") != std::string::npos) out.faderStyle = FaderStyle::SegmentedVu;
       else if (lv.find("led") != std::string::npos) out.faderStyle = FaderStyle::LedBar;
       else out.faderStyle = FaderStyle::MatteBlock;
     } else if (k == "panelstyle") {
       const std::string lv = lowerStr(v);
-      out.panelStyle = (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos)
-                           ? PanelStyle::RecessedPbr3D
-                           : PanelStyle::FlatVector;
+      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.panelStyle = PanelStyle::PixelBios;
+      else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.panelStyle = PanelStyle::RecessedPbr3D;
+      else out.panelStyle = PanelStyle::FlatVector;
     } else if (k == "pbrfinish") {
       const std::string lv = lowerStr(v);
-      if (lv.find("chroma") != std::string::npos || lv.find("prism") != std::string::npos || lv.find("ceramic") != std::string::npos) {
+      if (lv.find("cryo") != std::string::npos || lv.find("frost") != std::string::npos || lv.find("ice") != std::string::npos) {
+        out.pbrFinish = PbrFinish::CryoGlassLab;
+      } else if (lv.find("bios") != std::string::npos || lv.find("pixel") != std::string::npos) {
+        out.pbrFinish = PbrFinish::BiosPixelGrid;
+      } else if (lv.find("chroma") != std::string::npos || lv.find("prism") != std::string::npos || lv.find("ceramic") != std::string::npos) {
         out.pbrFinish = PbrFinish::ChromaStudio;
       } else if (lv.find("titanium") != std::string::npos || lv.find("oled") != std::string::npos || lv.find("carbon") != std::string::npos) {
         out.pbrFinish = PbrFinish::TitaniumOled;
@@ -625,6 +634,72 @@ void ThemeEngine::loadBuiltInPacks() {
     p.useMonoUiFont = true;
     userPacks_.push_back(std::move(p));
   }
+
+  // 4. Cryo Glass Lab — Arctic frosted sapphire glass 3D PBR + brushed cryo-silver dials + Dosis SIL OFL typography
+  {
+    UserThemePack p;
+    p.id = "builtin-cryo-glass";
+    p.name = "Cryo Glass Lab";
+    p.author = "Frosted Sapphire 3D · Dosis";
+    p.bg = 0xFF070D16u;        // Deep arctic cryogenic chamber frame
+    p.panel = 0xFF0C1524u;     // Frosted sapphire-slate faceplate
+    p.sectionBg = 0xFF09111Du; // Translucent cryo glass module well
+    p.header = 0xFF050A12u;    // Precision cold-lab top bar
+    p.border = 0xFF1F3B5Cu;    // Crisp ice-blue glass bevel
+    p.cheek = 0xFF0B1626u;
+    p.accent = 0xFF38E8FFu;    // Cryogenic ice-cyan primary
+    p.accent2 = 0xFFA78BFAu;   // Arctic violet secondary
+    p.text = 0xFFEFF8FFu;      // Crystal-clear white-ice text
+    p.dim = 0xFF7FA4C4u;       // Cool glacial slate secondary text
+    p.lcdBg = 0xFF030810u;     // Sub-zero optical display substrate
+    p.lcdText = 0xFF7DF9FFu;   // Luminous arctic readout
+    p.panelStyle = PanelStyle::RecessedPbr3D;
+    p.pbrFinish = PbrFinish::CryoGlassLab;
+    p.knobStyle = KnobStyle::MachinedPbr3D;
+    p.faderStyle = FaderStyle::RecessedPbr3D;
+    p.modIndicatorStyle = ModIndicatorStyle::DualEdgeGlow;
+    p.oledGlassGloss = true;
+    p.borderRadius = 6.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFF38E8FFu;
+    p.preferredFontMode = FontMode::Dosis;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 5. BIOS / Pixel-Grid — Pure retro BIOS setup aesthetic: zero OLED glass, zero glow, zero gradients,
+  // strict 2x2 pixel-grid aligned Bresenham dials/faders, double-line BIOS frames & 3270 terminal font!
+  {
+    UserThemePack p;
+    p.id = "builtin-bios-pixel";
+    p.name = "BIOS / Pixel-Grid";
+    p.author = "2px Pixel Grid · 3270 Terminal";
+    p.bg = 0xFF000084u;        // Classic BIOS cobalt blue chassis
+    p.panel = 0xFF0000A8u;     // Classic BIOS main setup blue
+    p.sectionBg = 0xFF000084u; // Sharp BIOS inset box
+    p.header = 0xFF00005Au;    // Deep BIOS header bar
+    p.border = 0xFFAAAAAAu;    // Classic VGA light-gray double frame
+    p.cheek = 0xFF00005Au;
+    p.accent = 0xFFFFFF55u;    // Classic BIOS yellow highlight
+    p.accent2 = 0xFF55FFFFu;   // Classic BIOS bright cyan
+    p.text = 0xFFFFFFFFu;      // Pure VGA white
+    p.dim = 0xFFAAAAAAu;       // Classic VGA light-gray
+    p.lcdBg = 0xFF000000u;     // Pure CRT black (zero gloss!)
+    p.lcdText = 0xFF55FF55u;   // Classic VGA bright green
+    p.panelStyle = PanelStyle::PixelBios;
+    p.pbrFinish = PbrFinish::BiosPixelGrid;
+    p.knobStyle = KnobStyle::PixelBios;
+    p.faderStyle = FaderStyle::PixelBios;
+    p.modIndicatorStyle = ModIndicatorStyle::MicroTicks;
+    p.oledGlassGloss = false;
+    p.borderRadius = 0.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.keyPressColor = 0xFFFFFF55u;
+    p.useMonoUiFont = true;
+    p.preferredFontMode = FontMode::Terminal3270;
+    userPacks_.push_back(std::move(p));
+  }
 }
 
 void ThemeEngine::reloadUserPacks() {
@@ -850,15 +925,22 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
 BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) const {
   float scale = 1.0f;
   bool useMono = false;
+  FontMode effectiveMode = fontMode_;
   if (!activePackId_.empty()) {
     for (const auto& p : userPacks_) {
       if (p.id != activePackId_) continue;
       if (p.fontScale) scale = *p.fontScale;
       if (p.useMonoUiFont && *p.useMonoUiFont) useMono = true;
+      if (effectiveMode == FontMode::Default && p.preferredFontMode) {
+        effectiveMode = *p.preferredFontMode;
+      }
       break;
     }
   }
-  if (useMono && !hasPackSans_) {
+  if (effectiveMode == FontMode::Terminal3270 && !hasPackSans_) {
+    return makeMonoFont(logicalSize, bold);
+  }
+  if (useMono && !hasPackSans_ && effectiveMode != FontMode::Dosis) {
     return makeMonoFont(logicalSize * 0.94f, bold);
   }
   const float sz = std::max(6.0f, logicalSize * scale);
@@ -867,7 +949,13 @@ BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) cons
     f.create_from_face(packSans_, sz);
     return f;
   }
-  if (fontMode_ == FontMode::SystemUi) {
+  if (effectiveMode == FontMode::Dosis) {
+    const BLFontFace& face = bold ? (dosisBold_.is_valid() ? dosisBold_ : sansBold_)
+                                  : (dosisMedium_.is_valid() ? dosisMedium_ : sansMedium_);
+    f.create_from_face(face, sz * 1.08f);
+    return f;
+  }
+  if (effectiveMode == FontMode::SystemUi) {
     const BLFontFace& face = bold ? (sysSansBold_.is_valid() ? sysSansBold_ : sansBold_)
                                   : (sysSansRegular_.is_valid() ? sysSansRegular_ : sansRegular_);
     f.create_from_face(face, sz);
@@ -880,12 +968,15 @@ BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) cons
 
 BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
   float scale = 1.0f;
+  FontMode effectiveMode = fontMode_;
   if (!activePackId_.empty()) {
     for (const auto& p : userPacks_) {
-      if (p.id == activePackId_ && p.fontScale) {
-        scale = *p.fontScale;
-        break;
+      if (p.id != activePackId_) continue;
+      if (p.fontScale) scale = *p.fontScale;
+      if (effectiveMode == FontMode::Default && p.preferredFontMode) {
+        effectiveMode = *p.preferredFontMode;
       }
+      break;
     }
   }
   const float sz = std::max(6.0f, logicalSize * scale);
@@ -894,7 +985,12 @@ BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
     f.create_from_face(packMono_, sz);
     return f;
   }
-  if (fontMode_ == FontMode::SystemUi) {
+  if (effectiveMode == FontMode::Terminal3270) {
+    const BLFontFace& face = term3270_.is_valid() ? term3270_ : (bold ? monoBold_ : monoRegular_);
+    f.create_from_face(face, sz * 1.04f);
+    return f;
+  }
+  if (effectiveMode == FontMode::SystemUi) {
     const BLFontFace& face = bold ? (sysMonoBold_.is_valid() ? sysMonoBold_ : monoBold_)
                                   : (sysMonoRegular_.is_valid() ? sysMonoRegular_ : monoRegular_);
     f.create_from_face(face, sz);
@@ -973,7 +1069,11 @@ void ThemeEngine::loadSettingsFromDisk() {
       }
       if (!found) activePackId_.clear();
     }
-    fontMode_ = (j.value("fontMode", "default") == "system-ui") ? FontMode::SystemUi : FontMode::Default;
+    const std::string fm = j.value("fontMode", "default");
+    if (fm == "system-ui" || fm == "system") fontMode_ = FontMode::SystemUi;
+    else if (fm == "dosis") fontMode_ = FontMode::Dosis;
+    else if (fm == "terminal3270" || fm == "3270") fontMode_ = FontMode::Terminal3270;
+    else fontMode_ = FontMode::Default;
     sidebarMode_ = (j.value("sidebarMode", "top-retractable") == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     multiMacroMode_ = (j.value("multiMacroMode", "white") == "split") ? MultiMacroColorMode::SplitColors : MultiMacroColorMode::WhiteLed;
     const std::string ms = j.value("modIndicatorStyle", "auto");
@@ -1005,10 +1105,14 @@ void ThemeEngine::saveSettingsToDisk() const {
   if (modIndicatorOverride_ == ModIndicatorStyle::DeadFrontOptical) msStr = "optical-slot";
   else if (modIndicatorOverride_ == ModIndicatorStyle::MicroTicks) msStr = "backlit-ticks";
   else if (modIndicatorOverride_ == ModIndicatorStyle::DualEdgeGlow) msStr = "dual-edge";
+  const char* fmStr = "default";
+  if (fontMode_ == FontMode::SystemUi) fmStr = "system-ui";
+  else if (fontMode_ == FontMode::Dosis) fmStr = "dosis";
+  else if (fontMode_ == FontMode::Terminal3270) fmStr = "terminal3270";
   json j = {
       {"layout", activeLayoutId_},
       {"pack", activePackId_},
-      {"fontMode", fontMode_ == FontMode::SystemUi ? "system-ui" : "default"},
+      {"fontMode", fmStr},
       {"sidebarMode", sidebarMode_ == SidebarMode::SidePanel ? "side-panel" : "top-retractable"},
       {"multiMacroMode", multiMacroMode_ == MultiMacroColorMode::SplitColors ? "split" : "white"},
       {"modIndicatorStyle", msStr},

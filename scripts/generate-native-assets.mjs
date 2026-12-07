@@ -44,13 +44,16 @@ const builtinThemesBytes = Buffer.from(
   'utf8',
 );
 
-// 5. Embedded TTF fonts (Space Grotesk + JetBrains Mono, SIL OFL 1.1)
+// 5. Embedded TTF/OTF fonts (Space Grotesk + JetBrains Mono + Dosis + 3270 Terminal, SIL OFL 1.1 / BSD3)
 const fontSpecs = [
   ['FONT_SPACE_GROTESK_REGULAR', 'SpaceGrotesk-Regular.ttf'],
   ['FONT_SPACE_GROTESK_MEDIUM', 'SpaceGrotesk-Medium.ttf'],
   ['FONT_SPACE_GROTESK_BOLD', 'SpaceGrotesk-Bold.ttf'],
   ['FONT_JETBRAINS_MONO_REGULAR', 'JetBrainsMono-Regular.ttf'],
   ['FONT_JETBRAINS_MONO_BOLD', 'JetBrainsMono-Bold.ttf'],
+  ['FONT_DOSIS_MEDIUM', 'Dosis-Medium.otf'],
+  ['FONT_DOSIS_BOLD', 'Dosis-Bold.otf'],
+  ['FONT_TERMINAL_3270_REGULAR', '3270-Regular.ttf'],
 ];
 
 const blobs = [
