@@ -134,7 +134,7 @@ struct AppRuntime {
   bool audioStarted = false;
 
   void init() {
-    dsp.loadParamMapJson(std::string(VibeVolt::Assets::PARAM_MAP_JSON_BYTES,
+    dsp.loadParamMapJson(std::string(reinterpret_cast<const char*>(VibeVolt::Assets::PARAM_MAP_JSON_BYTES),
                                      VibeVolt::Assets::PARAM_MAP_JSON_SIZE));
     dsp.initDefaultPresets();
     bridge = std::make_unique<StandaloneBridge>(dsp, dspMtx, presetMgr);
@@ -273,7 +273,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       return 0;
     case WM_LBUTTONDBLCLK:
       if (st && st->rt && st->rt->ui) {
-        st->rt->ui->onMouseDoubleClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), winMods());
+        st->rt->ui->onMouseDoubleClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), 0, winMods());
         InvalidateRect(hwnd, nullptr, FALSE);
       }
       return 0;
@@ -487,7 +487,7 @@ int main() {
             if (btn == 0 &&
                 std::chrono::duration_cast<std::chrono::milliseconds>(now - lastClickTime).count() < 320 &&
                 std::abs(ev.xbutton.x - lastClickX) < 6 && std::abs(ev.xbutton.y - lastClickY) < 6) {
-              rt.ui->onMouseDoubleClick(ev.xbutton.x, ev.xbutton.y, mods);
+              rt.ui->onMouseDoubleClick(ev.xbutton.x, ev.xbutton.y, 0, mods);
               lastClickTime = now - std::chrono::seconds(10);
             } else {
               rt.ui->onMouseDown(ev.xbutton.x, ev.xbutton.y, btn, mods);
