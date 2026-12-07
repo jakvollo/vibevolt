@@ -82,6 +82,13 @@ void StrinaVSynth::noteOn(int midi, double velocity) {
     }
     ++heldCount_;
   }
+  const int keyMidi = BASE_MIDI + idx;
+  if (glide_ > 0.001 && lastGlideMidi_ >= 0 && lastGlideMidi_ != keyMidi) {
+    k.glidePitch = static_cast<double>(lastGlideMidi_);
+  } else {
+    k.glidePitch = static_cast<double>(keyMidi);
+  }
+  lastGlideMidi_ = keyMidi;
   k.held = true;
   k.velocity = clamp(velocity, 0.15, 1.0);
   tailFrames_ = 48000;
@@ -97,12 +104,16 @@ void StrinaVSynth::noteOff(int midi) {
 }
 
 void StrinaVSynth::allNotesOff() {
-  for (auto& k : keys_) {
+  for (int i = 0; i < NUM_KEYS; ++i) {
+    auto& k = keys_[static_cast<size_t>(i)];
     k.held = false;
     k.env = 0.0;
     k.gate = 0.0;
+    k.glidePitch = static_cast<double>(BASE_MIDI + i);
+    k.glidePhase = 0.0;
   }
   heldCount_ = 0;
+  lastGlideMidi_ = -1;
   paraEnv_ = 0.0;
   bassEnv_ = 0.0;
   tailFrames_ = 0;
@@ -141,6 +152,7 @@ void StrinaVSynth::setParam(const std::string& key, const ParamVal& value) {
   else if (key == "crescendo") crescendo_ = clamp(value.asNumber(crescendo_), 0.0, 1.0);
   else if (key == "sustain") sustain_ = clamp(value.asNumber(sustain_), 0.0, 1.0);
   else if (key == "brilliance") brilliance_ = clamp(value.asNumber(brilliance_), 0.0, 1.0);
+  else if (key == "glide") glide_ = clamp(value.asNumber(glide_), 0.0, 1.0);
   else if (key == "vibRate") vibRate_ = clamp(value.asNumber(vibRate_), 0.0, 1.0);
   else if (key == "vibDepth") vibDepth_ = clamp(value.asNumber(vibDepth_), 0.0, 1.0);
   else if (key == "vibDelay") vibDelay_ = clamp(value.asNumber(vibDelay_), 0.0, 1.0);
@@ -334,9 +346,29 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       double ph8 = 0.0, dt8 = 0.0;
       double ph4 = 0.0, dt4 = 0.0;
       double ph16 = 0.0, dt16 = 0.0;
-      const double saw8 = evalDivideDownSaw(midi, 1.0, ph8, dt8);
-      const double saw4 = evalDivideDownSaw(midi, 2.0, ph4, dt4);
-      const double saw16 = evalDivideDownSaw(midi, 0.5, ph16, dt16);
+      double saw8 = 0.0, saw4 = 0.0, saw16 = 0.0;
+      if (glide_ > 0.001) {
+        const double glideSec = 0.012 + safePow(glide_, 2.2) * 1.388;
+        const double glideCoeff = 1.0 - std::exp(-1.0 / (glideSec * sampleRate));
+        ks.glidePitch += (static_cast<double>(midi) - ks.glidePitch) * glideCoeff;
+        const double gFreq8 = midiToHz(ks.glidePitch + envF.pitchOffsetSemis) * pitchMult;
+        dt8 = std::min(0.45, gFreq8 / sampleRate);
+        ks.glidePhase += dt8;
+        if (ks.glidePhase >= 2.0) ks.glidePhase -= 2.0;
+        ph8 = ks.glidePhase - std::floor(ks.glidePhase);
+        const double p4 = ks.glidePhase * 2.0;
+        ph4 = p4 - std::floor(p4);
+        dt4 = std::min(0.45, dt8 * 2.0);
+        ph16 = ks.glidePhase * 0.5;
+        dt16 = std::min(0.45, dt8 * 0.5);
+        saw8 = (2.0 * ph8 - 1.0) - polyBlep(ph8, dt8);
+        saw4 = (2.0 * ph4 - 1.0) - polyBlep(ph4, dt4);
+        saw16 = (2.0 * ph16 - 1.0) - polyBlep(ph16, dt16);
+      } else {
+        saw8 = evalDivideDownSaw(midi, 1.0, ph8, dt8);
+        saw4 = evalDivideDownSaw(midi, 2.0, ph4, dt4);
+        saw16 = evalDivideDownSaw(midi, 0.5, ph16, dt16);
+      }
 
       // Narrow 25% pulse-saw for authentic nasal Trumpet harmonic balance
       double sq25 = (ph8 < 0.25 ? 1.0 : -1.0);

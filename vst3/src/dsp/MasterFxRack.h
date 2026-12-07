@@ -78,6 +78,9 @@ ParamMap createDefaultFxState();
  */
 class MasterFxRack {
 public:
+  // Non-destructive A/B rack bypass (preserves all individual FX states and parameters)
+  bool fxBypass = false;
+
   // 1. Drive / Saturation
   bool driveEnabled = false;
   DriveModelId driveModel = DriveModelId::Tape1073;

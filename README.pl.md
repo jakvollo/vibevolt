@@ -2,7 +2,7 @@
 
 > **Język / Language:** [English (`README.md`)](README.md) · **Polski**
 
-Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **353 presety fabryczne** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
+Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **365 presetów fabrycznych** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
@@ -10,8 +10,14 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.2)
+## Najważniejsze możliwości (v43.3)
 
+- **Wyszukiwarka `DEST` w `MOD`, `<` `>` i prawdziwy `BYPASS` w `FX Rack`, suwak głośności na głośniczku, klawiatura `Cyber Matrix LED`, `Strina V` `GLIDE` i 12 nowych Leadów (`v43.3`):**
+  - **Kategoryzowana wyszukiwarka celów `DEST` w `MOD`:** Natychmiastowe filtrowanie z klawiatury (`Wpisz nazwę parametru...`) oraz zakładki kategorii (`SYNTH | FX | MOD | MIX | OTHER | ALL`) zastępujące przewijanie setek płaskich pozycji.
+  - **Strzałki `<` / `>` na wszystkich 6 modułach `FX Rack` oraz prawdziwy przełącznik A/B `BYPASS`:** Szybkie przełączanie modeli FX strzałkami oraz niedestrukcyjny przełącznik `BYPASS` z diodą LED w kolorze aktywnego instrumentu (LPM: bypass bez utraty ustawień; PPM: reset racka).
+  - **Głośniczek na górnym pasku z wysuwanym suwakiem głośności:** Kliknięcie na głośniczek mutuje/odcisza kanał, a najechanie myszką wysuwa suwak głośności kanału (spięty 1:1 z Mikserem 16, z obsługą kółka myszy).
+  - **Klawiatura `Cyber Matrix LED` w colorscheme instrumentu i podświetlane główki `Cryo Glass Lab`:** Segmentowana klawiatura drabinkowa LED przejmująca akcenty aktywnego instrumentu (`accent` / `accent2`) oraz kryształowe główki suwaków w `Cryo Glass Lab` dopasowane do koloru światła każdego suwaka.
+  - **Suwak `GLIDE` w `Strina V` i 12 agresywnych Leadów (`365` presetów fabrycznych):** Płynne portamento `GLIDE` w `Strina V` (`0%` = czysty układ 1974) oraz 12 nowych agresywnych Leadów z szybkim atakiem (6 dla `XD7` i 6 dla `X-Panda`).
 - **Redesign `Pixel Terminal`, dedykowane klawiatury i pady `Lemons VDS-V`, płynny `MOD` 60 FPS oraz Profit-5 `-5 OCT` (`v43.2`):**
   - **`Pixel Terminal` (dawniej `BIOS / Pixel-Grid`):** Stonowana ciemno-łupkowa paleta (`#090C12`) zachowująca indywidualne colorschemes każdego instrumentu, czyste 13-punktowe pierścienie `2×2 px` z odstępem wokół gałek, równe przyciąganie rozmiaru czcionki `3270` do siatki 2 px, w pełni schodkowe pikselowe pady hex w `Lemons VDS-V` oraz pikselowy sekwencer perkusyjny.
   - **3 unikalne klawiatury oraz pady VDS-V w `Cryo Glass Lab`:** Odrębne klawiatury ekranowe dla **`Pixel Terminal`** (płaska siatka `2×2 px`), **`Cryo Glass Lab`** (mrożone arktyczne szkło + szafirowe czarne klawisze) i **`Cyber Matrix LED`** (ciemny obsydian z neonowymi obrysami cyan/magenta), a także szronione szafirowe pady hex 3D i szklany sekwencer dla `Cryo Glass Lab`.

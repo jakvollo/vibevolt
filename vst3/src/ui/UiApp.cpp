@@ -208,6 +208,9 @@ void UiApp::openDropdown(const RectF& anchor,
   dropdownOptions_ = options;
   dropdownSelected_ = selectedValue;
   dropdownScrollY_ = 0.0;
+  dropdownSearchable_ = false;
+  dropdownSearchQuery_.clear();
+  dropdownCatFilter_ = "all";
   dropdownCallback_ = std::move(onPick);
   dropdownOpen_ = true;
   contextMenuOpen_ = false;
@@ -230,6 +233,14 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
   std::vector<DropdownOption> opts;
   opts.reserve(list.size() + 12);
 
+  auto catFor = [&](const ParamInfo* p) -> std::string {
+    if (p->scope == "instrument") return (p->instrumentId == activeId) ? "synth" : "other";
+    if (p->scope == "channelFx" || p->scope == "globalFx") return "fx";
+    if (p->scope == "mod") return "mod";
+    if (p->scope == "mixer") return "mix";
+    return "other";
+  };
+
   std::string lastGroup;
   auto groupFor = [&](const ParamInfo* p) -> std::string {
     if (p->scope == "instrument") {
@@ -248,12 +259,14 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
   if (isVelSource) {
     if (const auto* vp = model_.findParam(activeVoiceAmpCid)) {
       const std::string g = groupFor(vp);
-      opts.push_back({"", g, "", true});
+      const std::string c = catFor(vp);
+      opts.push_back({"", g, "", true, c});
       lastGroup = g;
-      opts.push_back({vp->canonicalId, vp->label, vp->canonicalId, false});
+      opts.push_back({vp->canonicalId, vp->label, vp->canonicalId, false, c});
     }
   }
 
+  std::string initialCat = "synth";
   for (const auto* p : list) {
     const bool isVoiceAmp = (p->key == "voiceAmp");
     if (isVoiceAmp && !isVelSource) continue;
@@ -271,8 +284,12 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
       }
     }
     const std::string g = groupFor(p);
+    const std::string c = catFor(p);
+    if (!selectedValue.empty() && p->canonicalId == selectedValue) {
+      initialCat = c;
+    }
     if (g != lastGroup) {
-      opts.push_back({"", g, "", true});
+      opts.push_back({"", g, "", true, c});
       lastGroup = g;
     }
     std::string disp = p->label;
@@ -283,9 +300,12 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
     } else if (p->scope == "channelFx") {
       disp = "CH FX · " + p->key;
     }
-    opts.push_back({p->canonicalId, disp, p->canonicalId, false});
+    opts.push_back({p->canonicalId, disp, p->canonicalId, false, c});
   }
   openDropdown(anchor, opts, selectedValue, std::move(onPick));
+  dropdownSearchable_ = true;
+  dropdownSearchQuery_.clear();
+  dropdownCatFilter_ = initialCat;
 }
 
 void UiApp::simulateHover(double logicalX, double logicalY) {
@@ -561,7 +581,8 @@ std::string UiApp::formatDelayDivision(double norm) {
 bool UiApp::isTextInputActive() const noexcept {
   return (overlay_ == OverlayKind::PresetBrowser && savingPresetInputActive_) ||
          (contextMenuOpen_ && contextInputActive_) ||
-         (macroDrawerOpen_ && editingMacroId_ > 0);
+         (macroDrawerOpen_ && editingMacroId_ > 0) ||
+         (dropdownOpen_ && dropdownSearchable_);
 }
 
 void UiApp::armVdsVMidiLearn(const std::string& padId) {
@@ -894,7 +915,7 @@ void UiApp::onMouseMove(double physX, double physY, Modifiers mods) {
     return;
   }
 
-  if (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty()) {
+  if (!mvs20PendingFrom_.empty() || !mvs20PendingTo_.empty() || !topVolHoverInst_.empty()) {
     dirty_ = true;
   }
 
@@ -1268,12 +1289,65 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
     if (contextMenuOpen_) { contextMenuOpen_ = false; dirty_ = true; return true; }
     if (overlay_ != OverlayKind::None) { overlay_ = OverlayKind::None; savingPresetInputActive_ = false; dirty_ = true; return true; }
-    if (dropdownOpen_) { dropdownOpen_ = false; dirty_ = true; return true; }
+    if (dropdownOpen_) {
+      if (dropdownSearchable_ && !dropdownSearchQuery_.empty()) {
+        dropdownSearchQuery_.clear();
+        dropdownScrollY_ = 0.0;
+      } else {
+        dropdownOpen_ = false;
+      }
+      dirty_ = true;
+      return true;
+    }
     if (macroDrawerOpen_) { macroDrawerOpen_ = false; dirty_ = true; return true; }
     if (model_.activeInstrumentId() == "vdsv" && vdsvExtendedView_) { vdsvExtendedView_ = false; dirty_ = true; return true; }
     if (model_.activeInstrumentId() == "vuno106" && vunoExtendedView_) { vunoExtendedView_ = false; dirty_ = true; return true; }
     if (multiMode_) { multiMode_ = false; multiSelected_.clear(); dirty_ = true; return true; }
     return false;
+  }
+
+  // 0. Searchable dropdown live typing (MOD DEST picker)
+  if (dropdownOpen_ && dropdownSearchable_) {
+    if (keyCode == 8) { // Backspace
+      if (!dropdownSearchQuery_.empty()) {
+        dropdownSearchQuery_.pop_back();
+        dropdownScrollY_ = 0.0;
+        dirty_ = true;
+      }
+      return true;
+    }
+    if (keyCode == 13) { // Enter: pick first matching non-header option
+      auto toLowerStr = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+      };
+      const std::string q = toLowerStr(dropdownSearchQuery_);
+      auto findMatch = [&](bool ignoreCat) -> std::string {
+        for (const auto& opt : dropdownOptions_) {
+          if (opt.isHeader) continue;
+          if (!ignoreCat && dropdownCatFilter_ != "all" && !opt.category.empty() && opt.category != dropdownCatFilter_) continue;
+          if (q.empty() || toLowerStr(opt.label).find(q) != std::string::npos || toLowerStr(opt.value).find(q) != std::string::npos) {
+            return opt.value;
+          }
+        }
+        return {};
+      };
+      std::string picked = findMatch(false);
+      if (picked.empty() && !q.empty()) picked = findMatch(true);
+      if (!picked.empty()) {
+        auto cb = dropdownCallback_;
+        dropdownOpen_ = false;
+        if (cb) cb(picked);
+        dirty_ = true;
+      }
+      return true;
+    }
+    if (utf32Char >= 32 && utf32Char < 127 && dropdownSearchQuery_.size() < 28 && !mods.ctrl && !mods.alt) {
+      dropdownSearchQuery_.push_back(static_cast<char>(utf32Char));
+      dropdownScrollY_ = 0.0;
+      dirty_ = true;
+      return true;
+    }
   }
 
   // E4/E6: UI Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
@@ -2283,16 +2357,33 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
       }
     }
 
-    // Clean Mute toggle [🔊/🔇]
+    // Clean Mute toggle [🔊/🔇] + Hover Channel Volume Fader Popover (controls mixer.<id>.gain)
     const RectF mutR{pr.right() - 40.0, pr.y + 2.0, 18.0, pr.h - 4.0};
+    const bool mutHov = (hoveredId_ == "top.play.mute." + im->id) || (topVolHoverInst_ == im->id);
     drawIconButton(ctx, rt, mutR, ch.outputEnabled ? IconKind::SpeakerOn : IconKind::SpeakerOff,
-                   false, hoveredId_ == "top.play.mute." + im->id,
+                   false, mutHov,
                    0xFF0E4434u, ch.outputEnabled ? 0xFF34D399u : 0xFF64748Bu, 3.0f);
     if (const RectF cMut = clipHit(mutR); cMut.w > 2.0) {
-      registerCustomHit(cMut, "top.play.mute." + im->id, im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute", " — Wycisz (MUTE)") : tr(" — Unmute", " — Odcisz (UNMUTE)")),
-                        tr("Mutes audio output without powering off DSP module", "Wycisza wyjście audio bez wyłączania modułu DSP"),
+      if (hoveredId_ == "top.play.mute." + im->id) {
+        topVolHoverInst_ = im->id;
+        topVolAnchor_ = cMut;
+      } else if (topVolHoverInst_ == im->id) {
+        topVolAnchor_ = cMut;
+      }
+      registerCustomHit(cMut, "top.play.mute." + im->id,
+                        im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute / Channel Vol", " — Wycisz / Głośność kanału")
+                                                                 : tr(" — Unmute / Channel Vol", " — Odcisz / Głośność kanału")),
+                        tr("Click: Mute / Unmute · Hover or wheel: Channel Volume (same as Mixer 16)",
+                           "Kliknij: Wycisz / Odcisz · Najedź lub kółko: Głośność kanału (jak w Mikserze 16)"),
                         [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelOutput(id, !en);
+                        },
+                        nullptr, nullptr, nullptr,
+                        [this, id = im->id](double, double dy) {
+                          const std::string cid = "mixer." + id + ".gain";
+                          const double cur = model_.getCanonicalNormalized(cid);
+                          model_.setCanonicalNormalized(cid, std::clamp(cur + (dy > 0.0 ? 0.04 : -0.04), 0.0, 1.0));
+                          dirty_ = true;
                         });
     }
 
@@ -3066,25 +3157,33 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     }
 
     if (isMatrixKbd) {
-      // CYBER MATRIX LED KEYBED: Dark obsidian laser-etched keys with cyan LED perimeter & bottom matrix dot!
-      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0B1526u, pressCol, 0.58f) : 0xFF0A111Eu));
+      // CYBER MATRIX LED WHITE KEYS: Segmented LED ladder keys matching the active instrument's colorscheme!
+      const auto* instM = model_.findInstrument(model_.activeInstrumentId());
+      const uint32_t kAcc = instM ? instM->accentColor : rt.colors.accent;
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0B111Cu, kAcc, 0.42f) : 0xFF0A0E17u));
       ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
-      if (lit) {
-        ctx.save();
-        ctx.set_comp_op(BL_COMP_OP_PLUS);
-        ctx.set_fill_style(col(ThemeEngine::withAlpha(pressCol, 95)));
-        ctx.fill_rect(kr.x + 1.0, kr.bottom() - 10.0, kr.w - 2.0, 8.0);
-        ctx.restore();
+      // Horizontal segmented LED ladder bars inside the key matching Cyber Matrix faders
+      const int segs = 7;
+      const double segGap = 2.0;
+      const double segAreaH = kr.h - 10.0;
+      const double segH = std::max(2.0, (segAreaH - (segs - 1) * segGap) / segs);
+      for (int s = 0; s < segs; ++s) {
+        const double sy = kr.y + 4.0 + s * (segH + segGap);
+        const bool botGlow = (s >= segs - 2);
+        const uint32_t sCol = lit
+                                  ? ThemeEngine::withAlpha(kAcc, 175 + (s * 10))
+                                  : (botGlow ? ThemeEngine::withAlpha(kAcc, 52 + (s - (segs - 2)) * 45)
+                                             : 0xFF151C2Au);
+        ctx.set_fill_style(col(sCol));
+        ctx.fill_rect(kr.x + 2.5, sy, std::max(2.0, kr.w - 5.0), segH);
       }
-      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0xAA06B6D4u));
-      ctx.set_stroke_width(lit ? 1.3 : 0.9);
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc, 115)));
+      ctx.set_stroke_width(lit ? 1.2 : 0.85);
       ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
-      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : 0xFF06B6D4u));
-      ctx.fill_rect(kr.cx() - 2.0, kr.bottom() - 6.0, 4.0, 2.0);
       if (midi % 12 == 0) {
         drawText(ctx, themes_.makeMonoFont(7.8f, true), "C" + std::to_string((midi / 12) - 1),
-                 kr.cx(), kr.bottom() - 14.0, kr.w - 2.0,
-                 lit ? 0xFFFFFFFFu : 0xFF22D3EEu, TextAlign::Center);
+                 kr.cx(), kr.bottom() - 8.5, kr.w - 2.0,
+                 lit ? 0xFFFFFFFFu : ThemeEngine::blendColor(kAcc, 0xFFFFFFFFu, 0.35f), TextAlign::Center);
       }
       ++wi;
       continue;
@@ -3211,14 +3310,27 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     }
 
     if (isMatrixKbd) {
-      // CYBER MATRIX LED BLACK KEYS: Deep jet obsidian with neon-magenta LED outline
-      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF1A0A26u, 0xFFD946EFu, 0.72f) : 0xFF04070Du));
+      // CYBER MATRIX LED BLACK KEYS: Deep recessed LED ladder keys harmonized with active instrument's colorscheme
+      const auto* instM = model_.findInstrument(model_.activeInstrumentId());
+      const uint32_t kAcc2 = instM ? ThemeEngine::blendColor(instM->accentColor, 0xFFFFFFFFu, 0.24f) : rt.colors.accent2;
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0A0D16u, kAcc2, 0.55f) : 0xFF05080Fu));
       ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
-      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0xCCD946EFu));
-      ctx.set_stroke_width(lit ? 1.4 : 1.0);
+      const int segs = 5;
+      const double segGap = 2.0;
+      const double segAreaH = kr.h - 9.0;
+      const double segH = std::max(2.0, (segAreaH - (segs - 1) * segGap) / segs);
+      for (int s = 0; s < segs; ++s) {
+        const double sy = kr.y + 3.5 + s * (segH + segGap);
+        const bool isTip = (s == segs - 1);
+        const uint32_t sCol = lit
+                                  ? ThemeEngine::withAlpha(kAcc2, 185 + s * 14)
+                                  : (isTip ? ThemeEngine::withAlpha(kAcc2, 185) : 0xFF101622u);
+        ctx.set_fill_style(col(sCol));
+        ctx.fill_rect(kr.x + 2.5, sy, std::max(2.0, kr.w - 5.0), segH);
+      }
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc2, 165)));
+      ctx.set_stroke_width(lit ? 1.3 : 0.9);
       ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
-      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : 0xFFD946EFu));
-      ctx.fill_rect(kr.x + 3.0, kr.bottom() - 5.0, kr.w - 6.0, 2.0);
       continue;
     }
 
@@ -4481,6 +4593,42 @@ void UiApp::renderOverlays(BLContext& ctx, const ResolvedTheme& rt) {
 
   if (dropdownOpen_) renderDropdownOverlay(ctx, rt);
   if (contextMenuOpen_) renderContextMenuOverlay(ctx, rt);
+
+  // TopBar speaker hover channel-volume popover (controls exact same mixer.<inst>.gain as Mixer 16!)
+  if (!topVolHoverInst_.empty() && overlay_ == OverlayKind::None && !dropdownOpen_ && !contextMenuOpen_) {
+    const std::string gainCid = "mixer." + topVolHoverInst_ + ".gain";
+    const double popW = 46.0;
+    const double popH = 128.0;
+    const double px = std::clamp(topVolAnchor_.cx() - popW * 0.5, 6.0, kDesignW - popW - 6.0);
+    const double py = topVolAnchor_.bottom() + 2.0;
+    const RectF pop{px, py, popW, popH};
+    const RectF bridgeZone{std::min(topVolAnchor_.x, pop.x) - 6.0,
+                           topVolAnchor_.y - 4.0,
+                           std::max(topVolAnchor_.right(), pop.right()) - std::min(topVolAnchor_.x, pop.x) + 12.0,
+                           pop.bottom() - topVolAnchor_.y + 10.0};
+    const bool draggingThis = (activeDragCanonical_ == gainCid);
+    const bool cursorInside = bridgeZone.contains(mouseX_, mouseY_);
+    if (!cursorInside && !draggingThis) {
+      topVolHoverInst_.clear();
+    } else {
+      const auto* im = model_.findInstrument(topVolHoverInst_);
+      const uint32_t acc = im ? im->accentColor : rt.colors.accent;
+      ctx.set_fill_style(col(0x99000000u));
+      ctx.fill_round_rect(pop.x + 2.0, pop.y + 3.0, pop.w, pop.h, 6.0);
+      ctx.set_fill_style(col(0xFA111622u));
+      ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 6.0);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(acc, 195)));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 6.0);
+
+      registerCustomHit(pop, "top.vol.pop.bg", "", "", [](double, double, int, Modifiers) {});
+
+      const RectF faderR{pop.x + 4.0, pop.y + 5.0, pop.w - 8.0, pop.h - 10.0};
+      drawAndRegisterFader(ctx, rt, faderR, gainCid, "VOL",
+                           std::string(im ? im->name : topVolHoverInst_) + tr(" — Channel Volume (Mixer 16)", " — Głośność kanału (Mikser 16)"),
+                           true, acc);
+    }
+  }
   registeringOverlay_ = false;
 }
 
@@ -4840,6 +4988,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.3",
+         "Searchable MOD DEST Picker, FX Rack Prev/Next & True BYPASS, TopBar Hover Vol, Cyber Matrix Keybed, Strina Glide & 12 New Leads",
+         "Wyszukiwarka DEST w MOD, FX Rack < > i Prawdziwy BYPASS, Suwak Głośności na Głośniczku, Klawiatura Matrix LED, Strina Glide i 12 Leadów",
+         "• Searchable categorized MOD DEST picker (live keyboard filter + SYNTH/FX/MOD/MIX/OTHER/ALL tabs), FX Rack < > model prev/next arrows & true non-destructive A/B BYPASS toggle with LED.",
+         "• Kategoryzowana wyszukiwarka DEST w MOD (wpisywanie z klawiatury + zakładki SYNTH/FX/MOD/MIX/OTHER/ALL), strzałki < > na modułach FX Rack i prawdziwy przełącznik A/B BYPASS z diodą LED.",
+         "• TopBar active-instrument speaker icon now opens a hover channel-volume fader (linked to Mixer 16) while click toggles mute; redesigned Cyber Matrix LED keybed adopts active instrument colors.",
+         "• Głośniczek na górnym pasku wysuwa po najechaniu suwak głośności kanału (spięty z Mikserem 16), kliknięcie mutuje; klawiatura Cyber Matrix LED dopasowana do drabinek LED i colorscheme instrumentu.",
+         "• Added GLIDE fader to Strina V (0% = bit-exact 1974 TOG bypass), accent-tinted Cryo Glass Lab fader caps & 12 new aggressive fast-attack Leads for XD7 and X-Panda (365 factory presets).",
+         "• Dodano suwak GLIDE w Strina V (0% = czysty układ 1974), główki suwaków Cryo Glass dopasowane do koloru światła oraz 12 nowych agresywnych Leadów do XD7 i X-Panda (365 presetów fabrycznych)."},
         {"v43.2",
          "Pixel Terminal Redesign, Bespoke Theme Keybeds & VDS-V Pads, Smooth 60 FPS MOD & Profit-5 -5 OCT",
          "Redesign Pixel Terminal, Dedykowane Klawiatury i Pady VDS-V, Płynny MOD 60 FPS i Profit-5 -5 OCT",
@@ -5086,7 +5243,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v43.2");
+      const bool isCur = (std::string(rn.ver) == "v43.3");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -5135,7 +5292,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.2 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.3 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -5627,7 +5784,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.2 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.3 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -5635,10 +5792,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.2 · CHANGES", "v43.2 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.3 · CHANGES", "v43.3 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.2", "Wersja VibeVolt v43.2"),
-                    tr("Click to view version history (v28–v43.2)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.2)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.3", "Wersja VibeVolt v43.3"),
+                    tr("Click to view version history (v28–v43.3)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.3)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });
@@ -5646,23 +5803,70 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
 
 void UiApp::renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   if (dropdownOptions_.empty()) return;
+  const bool searchable = dropdownSearchable_;
   const double rowH = 23.0;
-  const double popW = std::clamp(std::max(216.0, dropdownAnchor_.w), 216.0, 320.0);
-  const double contentH = dropdownOptions_.size() * rowH;
-  const double popH = std::min(320.0, contentH + 8.0);
+  const double headerH = searchable ? 56.0 : 0.0;
+
+  // Build filtered option list when searchable
+  std::vector<const DropdownOption*> visibleOpts;
+  visibleOpts.reserve(dropdownOptions_.size());
+  bool fellBackToAll = false;
+  if (!searchable) {
+    for (const auto& o : dropdownOptions_) visibleOpts.push_back(&o);
+  } else {
+    auto toLowerStr = [](std::string s) {
+      for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      return s;
+    };
+    const std::string q = toLowerStr(dropdownSearchQuery_);
+    auto buildFiltered = [&](bool ignoreCat) {
+      visibleOpts.clear();
+      const DropdownOption* pendingHeader = nullptr;
+      for (const auto& o : dropdownOptions_) {
+        if (o.isHeader) {
+          if (ignoreCat || dropdownCatFilter_ == "all" || o.category.empty() || o.category == dropdownCatFilter_) {
+            pendingHeader = &o;
+          } else {
+            pendingHeader = nullptr;
+          }
+          continue;
+        }
+        if (!ignoreCat && dropdownCatFilter_ != "all" && !o.category.empty() && o.category != dropdownCatFilter_) continue;
+        if (!q.empty() && toLowerStr(o.label).find(q) == std::string::npos && toLowerStr(o.value).find(q) == std::string::npos) {
+          continue;
+        }
+        if (pendingHeader) {
+          visibleOpts.push_back(pendingHeader);
+          pendingHeader = nullptr;
+        }
+        visibleOpts.push_back(&o);
+      }
+    };
+    buildFiltered(false);
+    if (visibleOpts.empty() && !q.empty() && dropdownCatFilter_ != "all") {
+      buildFiltered(true);
+      fellBackToAll = !visibleOpts.empty();
+    }
+  }
+
+  const double popW = searchable ? 348.0 : std::clamp(std::max(216.0, dropdownAnchor_.w), 216.0, 320.0);
+  const double contentH = std::max(rowH, visibleOpts.size() * rowH);
+  const double maxPopH = searchable ? 372.0 : 320.0;
+  const double popH = std::min(maxPopH, contentH + headerH + 8.0);
   double px = std::clamp(dropdownAnchor_.x, 6.0, kDesignW - popW - 6.0);
   double py = dropdownAnchor_.bottom() + 3.0;
   if (py + popH > kDesignH - 6.0) py = std::max(6.0, dropdownAnchor_.y - popH - 3.0);
 
   const RectF pop{px, py, popW, popH};
-  ctx.set_fill_style(col(0x99000000u));
+  ctx.set_fill_style(col(0xAA000000u));
   ctx.fill_round_rect(pop.x + 2.0, pop.y + 4.0, pop.w, pop.h, 6.0);
   ctx.set_fill_style(col(0xFA111622u));
   ctx.fill_round_rect(pop.x, pop.y, pop.w, pop.h, 6.0);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 190)));
   ctx.stroke_round_rect(pop.x + 0.5, pop.y + 0.5, pop.w - 1.0, pop.h - 1.0, 6.0);
 
-  const double listH = popH - 8.0;
+  const double listY = pop.y + 4.0 + headerH;
+  const double listH = popH - 8.0 - headerH;
   const double maxScroll = std::max(0.0, contentH - listH);
   dropdownScrollY_ = std::clamp(dropdownScrollY_, 0.0, maxScroll);
   const bool needSb = (maxScroll > 0.5);
@@ -5672,12 +5876,81 @@ void UiApp::renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   registerCustomHit(pop, "ov.dd.bg", "", "", [](double, double, int, Modifiers) {}, nullptr, nullptr, nullptr,
                     [this, maxScroll](double, double dy) { dropdownScrollY_ = std::clamp(dropdownScrollY_ - dy * 42.0, 0.0, maxScroll); });
 
+  if (searchable) {
+    // 1. Live search bar (type immediately on keyboard!)
+    const RectF sr{pop.x + 6.0, pop.y + 6.0, pop.w - 12.0, 22.0};
+    ctx.set_fill_style(col(0xFF090D16u));
+    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, dropdownSearchQuery_.empty() ? 110 : 210)));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
+
+    const std::string searchDisp = dropdownSearchQuery_.empty()
+                                       ? std::string(tr("Type to search parameter (e.g. cutoff, pitch, reverb)...",
+                                                        "Wpisz nazwę parametru (np. cutoff, pitch, reverb)..."))
+                                       : (dropdownSearchQuery_ + "|");
+    drawText(ctx, themes_.makeMonoFont(8.4f, !dropdownSearchQuery_.empty()), searchDisp,
+             sr.x + 8.0, sr.cy(), sr.w - 30.0,
+             dropdownSearchQuery_.empty() ? ThemeEngine::withAlpha(rt.colors.dim, 180) : 0xFFFFFFFFu,
+             TextAlign::Left);
+
+    if (!dropdownSearchQuery_.empty()) {
+      const RectF clrR{sr.right() - 20.0, sr.y + 2.0, 18.0, 18.0};
+      const bool clrHov = (hoveredId_ == "ov.dd.clr");
+      ctx.set_fill_style(col(clrHov ? 0xFF334155u : 0xFF1A2233u));
+      ctx.fill_round_rect(clrR.x, clrR.y, clrR.w, clrR.h, 3.0);
+      drawText(ctx, themes_.makeMonoFont(8.4f, true), "x", clrR.cx(), clrR.cy(), 14.0, 0xFFE2E8F0u, TextAlign::Center);
+      registerCustomHit(clrR, "ov.dd.clr", tr("Clear search", "Wyczyść wyszukiwanie"), "",
+                        [this](double, double, int btn, Modifiers) {
+                          if (btn == 0) { dropdownSearchQuery_.clear(); dropdownScrollY_ = 0.0; dirty_ = true; }
+                        });
+    }
+
+    // 2. Category filter tabs: SYNTH | FX | MOD | MIX | OTHER | ALL
+    struct CatTab { const char* id; const char* lbl; };
+    static constexpr CatTab kCats[] = {
+        {"synth", "SYNTH"},
+        {"fx", "FX"},
+        {"mod", "MOD"},
+        {"mix", "MIX"},
+        {"other", "OTHER"},
+        {"all", "ALL"},
+    };
+    const double tabY = sr.bottom() + 5.0;
+    const double tabGap = 3.0;
+    const double tabW = (pop.w - 12.0 - 5.0 * tabGap) / 6.0;
+    for (int ci = 0; ci < 6; ++ci) {
+      const RectF trR{pop.x + 6.0 + ci * (tabW + tabGap), tabY, tabW, 19.0};
+      const bool active = (!fellBackToAll && dropdownCatFilter_ == kCats[ci].id) ||
+                          (fellBackToAll && std::string(kCats[ci].id) == "all");
+      const bool hov = (hoveredId_ == std::string("ov.dd.cat.") + kCats[ci].id);
+      ctx.set_fill_style(col(active ? rt.colors.accent : (hov ? 0xFF222B3Du : 0xFF141A28u)));
+      ctx.fill_round_rect(trR.x, trR.y, trR.w, trR.h, 3.0);
+      drawText(ctx, themes_.makeMonoFont(7.6f, true), kCats[ci].lbl, trR.cx(), trR.cy(), trR.w - 4.0,
+               active ? 0xFF090C11u : (hov ? 0xFFFFFFFFu : rt.colors.dim), TextAlign::Center);
+      registerCustomHit(trR, std::string("ov.dd.cat.") + kCats[ci].id,
+                        std::string(tr("Filter category: ", "Filtruj kategorię: ")) + kCats[ci].lbl, "",
+                        [this, cid = std::string(kCats[ci].id)](double, double, int btn, Modifiers) {
+                          if (btn == 0) {
+                            dropdownCatFilter_ = cid;
+                            dropdownScrollY_ = 0.0;
+                            dirty_ = true;
+                          }
+                        });
+    }
+  }
+
   ctx.save();
-  ctx.clip_to_rect(BLRect(pop.x + 3.0, pop.y + 4.0, itemW + 2.0, listH));
-  for (size_t i = 0; i < dropdownOptions_.size(); ++i) {
-    const auto& opt = dropdownOptions_[i];
-    const RectF rr{pop.x + 4.0, pop.y + 4.0 + i * rowH - dropdownScrollY_, itemW, rowH - 1.0};
-    if (rr.bottom() < pop.y || rr.y > pop.bottom()) continue;
+  ctx.clip_to_rect(BLRect(pop.x + 3.0, listY, itemW + 2.0, listH));
+  if (visibleOpts.empty()) {
+    drawText(ctx, themes_.makeSansFont(9.2f, false),
+             tr("No matching parameters", "Brak pasujących parametrów"),
+             pop.x + 4.0 + itemW * 0.5, listY + 14.0, itemW - 12.0, rt.colors.dim, TextAlign::Center);
+  }
+  for (size_t i = 0; i < visibleOpts.size(); ++i) {
+    const auto& opt = *visibleOpts[i];
+    const RectF rr{pop.x + 4.0, listY + i * rowH - dropdownScrollY_, itemW, rowH - 1.0};
+    if (rr.bottom() < listY || rr.y > pop.bottom()) continue;
     if (opt.isHeader) {
       ctx.set_fill_style(col(0xFF0A0D16u));
       ctx.fill_round_rect(rr.x, rr.y + 2.0, rr.w, rr.h - 4.0, 2.5);
@@ -5705,7 +5978,7 @@ void UiApp::renderDropdownOverlay(BLContext& ctx, const ResolvedTheme& rt) {
 
   // Visible, draggable vertical scrollbar whenever dropdown list overflows!
   if (needSb) {
-    const RectF sbTrack{pop.right() - sbW - 4.0, pop.y + 4.0, sbW, listH};
+    const RectF sbTrack{pop.right() - sbW - 4.0, listY, sbW, listH};
     ctx.set_fill_style(col(0xFF0A0D14u));
     ctx.fill_round_rect(sbTrack.x + 1.0, sbTrack.y, sbTrack.w - 2.0, sbTrack.h, 4.0);
     const double visFrac = std::clamp(listH / std::max(1.0, contentH), 0.12, 1.0);

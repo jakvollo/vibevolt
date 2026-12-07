@@ -346,6 +346,10 @@ void MasterFxRack::setParam(const std::string& key, const ParamVal& value) {
     chainOrder = parseChainOrder(value.asString());
     return;
   }
+  if (key == "fxBypass") {
+    fxBypass = value.asBool();
+    return;
+  }
   const auto& kMap = paramKeyMap();
   const auto it = kMap.find(std::string_view(key));
   if (it == kMap.end()) return;
@@ -722,6 +726,7 @@ double MasterFxRack::readDlyLinear(const std::vector<float>& buf, double delaySa
 }
 
 bool MasterFxRack::isCleanBypass() const noexcept {
+  if (fxBypass) return true;
   const bool eqActive = std::abs(eqLowDb) > 0.02 || std::abs(eqMidDb) > 0.02 || std::abs(eqHighDb) > 0.02;
   const bool compActive = compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01;
   return !driveEnabled &&
@@ -734,6 +739,7 @@ bool MasterFxRack::isCleanBypass() const noexcept {
 }
 
 bool MasterFxRack::hasTailActivity() const noexcept {
+  if (fxBypass) return false;
   const bool hasTimeBasedFx =
       (delayEnabled && delayMix > 0.001) ||
       (reverbEnabled && reverbMix > 0.001) ||

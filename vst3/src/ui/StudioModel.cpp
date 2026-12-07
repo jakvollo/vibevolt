@@ -302,6 +302,24 @@ void StudioModel::loadEmbeddedCatalog() {
     paramIdxByCanonical_[sp.canonicalId] = idx;
     params_.push_back(std::move(sp));
   }
+  if (!paramIdxByCanonical_.count("strina.glide")) {
+    ParamInfo gp;
+    gp.vstId = 0; // preserves 1500 VST3 vstId parity; planned to move to Strina V EXTENDED
+    gp.canonicalId = "strina.glide";
+    gp.scope = "instrument";
+    gp.instrumentId = "strina";
+    gp.key = "glide";
+    gp.label = "Strina V Glide / Portamento";
+    gp.kind = "number";
+    gp.min = 0.0;
+    gp.max = 1.0;
+    gp.step = 0.0;
+    gp.defaultNormalized = 0.0;
+    gp.defaultValue = Dsp::ParamVal::fromNumber(0.0);
+    const size_t idx = params_.size();
+    paramIdxByCanonical_[gp.canonicalId] = idx;
+    params_.push_back(std::move(gp));
+  }
   // v41.5: Dedicated Per-Voice Velocity -> VCA modulation target (vstId = 0, preserves 1333/1333 Golden v32 & 1500 total VST3 IDs)
   for (const char* synthId : {"modelv", "vp8000", "mvs20", "profit5", "vuno106", "ovxa", "shlol", "xd7", "carp2600", "xpanda", "strina", "wc259"}) {
     const std::string cid = std::string(synthId) + ".voiceAmp";

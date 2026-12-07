@@ -7,6 +7,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(VIBEVOLT_BUILD_VST3 "Build Steinberg VST3 plugin target" ON)
 option(VIBEVOLT_BUILD_SNAPSHOT_TOOL "Build headless Blend2D PNG snapshot tester" ON)
+option(VIBEVOLT_BUILD_STANDALONE "Build native Standalone desktop executable (Windows Win32 / Linux X11)" OFF)
 
 if(POLICY CMP0169)
   cmake_policy(SET CMP0169 OLD)
@@ -186,6 +187,70 @@ if(VIBEVOLT_BUILD_VST3)
   endif()
 
   set_target_properties(VibeVolt PROPERTIES
+    OUTPUT_NAME "VibeVolt"
+  )
+endif()
+
+# 6. Native Standalone Desktop App (Windows Win32 + WASAPI / Linux X11 + PulseAudio/ALSA via miniaudio)
+if(VIBEVOLT_BUILD_STANDALONE)
+  FetchContent_Declare(
+    miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG 0.11.21
+    GIT_SHALLOW TRUE
+  )
+  FetchContent_GetProperties(miniaudio)
+  if(NOT miniaudio_POPULATED)
+    FetchContent_Populate(miniaudio)
+  endif()
+
+  set(VIBEVOLT_STANDALONE_SOURCES
+    standalone/main.cpp
+    src/dsp/SynthsPart1.h
+    src/dsp/SynthsPart1.cpp
+    src/dsp/SynthsPart2.h
+    src/dsp/SynthsPart2.cpp
+    src/dsp/SynthsPart3.h
+    src/dsp/SynthsPart3.cpp
+    src/dsp/Drums.h
+    src/dsp/Drums.cpp
+    src/dsp/MasterFxRack.h
+    src/dsp/MasterFxRack.cpp
+    src/dsp/NativeDspHost.h
+    src/dsp/NativeDspHost.cpp
+  )
+
+  if(WIN32)
+    add_executable(VibeVoltStandalone WIN32 ${VIBEVOLT_STANDALONE_SOURCES})
+  else()
+    add_executable(VibeVoltStandalone ${VIBEVOLT_STANDALONE_SOURCES})
+  endif()
+
+  target_include_directories(VibeVoltStandalone PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp
+    ${CMAKE_CURRENT_SOURCE_DIR}/generated
+    ${miniaudio_SOURCE_DIR}
+  )
+
+  if(MSVC)
+    target_compile_definitions(VibeVoltStandalone PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX UNICODE _UNICODE)
+    target_compile_options(VibeVoltStandalone PRIVATE /utf-8 $<$<CONFIG:Release>:/O2 /Oi /Ot /fp:precise>)
+  else()
+    target_compile_options(VibeVoltStandalone PRIVATE $<$<CONFIG:Release>:-O3>)
+  endif()
+
+  target_link_libraries(VibeVoltStandalone PRIVATE vibevolt_ui)
+
+  if(WIN32)
+    target_link_libraries(VibeVoltStandalone PRIVATE gdi32 user32 shell32 ole32 oleaut32 version advapi32 shlwapi comdlg32)
+  elseif(UNIX AND NOT APPLE)
+    find_package(X11 REQUIRED)
+    target_include_directories(VibeVoltStandalone PRIVATE ${X11_INCLUDE_DIR})
+    target_link_libraries(VibeVoltStandalone PRIVATE ${X11_LIBRARIES} pthread dl m)
+  endif()
+
+  set_target_properties(VibeVoltStandalone PROPERTIES
     OUTPUT_NAME "VibeVolt"
   )
 endif()

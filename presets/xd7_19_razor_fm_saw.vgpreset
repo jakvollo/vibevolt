@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xd7",
+  "name": "Razor FM Saw",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "xd7_19_razor_fm_saw.vgpreset",
+  "params": {
+    "revision": "mk1_12bit",
+    "algorithm": 18,
+    "feedback": 7,
+    "op1.on": true,
+    "op1.level": 99,
+    "op1.ratio": 1,
+    "op1.r1": 99,
+    "op1.r2": 82,
+    "op1.l2": 88,
+    "op1.r4": 74,
+    "op2.on": true,
+    "op2.level": 86,
+    "op2.ratio": 1,
+    "op2.r1": 99,
+    "op2.r2": 64,
+    "op2.l2": 72,
+    "op3.on": false,
+    "op4.on": false,
+    "op5.on": false,
+    "op6.on": false,
+    "masterVol": 0.64
+  },
+  "channelFx": {
+    "chainOrder": "drive,eq,delay,reverb,mod,comp",
+    "driveEnabled": true,
+    "driveModel": "tar_dist",
+    "driveAmount": 0.44,
+    "driveTone": 0.58,
+    "driveMix": 0.55,
+    "eqHighDb": 2.5
+  }
+}

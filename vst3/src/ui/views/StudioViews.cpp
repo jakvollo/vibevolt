@@ -233,12 +233,60 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   const RectF scopeR{bar.right() - scopeW - 5.0, bar.y + 3.0, scopeW, 24.0};
   drawLiveMiniScope(ctx, rt, scopeR, fxMasterMode_ ? 0xFFF59E0Bu : activeAcc);
 
-  const RectF resetR{scopeR.x - resetW - 6.0, bar.y + 4.0, resetW, 22.0};
-  drawAndRegisterActionButton(ctx, rt, resetR, "fx.reset.dry", "DRY / BYPASS", false, 0xFFEF4444u,
-                              std::string(tr("Reset current FX rack (", "Wyzeruj bieżący rack FX (")) +
-                                  (fxMasterMode_ ? std::string("MASTER") : activeName) + ")",
-                              tr("Bypasses all effects and restores neutral EQ / Compressor / Output", "Wyłącza wszystkie efekty i przywraca neutralny EQ/Kompresor/Output"),
-                              [this, scope]() { model_.resetFxScope(scope); }, 7.8f, true);
+  const bool isFxBypassed = model_.getFxBool(scope, "fxBypass", false);
+  const uint32_t bypassCol = fxMasterMode_ ? 0xFFF59E0Bu : activeAcc;
+  const RectF bypassR{scopeR.x - resetW - 6.0, bar.y + 4.0, resetW, 22.0};
+  const bool bypHov = (hoveredId_ == "fx.bypass.toggle");
+  if (isBiosFx) {
+    ctx.set_fill_style(col(isFxBypassed ? bypassCol : (bypHov ? 0xFF1E293Bu : 0xFF111824u)));
+    ctx.fill_rect(bypassR.x, bypassR.y, bypassR.w, bypassR.h);
+    ctx.set_stroke_style(col(isFxBypassed ? 0xFFFFFFFFu : rt.colors.border));
+    ctx.set_stroke_width(1.0);
+    ctx.stroke_rect(bypassR.x + 0.5, bypassR.y + 0.5, bypassR.w - 1.0, bypassR.h - 1.0);
+    ctx.set_fill_style(col(isFxBypassed ? 0xFF090C12u : 0xFF334155u));
+    ctx.fill_rect(bypassR.x + 7.0, bypassR.cy() - 2.0, 4.0, 4.0);
+    drawText(ctx, themes_.makeMonoFont(7.8f, true), "BYPASS", bypassR.x + 14.0 + (bypassR.w - 18.0) * 0.5, bypassR.cy(), bypassR.w - 18.0,
+             isFxBypassed ? 0xFF090C12u : rt.colors.text, TextAlign::Center);
+  } else {
+    ctx.set_fill_style(col(isFxBypassed ? ThemeEngine::blendColor(0xFF111622u, bypassCol, 0.28f)
+                                        : (bypHov ? 0xFF1D2434u : 0xFF131824u)));
+    ctx.fill_round_rect(bypassR.x, bypassR.y, bypassR.w, bypassR.h, 4.0);
+    ctx.set_stroke_style(col(isFxBypassed ? ThemeEngine::withAlpha(bypassCol, 235)
+                                          : ThemeEngine::withAlpha(rt.colors.border, bypHov ? 200 : 130)));
+    ctx.set_stroke_width(isFxBypassed ? 1.15 : 0.9);
+    ctx.stroke_round_rect(bypassR.x + 0.5, bypassR.y + 0.5, bypassR.w - 1.0, bypassR.h - 1.0, 4.0);
+    // Instrument-colored status LED dot (lit when BYPASS is active)
+    const double dotX = bypassR.x + 12.0;
+    if (isFxBypassed) {
+      ctx.save();
+      ctx.set_comp_op(BL_COMP_OP_PLUS);
+      ctx.set_fill_style(col(ThemeEngine::withAlpha(bypassCol, 145)));
+      ctx.fill_circle(dotX, bypassR.cy(), 5.2);
+      ctx.restore();
+      ctx.set_fill_style(col(ThemeEngine::blendColor(bypassCol, 0xFFFFFFFFu, 0.25f)));
+      ctx.fill_circle(dotX, bypassR.cy(), 2.8);
+    } else {
+      ctx.set_fill_style(col(0xFF2B3444u));
+      ctx.fill_circle(dotX, bypassR.cy(), 2.5);
+    }
+    drawText(ctx, themes_.makeMonoFont(7.8f, true), "BYPASS", bypassR.x + 18.0 + (bypassR.w - 22.0) * 0.5, bypassR.cy(), bypassR.w - 22.0,
+             isFxBypassed ? 0xFFFFFFFFu : ThemeEngine::withAlpha(rt.colors.text, 210), TextAlign::Center);
+  }
+  registerCustomHit(bypassR, "fx.bypass.toggle",
+                    std::string(tr("FX Rack A/B Bypass (", "A/B Bypass racka FX (")) +
+                        (fxMasterMode_ ? std::string("MASTER") : activeName) + ")",
+                    tr("LMB: Toggle full rack bypass without losing settings · RMB: Reset rack to defaults",
+                       "LPM: Omiń cały rack bez utraty ustawień · PPM: Wyzeruj rack do ustawień domyślnych"),
+                    [this, scope, isFxBypassed](double, double, int btn, Modifiers) {
+                      if (btn == 0) {
+                        model_.setFxParam(scope, "fxBypass", Dsp::ParamVal::fromBool(!isFxBypassed));
+                        dirty_ = true;
+                      } else if (btn == 1) {
+                        model_.resetFxScope(scope);
+                        model_.setFxParam(scope, "fxBypass", Dsp::ParamVal::fromBool(false));
+                        dirty_ = true;
+                      }
+                    });
 
   // Left side: Segmented [ INSTRUMENT · <Active> ] | [ MASTER ] toggle (FX Rack follows left module selector!)
   double bx = bar.x + 6.0;
@@ -267,7 +315,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                   ? (std::string(tr("GLOBAL MAIN BUS · ACTIVE FX: ", "GLOBALNA SZYNA MASTER · AKTYWNE FX: ")) + std::to_string(onSlots) + "/4")
                                   : (std::string(tr("FOLLOWS SELECTOR (", "PODĄŻA ZA SELEKTOREM (")) + shortInstrumentLabel(scope) +
                                      tr(") · ACTIVE FX: ", ") · AKTYWNE FX: ") + std::to_string(onSlots) + "/4");
-  const double hintW = std::max(60.0, resetR.x - 10.0 - bx);
+  const double hintW = std::max(60.0, bypassR.x - 10.0 - bx);
   drawText(ctx, themes_.makeMonoFont(8.0f, false), hintTxt, bx, bar.cy(), hintW,
            ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Left);
 
@@ -488,6 +536,43 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                       });
   };
 
+  // Compact [<] [Model Dropdown] [>] selector for all 6 FX Rack modules
+  auto drawFxModelSelector = [&](const RectF& box,
+                                 const std::string& paramKey,
+                                 const std::vector<DropdownOption>& opts,
+                                 const std::string& tip,
+                                 uint32_t acc) {
+    const double btnW = 18.0;
+    const double gapX = 2.0;
+    const RectF prevR{box.x, box.y, btnW, box.h};
+    const RectF ddR{box.x + btnW + gapX, box.y, std::max(40.0, box.w - 2.0 * (btnW + gapX)), box.h};
+    const RectF nextR{ddR.right() + gapX, box.y, btnW, box.h};
+    const std::string canonId = pfx + paramKey;
+
+    auto stepModel = [this, scope, paramKey, opts](int delta) {
+      if (opts.empty()) return;
+      const std::string cur = model_.getFxStr(scope, paramKey, opts[0].value);
+      int idx = 0;
+      for (int i = 0; i < static_cast<int>(opts.size()); ++i) {
+        if (opts[static_cast<size_t>(i)].value == cur) { idx = i; break; }
+      }
+      const int n = static_cast<int>(opts.size());
+      const int next = (idx + delta + n) % n;
+      const std::string before = model_.exportStateJson();
+      model_.setFxParam(scope, paramKey, Dsp::ParamVal::fromString(opts[static_cast<size_t>(next)].value));
+      pushUndoSnapshotIfChanged(before);
+      dirty_ = true;
+    };
+
+    drawAndRegisterActionButton(ctx, rt, prevR, "fx.prev." + paramKey, "<", false, acc,
+                                tr("Previous FX model", "Poprzedni model FX"), tip,
+                                [stepModel]() { stepModel(-1); }, 8.6f, true);
+    drawAndRegisterDropdown(ctx, rt, ddR, canonId, "", opts, tip, acc);
+    drawAndRegisterActionButton(ctx, rt, nextR, "fx.next." + paramKey, ">", false, acc,
+                                tr("Next FX model", "Następny model FX"), tip,
+                                [stepModel]() { stepModel(1); }, 8.6f, true);
+  };
+
   // 1. DRIVE / SATURATION (12 authentic circuits with dynamic per-model knob labels & formatters!)
   {
     const RectF cr = cardRect(0, 0);
@@ -593,20 +678,20 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                         model_.setFxParam(scope, "driveBoost", Dsp::ParamVal::fromNumber(next));
                       });
 
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, pfx + "driveModel", "",
-                            {{"tape_1073", "1073 Vape", "1073 Inductor + V-Reel Flux"},
-                             {"tar_dist", "TAR", "LM308 + 1N914 Si + Ruetz"},
-                             {"ivanez_808", "Ivanez VS-808", "720Hz Mid Split + 1S1588"},
-                             {"big_muv", "Big Muv", "4-Stage 2N5088 + Tilt Stack"},
-                             {"gross_dsv", "GROSS DS-V", "TA7136 + Si/LED Asym Hard Clip"},
-                             {"alone_ventaur", "ALONE Ventaur", "Dual-Gang Clean + 1N34A Ge"},
-                             {"vuzz_face", "Vuzz Face Ge", "Dual AC128 + Voltage Starve"},
-                             {"gross_hmv", "GROSS HM-V", "87Hz + 1.24kHz SVF Gyrators"},
-                             {"tube_amp", "12AX7 Tube", "Dual 12AX7 Triode + Sag"},
-                             {"west_fold", "Wavefolder", "259-Style Multi-Wavefolder"},
-                             {"vpc60_12", "VPC60 12-Bit", "12-Bit ADC + Clock Jitter"},
-                             {"bitcrusher", "Bitcrusher 1–12b", "1–12 Bit + 48kHz→300Hz ZOH SRR"}},
-                            tr("Drive / saturation / bitcrusher circuit", "Model przesteru / saturacji / bitcrushera"), 0xFFF97316u);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, "driveModel",
+                        {{"tape_1073", "1073 Vape", "1073 Inductor + V-Reel Flux"},
+                         {"tar_dist", "TAR", "LM308 + 1N914 Si + Ruetz"},
+                         {"ivanez_808", "Ivanez VS-808", "720Hz Mid Split + 1S1588"},
+                         {"big_muv", "Big Muv", "4-Stage 2N5088 + Tilt Stack"},
+                         {"gross_dsv", "GROSS DS-V", "TA7136 + Si/LED Asym Hard Clip"},
+                         {"alone_ventaur", "ALONE Ventaur", "Dual-Gang Clean + 1N34A Ge"},
+                         {"vuzz_face", "Vuzz Face Ge", "Dual AC128 + Voltage Starve"},
+                         {"gross_hmv", "GROSS HM-V", "87Hz + 1.24kHz SVF Gyrators"},
+                         {"tube_amp", "12AX7 Tube", "Dual 12AX7 Triode + Sag"},
+                         {"west_fold", "Wavefolder", "259-Style Multi-Wavefolder"},
+                         {"vpc60_12", "VPC60 12-Bit", "12-Bit ADC + Clock Jitter"},
+                         {"bitcrusher", "Bitcrusher 1–12b", "1–12 Bit + 48kHz→300Hz ZOH SRR"}},
+                        tr("Drive / saturation / bitcrusher circuit", "Model przesteru / saturacji / bitcrushera"), 0xFFF97316u);
     const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "driveAmount", ds.amtLbl, "", false, 0xFFF97316u, ds.amtFmt);
@@ -620,14 +705,14 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const RectF cr = cardRect(1, 0);
     drawFxToggleCard(cr, "MODULATION (6)", "modEnabled",
                      tr("Toggle Modulation ON / OFF", "Włącz / Wyłącz Modulację"), 0xFF38BDF8u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, pfx + "modMode", "",
-                            {{"chorus", "GROSS CE-V Chorus", "MN3009 Analog BBD"},
-                             {"dimension_v", "Dimension V", "VDD-320 Spatial Matrix"},
-                             {"ensemble", "Volina Ensemble", "3-Phase 120° BBD"},
-                             {"vutron_2phase", "Vutron 2Phase", "6+6 Opto Phaser"},
-                             {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
-                             {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
-                            tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 70.0, 24.0}, "modMode",
+                        {{"chorus", "GROSS CE-V Chorus", "MN3009 Analog BBD"},
+                         {"dimension_v", "Dimension V", "VDD-320 Spatial Matrix"},
+                         {"ensemble", "Volina Ensemble", "3-Phase 120° BBD"},
+                         {"vutron_2phase", "Vutron 2Phase", "6+6 Opto Phaser"},
+                         {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
+                         {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
+                        tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
     drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 54.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
     const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
     const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
@@ -656,13 +741,13 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 }, 7.4f, true);
     drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 123.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
     drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 158.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 172.0, 24.0}, pfx + "delayModel", "",
-                            {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
-                             {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
-                             {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
-                             {"duck_2290", "2290 Duck Delay", "Dynamic Ducking Delay"},
-                             {"oil_container", "Oil Container", "Rotating Oil Container"}},
-                            tr("Delay circuit model", "Model linii opóźniającej"), 0xFF2EC4B6u);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 172.0, 24.0}, "delayModel",
+                        {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
+                         {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
+                         {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
+                         {"duck_2290", "2290 Duck Delay", "Dynamic Ducking Delay"},
+                         {"oil_container", "Oil Container", "Rotating Oil Container"}},
+                        tr("Delay circuit model", "Model linii opóźniającej"), 0xFF2EC4B6u);
 
     const bool syncL = model_.getCanonicalNormalized(pfx + "delayTimeLSync") >= 0.5;
     const bool syncR = model_.getCanonicalNormalized(pfx + "delayTimeRSync") >= 0.5;
@@ -693,13 +778,13 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const RectF cr = cardRect(0, 1);
     drawFxToggleCard(cr, "REVERB (5)", "reverbEnabled",
                      tr("Toggle Reverb ON / OFF", "Włącz / Wyłącz Reverb"), 0xFFA855F7u);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "reverbModel", "",
-                            {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
-                             {"plate_140", "140 Steel Plate", "Steel Plate"},
-                             {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},
-                             {"vrs_room", "VRS Wood Room", "Wood Room"},
-                             {"shimmer_verb", "Shimmer", "+12st Shimmer"}},
-                            tr("Reverb algorithm", "Algorytm pogłosu"), 0xFFA855F7u);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "reverbModel",
+                        {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
+                         {"plate_140", "140 Steel Plate", "Steel Plate"},
+                         {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},
+                         {"vrs_room", "VRS Wood Room", "Wood Room"},
+                         {"shimmer_verb", "Shimmer", "+12st Shimmer"}},
+                        tr("Reverb algorithm", "Algorytm pogłosu"), 0xFFA855F7u);
     const RectF inner{cr.x + 8.0, cr.y + 57.0, cr.w - 16.0, cr.h - 62.0};
     const double cw = inner.w / 3.0;
     const double ch = inner.h * 0.5;
@@ -721,10 +806,10 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(1, 1);
     drawSectionCard(ctx, themes_, rt, cr, "CONSOLE EQ (3)", 0xFF22C55Eu);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "eqModel", "",
-                            {{"console_4000v", "4000V Console EQ", ""}, {"vqp1a_tube", "VQP1A Tube", ""},
-                             {"eq_550v", "550 Proportion V", ""}},
-                            tr("EQ topology", "Topologia korektora"), 0xFF22C55Eu);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "eqModel",
+                        {{"console_4000v", "4000V Console EQ", ""}, {"vqp1a_tube", "VQP1A Tube", ""},
+                         {"eq_550v", "550 Proportion V", ""}},
+                        tr("EQ topology", "Topologia korektora"), 0xFF22C55Eu);
     auto fmtDb = [](double v) -> std::string {
       char buf[24]{};
       std::snprintf(buf, sizeof(buf), "%+.1fdB", v);
@@ -741,10 +826,10 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF cr = cardRect(2, 1);
     drawSectionCard(ctx, themes_, rt, cr, "COMPRESSOR & LIMITER (3)", 0xFFF59E0Bu);
-    drawAndRegisterDropdown(ctx, rt, {cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, pfx + "compModel", "",
-                            {{"vbus_vca", "V-Bus VCA", ""}, {"lava_opto", "LA-VA Opto Tube", ""},
-                             {"v176_fet", "V176 FET Limiter", ""}},
-                            tr("Compressor circuit", "Model kompresora"), 0xFFF59E0Bu);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "compModel",
+                        {{"vbus_vca", "V-Bus VCA", ""}, {"lava_opto", "LA-VA Opto Tube", ""},
+                         {"v176_fet", "V176 FET Limiter", ""}},
+                        tr("Compressor circuit", "Model kompresora"), 0xFFF59E0Bu);
     const RectF inner{cr.x + 8.0, cr.y + 64.0, cr.w - 16.0, cr.h - 72.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "compThreshold", "THRESH", tr("Compressor threshold", "Próg kompresji"), false, 0xFFF59E0Bu, fmtPct);

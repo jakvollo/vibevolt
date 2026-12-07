@@ -2,7 +2,7 @@
 
 > **Language / Język:** **English** · [Polski (`README.pl.md`)](README.pl.md)
 
-An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **353 factory presets** in a single flat `.vgpreset` folder (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
+An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **34 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **365 factory presets** in a single flat `.vgpreset` folder (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
@@ -10,8 +10,14 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.2)
+## Highlights (v43.3)
 
+- **Searchable `MOD` `DEST` Picker, `FX Rack` `<` `>` & True A/B `BYPASS`, TopBar Hover Volume, `Cyber Matrix LED` Keybed, `Strina V` `GLIDE` & 12 New Leads (`v43.3`):**
+  - **Searchable & Categorized `MOD` `DEST` Picker:** Live keyboard search (`Type to filter...`) + instant category filter tabs (`SYNTH | FX | MOD | MIX | OTHER | ALL`) make finding any modulation destination effortless instead of scrolling hundreds of flat entries.
+  - **`FX Rack` `<` / `>` Model Arrows & True A/B `BYPASS` Toggle:** Added prev/next `<` `>` arrows beside every FX module model dropdown (Drive, Modulation, Stereo Delay, Reverb, Console EQ, Compressor) and converted `DRY / BYPASS` into a true non-destructive A/B `BYPASS` toggle with an instrument-colored status LED (LMB toggles bypass preserving all settings; RMB resets rack).
+  - **TopBar Speaker Hover Channel Volume:** Clicking the speaker icon on any active instrument chip toggles Mute/Unmute, while hovering opens a compact channel-volume fader popover linked directly to the Mixer 16 channel gain (with mouse-wheel support).
+  - **`Cyber Matrix LED` Keybed & `Cryo Glass Lab` Tinted Fader Caps:** Redesigned `Cyber Matrix LED` keybed with segmented LED ladder bars adopting each instrument's colorscheme (`accent` / `accent2`), and made `Cryo Glass Lab` crystal fader caps inherit each fader's own light color.
+  - **`Strina V` `GLIDE` & 12 Aggressive Fast-Attack Leads (`365` Factory Presets):** Added smooth portamento `GLIDE` to `Strina V` (`0%` = pure 1974 divide-down bypass) and 12 new aggressive fast-attack Lead presets across `XD7` (6) and `X-Panda` (6).
 - **`Pixel Terminal` Redesign, Bespoke Theme Keybeds & `Lemons VDS-V` Pads, Smooth 60 FPS `MOD` & Profit-5 `-5 OCT` (`v43.2`):**
   - **`Pixel Terminal` (formerly `BIOS / Pixel-Grid`):** Refined dark-slate terminal palette (`#090C12` background) that preserves every instrument's distinct colorscheme, replaces continuous knob arcs with clean spaced 13-dot `2×2 px` rings, snaps `3270` font sizes strictly to the 2 px grid, and renders 100% stepped pixel-art `Lemons VDS-V` hex pads and pixel drum sequencer controls.
   - **3 Distinct Bespoke Keybeds & `Cryo Glass Lab` VDS-V Pads:** Unique hardware keybeds for **`Pixel Terminal`** (flat `2×2 px` pixel grid), **`Cryo Glass Lab`** (frosted arctic glass white keys + sapphire black keys), and **`Cyber Matrix LED`** (dark obsidian keys with cyan/magenta LED outlines), plus frosted 3D sapphire hex pads and glass drum sequencer keys for `Cryo Glass Lab`.

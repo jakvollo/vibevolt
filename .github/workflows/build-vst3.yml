@@ -1,7 +1,7 @@
 name: Build VibeVolt App Folder & VST3 Host Binary
 
 env:
-  VIBEVOLT_VERSION: v43.2
+  VIBEVOLT_VERSION: v43.3
 
 on:
   workflow_dispatch:
@@ -13,6 +13,11 @@ on:
         type: boolean
       build_app:
         description: 'Also build External Runtime Folder (app/) from src/'
+        required: false
+        default: false
+        type: boolean
+      build_standalone:
+        description: 'One-off build of Native Standalone desktop apps (Windows x64 + Linux x64)'
         required: false
         default: false
         type: boolean
@@ -134,3 +139,74 @@ jobs:
         with:
           name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-macOS-Universal-VST3-Host
           path: vst3/build-mac/VST3/Release/VibeVolt.vst3
+
+  build-windows-standalone:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_standalone }}
+    name: Windows x64 Native Standalone (VibeVolt.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure & Build VibeVolt.exe Standalone
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          $vsVer  = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1
+          $major = [int]($vsVer.Split('.')[0])
+          $cmakeHelp = (cmake --help | Out-String)
+          $gen = $null
+          if ($major -eq 17 -and $cmakeHelp -match 'Visual Studio 17 2022') { $gen = 'Visual Studio 17 2022' }
+          elseif ($major -eq 18 -and $cmakeHelp -match 'Visual Studio 18 2026') { $gen = 'Visual Studio 18 2026' }
+          if ($gen) {
+            cmake -S vst3 -B vst3/build-sa -G $gen -A x64 -DVIBEVOLT_BUILD_VST3=OFF -DVIBEVOLT_BUILD_SNAPSHOT_TOOL=OFF -DVIBEVOLT_BUILD_STANDALONE=ON
+          } else {
+            $vsDevCmd = Join-Path $vsPath 'Common7\Tools\VsDevCmd.bat'
+            $envOut = cmd /c "`"$vsDevCmd`" -arch=amd64 -host_arch=amd64 -no_logo && set"
+            foreach ($line in $envOut) {
+              if ($line -match '^([^=]+)=(.*)$') { [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') }
+            }
+            cmake -S vst3 -B vst3/build-sa -G Ninja -DCMAKE_BUILD_TYPE=Release -DVIBEVOLT_BUILD_VST3=OFF -DVIBEVOLT_BUILD_SNAPSHOT_TOOL=OFF -DVIBEVOLT_BUILD_STANDALONE=ON
+          }
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+          cmake --build vst3/build-sa --config Release --target VibeVoltStandalone -j
+          if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
+
+      - name: Stage Windows Standalone Artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release/win64-standalone | Out-Null
+          $exe = Get-ChildItem -Path vst3/build-sa -Recurse -Filter "VibeVolt.exe" | Select-Object -First 1
+          if (-not $exe) { throw "VibeVolt.exe not found!" }
+          Copy-Item -Path $exe.FullName -Destination dist-release/win64-standalone/VibeVolt.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-Windows-x64-Standalone
+          path: dist-release/win64-standalone
+
+  build-linux-standalone:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_standalone }}
+    name: Linux x64 Native Standalone (VibeVolt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install X11 & Audio Dev Headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libasound2-dev ninja-build
+
+      - name: Configure & Build Linux Standalone
+        run: |
+          cmake -S vst3 -B vst3/build-linux-sa -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DVIBEVOLT_BUILD_VST3=OFF -DVIBEVOLT_BUILD_SNAPSHOT_TOOL=OFF -DVIBEVOLT_BUILD_STANDALONE=ON
+          cmake --build vst3/build-linux-sa --target VibeVoltStandalone -j$(nproc)
+          mkdir -p dist-release/linux-x64-standalone
+          cp vst3/build-linux-sa/VibeVolt dist-release/linux-x64-standalone/VibeVolt
+          chmod +x dist-release/linux-x64-standalone/VibeVolt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeVolt-${{ env.VIBEVOLT_VERSION }}-Linux-x64-Standalone
+          path: dist-release/linux-x64-standalone

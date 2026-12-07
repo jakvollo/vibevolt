@@ -1,0 +1,42 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "Raw Saw Ripper",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "xpanda_23_raw_saw_ripper.vgpreset",
+  "params": {
+    "revision": "xpanda_1984",
+    "polyMode": "unison",
+    "unisonDetune": 0.11,
+    "vco1Saw": true,
+    "vco1Level": 0.92,
+    "vco2Saw": true,
+    "vco2Pitch": -12,
+    "vco2Level": 0.68,
+    "filterMode": "lp4",
+    "cutoff": 0.68,
+    "resonance": 0.42,
+    "fltEnvAmt": 0.56,
+    "kbdTrack": 0.72,
+    "env1Attack": 0.002,
+    "env1Decay": 0.22,
+    "env1Sustain": 0.48,
+    "env1Release": 0.14,
+    "env2Attack": 0.002,
+    "env2Decay": 0.2,
+    "env2Sustain": 0.85,
+    "env2Release": 0.16,
+    "masterVol": 0.64
+  },
+  "channelFx": {
+    "chainOrder": "drive,eq,comp,delay,mod,reverb",
+    "driveEnabled": true,
+    "driveModel": "ivanez_808",
+    "driveAmount": 0.48,
+    "driveTone": 0.64,
+    "driveMix": 0.58,
+    "eqHighDb": 2
+  }
+}

@@ -122,7 +122,7 @@ void UiApp::renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                           strAmber, "PARAPHONIC", "POLYPHONIC");
     const double fy = in.y + 40.0;
     const double fh = in.bottom() - fy - 4.0;
-    const double fw = in.w / 3.0;
+    const double fw = in.w / 4.0;
     drawAndRegisterFader(ctx, rt, {in.x, fy, fw, fh}, id + ".crescendo", "CRESC",
                          tr("String attack crescendo time", "Czas narastania (Crescendo)"), true, strAmber,
                          [](double v) { return formatMsExp(v, 0.005, 3.5); });
@@ -131,6 +131,10 @@ void UiApp::renderStrinaPanel(BLContext& ctx, const ResolvedTheme& rt, const Rec
                          [](double v) { return formatMsExp(v, 0.015, 6.0); });
     drawAndRegisterFader(ctx, rt, {in.x + 2.0 * fw, fy, fw, fh}, id + ".brilliance", "TONE",
                          tr("Master brilliance filter / top-end tilt", "Jasność i otwarcie góry (Brilliance)"), true, strAmber);
+    drawAndRegisterFader(ctx, rt, {in.x + 3.0 * fw, fy, fw, fh}, id + ".glide", "GLIDE",
+                         tr("Portamento / glide between notes (0% = pure 1974 divide-down bypass)", "Portamento / płynne przejście między nutami (0% = czysty układ 1974)"),
+                         true, strTeal,
+                         [](double v) { return v <= 0.001 ? std::string("OFF") : formatMsExp(v, 0.012, 1.4); });
   }
 
   // BOTTOM ROW: VIBRATO (24%) | ENSEMBLE CHORUS (38%) | PHASER (24%) | OUTPUT (14%)

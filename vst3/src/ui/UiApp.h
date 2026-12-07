@@ -36,6 +36,7 @@ struct DropdownOption {
   std::string label;
   std::string note;
   bool isHeader = false;
+  std::string category; // optional filter tag: "synth", "fx", "mod", "mix", "other"
 };
 
 struct Modifiers {
@@ -414,11 +415,18 @@ private:
 
   // Dropdown state (independent layer so opening a dropdown inside Settings keeps Settings open!)
   bool dropdownOpen_ = false;
+  bool dropdownSearchable_ = false;
+  std::string dropdownSearchQuery_;
+  std::string dropdownCatFilter_ = "synth";
   RectF dropdownAnchor_{};
   std::vector<DropdownOption> dropdownOptions_;
   std::string dropdownSelected_;
   double dropdownScrollY_ = 0.0;
   std::function<void(const std::string&)> dropdownCallback_;
+
+  // TopBar active-instrument speaker hover volume popover (controls mixer.<inst>.gain)
+  std::string topVolHoverInst_;
+  RectF topVolAnchor_{};
 
   // Rich PPM Value & Modulation Editor state
   bool contextMenuOpen_ = false;

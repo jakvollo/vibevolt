@@ -42,6 +42,8 @@ private:
     double env = 0.0;
     double gate = 0.0;
     double velocity = 0.85;
+    double glidePitch = 60.0;
+    double glidePhase = 0.0;
   };
 
   struct FormantBiquad {
@@ -69,6 +71,7 @@ private:
   std::array<KeyState, NUM_KEYS> keys_{};
   int heldCount_ = 0;
   int lastMonoBassMidi_ = 48; // Remembers lowest bass key during release tail in 1974 SPLIT mode
+  int lastGlideMidi_ = -1;    // Last played MIDI note for optional Strina V portamento/glide
   double paraEnv_ = 0.0;
   double bassEnv_ = 0.0;
 
@@ -129,6 +132,7 @@ private:
   double crescendo_ = 0.22;  // Attack
   double sustain_ = 0.42;    // Release
   double brilliance_ = 0.64; // Tone LPF
+  double glide_ = 0.0;       // Portamento/glide (0 = authentic 1974 TOG bypass; planned to move to EXTENDED)
   double vibRate_ = 0.0;     // 0Hz true stop at 0%
   double vibDepth_ = 0.0;
   double vibDelay_ = 0.25;
