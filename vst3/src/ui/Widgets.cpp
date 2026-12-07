@@ -607,15 +607,13 @@ void drawSectionCard(BLContext& ctx,
   const bool isBios = (rt.panelStyle == PanelStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid);
   const uint32_t accent = isMinimal
                               ? rt.colors.accent
-                              : (isBios
-                                     ? rt.colors.accent
-                                     : (isTitanium
-                                            ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
-                                            : (accentOverride ? accentOverride : rt.colors.accent)));
+                              : (isTitanium
+                                     ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
+                                     : (accentOverride ? accentOverride : rt.colors.accent));
   const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
 
   if (isBios) {
-    // BIOS / PIXEL-GRID: Zero glow, zero gradients, strict 2x2 pixel-grid aligned classic BIOS setup frame!
+    // BIOS / PIXEL-GRID: Zero glow, zero gradients, strict 2x2 pixel-grid aligned frame with per-instrument accents!
     const double sx = snapBios(r.x);
     const double sy = snapBios(r.y);
     const double sw = std::max(8.0, snapBios(r.x + r.w) - sx);
@@ -623,20 +621,23 @@ void drawSectionCard(BLContext& ctx,
     // Hard black BIOS drop shadow (+2px, +2px)
     ctx.set_fill_style(col(0xFF000000u));
     ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
-    // Solid BIOS blue panel background
+    // Solid dark BIOS panel background
     ctx.set_fill_style(col(rt.colors.sectionBg));
     ctx.fill_rect(sx, sy, sw, sh);
-    // Classic crisp 2px VGA border
+    // Crisp 2px pixel-grid border
     drawBiosRectOutline(ctx, sx, sy, sw, sh, rt.colors.border);
     if (!title.empty()) {
       const double hdrH = 20.0;
       ctx.set_fill_style(col(rt.colors.header));
       ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw - kBiosPx * 2.0, hdrH - kBiosPx);
+      // 4px pixel accent block on left of header
+      ctx.set_fill_style(col(accent));
+      ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, 4.0, hdrH - kBiosPx);
       ctx.set_fill_style(col(rt.colors.border));
       ctx.fill_rect(sx, sy + hdrH, sw, kBiosPx);
-      const BLFont f = themes.makeMonoFont(10.0f, true);
-      drawText(ctx, f, title, sx + 8.0, sy + hdrH * 0.5 + 0.5, std::max(24.0, sw - 16.0),
-               rt.colors.accent, TextAlign::Left);
+      const BLFont f = themes.makeMonoFont(9.6f, true);
+      drawText(ctx, f, title, sx + 10.0, sy + hdrH * 0.5 + 0.5, std::max(24.0, sw - 18.0),
+               accent, TextAlign::Left);
     }
     return;
   }
@@ -1364,42 +1365,50 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
   const double zeroA = s.bipolar ? (startA + 0.5 * sweepA) : startA;
 
   if (rt.knobStyle == KnobStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid) {
-    // BIOS / PIXEL-GRID KNOB: Strict 2x2 shared pixel grid, 21 discrete angles, Bresenham pointer & arc,
-    // ZERO glow, ZERO gradients, ZERO anti-aliasing blur!
+    // BIOS / PIXEL-GRID KNOB: Strict 2x2 shared pixel grid, 21 discrete pointer angles,
+    // cleanly spaced 13-dot discrete pixel range scale (zero jagged touching arc!), ZERO glow/gradients!
+    const double dialR = std::max(7.0, r - 1.5);
     const double scx = snapBios(cx) + 1.0;
     const double scy = snapBios(cy) + 1.0;
-    const double trackR = r + 3.0;
+    const double ringR = dialR + 4.8;
 
     // Quantize pointer angle to 21 discrete pixel-art steps so pixels align consistently at every stop
     const double qNorm = std::round(norm * 20.0) / 20.0;
     const double qValA = startA + qNorm * sweepA;
 
-    // Background pixel arc (dark gray) + active value pixel arc (BIOS cyan or yellow)
-    drawBiosArc(ctx, scx, scy, trackR, startA, sweepA, 0xFF555555u);
-    if (s.bipolar) {
-      drawBiosArc(ctx, scx, scy, trackR, std::min(zeroA, qValA), std::abs(qValA - zeroA),
-                  active ? 0xFFFFFFFFu : rt.colors.accent2);
-    } else if (qNorm > 0.01) {
-      drawBiosArc(ctx, scx, scy, trackR, startA, qValA - startA,
-                  active ? 0xFFFFFFFFu : rt.colors.accent2);
-    }
-    if (s.mod.active) {
-      const double a0 = startA + std::clamp(s.mod.minNorm, 0.0, 1.0) * sweepA;
-      const double a1 = startA + std::clamp(s.mod.maxNorm, 0.0, 1.0) * sweepA;
-      drawBiosArc(ctx, scx, scy, trackR + 3.0, a0, std::max(0.05, a1 - a0), rt.colors.accent);
+    // Clean 13-tick discrete 2x2 pixel ring around knob with breathing room
+    constexpr int kTicks = 12;
+    for (int t = 0; t <= kTicks; ++t) {
+      const double tn = static_cast<double>(t) / static_cast<double>(kTicks);
+      const double ta = startA + tn * sweepA;
+      const int gx = toBiosGrid(scx + std::cos(ta) * ringR);
+      const int gy = toBiosGrid(scy + std::sin(ta) * ringR);
+      bool lit = false;
+      if (s.bipolar) {
+        const double lo = std::min(0.5, qNorm);
+        const double hi = std::max(0.5, qNorm);
+        lit = (tn >= lo - 0.04 && tn <= hi + 0.04);
+      } else {
+        lit = (tn <= qNorm + 0.035 && qNorm > 0.01);
+      }
+      uint32_t dotCol = lit ? (active ? 0xFFFFFFFFu : accent) : 0xFF283448u;
+      if (s.mod.active && tn >= s.mod.minNorm - 0.04 && tn <= s.mod.maxNorm + 0.04) {
+        dotCol = rt.colors.accent2;
+      }
+      fillBiosCell(ctx, gx, gy, dotCol);
     }
 
     // Hard black pixel offset shadow (+2, +2)
-    drawBiosCircle(ctx, scx + kBiosPx, scy + kBiosPx, r, 0xFF000000u, 0xFF000000u);
-    // Solid pixel-grid dial body
-    drawBiosCircle(ctx, scx, scy, r, active ? 0xFF0000AAu : 0xFF00005Au,
-                   active ? rt.colors.accent : rt.colors.border);
+    drawBiosCircle(ctx, scx + kBiosPx, scy + kBiosPx, dialR, 0xFF000000u, 0xFF000000u);
+    // Solid dark-slate pixel-grid dial body
+    drawBiosCircle(ctx, scx, scy, dialR, active ? 0xFF1A2538u : 0xFF111824u,
+                   active ? accent : rt.colors.border);
 
     // Bresenham pixel pointer line snapped to the exact same 2x2 grid
     drawBiosLine(ctx,
                  scx + std::cos(qValA) * 2.0, scy + std::sin(qValA) * 2.0,
-                 scx + std::cos(qValA) * (r - 2.0), scy + std::sin(qValA) * (r - 2.0),
-                 active ? 0xFFFFFFFFu : rt.colors.accent);
+                 scx + std::cos(qValA) * (dialR - 2.0), scy + std::sin(qValA) * (dialR - 2.0),
+                 active ? 0xFFFFFFFFu : accent);
     // Center pixel pivot dot
     fillBiosCell(ctx, toBiosGrid(scx), toBiosGrid(scy), rt.colors.border);
 
@@ -1409,15 +1418,15 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       const double vw = std::min(s.rect.w - 4.0, 56.0);
       const double vx = snapBios(cx - vw * 0.5);
       const double vy = snapBios(curY);
-      ctx.set_fill_style(col(active ? rt.colors.accent : 0xFF000000u));
+      ctx.set_fill_style(col(active ? accent : 0xFF05070Bu));
       ctx.fill_rect(vx, vy, snapBios(vw), 12.0);
-      drawText(ctx, themes.makeMonoFont(8.4f, true), s.valueText, cx, vy + 6.0, vw - 2.0,
-               active ? 0xFF000000u : rt.colors.lcdText, TextAlign::Center);
+      drawText(ctx, themes.makeMonoFont(8.0f, true), s.valueText, cx, vy + 6.0, vw - 2.0,
+               active ? 0xFF090C12u : rt.colors.lcdText, TextAlign::Center);
       curY += 13.0;
     }
     if (!s.label.empty()) {
-      drawText(ctx, themes.makeMonoFont(8.2f, true), s.label, cx, curY + 5.5, s.rect.w - 2.0,
-               active ? rt.colors.accent : rt.colors.text, TextAlign::Center);
+      drawText(ctx, themes.makeMonoFont(8.0f, true), s.label, cx, curY + 5.5, s.rect.w - 2.0,
+               active ? accent : rt.colors.text, TextAlign::Center);
     }
     return;
   }
@@ -2633,9 +2642,9 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     const double sh = std::max(8.0, snapBios(b.y + b.h) - sy);
     ctx.set_fill_style(col(0xFF000000u));
     ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
-    ctx.set_fill_style(col(s.on ? rt.colors.accent : 0xFF00005Au));
+    ctx.set_fill_style(col(s.on ? activeCol : 0xFF111824u));
     ctx.fill_rect(sx, sy, sw, sh);
-    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.on ? 0xFFFFFFFFu : (s.hovered ? rt.colors.accent : rt.colors.border));
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.on ? 0xFFFFFFFFu : (s.hovered ? activeCol : rt.colors.border));
     const std::string txt = s.on ? s.onText : s.offText;
     drawText(ctx, themes.makeMonoFont(9.2f, true), txt, sx + sw * 0.5, sy + sh * 0.5, sw - 6.0,
              s.on ? 0xFF000000u : rt.colors.text, TextAlign::Center);
@@ -2862,9 +2871,9 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
       const double sy = snapBios(cell.y);
       const double sw = std::max(4.0, snapBios(cell.x + cell.w) - sx);
       const double sh = std::max(4.0, snapBios(cell.y + cell.h) - sy);
-      ctx.set_fill_style(col(sel ? rt.colors.accent : (hov ? 0xFF0000AAu : 0xFF00005Au)));
+      ctx.set_fill_style(col(sel ? accent : (hov ? 0xFF1E293Bu : 0xFF111824u)));
       ctx.fill_rect(sx, sy, sw, sh);
-      drawBiosRectOutline(ctx, sx, sy, sw, sh, sel ? 0xFFFFFFFFu : 0xFF555555u);
+      drawBiosRectOutline(ctx, sx, sy, sw, sh, sel ? 0xFFFFFFFFu : rt.colors.border);
       drawText(ctx, f, s.options[static_cast<size_t>(i)], cell.cx(), cell.cy(), cell.w - 3.0,
                sel ? 0xFF000000u : rt.colors.text, TextAlign::Center);
       continue;
@@ -3000,9 +3009,9 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     const double sh = std::max(6.0, snapBios(r.y + r.h) - sy);
     ctx.set_fill_style(col(0xFF000000u));
     ctx.fill_rect(sx + kBiosPx, sy + kBiosPx, sw, sh);
-    ctx.set_fill_style(col(s.active ? rt.colors.accent : (s.hovered ? 0xFF0000AAu : 0xFF00005Au)));
+    ctx.set_fill_style(col(s.active ? accent : (s.hovered ? 0xFF1E293Bu : 0xFF111824u)));
     ctx.fill_rect(sx, sy, sw, sh);
-    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.active ? 0xFFFFFFFFu : (s.hovered ? rt.colors.accent : rt.colors.border));
+    drawBiosRectOutline(ctx, sx, sy, sw, sh, s.active ? 0xFFFFFFFFu : (s.hovered ? accent : rt.colors.border));
     const BLFont f = themes.makeMonoFont(s.fontSize, true);
     drawText(ctx, f, s.text, sx + sw * 0.5, sy + sh * 0.5, sw - 6.0,
              s.active ? 0xFF000000u : rt.colors.text, TextAlign::Center);

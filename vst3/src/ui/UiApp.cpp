@@ -702,6 +702,18 @@ bool UiApp::tick(double dtSec) {
         }
       }
     }
+    if (macroDrawerOpen_) {
+      liveAudio = true;
+    } else if (!liveAudio && !model_.modRoutes().empty()) {
+      for (const auto& l : model_.modLfos()) {
+        if (l.enabled) { liveAudio = true; break; }
+      }
+      if (!liveAudio) {
+        for (const auto& e : model_.modEnvs()) {
+          if (e.enabled) { liveAudio = true; break; }
+        }
+      }
+    }
     if (liveAudio) {
       dirty_ = true;
       needRepaint = true;
@@ -3001,6 +3013,10 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
 
   const bool useGlow = (rt.keyPressStyle == KeyPressStyle::Glow);
   const uint32_t pressCol = rt.keyPressColor ? rt.keyPressColor : rt.colors.accent;
+  const bool isBiosKbd = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+  const bool isCryoKbd = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isMatrixKbd = (rt.faderStyle == FaderStyle::SegmentedVu);
+  auto snapK = [](double v) noexcept { return std::floor(v * 0.5) * 2.0; };
 
   int whiteCount = 0;
   for (int i = 0; i < numSemis; ++i) {
@@ -3013,7 +3029,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   std::vector<KeyBox> blackBoxes;
   whiteBoxes.reserve(static_cast<size_t>(whiteCount));
 
-  // 1. Draw 3D Beveled Ivory White Keys
+  // 1. Draw White Keys (Bespoke per-theme geometry & materials!)
   int wi = 0;
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
@@ -3026,14 +3042,93 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const double lipH = lit ? 3.0 : 6.0;
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
 
-    // Main ivory face gradient
+    if (isBiosKbd) {
+      // PIXEL TERMINAL KEYBED: Flat 2x2 pixel-grid keys, zero gradients/AA, sharp 2px dividers!
+      const double sx = snapK(hitR.x), sy = snapK(hitR.y);
+      const double sw = std::max(4.0, snapK(hitR.x + hitR.w) - sx);
+      const double sh = std::max(10.0, snapK(hitR.y + hitR.h) - sy);
+      ctx.set_fill_style(col(lit ? pressCol : 0xFFC2CDD9u));
+      ctx.fill_rect(sx, sy, sw, sh);
+      // Bottom 4px pixel lip
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : 0xFF7B8EA8u));
+      ctx.fill_rect(sx, sy + sh - 4.0, sw, 4.0);
+      // Crisp 2px dark divider border
+      ctx.set_fill_style(col(0xFF090C12u));
+      ctx.fill_rect(sx, sy, sw, 2.0);
+      ctx.fill_rect(sx, sy + sh - 2.0, sw, 2.0);
+      ctx.fill_rect(sx, sy, 2.0, sh);
+      if (midi % 12 == 0) {
+        drawText(ctx, themes_.makeMonoFont(8.0f, true), "C" + std::to_string((midi / 12) - 1),
+                 sx + sw * 0.5, sy + sh - 12.0, sw - 2.0, 0xFF090C12u, TextAlign::Center);
+      }
+      ++wi;
+      continue;
+    }
+
+    if (isMatrixKbd) {
+      // CYBER MATRIX LED KEYBED: Dark obsidian laser-etched keys with cyan LED perimeter & bottom matrix dot!
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0B1526u, pressCol, 0.58f) : 0xFF0A111Eu));
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
+      if (lit) {
+        ctx.save();
+        ctx.set_comp_op(BL_COMP_OP_PLUS);
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(pressCol, 95)));
+        ctx.fill_rect(kr.x + 1.0, kr.bottom() - 10.0, kr.w - 2.0, 8.0);
+        ctx.restore();
+      }
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0xAA06B6D4u));
+      ctx.set_stroke_width(lit ? 1.3 : 0.9);
+      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : 0xFF06B6D4u));
+      ctx.fill_rect(kr.cx() - 2.0, kr.bottom() - 6.0, 4.0, 2.0);
+      if (midi % 12 == 0) {
+        drawText(ctx, themes_.makeMonoFont(7.8f, true), "C" + std::to_string((midi / 12) - 1),
+                 kr.cx(), kr.bottom() - 14.0, kr.w - 2.0,
+                 lit ? 0xFFFFFFFFu : 0xFF22D3EEu, TextAlign::Center);
+      }
+      ++wi;
+      continue;
+    }
+
+    if (isCryoKbd) {
+      // CRYO GLASS LAB KEYBED: Frosted arctic ice-glass white keys with glacial blue bottom bevel & Fresnel specular!
+      BLGradient wg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
+      if (lit) {
+        wg.add_stop(0.0, col(0xFF7DF9FFu));
+        wg.add_stop(0.55, col(0xFF38E8FFu));
+        wg.add_stop(1.0, col(0xFF149BD6u));
+      } else {
+        wg.add_stop(0.00, col(0xFFC8E7FCu));
+        wg.add_stop(0.18, col(0xFFEAF7FFu));
+        wg.add_stop(0.82, col(0xFFCDE9FCu));
+        wg.add_stop(1.00, col(0xFF9ACCF0u));
+      }
+      ctx.set_fill_style(wg);
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.5);
+      // Glacial translucent front lip
+      const RectF lipR{kr.x + 0.5, kr.bottom() - lipH, kr.w - 1.0, lipH};
+      ctx.set_fill_style(col(lit ? 0xFFE6FCFFu : 0xFF5FAAD8u));
+      ctx.fill_round_rect(lipR.x, lipR.y, lipR.w, lipR.h, 1.5);
+      // Crisp ice-blue refraction hairline
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0x991C4A70u));
+      ctx.set_stroke_width(0.85);
+      ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.2);
+      if (midi % 12 == 0) {
+        drawText(ctx, themes_.makeMonoFont(7.8f, true), "C" + std::to_string((midi / 12) - 1),
+                 kr.cx(), kr.bottom() - lipH - 8.0, kr.w - 2.0,
+                 lit ? 0xFF050A12u : 0xFF1D4E72u, TextAlign::Center);
+      }
+      ++wi;
+      continue;
+    }
+
+    // Main ivory face gradient (default hardware keybed)
     BLGradient wg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
     if (lit && useGlow) {
       wg.add_stop(0.0, col(ThemeEngine::blendColor(0xFFE6E1D6u, pressCol, 0.35f)));
       wg.add_stop(0.55, col(ThemeEngine::blendColor(0xFFF3EFE6u, pressCol, 0.55f)));
       wg.add_stop(1.0, col(ThemeEngine::blendColor(0xFFDCD6C8u, pressCol, 0.72f)));
     } else if (lit && !useGlow) {
-      // Minimalist physical depressed shadow: darkened matte ivory recessed downward
       wg.add_stop(0.0, col(0xFF9C968Au));
       wg.add_stop(0.35, col(0xFFBDB7AAu));
       wg.add_stop(1.0, col(0xFFA9A396u));
@@ -3046,14 +3141,11 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     ctx.set_fill_style(wg);
     ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.2);
 
-    // 3D front lip bevel at bottom of white key
     const RectF lipR{kr.x + 0.5, kr.bottom() - lipH, kr.w - 1.0, lipH};
     ctx.set_fill_style(col((lit && useGlow) ? pressCol : (lit ? 0xFF7D786Cu : 0xFFB8B1A2u)));
     ctx.fill_round_rect(lipR.x, lipR.y, lipR.w, lipR.h, 1.5);
 
-    // Subtle top specular highlight on unpressed key, or deep recessed shadow on pressed key
     if (lit && !useGlow) {
-      // Pronounced cast shadow along top & inner sides of depressed key
       BLGradient topSh(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.y + 18.0));
       topSh.add_stop(0.0, col(0xA8000000u));
       topSh.add_stop(1.0, col(0x00000000u));
@@ -3063,11 +3155,9 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
       ctx.fill_rect(kr.x, kr.y, 2.5, kr.h);
       ctx.fill_rect(kr.right() - 2.5, kr.y, 2.5, kr.h);
     } else if (lit && useGlow) {
-      // Focused glowing LED wash bar near bottom front edge
       ctx.set_fill_style(col(ThemeEngine::withAlpha(pressCol, 140)));
       ctx.fill_rect(kr.x + 1.5, kr.bottom() - lipH - 3.5, kr.w - 3.0, 3.5);
     } else {
-      // Subtle top overhang shadow from synth chassis
       BLGradient ovSh(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.y + 9.0));
       ovSh.add_stop(0.0, col(0x55000000u));
       ovSh.add_stop(1.0, col(0x00000000u));
@@ -3075,7 +3165,6 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
       ctx.fill_rect(kr.x, kr.y, kr.w, 9.0);
     }
 
-    // Crisp dark key divider border
     ctx.set_stroke_style(col(0xCC0D1016u));
     ctx.set_stroke_width(0.8);
     ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.0);
@@ -3088,7 +3177,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     ++wi;
   }
 
-  // 2. Draw 3D Faceted Ebony Black Keys
+  // 2. Draw Black Keys (Bespoke per-theme geometry & materials!)
   wi = 0;
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
@@ -3102,7 +3191,62 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const double dip = lit ? (useGlow ? 1.5 : 2.2) : 0.0;
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
 
-    // Cast shadow onto underlying white keys
+    if (isBiosKbd) {
+      // PIXEL TERMINAL BLACK KEYS: Sharp 2x2 pixel block with hard shadow & 2px highlight edge
+      const double sx = snapK(hitR.x), sy = snapK(hitR.y);
+      const double sw = std::max(6.0, snapK(hitR.x + hitR.w) - sx);
+      const double sh = std::max(10.0, snapK(hitR.y + hitR.h) - sy);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
+      ctx.set_fill_style(col(lit ? pressCol : 0xFF111824u));
+      ctx.fill_rect(sx, sy, sw, sh);
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : rt.colors.border));
+      ctx.fill_rect(sx, sy + sh - 4.0, sw, 2.0);
+      ctx.set_fill_style(col(0xFF090C12u));
+      ctx.fill_rect(sx, sy, sw, 2.0);
+      ctx.fill_rect(sx, sy + sh - 2.0, sw, 2.0);
+      ctx.fill_rect(sx, sy, 2.0, sh);
+      ctx.fill_rect(sx + sw - 2.0, sy, 2.0, sh);
+      continue;
+    }
+
+    if (isMatrixKbd) {
+      // CYBER MATRIX LED BLACK KEYS: Deep jet obsidian with neon-magenta LED outline
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF1A0A26u, 0xFFD946EFu, 0.72f) : 0xFF04070Du));
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0xCCD946EFu));
+      ctx.set_stroke_width(lit ? 1.4 : 1.0);
+      ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : 0xFFD946EFu));
+      ctx.fill_rect(kr.x + 3.0, kr.bottom() - 5.0, kr.w - 6.0, 2.0);
+      continue;
+    }
+
+    if (isCryoKbd) {
+      // CRYO GLASS LAB BLACK KEYS: Deep frosted sapphire crystal with bright ice-cyan Fresnel bevel!
+      ctx.set_fill_style(col(0x66020812u));
+      ctx.fill_round_rect(kr.x + 1.4, kr.y + 2.0, kr.w + 0.8, kr.h + 1.2, 2.4);
+      BLGradient bg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
+      if (lit) {
+        bg.add_stop(0.0, col(0xFF289AD8u));
+        bg.add_stop(1.0, col(0xFF38E8FFu));
+      } else {
+        bg.add_stop(0.0, col(0xFF132E4Du));
+        bg.add_stop(0.75, col(0xFF0A1B30u));
+        bg.add_stop(1.0, col(0xFF061120u));
+      }
+      ctx.set_fill_style(bg);
+      ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.4);
+      const RectF innerIce{kr.x + 2.0, kr.y + 1.5, std::max(4.0, kr.w - 4.0), std::max(8.0, kr.h - 8.0)};
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : 0x667DF9FFu));
+      ctx.set_stroke_width(0.85);
+      ctx.stroke_round_rect(innerIce.x, innerIce.y, innerIce.w, innerIce.h, 1.4);
+      ctx.set_stroke_style(col(0xFF040A12u));
+      ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.2);
+      continue;
+    }
+
+    // Cast shadow onto underlying white keys (default ebony black keys)
     if (!lit) {
       ctx.set_fill_style(col(0x6E000000u));
       ctx.fill_round_rect(kr.x + 1.8, kr.y + 2.5, kr.w + 1.0, kr.h + 1.5, 2.2);
@@ -3111,7 +3255,6 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
       ctx.fill_round_rect(kr.x + 0.8, kr.y + 1.0, kr.w, kr.h, 2.0);
     }
 
-    // Outer obsidian body
     BLGradient bg(BLLinearGradientValues(kr.x, kr.y, kr.x, kr.bottom()));
     if (lit && useGlow) {
       bg.add_stop(0.0, col(ThemeEngine::blendColor(0xFF1F232Bu, pressCol, 0.45f)));
@@ -3127,7 +3270,6 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     ctx.set_fill_style(bg);
     ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 2.2);
 
-    // 3D raised inner top facet + sloped front bevel
     const double frontBevel = lit ? 4.5 : 8.5;
     const RectF topFace{kr.x + 2.2, kr.y + 1.5, std::max(4.0, kr.w - 4.4), std::max(8.0, kr.h - frontBevel - 2.0)};
     BLGradient tf(BLLinearGradientValues(topFace.x, topFace.y, topFace.x, topFace.bottom()));
@@ -3145,7 +3287,6 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     ctx.set_fill_style(tf);
     ctx.fill_round_rect(topFace.x, topFace.y, topFace.w, topFace.h, 1.4);
 
-    // Specular edge on front bevel (or glowing LED bar when Glow pressed)
     if (lit && useGlow) {
       ctx.set_fill_style(col(pressCol));
       ctx.fill_round_rect(topFace.x, topFace.bottom() + 1.0, topFace.w, 2.5, 1.0);
@@ -3160,8 +3301,8 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     ctx.stroke_round_rect(kr.x + 0.4, kr.y + 0.4, kr.w - 0.8, kr.h - 0.8, 2.2);
   }
 
-  // Deep chassis overhang shadow line across top edge of entire keybed
-  {
+  // Deep chassis overhang shadow line across top edge of entire keybed (skipped on Pixel Terminal & Matrix LED)
+  if (!isBiosKbd && !isMatrixKbd) {
     BLGradient topOv(BLLinearGradientValues(pianoR.x, pianoR.y, pianoR.x, pianoR.y + 6.0));
     topOv.add_stop(0.0, col(0x99000000u));
     topOv.add_stop(1.0, col(0x00000000u));
@@ -4699,6 +4840,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.2",
+         "Pixel Terminal Redesign, Bespoke Theme Keybeds & VDS-V Pads, Smooth 60 FPS MOD & Profit-5 -5 OCT",
+         "Redesign Pixel Terminal, Dedykowane Klawiatury i Pady VDS-V, Płynny MOD 60 FPS i Profit-5 -5 OCT",
+         "• Redesigned Pixel Terminal (formerly BIOS) with dark-slate palette, per-instrument colorschemes, spaced 13-dot 2x2 px knob rings, stepped pixel-art VDS-V hex pads, pixel drum sequencer & strict 2px font grid.",
+         "• Redesign Pixel Terminal (dawniej BIOS): stonowana ciemna paleta, zachowane colorschemes każdego instrumentu, 13-punktowy pierścień gałek 2x2 px, schodkowe pikselowe pady VDS-V, pikselowy sekwencer i siatka fontu.",
+         "• Added 3 distinct bespoke keybeds (Pixel Terminal 2x2 px grid, Cryo Glass Lab frosted arctic glass, Cyber Matrix LED obsidian neon), frosted sapphire VDS-V hex pads & Cryo drum sequencer styling.",
+         "• Dodano 3 unikalne klawiatury (Pixel Terminal 2x2 px, Cryo Glass Lab mrożone szkło, Cyber Matrix LED neonowy obsydian), szronione szafirowe pady VDS-V i sekwencer Cryo Glass.",
+         "• Fixed MOD drawer LFO/ENV indicator stutter (smooth 60 FPS repaint), removed manual Typography switch (theme-driven typography) & renamed Profit-5 LO FRQ switch to -5 OCT.",
+         "• Naprawiono zacinanie wskaźnika LFO/ENV w szufladzie MOD (płynne 60 FPS), usunięto przełącznik Typografii (typografia narzucana przez motyw) i zmieniono etykietę LO FRQ w Profit-5 na -5 OCT."},
         {"v43.1",
          "Cryo Glass Lab 3D, BIOS / Pixel-Grid, Embedded Dosis & 3270 Fonts & FX Rack Top Bar ON/OFF",
          "Cryo Glass Lab 3D, BIOS / Pixel-Grid, Wbudowane Czcionki Dosis & 3270 i Przełącznik ON/OFF w Top Bar FX Rack",
@@ -4936,7 +5086,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v43.1");
+      const bool isCur = (std::string(rn.ver) == "v43.2");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -4985,7 +5135,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.1 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.2 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -5165,51 +5315,25 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                   [this, id = lay.id]() { themes_.setActiveLayout(id); persistUserConfig(); dirty_ = true; },
                                   8.0f, true);
     }
-    y += 28.0;
-
-    // Font Mode (STUDIO | DOSIS | 3270 | SYSTEM UI)
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("TYPOGRAPHY (SIL OFL)", "TYPOGRAFIA (SIL OFL)"),
-             lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
-    y += 14.0;
-    {
-      const double qGap = 4.0;
-      const double qw = (lw - qGap * 3.0) / 4.0;
-      drawAndRegisterActionButton(ctx, rt, {lx, y, qw, 21.0}, "set.font.def", "STUDIO",
-                                  themes_.fontMode() == FontMode::Default, rt.colors.accent, tr("Studio fonts (Auto per-theme)", "Czcionki studyjne (Auto per-motyw)"),
-                                  "Space Grotesk + JetBrains Mono (auto Dosis/3270 on Cryo/BIOS)",
-                                  [this]() { themes_.setFontMode(FontMode::Default); persistUserConfig(); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 1.0, y, qw, 21.0}, "set.font.dosis", "DOSIS",
-                                  themes_.fontMode() == FontMode::Dosis, rt.colors.accent, tr("Dosis (SIL OFL)", "Dosis (SIL OFL)"),
-                                  tr("Clean technical rounded geometric typeface", "Czysta techniczna zaokrąglona czcionka geometryczna"),
-                                  [this]() { themes_.setFontMode(FontMode::Dosis); persistUserConfig(); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 2.0, y, qw, 21.0}, "set.font.3270", "3270",
-                                  themes_.fontMode() == FontMode::Terminal3270, rt.colors.accent, tr("3270 Terminal (BIOS)", "3270 Terminal (BIOS)"),
-                                  tr("Classic retro hardware terminal typeface", "Klasyczna retro czcionka terminalowa / BIOS"),
-                                  [this]() { themes_.setFontMode(FontMode::Terminal3270); persistUserConfig(); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 3.0, y, qw, 21.0}, "set.font.sys", "SYSTEM",
-                                  themes_.fontMode() == FontMode::SystemUi, rt.colors.accent, tr("System font", "Czcionka systemowa"),
-                                  "Segoe UI / Consolas",
-                                  [this]() { themes_.setFontMode(FontMode::SystemUi); persistUserConfig(); dirty_ = true; }, 7.8f, true);
-    }
-    y += 27.0;
+    y += 30.0;
 
     // Multi-Macro Range Color Mode (WHITE LED | SPLIT 1/N)
     drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("MULTI-MACRO RANGE (2+ SOURCES)", "ZAKRES MULTI-MACRO (2+ ŹRÓDŁA)"),
              lx, y + 5.0, lw, rt.colors.dim, TextAlign::Left);
     y += 14.0;
-    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 21.0}, "set.mm.white",
+    drawAndRegisterActionButton(ctx, rt, {lx, y, halfW, 22.0}, "set.mm.white",
                                 tr("WHITE LED + DOTS", "BIAŁY LED + KROPKI"),
                                 themes_.multiMacroMode() == MultiMacroColorMode::WhiteLed, rt.colors.accent,
                                 tr("White LED with colored dots", "Biały LED + kolorowe kropki"),
                                 tr("2+ macros turn the range bar clean white; colored micro-dots always show assigned macros", "Przy 2+ makrach zakres świeci na biało; kolorowe kropki pod etykietą zawsze pokazują źródła"),
                                 [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::WhiteLed); dirty_ = true; }, 7.9f);
-    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 21.0}, "set.mm.split",
+    drawAndRegisterActionButton(ctx, rt, {lx + halfW + 6.0, y, halfW, 22.0}, "set.mm.split",
                                 tr("SPLIT COLORS (1/N)", "PODZIAŁ KOLORÓW (1/N)"),
                                 themes_.multiMacroMode() == MultiMacroColorMode::SplitColors, rt.colors.accent,
                                 tr("Split range into 1/N macro colors", "Podział zakresu na 1/N kolorów makr"),
                                 tr("Splits the modulation bar equally into 1/2, 1/3, 1/4... in each macro's custom color", "Dzieli zakres modulacji równo na 1/2, 1/3, 1/4... w kolorach przypisanych makr"),
                                 [this]() { themes_.setMultiMacroMode(MultiMacroColorMode::SplitColors); dirty_ = true; }, 7.9f);
-    y += 27.0;
+    y += 30.0;
 
     // Selectable Modulation Indicator Style (AUTO | A: OPTICAL SLOT | B: BACKLIT TICKS | C: DUAL-EDGE GLOW)
     drawText(ctx, themes_.makeMonoFont(8.4f, true), tr("MODULATION INDICATOR STYLE", "STYL WSKAŹNIKA MODULACJI"),
@@ -5219,22 +5343,22 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const double qGap = 4.0;
       const double qw = (lw - qGap * 3.0) / 4.0;
       const ModIndicatorStyle curMs = themes_.modIndicatorOverride();
-      drawAndRegisterActionButton(ctx, rt, {lx, y, qw, 21.0}, "set.modst.auto", "AUTO",
+      drawAndRegisterActionButton(ctx, rt, {lx, y, qw, 22.0}, "set.modst.auto", "AUTO",
                                   curMs == ModIndicatorStyle::Adaptive, rt.colors.accent,
                                   tr("Theme default indicator", "Domyślny styl motywu"),
                                   tr("Each theme uses its native modulation indicator style", "Każdy motyw używa swojego własnego stylu wskaźnika modulacji"),
                                   [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::Adaptive); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 1.0, y, qw, 21.0}, "set.modst.a", "A: SLOT",
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 1.0, y, qw, 22.0}, "set.modst.a", "A: SLOT",
                                   curMs == ModIndicatorStyle::DeadFrontOptical, rt.colors.accent,
                                   tr("Option A: Centered Optical Slot", "Opcja A: Centralny Światłowód"),
                                   tr("Clean centered optical filament inside fader slot & hairline outer knob arc", "Czysty centralny światłowód w szczelinie suwaka i cienki łuk na gałce"),
                                   [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::DeadFrontOptical); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 2.0, y, qw, 21.0}, "set.modst.b", "B: TICKS",
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 2.0, y, qw, 22.0}, "set.modst.b", "B: TICKS",
                                   curMs == ModIndicatorStyle::MicroTicks, rt.colors.accent,
                                   tr("Option B: Backlit Scale Ticks", "Opcja B: Podświetlane Kreski Skali"),
                                   tr("Precision symmetric backlit calibration ticks along both sides of faders & radial knob dial", "Precyzyjne podświetlane kreski skali po obu stronach suwaków i wokół gałek"),
                                   [this]() { themes_.setModIndicatorOverride(ModIndicatorStyle::MicroTicks); dirty_ = true; }, 7.8f, true);
-      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 3.0, y, qw, 21.0}, "set.modst.c", "C: DUAL-EDGE",
+      drawAndRegisterActionButton(ctx, rt, {lx + (qw + qGap) * 3.0, y, qw, 22.0}, "set.modst.c", "C: DUAL-EDGE",
                                   curMs == ModIndicatorStyle::DualEdgeGlow, rt.colors.accent,
                                   tr("Option C: Dual-Edge CNC Slot Glow", "Opcja C: Podwójna Poświata Krawędzi"),
                                   tr("Twin symmetrical luminous optical rails along both walls of fader slots & twin knob arcs", "Podwójne symetryczne szyny świetlne wzdłuż obu krawędzi szczeliny i podwójny łuk gałki"),
@@ -5246,7 +5370,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 7.0, lx + lw, fy - 7.0);
     drawText(ctx, themes_.makeMonoFont(7.6f, false),
-             tr("Tip: Try Cryo Glass Lab, BIOS / Pixel-Grid, Chroma Studio 3D or Titanium OLED 3D", "Wskazówka: Wypróbuj Cryo Glass Lab, BIOS / Pixel-Grid, Chroma Studio 3D lub Titanium OLED 3D"),
+             tr("Tip: Try Cryo Glass Lab, Pixel Terminal, Chroma Studio 3D or Cyber Matrix LED", "Wskazówka: Wypróbuj Cryo Glass Lab, Pixel Terminal, Chroma Studio 3D lub Cyber Matrix LED"),
              pop.cx(), fy + 3.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Center);
     return;
   }
@@ -5503,7 +5627,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.2 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -5511,10 +5635,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.1 · CHANGES", "v43.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.2 · CHANGES", "v43.2 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.1", "Wersja VibeVolt v43.1"),
-                    tr("Click to view version history (v28–v43.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.1)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.2", "Wersja VibeVolt v43.2"),
+                    tr("Click to view version history (v28–v43.2)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.2)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

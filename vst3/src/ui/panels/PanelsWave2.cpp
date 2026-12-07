@@ -122,7 +122,7 @@ void UiApp::renderProfit5Panel(BLContext& ctx, const ResolvedTheme& rt, const Re
     drawAndRegisterSwitch(ctx, rt, {in.x, sy, sw, 42.0}, id + ".oscBSaw", "SAW", tr("OSC B sawtooth", "Piła OSC B"));
     drawAndRegisterSwitch(ctx, rt, {in.x + sw, sy, sw, 42.0}, id + ".oscBTri", "TRI", tr("OSC B triangle", "Trójkąt OSC B"));
     drawAndRegisterSwitch(ctx, rt, {in.x + 2.0 * sw, sy, sw, 42.0}, id + ".oscBPulse", "PULSE", tr("OSC B pulse", "Prostokąt OSC B"));
-    drawAndRegisterSwitch(ctx, rt, {in.x + 3.0 * sw, sy, sw, 42.0}, id + ".oscBLowFreq", "LO FRQ", tr("OSC B low-frequency mode", "Tryb LFO OSC B"));
+    drawAndRegisterSwitch(ctx, rt, {in.x + 3.0 * sw, sy, sw, 42.0}, id + ".oscBLowFreq", "-5 OCT", tr("Drops OSC B by 5 octaves (1/32x · LFO range)", "Obniża OSC B o 5 oktaw (1/32× · zakres LFO)"));
     drawAndRegisterSwitch(ctx, rt, {in.x + 4.0 * sw, sy, sw, 42.0}, id + ".oscBKbd", "KBD", tr("OSC B keyboard tracking", "Śledzenie klawiatury OSC B"));
   }
 

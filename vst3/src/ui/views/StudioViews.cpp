@@ -444,13 +444,13 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double badgeH = 14.0;
     const RectF badge{cr.right() - badgeW - 6.0, cr.y + (hdrH - badgeH) * 0.5 + 0.5, badgeW, badgeH};
     if (isBios) {
-      ctx.set_fill_style(col(isOn ? rt.colors.accent : 0xFF00005Au));
+      ctx.set_fill_style(col(isOn ? accent : 0xFF111824u));
       ctx.fill_rect(std::floor(badge.x / 2.0) * 2.0, std::floor(badge.y / 2.0) * 2.0, 46.0, 14.0);
       ctx.set_stroke_style(col(isOn ? 0xFFFFFFFFu : rt.colors.border));
       ctx.set_stroke_width(1.0);
       ctx.stroke_rect(std::floor(badge.x / 2.0) * 2.0 + 0.5, std::floor(badge.y / 2.0) * 2.0 + 0.5, 45.0, 13.0);
       drawText(ctx, themes_.makeMonoFont(7.8f, true), isOn ? "ON" : "OFF", badge.cx(), badge.cy(), badge.w - 4.0,
-               isOn ? 0xFF000000u : rt.colors.dim, TextAlign::Center);
+               isOn ? 0xFF090C12u : rt.colors.dim, TextAlign::Center);
     } else {
       ctx.set_fill_style(col(isOn ? ThemeEngine::blendColor(0xFF0B1018u, accent, 0.30f)
                                   : (hov ? 0xCC1A2130u : 0xAA0B0E15u)));

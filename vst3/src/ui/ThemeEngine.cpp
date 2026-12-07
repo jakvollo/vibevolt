@@ -667,25 +667,24 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 5. BIOS / Pixel-Grid — Pure retro BIOS setup aesthetic: zero OLED glass, zero glow, zero gradients,
-  // strict 2x2 pixel-grid aligned Bresenham dials/faders, double-line BIOS frames & 3270 terminal font!
+  // 5. BIOS / Pixel-Grid — Refined dark retro BIOS terminal aesthetic: zero OLED glass, zero glow, zero gradients,
+  // strict 2x2 pixel-grid aligned Bresenham dials/faders/pads/keybed, 3270 terminal font & per-instrument color accents!
   {
     UserThemePack p;
     p.id = "builtin-bios-pixel";
-    p.name = "BIOS / Pixel-Grid";
-    p.author = "2px Pixel Grid · 3270 Terminal";
-    p.bg = 0xFF000084u;        // Classic BIOS cobalt blue chassis
-    p.panel = 0xFF0000A8u;     // Classic BIOS main setup blue
-    p.sectionBg = 0xFF000084u; // Sharp BIOS inset box
-    p.header = 0xFF00005Au;    // Deep BIOS header bar
-    p.border = 0xFFAAAAAAu;    // Classic VGA light-gray double frame
-    p.cheek = 0xFF00005Au;
-    p.accent = 0xFFFFFF55u;    // Classic BIOS yellow highlight
-    p.accent2 = 0xFF55FFFFu;   // Classic BIOS bright cyan
-    p.text = 0xFFFFFFFFu;      // Pure VGA white
-    p.dim = 0xFFAAAAAAu;       // Classic VGA light-gray
-    p.lcdBg = 0xFF000000u;     // Pure CRT black (zero gloss!)
-    p.lcdText = 0xFF55FF55u;   // Classic VGA bright green
+    p.name = "Pixel Terminal";
+    p.author = "2px Pixel Grid · Per-Synth Colors";
+    p.bg = 0xFF090C12u;        // Deep dark-slate BIOS chassis
+    p.panel = 0xFF0E131Du;     // Crisp dark terminal faceplate
+    p.sectionBg = 0xFF0A0E16u; // Sharp BIOS module box
+    p.header = 0xFF141C2Au;    // Distinct dark-steel BIOS header strip
+    p.border = 0xFF4A5B78u;    // Clean crisp VGA slate border
+    p.cheek = 0xFF090C12u;
+    // Intentionally leave accent, accent2 & keyPressColor unset so every instrument keeps its own colorscheme!
+    p.text = 0xFFE6EEF8u;      // High-contrast crisp terminal white
+    p.dim = 0xFF7B8EA8u;       // Readable cool-slate secondary text
+    p.lcdBg = 0xFF04060Au;     // Pure flat CRT black (zero gloss!)
+    p.lcdText = 0xFF5EEAD4u;   // Crisp phosphor readout
     p.panelStyle = PanelStyle::PixelBios;
     p.pbrFinish = PbrFinish::BiosPixelGrid;
     p.knobStyle = KnobStyle::PixelBios;
@@ -695,7 +694,6 @@ void ThemeEngine::loadBuiltInPacks() {
     p.borderRadius = 0.0f;
     p.showSideCheeks = false;
     p.keyPressStyle = KeyPressStyle::Glow;
-    p.keyPressColor = 0xFFFFFF55u;
     p.useMonoUiFont = true;
     p.preferredFontMode = FontMode::Terminal3270;
     userPacks_.push_back(std::move(p));
@@ -931,7 +929,7 @@ BLFont ThemeEngine::makeSansFont(float logicalSize, bool bold, bool medium) cons
       if (p.id != activePackId_) continue;
       if (p.fontScale) scale = *p.fontScale;
       if (p.useMonoUiFont && *p.useMonoUiFont) useMono = true;
-      if (effectiveMode == FontMode::Default && p.preferredFontMode) {
+      if (p.preferredFontMode) {
         effectiveMode = *p.preferredFontMode;
       }
       break;
@@ -973,7 +971,7 @@ BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
     for (const auto& p : userPacks_) {
       if (p.id != activePackId_) continue;
       if (p.fontScale) scale = *p.fontScale;
-      if (effectiveMode == FontMode::Default && p.preferredFontMode) {
+      if (p.preferredFontMode) {
         effectiveMode = *p.preferredFontMode;
       }
       break;
@@ -987,7 +985,8 @@ BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
   }
   if (effectiveMode == FontMode::Terminal3270) {
     const BLFontFace& face = term3270_.is_valid() ? term3270_ : (bold ? monoBold_ : monoRegular_);
-    f.create_from_face(face, sz * 1.04f);
+    const float snappedSz = std::max(8.0f, std::round(sz * 1.06f * 0.5f) * 2.0f);
+    f.create_from_face(face, snappedSz);
     return f;
   }
   if (effectiveMode == FontMode::SystemUi) {

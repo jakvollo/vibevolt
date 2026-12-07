@@ -48,13 +48,33 @@ void renderDrumSequencerBar(UiApp& app,
                                   }, 8.4f, true);
   x += 58.0;
 
+  const bool isBiosSeqTop = (rt.knobStyle == KnobStyle::PixelBios);
+  const bool isCryoSeqTop = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+
   // Compact BPM stepper & value
   const int bpm = static_cast<int>(std::llround(app.model().getNum(instId, "bpm", 120.0)));
   const RectF bpmR{x, in.y, 64.0, topH};
-  ctx.set_fill_style(col(0xFF0A0D14u));
-  ctx.fill_round_rect(bpmR.x, bpmR.y, bpmR.w, bpmR.h, 4.0);
-  ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 175)));
-  ctx.stroke_round_rect(bpmR.x + 0.5, bpmR.y + 0.5, bpmR.w - 1.0, bpmR.h - 1.0, 4.0);
+  if (isBiosSeqTop) {
+    const double bx = std::floor(bpmR.x * 0.5) * 2.0, by = std::floor(bpmR.y * 0.5) * 2.0;
+    const double bw = std::floor(bpmR.w * 0.5) * 2.0, bh = std::floor(bpmR.h * 0.5) * 2.0;
+    ctx.set_fill_style(col(0xFF04060Au));
+    ctx.fill_rect(bx, by, bw, bh);
+    ctx.set_fill_style(col(rt.colors.border));
+    ctx.fill_rect(bx, by, bw, 2.0);
+    ctx.fill_rect(bx, by + bh - 2.0, bw, 2.0);
+    ctx.fill_rect(bx, by, 2.0, bh);
+    ctx.fill_rect(bx + bw - 2.0, by, 2.0, bh);
+  } else if (isCryoSeqTop) {
+    ctx.set_fill_style(col(0xFF081424u));
+    ctx.fill_round_rect(bpmR.x, bpmR.y, bpmR.w, bpmR.h, 4.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(0xFF7DD3FCu, 150)));
+    ctx.stroke_round_rect(bpmR.x + 0.5, bpmR.y + 0.5, bpmR.w - 1.0, bpmR.h - 1.0, 4.0);
+  } else {
+    ctx.set_fill_style(col(0xFF0A0D14u));
+    ctx.fill_round_rect(bpmR.x, bpmR.y, bpmR.w, bpmR.h, 4.0);
+    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 175)));
+    ctx.stroke_round_rect(bpmR.x + 0.5, bpmR.y + 0.5, bpmR.w - 1.0, bpmR.h - 1.0, 4.0);
+  }
   drawText(ctx, app.themes().makeMonoFont(8.8f, true), std::to_string(bpm) + " BPM", bpmR.cx(), bpmR.cy(), bpmR.w - 4.0,
            rt.colors.accent, TextAlign::Center);
   app.registerCustomHit(bpmR, instId + ".bpm.drag", std::string(app.tr("Sequencer tempo (", "Tempo sekwencera (")) + std::to_string(bpm) + " BPM)",
@@ -86,10 +106,27 @@ void renderDrumSequencerBar(UiApp& app,
     const bool repHeld = app.isSeqRepeatHeld();
     const RectF repR{x, in.y, 46.0, topH};
     const bool hov = app.isHovered(instId + ".seq.rep");
-    ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF252D3Fu : 0xFF151924u)));
-    ctx.fill_round_rect(repR.x, repR.y, repR.w, repR.h, 4.0);
-    ctx.set_stroke_style(col(repHeld ? 0xFFFFFFFFu : ThemeEngine::withAlpha(0xFFF59E0Bu, 165)));
-    ctx.stroke_round_rect(repR.x + 0.5, repR.y + 0.5, repR.w - 1.0, repR.h - 1.0, 4.0);
+    if (isBiosSeqTop) {
+      const double rx = std::floor(repR.x * 0.5) * 2.0, ry = std::floor(repR.y * 0.5) * 2.0;
+      const double rw = std::floor(repR.w * 0.5) * 2.0, rh = std::floor(repR.h * 0.5) * 2.0;
+      ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF1E293Bu : 0xFF111824u)));
+      ctx.fill_rect(rx, ry, rw, rh);
+      ctx.set_fill_style(col(repHeld ? 0xFFFFFFFFu : 0xFFF59E0Bu));
+      ctx.fill_rect(rx, ry, rw, 2.0);
+      ctx.fill_rect(rx, ry + rh - 2.0, rw, 2.0);
+      ctx.fill_rect(rx, ry, 2.0, rh);
+      ctx.fill_rect(rx + rw - 2.0, ry, 2.0, rh);
+    } else if (isCryoSeqTop) {
+      ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF16324Fu : 0xFF0C2038u)));
+      ctx.fill_round_rect(repR.x, repR.y, repR.w, repR.h, 4.0);
+      ctx.set_stroke_style(col(repHeld ? 0xFFFFFFFFu : ThemeEngine::withAlpha(0xFFF59E0Bu, 185)));
+      ctx.stroke_round_rect(repR.x + 0.5, repR.y + 0.5, repR.w - 1.0, repR.h - 1.0, 4.0);
+    } else {
+      ctx.set_fill_style(col(repHeld ? 0xFFF59E0Bu : (hov ? 0xFF252D3Fu : 0xFF151924u)));
+      ctx.fill_round_rect(repR.x, repR.y, repR.w, repR.h, 4.0);
+      ctx.set_stroke_style(col(repHeld ? 0xFFFFFFFFu : ThemeEngine::withAlpha(0xFFF59E0Bu, 165)));
+      ctx.stroke_round_rect(repR.x + 0.5, repR.y + 0.5, repR.w - 1.0, repR.h - 1.0, 4.0);
+    }
     drawText(ctx, app.themes().makeMonoFont(8.0f, true), "REP " + std::to_string(repLen), repR.cx(), repR.cy(), repR.w - 4.0,
              repHeld ? 0xFF090C11u : 0xFFF59E0Bu, TextAlign::Center);
     app.registerCustomHit(repR, instId + ".seq.rep",
@@ -200,6 +237,10 @@ void renderDrumSequencerBar(UiApp& app,
     });
   };
 
+  const bool isBiosSeq = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+  const bool isCryoSeq = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  auto snap2 = [](double v) noexcept { return std::floor(v * 0.5) * 2.0; };
+
   double rx = in.right() - rightClusterW + 6.0;
   const auto& slots = app.model().sequenceSlots(instId);
   const auto& chain = app.model().patternChain(instId);
@@ -211,13 +252,25 @@ void renderDrumSequencerBar(UiApp& app,
     const bool inChain = (bars > 0);
     const char lbl[2] = {static_cast<char>('A' + si), '\0'};
     const bool hov = app.isHovered(instId + ".seq.slot." + std::to_string(si));
-    ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? (inChain ? 0xFF1E293Bu : 0xFF141821u) : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
-    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
-    ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(inChain ? rt.colors.accent : 0xFF64748Bu, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
-    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
-    // Tiny top-right chain status dot (green = in loop, dim = bypassed)
-    ctx.set_fill_style(col(inChain ? (isCur ? 0xFF065F46u : 0xFF22C55Eu) : 0xFF475569u));
-    ctx.fill_circle(sr.right() - 3.6, sr.y + 3.6, 1.8);
+    if (isBiosSeq) {
+      const double sx = snap2(sr.x), sy = snap2(sr.y), sw = snap2(sr.w), sh = snap2(sr.h);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
+      ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? 0xFF182234u : (hov ? 0xFF1E293Bu : 0xFF0E131Du))));
+      ctx.fill_rect(sx, sy, sw, sh);
+      ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? rt.colors.accent : rt.colors.border)));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_rect(sx + 0.5, sy + 0.5, sw - 1.0, sh - 1.0);
+      ctx.set_fill_style(col(inChain ? (isCur ? 0xFF090C12u : 0xFF4ADE80u) : 0xFF475569u));
+      ctx.fill_rect(sx + sw - 5.0, sy + 2.0, 3.0, 3.0);
+    } else {
+      ctx.set_fill_style(col(isCur ? rt.colors.accent : (pop ? (inChain ? 0xFF1E293Bu : 0xFF141821u) : (hov ? 0xFF1A202Cu : 0xFF10131Bu))));
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.5);
+      ctx.set_stroke_style(col(isCur ? 0xFFFFFFFFu : (pop ? ThemeEngine::withAlpha(inChain ? rt.colors.accent : 0xFF64748Bu, 175) : ThemeEngine::withAlpha(rt.colors.border, 120))));
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.5);
+      ctx.set_fill_style(col(inChain ? (isCur ? 0xFF065F46u : 0xFF22C55Eu) : 0xFF475569u));
+      ctx.fill_circle(sr.right() - 3.6, sr.y + 3.6, 1.8);
+    }
     drawText(ctx, app.themes().makeMonoFont(7.8f, true), lbl, sr.cx(), sr.cy() - (chain.enabled ? 3.5 : 0.0), sr.w - 2.0,
              isCur ? 0xFF090C11u : (inChain ? (pop ? 0xFFF8FAFCu : rt.colors.dim) : 0xFF64748Bu), TextAlign::Center);
     if (chain.enabled) {
@@ -265,10 +318,21 @@ void renderDrumSequencerBar(UiApp& app,
   {
     const RectF clrR{rx, in.y, 36.0, topH};
     const bool hov = app.isHovered(instId + ".seq.clr");
-    ctx.set_fill_style(col(hov ? 0xFF7F1D1Du : 0xFF28141Au));
-    ctx.fill_round_rect(clrR.x, clrR.y, clrR.w, clrR.h, 4.0);
-    ctx.set_stroke_style(col(0xAAEF4444u));
-    ctx.stroke_round_rect(clrR.x + 0.5, clrR.y + 0.5, clrR.w - 1.0, clrR.h - 1.0, 4.0);
+    if (isBiosSeq) {
+      const double sx = snap2(clrR.x), sy = snap2(clrR.y), sw = snap2(clrR.w), sh = snap2(clrR.h);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
+      ctx.set_fill_style(col(hov ? 0xFF7F1D1Du : 0xFF28141Au));
+      ctx.fill_rect(sx, sy, sw, sh);
+      ctx.set_stroke_style(col(0xFFEF4444u));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_rect(sx + 0.5, sy + 0.5, sw - 1.0, sh - 1.0);
+    } else {
+      ctx.set_fill_style(col(hov ? 0xFF7F1D1Du : 0xFF28141Au));
+      ctx.fill_round_rect(clrR.x, clrR.y, clrR.w, clrR.h, 4.0);
+      ctx.set_stroke_style(col(0xAAEF4444u));
+      ctx.stroke_round_rect(clrR.x + 0.5, clrR.y + 0.5, clrR.w - 1.0, clrR.h - 1.0, 4.0);
+    }
     drawText(ctx, app.themes().makeMonoFont(7.8f, true), "CLR", clrR.cx(), clrR.cy(), clrR.w - 4.0, 0xFFFCA5A5u, TextAlign::Center);
     app.registerCustomHit(clrR, instId + ".seq.clr",
                           app.tr("Clear Sequence (Undoable)", "Wyczyść sekwencję (Cofnij: Ctrl+Z)"),
@@ -297,18 +361,55 @@ void renderDrumSequencerBar(UiApp& app,
     const bool isPlay = (playing && liveStep == s);
     const uint32_t beatCol = d808StepColors ? k808Cols[s / 4] : ((s % 4 == 0) ? rt.colors.accent : rt.colors.accent2);
 
-    ctx.set_fill_style(col(on ? ThemeEngine::withAlpha(beatCol, 215) : (s % 4 == 0 ? 0xFF1A202Cu : 0xFF12161Fu)));
-    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
-    ctx.set_stroke_style(col(isPlay ? 0xFFFFFFFFu : (on ? beatCol : ThemeEngine::withAlpha(rt.colors.border, 160))));
-    ctx.set_stroke_width(isPlay ? 1.8 : 1.0);
-    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
+    if (isBiosSeq) {
+      // BIOS / Pixel-Grid: crisp 2x2 snapped square step blocks with hard shadow & 4x4 square pixel LED
+      const double sx = snap2(sr.x), sy = snap2(sr.y);
+      const double sw = std::max(8.0, snap2(sr.x + sr.w) - sx);
+      const double sh = std::max(12.0, snap2(sr.y + sr.h) - sy);
+      ctx.set_fill_style(col(0xFF000000u));
+      ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
+      ctx.set_fill_style(col(on ? beatCol : (s % 4 == 0 ? 0xFF151D2Bu : 0xFF0E131Du)));
+      ctx.fill_rect(sx, sy, sw, sh);
+      ctx.set_fill_style(col(isPlay ? 0xFFFFFFFFu : (on ? 0xFFFFFFFFu : rt.colors.border)));
+      ctx.fill_rect(sx, sy, sw, 2.0);
+      ctx.fill_rect(sx, sy + sh - 2.0, sw, 2.0);
+      ctx.fill_rect(sx, sy, 2.0, sh);
+      ctx.fill_rect(sx + sw - 2.0, sy, 2.0, sh);
+      // Square 6x4 pixel indicator block at top
+      const double lx = snap2(sx + sw * 0.5 - 3.0);
+      ctx.set_fill_style(col(isPlay ? 0xFF4ADE80u : (on ? 0xFF090C12u : 0xFF283448u)));
+      ctx.fill_rect(lx, sy + 6.0, 6.0, 4.0);
+    } else if (isCryoSeq) {
+      // Cryo Glass Lab: frosted sapphire glass step keys with top Fresnel specular & luminous crystal bar
+      BLGradient sg(BLLinearGradientValues(sr.x, sr.y, sr.x, sr.bottom()));
+      if (on) {
+        sg.add_stop(0.0, col(ThemeEngine::blendColor(0xFF193550u, beatCol, 0.45f)));
+        sg.add_stop(1.0, col(ThemeEngine::blendColor(0xFF0B1929u, beatCol, 0.28f)));
+      } else {
+        sg.add_stop(0.0, col(s % 4 == 0 ? 0xFF132438u : 0xFF0D1A29u));
+        sg.add_stop(1.0, col(s % 4 == 0 ? 0xFF0C1726u : 0xFF08111Du));
+      }
+      ctx.set_fill_style(sg);
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
+      ctx.set_stroke_style(col(isPlay ? 0xFFFFFFFFu : (on ? ThemeEngine::withAlpha(beatCol, 235) : 0xFF1F3B5Cu)));
+      ctx.set_stroke_width(isPlay ? 1.6 : 1.0);
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
+      ctx.set_fill_style(col(isPlay ? 0xFF7DF9FFu : (on ? ThemeEngine::blendColor(beatCol, 0xFFFFFFFFu, 0.35f) : 0xFF1E3754u)));
+      ctx.fill_round_rect(sr.x + 6.0, sr.y + 5.0, sr.w - 12.0, 3.0, 1.5);
+    } else {
+      ctx.set_fill_style(col(on ? ThemeEngine::withAlpha(beatCol, 215) : (s % 4 == 0 ? 0xFF1A202Cu : 0xFF12161Fu)));
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
+      ctx.set_stroke_style(col(isPlay ? 0xFFFFFFFFu : (on ? beatCol : ThemeEngine::withAlpha(rt.colors.border, 160))));
+      ctx.set_stroke_width(isPlay ? 1.8 : 1.0);
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
 
-    // Top step LED
-    ctx.set_fill_style(col(isPlay ? 0xFF4ADE80u : (on ? 0xFFFFFFFFu : 0xFF334155u)));
-    ctx.fill_circle(sr.cx(), sr.y + 8.0, isPlay ? 3.5 : 2.6);
+      // Top step LED
+      ctx.set_fill_style(col(isPlay ? 0xFF4ADE80u : (on ? 0xFFFFFFFFu : 0xFF334155u)));
+      ctx.fill_circle(sr.cx(), sr.y + 8.0, isPlay ? 3.5 : 2.6);
+    }
 
     drawText(ctx, app.themes().makeMonoFont(9.0f, true), std::to_string(s + 1), sr.cx(), sr.bottom() - 10.0, sr.w - 4.0,
-             on ? 0xFF090C11u : rt.colors.dim, TextAlign::Center);
+             (on && !isCryoSeq) ? 0xFF090C11u : (on ? 0xFFFFFFFFu : rt.colors.dim), TextAlign::Center);
 
     app.registerCustomHit(sr, "drum.st." + instId + "." + std::to_string(s),
                           std::string(app.tr("Step ", "Krok ")) + std::to_string(s + 1) + (editAcc ? " (ACCENT)" : (" (" + editVoice + ")")),
@@ -827,6 +928,9 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                                         : (isDragSrc ? 0xFF0E121Au
                                                                      : (sel ? ThemeEngine::withAlpha(pad.color, 65)
                                                                             : (hov ? 0xFF222836u : 0xFF141822u))));
+      const bool isBiosPad = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+      const bool isCryoPad = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+
       if (rt.padImage) {
         const double padSize = std::min(radX, radY) * 1.92;
         ctx.blit_image(BLRect(cx - padSize * 0.5, cy - padSize * 0.5, padSize, padSize), *rt.padImage);
@@ -836,6 +940,102 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
         }
         ctx.set_stroke_style(col(strokeCol));
         ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.3);
+        ctx.stroke_path(shape);
+      } else if (isBiosPad) {
+        // BIOS / PIXEL-GRID: 100% stepped 2x2 pixel-art hexagon / octagon pad (ZERO vector smoothing!)
+        constexpr double px = 2.0;
+        const double scx = std::floor(cx / px) * px;
+        const double scy = std::floor(cy / px) * px;
+        const double rPix = std::floor(std::min(radX, radY) / px) * px;
+        const double hw = octagonBox ? (std::floor((radX * 0.94) / px) * px) : rPix;
+        const double hh = octagonBox ? (std::floor((radY * 0.92) / px) * px) : rPix;
+        const uint32_t biosFill = sel ? ThemeEngine::blendColor(0xFF0E131Du, pad.color, 0.30f)
+                                      : (hov ? 0xFF1A2436u : 0xFF0E131Du);
+        const uint32_t biosRim = sel ? pad.color : (hov ? ThemeEngine::brighten(pad.color, 1.1f) : rt.colors.border);
+
+        auto halfWidthAtY = [&](double dy) -> double {
+          const double ay = std::abs(dy);
+          if (ay > hh) return -1.0;
+          if (!octagonBox) {
+            // Pointy-top hexagon scanline half-width
+            const double flatH = hh * 0.50;
+            const double maxW = hh * 0.866;
+            if (ay <= flatH) return std::floor(maxW / px) * px;
+            const double t = (ay - flatH) / std::max(1.0, hh - flatH);
+            return std::floor((maxW * (1.0 - t)) / px) * px;
+          } else {
+            const double ch = std::min(hw, hh) * 0.30;
+            if (ay <= hh - ch) return hw;
+            const double t = (ay - (hh - ch)) / std::max(1.0, ch);
+            return std::floor((hw - ch * t) / px) * px;
+          }
+        };
+
+        // Pass 1: Hard black drop shadow (+2px, +2px)
+        ctx.set_fill_style(col(0xFF000000u));
+        for (double dy = -hh; dy <= hh; dy += px) {
+          const double w = halfWidthAtY(dy);
+          if (w >= 0.0) ctx.fill_rect(scx - w + px, scy + dy + px, std::max(px, w * 2.0 + px), px);
+        }
+        // Pass 2: Solid stepped pixel fill + crisp 2px stepped border
+        for (double dy = -hh; dy <= hh; dy += px) {
+          const double w = halfWidthAtY(dy);
+          if (w < 0.0) continue;
+          const bool isTopOrBot = (halfWidthAtY(dy - px) < 0.0 || halfWidthAtY(dy + px) < 0.0);
+          if (isTopOrBot) {
+            ctx.set_fill_style(col(biosRim));
+            ctx.fill_rect(scx - w, scy + dy, std::max(px, w * 2.0 + px), px);
+          } else {
+            ctx.set_fill_style(col(biosFill));
+            ctx.fill_rect(scx - w, scy + dy, std::max(px, w * 2.0 + px), px);
+            ctx.set_fill_style(col(biosRim));
+            ctx.fill_rect(scx - w, scy + dy, px, px);
+            ctx.fill_rect(scx + w, scy + dy, px, px);
+          }
+        }
+      } else if (isCryoPad) {
+        // CRYO GLASS LAB: Frosted sapphire-ice 3D crystal hex pad with Fresnel bevel & frosted substrate!
+        ctx.set_fill_style(col(0x7002060Cu));
+        ctx.save();
+        ctx.translate(0.0, 2.2);
+        ctx.fill_path(shape);
+        ctx.restore();
+
+        BLGradient pg(BLLinearGradientValues(cx, cy - radY, cx, cy + radY));
+        if (sel) {
+          pg.add_stop(0.00, col(ThemeEngine::blendColor(0xFF1A3A58u, pad.color, 0.34f)));
+          pg.add_stop(0.55, col(ThemeEngine::blendColor(0xFF10253Cu, pad.color, 0.24f)));
+          pg.add_stop(1.00, col(ThemeEngine::blendColor(0xFF081424u, pad.color, 0.16f)));
+        } else {
+          pg.add_stop(0.00, col(hov ? 0xFF18314Au : 0xFF112336u));
+          pg.add_stop(0.55, col(hov ? 0xFF102236u : 0xFF0C1828u));
+          pg.add_stop(1.00, col(0xFF07101Cu));
+        }
+        ctx.set_fill_style(pg);
+        ctx.fill_path(shape);
+
+        // Inner frosted crystal bevel ring
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(0.84, 0.84);
+        ctx.translate(-cx, -cy);
+        ctx.set_stroke_style(col(sel ? 0x66C8F8FFu : 0x267DF9FFu));
+        ctx.set_stroke_width(1.1);
+        ctx.stroke_path(shape);
+        ctx.restore();
+
+        // Outer Fresnel ice refraction rim
+        if (sel || learning || isDropTarget) {
+          ctx.save();
+          ctx.set_comp_op(BL_COMP_OP_PLUS);
+          ctx.set_stroke_style(col(ThemeEngine::withAlpha(strokeCol, 115)));
+          ctx.set_stroke_width(3.6);
+          ctx.stroke_path(shape);
+          ctx.restore();
+        }
+        ctx.set_stroke_style(col(sel ? ThemeEngine::blendColor(strokeCol, 0xFF7DF9FFu, 0.45f)
+                                     : (hov ? 0xFF56B4E0u : 0xFF264D73u)));
+        ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.0 : 1.35);
         ctx.stroke_path(shape);
       } else {
         ctx.set_fill_style(col(fillCol));
@@ -848,7 +1048,11 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
       // EXT active indicator dot at top of pad
       if (pad.extOn) {
         ctx.set_fill_style(col(0xFF38BDF8u));
-        ctx.fill_circle(cx, cy - radY * (octagonBox ? 0.64 : 0.56), 2.8);
+        if (isBiosPad) {
+          ctx.fill_rect(std::floor((cx - 2.0) * 0.5) * 2.0, std::floor((cy - radY * (octagonBox ? 0.64 : 0.56) - 2.0) * 0.5) * 2.0, 4.0, 4.0);
+        } else {
+          ctx.fill_circle(cx, cy - radY * (octagonBox ? 0.64 : 0.56), 2.8);
+        }
       }
 
       // Pad label
@@ -996,7 +1200,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                   model_.setInstrumentParam("vdsv", pid + "ExtOn", Dsp::ParamVal::fromBool(!extOn));
                                 }, 7.6f, true);
     drawAndRegisterActionButton(ctx, rt, deckBtn, "vdsv.ext.open",
-                                "EXTENDED ▸", extOn, 0xFF38BDF8u,
+                                "EXTENDED >", extOn, 0xFF38BDF8u,
                                 tr("Open full EXTENDED panel", "Otwórz pełny panel EXTENDED"),
                                 tr("6 editing blocks: Tone/FM, Noise/Wire, Transient, Filter/EQ, Drive/Width, Articulation", "6 bloków edycji: Tone/FM, Noise/Wire, Transient, Filter/EQ, Drive/Width, Articulation"),
                                 [this]() {
@@ -1053,7 +1257,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                 tr("Click and press any MIDI or on-screen key to assign pad", "Kliknij i uderz klawisz na klawiaturze MIDI lub ekranowej aby przypisać pad"),
                                 [this, pid = selPad->id]() { armVdsVMidiLearn(pid); }, 8.6f, true);
     drawAndRegisterActionButton(ctx, rt, {bx + bw + 8.0, rowB, bw, 28.0}, "vdsv.ext.deckbtn",
-                                extOn ? "EXTENDED (ON) ▸" : "OPEN EXTENDED ▸",
+                                extOn ? "EXTENDED (ON) >" : "OPEN EXTENDED >",
                                 extOn, 0xFF38BDF8u,
                                 tr("EXTENDED mode — end-game drum & cymbal engine", "Tryb EXTENDED — silnik end-game dla perkusji i talerzy"),
                                 tr("Full 6-block view (FM, Bronze/China, Snare Wire, SVF, Drive+Bias, Choke, Roll)", "Pełny widok 6 sekcji (FM, Bronze/China, Snare Wire, SVF, Drive+Bias, Choke, Roll)"),
@@ -1080,10 +1284,10 @@ void UiApp::renderVdsVExtendedDeck(BLContext& ctx, const ResolvedTheme& rt, cons
   const bool extOn = selPad->extOn;
   const bool isMetal = selPad->isMetal;
 
-  // 1. TOP COMPACT STRIP (26 px): [◂ PADS] | Active Pads (1..16) + [+] | [EXTENDED: ON] | [CARD] | [RESET] | [✕]
+  // 1. TOP COMPACT STRIP (26 px): [< PADS] | Active Pads (1..16) + [+] | [EXTENDED: ON] | [CARD] | [RESET] | [✕]
   const double barH = 26.0;
   double x = r.x;
-  drawAndRegisterActionButton(ctx, rt, {x, r.y, 62.0, barH}, "vdsv.ext.back", "◂ PADS", false, 0xFFFFBE0Bu,
+  drawAndRegisterActionButton(ctx, rt, {x, r.y, 62.0, barH}, "vdsv.ext.back", "< PADS", false, 0xFFFFBE0Bu,
                               tr("Back to hex pad view (Esc)", "Powrót do widoku padów (Esc)"), "",
                               [this]() { vdsvExtendedView_ = false; dirty_ = true; }, 8.2f, true);
   x += 66.0;

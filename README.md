@@ -10,12 +10,14 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.1)
+## Highlights (v43.2)
 
-- **New Themes (`Cryo Glass Lab 3D` & `BIOS / Pixel-Grid`), Embedded SIL OFL Fonts & FX Rack Top Bar ON/OFF (`v43.1`):**
+- **`Pixel Terminal` Redesign, Bespoke Theme Keybeds & `Lemons VDS-V` Pads, Smooth 60 FPS `MOD` & Profit-5 `-5 OCT` (`v43.2`):**
+  - **`Pixel Terminal` (formerly `BIOS / Pixel-Grid`):** Refined dark-slate terminal palette (`#090C12` background) that preserves every instrument's distinct colorscheme, replaces continuous knob arcs with clean spaced 13-dot `2×2 px` rings, snaps `3270` font sizes strictly to the 2 px grid, and renders 100% stepped pixel-art `Lemons VDS-V` hex pads and pixel drum sequencer controls.
+  - **3 Distinct Bespoke Keybeds & `Cryo Glass Lab` VDS-V Pads:** Unique hardware keybeds for **`Pixel Terminal`** (flat `2×2 px` pixel grid), **`Cryo Glass Lab`** (frosted arctic glass white keys + sapphire black keys), and **`Cyber Matrix LED`** (dark obsidian keys with cyan/magenta LED outlines), plus frosted 3D sapphire hex pads and glass drum sequencer keys for `Cryo Glass Lab`.
+  - **Smooth 60 FPS `MOD` Indicators, Theme-Driven Typography & Profit-5 `-5 OCT`:** Fixed `MOD` drawer LFO/ENV indicator stutter in silence/soft tails, removed the manual Typography selector so each theme enforces its native font (`Dosis`, `3270`, `JetBrains Mono`, `Space Grotesk`), and renamed Profit-5 `LO FRQ` to **`-5 OCT`** matching its exact `2^-5` DSP divider.
+- **New Themes (`Cryo Glass Lab 3D` & `Pixel Terminal`), Embedded SIL OFL Fonts & FX Rack Top Bar ON/OFF (`v43.1`):**
   - **`Cryo Glass Lab` (3D PBR):** Frosted arctic sapphire-glass 3D dials with Fresnel rim refraction, brushed cryo-alloy faders, frosted substrate texture, and embedded **`Dosis`** (SIL OFL) typography.
-  - **`BIOS / Pixel-Grid`:** Pure retro BIOS setup theme with zero OLED glass, zero glow, and zero gradients — every dial, arc, fader, and frame snaps to a unified `2×2 px` logical pixel grid with Bresenham pointers and embedded **`3270`** terminal typography.
-  - **4-Way Embedded Typography Selector:** Added `Dosis` (SIL OFL) and `3270 Terminal` alongside `Space Grotesk` + `JetBrains Mono` in **Settings → Appearance → Typography** (`STUDIO | DOSIS | 3270 | SYSTEM`), persisted in `userconfig.json`.
   - **FX Rack Top Bar ON/OFF Toggle:** Click anywhere on the top bar of Drive, Modulation, Stereo Delay, or Reverb to toggle the module ON/OFF consistently across every theme, freeing extra horizontal space for model dropdowns.
 - **Critical DSP, Tuning & Transport Upgrades (`v43.0`):**
   - **Wide Pitch Bend (> ±200 cents):** Added configurable Pitch Bend Range (`±2 | ±7 | ±12 | ±24 | ±48 st`) in **Settings -> AUDIO & TUNING** (saved in `userconfig.json`), full MIDI RPN `0,0` (`CC 101 / 100 / 6`) support, and VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 st) support.

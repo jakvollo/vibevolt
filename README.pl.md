@@ -10,12 +10,14 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.1)
+## Najważniejsze możliwości (v43.2)
 
-- **Nowe motywy (`Cryo Glass Lab 3D` i `BIOS / Pixel-Grid`), wbudowane czcionki SIL OFL oraz przełącznik ON/OFF w Top Bar FX Rack (`v43.1`):**
+- **Redesign `Pixel Terminal`, dedykowane klawiatury i pady `Lemons VDS-V`, płynny `MOD` 60 FPS oraz Profit-5 `-5 OCT` (`v43.2`):**
+  - **`Pixel Terminal` (dawniej `BIOS / Pixel-Grid`):** Stonowana ciemno-łupkowa paleta (`#090C12`) zachowująca indywidualne colorschemes każdego instrumentu, czyste 13-punktowe pierścienie `2×2 px` z odstępem wokół gałek, równe przyciąganie rozmiaru czcionki `3270` do siatki 2 px, w pełni schodkowe pikselowe pady hex w `Lemons VDS-V` oraz pikselowy sekwencer perkusyjny.
+  - **3 unikalne klawiatury oraz pady VDS-V w `Cryo Glass Lab`:** Odrębne klawiatury ekranowe dla **`Pixel Terminal`** (płaska siatka `2×2 px`), **`Cryo Glass Lab`** (mrożone arktyczne szkło + szafirowe czarne klawisze) i **`Cyber Matrix LED`** (ciemny obsydian z neonowymi obrysami cyan/magenta), a także szronione szafirowe pady hex 3D i szklany sekwencer dla `Cryo Glass Lab`.
+  - **Płynny wskaźnik `MOD` 60 FPS, typografia z motywu i Profit-5 `-5 OCT`:** Naprawiono zacinanie wskaźników LFO/ENV w szufladzie `MOD`, usunięto ręczny przełącznik Typografii (każdy motyw automatycznie narzuca własny font: `Dosis`, `3270`, `JetBrains Mono`, `Space Grotesk`) oraz zastąpiono etykietę `LO FRQ` w Profit-5 czytelnym **`-5 OCT`** (zgodnym z dzielnikiem `2^-5` w DSP).
+- **Nowe motywy (`Cryo Glass Lab 3D` i `Pixel Terminal`), wbudowane czcionki SIL OFL oraz przełącznik ON/OFF w Top Bar FX Rack (`v43.1`):**
   - **`Cryo Glass Lab` (3D PBR):** Szronione szafirowo-lodowe pokrętła 3D z refrakcją Fresnela, szczotkowane suwaki z kryształowym rowkiem, tekstura szronionego szkła i wbudowana czcionka **`Dosis`** (SIL OFL).
-  - **`BIOS / Pixel-Grid`:** Czysty motyw w stylu klasycznego BIOS-u — zero szkła OLED, zero blasku i zero gradientów; wszystkie pokrętła, łuki, suwaki i ramki są wyrównane do wspólnej siatki `2×2 px` z algorytmem Bresenhama i wbudowaną czcionką terminalową **`3270`**.
-  - **4-pozycyjny selektor typografii:** Do `Space Grotesk` i `JetBrains Mono` dołączyły osadzone czcionki `Dosis` (SIL OFL) i `3270 Terminal` dostępne w **Ustawienia → Motywy i Wygląd → Typografia** (`STUDIO | DOSIS | 3270 | SYSTEM`) z trwałym zapisem w `userconfig.json`.
   - **Przełącznik ON/OFF w górnym pasku kart FX Rack:** Kliknięcie dowolnego miejsca na górnym pasku kart Drive, Modulation, Stereo Delay i Reverb przełącza efekt ON/OFF spójnie we wszystkich motywach, zwalniając dodatkowe miejsce na listy modeli.
 - **Kluczowe poprawki DSP, strojenia i transportu (`v43.0`):**
   - **Szeroki Pitch Bend (> ±200 centów):** Konfigurowalny zakres Pitch Bend (`±2 | ±7 | ±12 | ±24 | ±48 półtonów`) w **Ustawienia -> AUDIO I STROJENIE** (zapisywany w `userconfig.json`), pełna obsługa MIDI RPN `0,0` (`CC 101 / 100 / 6`) oraz VST3 `kNoteExpressionValueEvent` (`kTuningTypeID`, ±120 półtonów).

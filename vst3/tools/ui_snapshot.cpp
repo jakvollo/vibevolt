@@ -182,10 +182,12 @@ int main(int argc, char** argv) {
   app.themes().setActivePack("builtin-cyber-matrix");
   if (renderPng(app, W, H, outDir / "view_theme_cyber.png")) ++saved;
 
-  // v43.1 New Themes: Cryo Glass Lab (3D PBR + Dosis) & BIOS / Pixel-Grid (2x2 pixel grid + 3270)
+  // v43.2 Theme Showcase: Cryo Glass Lab (3D PBR + Dosis + frosted keybed/pads) & Pixel Terminal (dark 2px grid + per-synth colors)
   app.model().setActiveInstrument("vuno106");
   app.themes().setActivePack("builtin-cryo-glass");
   if (renderPng(app, W, H, outDir / "view_theme_cryo.png")) ++saved;
+  app.model().setActiveInstrument("vdsv");
+  if (renderPng(app, W, H, outDir / "view_theme_cryo_vdsv.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
   if (renderPng(app, W, H, outDir / "view_theme_cryo_fx.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
@@ -193,6 +195,8 @@ int main(int argc, char** argv) {
   app.model().setActiveInstrument("profit5");
   app.themes().setActivePack("builtin-bios-pixel");
   if (renderPng(app, W, H, outDir / "view_theme_bios.png")) ++saved;
+  app.model().setActiveInstrument("vdsv");
+  if (renderPng(app, W, H, outDir / "view_theme_bios_vdsv.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
   if (renderPng(app, W, H, outDir / "view_theme_bios_fx.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
