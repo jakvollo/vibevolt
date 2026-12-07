@@ -412,6 +412,7 @@ private:
   int activePreviewMidi_ = -1;
   std::unordered_set<int> heldPreviewKeys_;
   std::unordered_map<int, int> heldQwertyNotes_; // keyCode -> midi note
+  bool modScopeGlobal_ = false; // Pinned MOD drawer scope: false = THIS SYNTH, true = GLOBAL
 
   // Dropdown state (independent layer so opening a dropdown inside Settings keeps Settings open!)
   bool dropdownOpen_ = false;

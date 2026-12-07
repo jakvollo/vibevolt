@@ -47,12 +47,15 @@ enum class ReverbModelId : uint8_t {
   SpringTank3,
   VrsRoom,
   ShimmerVerb,
+  AmbientSpace,
+  Gated80s,
 };
 
 enum class EqModelId : uint8_t {
   Console4000v = 0,
   Vqp1aTube,
   Eq550v,
+  CleanDigital,
 };
 
 enum class CompModelId : uint8_t {
@@ -130,6 +133,7 @@ public:
   double eqMidDb = 0.0;
   double eqHighDb = 0.0;
 
+  bool compEnabled = true;
   CompModelId compModel = CompModelId::VBusVca;
   double compThreshold = 0.78;
   double compRatio = 1.0;

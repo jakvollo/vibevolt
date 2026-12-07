@@ -470,9 +470,12 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                               const std::string& title,
                               const std::string& enabledParamKey,
                               const std::string& tipTitle,
-                              uint32_t accent) {
+                              uint32_t accent,
+                              bool defaultOn = false) {
     const std::string canonId = pfx + enabledParamKey;
-    const bool isOn = model_.getCanonicalNormalized(canonId) >= 0.5;
+    const bool isOn = model_.findParam(canonId)
+                          ? (model_.getCanonicalNormalized(canonId) >= 0.5)
+                          : model_.getFxBool(scope, enabledParamKey, defaultOn);
     const std::string hitId = "fx.hdr." + enabledParamKey;
     const bool hov = (hoveredId_ == hitId);
     const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
@@ -528,9 +531,13 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
     registerCustomHit(hdrR, hitId, tipTitle,
                       tr("Click module top bar to toggle ON / OFF", "Kliknij górny pasek modułu, aby włączyć / wyłączyć efekt"),
-                      [this, canonId, isOn](double, double, int btn, Modifiers) {
+                      [this, scope, canonId, enabledParamKey, isOn](double, double, int btn, Modifiers) {
                         if (btn == 0) {
-                          model_.setCanonicalNormalized(canonId, isOn ? 0.0 : 1.0);
+                          if (model_.findParam(canonId)) {
+                            model_.setCanonicalNormalized(canonId, isOn ? 0.0 : 1.0);
+                          } else {
+                            model_.setFxParam(scope, enabledParamKey, Dsp::ParamVal::fromBool(!isOn));
+                          }
                           dirty_ = true;
                         }
                       });
@@ -773,17 +780,19 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y + ch, cw, ch}, pfx + "delayMix", "MIX", tr("Delay wet/dry mix", "Proporcja efektu Delay"), false, 0xFF2EC4B6u, fmtPct);
   }
 
-  // 4. REVERB (5 models)
+  // 4. REVERB (7 models)
   {
     const RectF cr = cardRect(0, 1);
-    drawFxToggleCard(cr, "REVERB (5)", "reverbEnabled",
+    drawFxToggleCard(cr, "REVERB (7)", "reverbEnabled",
                      tr("Toggle Reverb ON / OFF", "Włącz / Wyłącz Reverb"), 0xFFA855F7u);
     drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "reverbModel",
                         {{"hall_224", "224 Concert Hall", "Hall + 8-Tap Early Reflections"},
                          {"plate_140", "140 Steel Plate", "Steel Plate"},
                          {"spring_tank_3", "3-Spring Tank", "3-Spring Mechanical Tank"},
                          {"vrs_room", "VRS Wood Room", "Wood Room"},
-                         {"shimmer_verb", "Shimmer", "+12st Shimmer"}},
+                         {"shimmer_verb", "Shimmer", "+12st Shimmer"},
+                         {"ambient_space", "Ambient Space", "Wide Room-to-Cathedral Modulated FDN"},
+                         {"gated_80s", "Gated 80s", "Dense 80s Drum Gated Chamber"}},
                         tr("Reverb algorithm", "Algorytm pogłosu"), 0xFFA855F7u);
     const RectF inner{cr.x + 8.0, cr.y + 57.0, cr.w - 16.0, cr.h - 62.0};
     const double cw = inner.w / 3.0;
@@ -802,13 +811,13 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y + ch, cw, ch}, pfx + "reverbMix", "MIX", tr("Reverb level", "Poziom pogłosu"), false, 0xFFA855F7u, fmtPct);
   }
 
-  // 5. CONSOLE EQ (3 models)
+  // 5. CONSOLE EQ (4 models)
   {
     const RectF cr = cardRect(1, 1);
-    drawSectionCard(ctx, themes_, rt, cr, "CONSOLE EQ (3)", 0xFF22C55Eu);
+    drawSectionCard(ctx, themes_, rt, cr, "CONSOLE EQ (4)", 0xFF22C55Eu);
     drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "eqModel",
                         {{"console_4000v", "4000V Console EQ", ""}, {"vqp1a_tube", "VQP1A Tube", ""},
-                         {"eq_550v", "550 Proportion V", ""}},
+                         {"eq_550v", "550 Proportion V", ""}, {"clean_eq", "Clean Neutral EQ", "Transparent 3-Band Digital EQ"}},
                         tr("EQ topology", "Topologia korektora"), 0xFF22C55Eu);
     auto fmtDb = [](double v) -> std::string {
       char buf[24]{};
@@ -822,10 +831,11 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, rt, {inner.x + 2.0 * cw, inner.y, cw, inner.h}, pfx + "eqHighDb", "HIGH", tr("High band (±12 dB)", "Pasmo wysokie (±12 dB)"), true, 0xFF22C55Eu, fmtDb);
   }
 
-  // 6. BUS COMPRESSOR & OUTPUT (3 models)
+  // 6. BUS COMPRESSOR & OUTPUT (3 models + Top Bar ON/OFF bypass)
   {
     const RectF cr = cardRect(2, 1);
-    drawSectionCard(ctx, themes_, rt, cr, "COMPRESSOR & LIMITER (3)", 0xFFF59E0Bu);
+    drawFxToggleCard(cr, "COMPRESSOR & LIMITER (3)", "compEnabled",
+                     tr("Toggle Compressor ON / OFF", "Włącz / Wyłącz Kompresor"), 0xFFF59E0Bu, true);
     drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 20.0, 24.0}, "compModel",
                         {{"vbus_vca", "V-Bus VCA", ""}, {"lava_opto", "LA-VA Opto Tube", ""},
                          {"v176_fet", "V176 FET Limiter", ""}},

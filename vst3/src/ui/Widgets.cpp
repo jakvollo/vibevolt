@@ -1998,6 +1998,18 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.set_fill_style(col(rt.colors.accent2));
         ctx.fill_rect(scx, thumbY, 2.0, fillH);
       }
+      // Pixel-grid [MIN, MAX] modulation range indicator + live cursor
+      if (s.mod.active) {
+        const double mMinY = snapBios(trackBot - std::clamp(s.mod.minNorm, 0.0, 1.0) * trackH);
+        const double mMaxY = snapBios(trackBot - std::clamp(s.mod.maxNorm, 0.0, 1.0) * trackH);
+        const double topY = std::min(mMinY, mMaxY);
+        const double rngH = std::max(kBiosPx, std::abs(mMaxY - mMinY));
+        ctx.set_fill_style(col(rt.colors.accent));
+        ctx.fill_rect(scx + 6.0, topY, 2.0, rngH);
+        const double liveY = snapBios(trackBot - std::clamp(s.mod.currentNorm, 0.0, 1.0) * trackH);
+        ctx.set_fill_style(col(0xFFFFFFFFu));
+        ctx.fill_rect(scx + 5.0, liveY - 1.0, 4.0, 2.0);
+      }
       // Hard black drop shadow + BIOS block cap
       const double capX = snapBios(scx - capW * 0.5 + 1.0);
       const double capY = snapBios(thumbY - capH * 0.5);
@@ -2107,16 +2119,23 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
       const double tw = isPbr ? 16.0 : 12.0;
       ctx.blit_image(BLRect(cx - tw * 0.5, trackTop - 5.0, tw, trackH + 10.0), *rt.faderTrackImage);
     } else if (isSegVu) {
-      const int segs = 12;
-      const double segGap = 1.6;
-      const double segH = std::max(1.5, (trackH - segGap * (segs - 1)) / segs);
-      for (int k = 0; k < segs; ++k) {
-        const double frac = static_cast<double>(k + 1) / static_cast<double>(segs);
-        const double sy = trackBot - (k + 1) * segH - k * segGap;
-        const bool lit = (norm >= frac - 0.04);
-        const uint32_t segCol = (k >= 10) ? rt.colors.accent2 : accent;
-        ctx.set_fill_style(col(lit ? ThemeEngine::withAlpha(segCol, 235) : 0x20FFFFFFu));
-        ctx.fill_round_rect(cx - 5.5, sy, 11.0, segH, 1.0);
+      // Cyber Matrix LED: subtle recessed track + smooth LED bar reaching right up to fader cap
+      ctx.set_fill_style(col(0x1CFFFFFFu));
+      ctx.fill_round_rect(cx - 4.0, trackTop, 8.0, trackH, 1.5);
+      const double litTop = std::clamp(thumbY, trackTop, trackBot);
+      const double litH = std::max(0.0, trackBot - litTop);
+      if (litH > 0.5) {
+        BLGradient ledGrad(BLLinearGradientValues(cx, trackBot, cx, trackTop));
+        ledGrad.add_stop(0.0, col(ThemeEngine::withAlpha(accent, 225)));
+        ledGrad.add_stop(0.80, col(ThemeEngine::withAlpha(accent, 245)));
+        ledGrad.add_stop(1.0, col(ThemeEngine::withAlpha(rt.colors.accent2, 245)));
+        ctx.set_fill_style(ledGrad);
+        ctx.fill_round_rect(cx - 4.0, litTop, 8.0, litH, 1.5);
+      }
+      // Subtle horizontal scanlines for LED matrix texture
+      ctx.set_fill_style(col(0x5504060Cu));
+      for (double sy = trackTop + 3.0; sy < trackBot; sy += 4.5) {
+        ctx.fill_rect(cx - 4.0, sy, 8.0, 1.0);
       }
     } else if (isPbr) {
       const double wellW = isChroma ? 11.6 : 13.6;

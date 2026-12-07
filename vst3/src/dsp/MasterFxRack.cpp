@@ -189,12 +189,15 @@ ReverbModelId parseReverbModel(std::string_view s) noexcept {
   if (s == "spring_tank_3") return ReverbModelId::SpringTank3;
   if (s == "vrs_room") return ReverbModelId::VrsRoom;
   if (s == "shimmer_verb") return ReverbModelId::ShimmerVerb;
+  if (s == "ambient_space") return ReverbModelId::AmbientSpace;
+  if (s == "gated_80s") return ReverbModelId::Gated80s;
   return ReverbModelId::Hall224;
 }
 
 EqModelId parseEqModel(std::string_view s) noexcept {
   if (s == "vqp1a_tube") return EqModelId::Vqp1aTube;
   if (s == "eq_550v") return EqModelId::Eq550v;
+  if (s == "clean_eq") return EqModelId::CleanDigital;
   return EqModelId::Console4000v;
 }
 
@@ -348,6 +351,10 @@ void MasterFxRack::setParam(const std::string& key, const ParamVal& value) {
   }
   if (key == "fxBypass") {
     fxBypass = value.asBool();
+    return;
+  }
+  if (key == "compEnabled") {
+    compEnabled = value.asBool();
     return;
   }
   const auto& kMap = paramKeyMap();
@@ -728,7 +735,7 @@ double MasterFxRack::readDlyLinear(const std::vector<float>& buf, double delaySa
 bool MasterFxRack::isCleanBypass() const noexcept {
   if (fxBypass) return true;
   const bool eqActive = std::abs(eqLowDb) > 0.02 || std::abs(eqMidDb) > 0.02 || std::abs(eqHighDb) > 0.02;
-  const bool compActive = compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01;
+  const bool compActive = compEnabled && (compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01);
   return !driveEnabled &&
          !modEnabled &&
          !delayEnabled &&
@@ -978,15 +985,19 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
   const int erR2 = clampInt(jsRoundToInt(631.0 * erScale), 16, 16300);
   const int erR3 = clampInt(jsRoundToInt(919.0 * erScale), 16, 16300);
 
-  // Dattorro Figure-8 tank delay lengths (classic 224 / Plate / Shimmer geometry)
+  // Dattorro Figure-8 tank delay lengths (classic 224 / Plate / Shimmer / Ambient Space / Gated 80s geometry)
   const double tankGeom =
       (reverbModel == ReverbModelId::Plate140)
           ? 0.68 * (0.62 + reverbSize * 0.52)
           : (reverbModel == ReverbModelId::ShimmerVerb
                  ? 1.25 * (0.72 + reverbSize * 0.62)
-                 : 0.92 * (0.55 + reverbSize * 0.68));
-  const double dDiffG1 = (reverbModel == ReverbModelId::Plate140) ? 0.78 : 0.75;
-  const double dDiffG2 = (reverbModel == ReverbModelId::Plate140) ? 0.66 : 0.625;
+                 : (reverbModel == ReverbModelId::AmbientSpace
+                        ? (0.38 + reverbSize * 1.45)
+                        : (reverbModel == ReverbModelId::Gated80s
+                               ? 0.56 * (0.50 + reverbSize * 0.45)
+                               : 0.92 * (0.55 + reverbSize * 0.68))));
+  const double dDiffG1 = (reverbModel == ReverbModelId::Plate140 || reverbModel == ReverbModelId::AmbientSpace) ? 0.79 : 0.75;
+  const double dDiffG2 = (reverbModel == ReverbModelId::Plate140 || reverbModel == ReverbModelId::AmbientSpace) ? 0.67 : 0.625;
   const std::array<int, 4> dDiffLensScaled = {
       clampInt(jsRoundToInt(static_cast<double>(kDatDiffLens[0]) * srScale), 16, 2000),
       clampInt(jsRoundToInt(static_cast<double>(kDatDiffLens[1]) * srScale), 16, 2000),
@@ -1063,7 +1074,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       std::abs(eqMidDb) > 0.02 ||
       std::abs(eqHighDb) > 0.02;
 
-  const bool compActive = compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01;
+  const bool compActive = compEnabled && (compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01);
   const double compAtk = 1.0 - std::exp(-1.0 / ((compModel == CompModelId::V176Fet ? 0.0005 : 0.010) * sampleRate));
   const double compRelFast = 1.0 - std::exp(
       -1.0 / ((compModel == CompModelId::V176Fet ? 0.065 : (compModel == CompModelId::LaVaOpto ? 0.06 : 0.14)) * sampleRate));

@@ -399,7 +399,7 @@ void ThemeEngine::loadBuiltInPacks() {
   {
     UserThemePack p;
     p.id = "builtin-chroma-studio";
-    p.name = "Chroma Studio 3D";
+    p.name = "Chroma 3D";
     p.author = "12-Facet Dials · Prism Faders · Chroma";
     p.bg = 0xFF0E131Du;        // Deep midnight-slate anodized chassis
     p.panel = 0xFF151C2Au;     // Refined slate faceplate with cool depth
@@ -428,12 +428,12 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 00B. Titanium OLED 3D — Flagship dark bead-blasted titanium + glossy OLED glass + dead-front optical fiber LED windows
+  // 00B. Titanium — Flagship dark bead-blasted titanium + glossy OLED glass + dead-front optical fiber LED windows
   // Zero white background, zero gold/copper: pure obsidian/graphite/titanium materials + vivid ice-cyan/emerald LEDs!
   {
     UserThemePack p;
     p.id = "builtin-titanium-oled";
-    p.name = "Titanium OLED 3D";
+    p.name = "Titanium";
     p.author = "Bead-Blasted Titanium · Glossy OLED";
     p.bg = 0xFF0E1116u;        // Deep obsidian titanium chassis outer frame
     p.panel = 0xFF151921u;     // Micro-blasted dark graphite faceplate
@@ -460,11 +460,11 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 0A. Monolith Matte — Minimalist universal architectural studio console (monochrome slate + restrained focus accents)
+  // 0A. Monolith — Minimalist universal architectural studio console (monochrome slate + restrained focus accents)
   {
     UserThemePack p;
     p.id = "builtin-monolith-matte";
-    p.name = "Monolith Matte";
+    p.name = "Monolith";
     p.author = "Minimal Studio · Focus Accents";
     p.bg = 0xFF1A1D24u;        // Restrained satin matte graphite frame
     p.panel = 0xFF20242Cu;     // Subtle neutral panel chassis
@@ -490,11 +490,11 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 0B. Obsidian Studio — Brushed obsidian anodized steel, bold anodized color-zone headers & baked PBR CNC controls
+  // 0B. Obsidian 3D — Brushed obsidian anodized steel, bold anodized color-zone headers & baked PBR CNC controls
   {
     UserThemePack p;
     p.id = "builtin-obsidian-3d";
-    p.name = "Obsidian Studio";
+    p.name = "Obsidian 3D";
     p.author = "Brushed Steel · Color Zones";
     p.bg = 0xFF1A1E26u;
     p.panel = 0xFF212630u;
@@ -519,11 +519,11 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 0C. Satin Gunmetal — Brushed titanium-gunmetal chassis, warm bronze bevel frames & CNC silver aluminum knobs
+  // 0C. Satin Gunmetal — Brushed titanium-gunmetal chassis, warm bronze bevel frames & CNC silver aluminum knobs (hidden in gallery)
   {
     UserThemePack p;
     p.id = "builtin-gunmetal-3d";
-    p.name = "Satin Gunmetal";
+    p.name = "Gunmetal";
     p.author = "Brushed Titanium · CNC Silver";
     p.bg = 0xFF303742u;
     p.panel = 0xFF3A424Fu;
@@ -549,11 +549,11 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 1. Bakelite 1974 — rich walnut/copper console with 10-flute bakelite knobs, concave console faders & shadow keys
+  // 1. Bakelite — rich walnut/copper console with 10-flute bakelite knobs, concave console faders & shadow keys
   {
     UserThemePack p;
     p.id = "builtin-bakelite-1974";
-    p.name = "Bakelite 1974";
+    p.name = "Bakelite";
     p.author = "Fluted Knobs · Walnut Console";
     p.bg = 0xFF14110Eu;
     p.panel = 0xFF1F1A15u;
@@ -605,12 +605,12 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 3. Cyber Matrix LED — modular obsidian rack with OLED rings, segmented LED ladders & cyan/magenta glow keybed
+  // 3. Matrix LED — modular obsidian rack with OLED rings, LED faders & minimalist glow keybed
   {
     UserThemePack p;
     p.id = "builtin-cyber-matrix";
-    p.name = "Cyber Matrix LED";
-    p.author = "OLED Ring · LED Ladder";
+    p.name = "Matrix LED";
+    p.author = "OLED Ring · LED Faders";
     p.bg = 0xFF070A10u;
     p.panel = 0xFF0E1420u;
     p.sectionBg = 0xFF0A0F18u;
@@ -635,11 +635,11 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 4. Cryo Glass Lab — Arctic frosted sapphire glass 3D PBR + brushed cryo-silver dials + Dosis SIL OFL typography
+  // 4. Cryo Glass — Arctic frosted sapphire glass 3D PBR + brushed cryo-silver dials + Dosis SIL OFL typography
   {
     UserThemePack p;
     p.id = "builtin-cryo-glass";
-    p.name = "Cryo Glass Lab";
+    p.name = "Cryo Glass";
     p.author = "Frosted Sapphire 3D · Dosis";
     p.bg = 0xFF070D16u;        // Deep arctic cryogenic chamber frame
     p.panel = 0xFF0C1524u;     // Frosted sapphire-slate faceplate
@@ -667,12 +667,12 @@ void ThemeEngine::loadBuiltInPacks() {
     userPacks_.push_back(std::move(p));
   }
 
-  // 5. BIOS / Pixel-Grid — Refined dark retro BIOS terminal aesthetic: zero OLED glass, zero glow, zero gradients,
+  // 5. Pixel Term — Refined dark retro BIOS terminal aesthetic: zero OLED glass, zero glow, zero gradients,
   // strict 2x2 pixel-grid aligned Bresenham dials/faders/pads/keybed, 3270 terminal font & per-instrument color accents!
   {
     UserThemePack p;
     p.id = "builtin-bios-pixel";
-    p.name = "Pixel Terminal";
+    p.name = "Pixel Term";
     p.author = "2px Pixel Grid · Per-Synth Colors";
     p.bg = 0xFF090C12u;        // Deep dark-slate BIOS chassis
     p.panel = 0xFF0E131Du;     // Crisp dark terminal faceplate

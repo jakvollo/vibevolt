@@ -1,0 +1,42 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "80s Gated Brass Stab",
+  "category": "Brass",
+  "author": "Factory",
+  "filename": "profit5_26_80s_gated_brass_stab.vgpreset",
+  "params": {
+    "revision": "rev3_cem3320",
+    "oscAFreq": 0,
+    "oscASaw": true,
+    "oscAPulse": true,
+    "oscAPw": 0.42,
+    "oscBFreq": 0,
+    "oscBFine": 0.08,
+    "oscBTri": false,
+    "oscBSaw": true,
+    "oscALevel": 0.72,
+    "oscBLevel": 0.66,
+    "cutoff": 0.32,
+    "resonance": 0.2,
+    "fltEnvAmt": 0.68,
+    "kbdTrack": true,
+    "fltAttack": 0.02,
+    "fltDecay": 0.28,
+    "fltSustain": 0.38,
+    "fltRelease": 0.22,
+    "ampAttack": 0.01,
+    "ampDecay": 0.3,
+    "ampSustain": 0.76,
+    "ampRelease": 0.2,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "gated_80s",
+    "reverbSize": 0.62,
+    "reverbDecay": 0.48,
+    "reverbMix": 0.34
+  }
+}

@@ -2,7 +2,7 @@
 
 > **Język / Language:** [English (`README.md`)](README.md) · **Polski**
 
-Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **34 układowe procesory FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **365 presetów fabrycznych** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
+Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **37 układowych procesorów FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **371 presetów fabrycznych** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
@@ -10,8 +10,12 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.3)
+## Najważniejsze możliwości (v43.4)
 
+- **Autentyczna dynamika velocity FM, rozbudowa `FX Rack` (`Clean Neutral EQ`, `Ambient Space`, `Gated 80s`, Comp ON/OFF), przypięty zakres `MOD` i szlif motywów (`v43.4`):**
+  - **Poprawki DSP i UX:** Autentyczna wykładnicza krzywa niskiego velocity `-36 dB` w `XD7`, naprawa zablokowanej nuty MIDI przy zmianie instrumentu, kliknięcie instrumentu w sidebarze w `FX Rack` zostaje w widoku `FX Rack` (przełącza FX kanału) oraz układ 2×4 w `West 259` `DUAL FUNCTION`.
+  - **Nowości w `FX Rack` i `MOD`:** Dodano `Clean Neutral EQ` (4. model EQ), przełącznik `ON/OFF` w nagłówku `Compressor & Limiter`, 2 nowe Reverby (`Ambient Space` i `Gated 80s`, łącznie 7) oraz przypięty (nieprzewijany) przełącznik `TEN SYNTH | GLOBAL` w nagłówku `MOD`.
+  - **Szlif motywów i 6 nowych presetów (`371` łącznie):** Skrócone nazwy motywów (`Titanium`, `Matrix LED`, `Pixel Term`…), minimalistyczna klawiatura i płynne suwaki `Matrix LED`, równa klawiatura + wskaźnik zakresu MOD w `Pixel Term` oraz 6 nowych presetów fabrycznych (`Profit-5`, `Vuno-106`, `Strina V`).
 - **Wyszukiwarka `DEST` w `MOD`, `<` `>` i prawdziwy `BYPASS` w `FX Rack`, suwak głośności na głośniczku, klawiatura `Cyber Matrix LED`, `Strina V` `GLIDE` i 12 nowych Leadów (`v43.3`):**
   - **Kategoryzowana wyszukiwarka celów `DEST` w `MOD`:** Natychmiastowe filtrowanie z klawiatury (`Wpisz nazwę parametru...`) oraz zakładki kategorii (`SYNTH | FX | MOD | MIX | OTHER | ALL`) zastępujące przewijanie setek płaskich pozycji.
   - **Strzałki `<` / `>` na wszystkich 6 modułach `FX Rack` oraz prawdziwy przełącznik A/B `BYPASS`:** Szybkie przełączanie modeli FX strzałkami oraz niedestrukcyjny przełącznik `BYPASS` z diodą LED w kolorze aktywnego instrumentu (LPM: bypass bez utraty ustawień; PPM: reset racka).

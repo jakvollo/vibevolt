@@ -278,6 +278,34 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
         delayEnabled: true, delayModel: 'memory_van_vvd', delayTimeL: 0.28, delayTimeR: 0.42, delayFeedback: 0.34, delayMix: 0.24,
       },
     },
+    {
+      name: 'Cathedral Drift Poly Pad',
+      category: 'Pad',
+      params: {
+        revision: 'rev3_cem3320', oscAFreq: 0, oscASaw: true, oscAPulse: false, oscAPw: 0.5,
+        oscBFreq: 0, oscBFine: 0.14, oscBTri: false, oscBSaw: true, oscALevel: 0.62, oscBLevel: 0.58,
+        cutoff: 0.36, resonance: 0.16, fltEnvAmt: 0.28, kbdTrack: true,
+        fltAttack: 0.58, fltDecay: 0.65, fltSustain: 0.52, fltRelease: 0.78,
+        ampAttack: 0.52, ampDecay: 0.60, ampSustain: 0.84, ampRelease: 0.80, masterVol: 0.62,
+      },
+      channelFx: {
+        reverbEnabled: true, reverbModel: 'ambient_space', reverbSize: 0.92, reverbDecay: 0.86, reverbMix: 0.46,
+      },
+    },
+    {
+      name: '80s Gated Brass Stab',
+      category: 'Brass',
+      params: {
+        revision: 'rev3_cem3320', oscAFreq: 0, oscASaw: true, oscAPulse: true, oscAPw: 0.42,
+        oscBFreq: 0, oscBFine: 0.08, oscBTri: false, oscBSaw: true, oscALevel: 0.72, oscBLevel: 0.66,
+        cutoff: 0.32, resonance: 0.20, fltEnvAmt: 0.68, kbdTrack: true,
+        fltAttack: 0.02, fltDecay: 0.28, fltSustain: 0.38, fltRelease: 0.22,
+        ampAttack: 0.01, ampDecay: 0.30, ampSustain: 0.76, ampRelease: 0.20, masterVol: 0.66,
+      },
+      channelFx: {
+        reverbEnabled: true, reverbModel: 'gated_80s', reverbSize: 0.62, reverbDecay: 0.48, reverbMix: 0.34,
+      },
+    },
   ],
 
   // 5. Vuno-106
@@ -324,6 +352,33 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
         chorusMode: 1, bbdNoise: 0.0,
         extEnabled: true, extFltEnvOn: true, extFltAttack: 0.0, extFltDecay: 0.24, extFltSustain: 0.16, extFltRelease: 0.16,
         extSubShape: 'sub2', extVcfDrive: 0.24, extBassComp: 0.68, extChorusMix: 0.35,
+      },
+    },
+    {
+      name: 'Neon Gated Synthwave Keys',
+      category: 'Keys & Bells',
+      params: {
+        revision: 'vuno106', range: "8'", sawOn: true, pulseOn: true, pwmAmt: 0.46, pwmMode: 'lfo',
+        subLevel: 0.28, noiseLevel: 0.0, hpfMode: 1, cutoff: 0.48, resonance: 0.18, envAmt: 0.44, kbdTrack: 0.65,
+        attack: 0.005, decay: 0.36, sustain: 0.38, release: 0.28, vcaMode: 'env', vcaLevel: 0.64,
+        chorusMode: 2, bbdNoise: 0.0,
+      },
+      channelFx: {
+        reverbEnabled: true, reverbModel: 'gated_80s', reverbSize: 0.66, reverbDecay: 0.52, reverbMix: 0.32,
+      },
+    },
+    {
+      name: 'Crystal Ambient Pluck',
+      category: 'Pluck & Arp',
+      params: {
+        revision: 'vuno106', range: "4'", sawOn: false, pulseOn: true, pwmAmt: 0.26, pwmMode: 'man',
+        subLevel: 0.34, noiseLevel: 0.0, hpfMode: 1, cutoff: 0.24, resonance: 0.24, envAmt: 0.66, kbdTrack: 0.55,
+        attack: 0.0, decay: 0.22, sustain: 0.0, release: 0.34, vcaMode: 'env', vcaLevel: 0.68,
+        chorusMode: 1, bbdNoise: 0.0,
+      },
+      channelFx: {
+        eqModel: 'clean_eq', eqLow: 0.0, eqMid: 1.2, eqHigh: 2.0,
+        reverbEnabled: true, reverbModel: 'ambient_space', reverbSize: 0.88, reverbDecay: 0.82, reverbMix: 0.40,
       },
     },
   ],
@@ -685,6 +740,36 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
       ],
       channelFx: {
         reverbEnabled: true, reverbModel: 'hall_224', reverbSize: 0.88, reverbDecay: 0.80, reverbMix: 0.40,
+      },
+    },
+    {
+      name: 'Gliding Sci-Fi Theremin Strings',
+      category: 'Lead',
+      params: {
+        revision: 'strina_1974', contraLevel: 0.0, celloLevel: 0.35, violaLevel: 0.72, violinLevel: 0.86,
+        trumpetLevel: 0.0, hornLevel: 0.0, choirLevel: 0.28, choirVowel: 0.62, bassLevel: 0.0,
+        bassSplit: false, paraphonic: true, crescendo: 0.18, sustain: 0.64, brilliance: 0.82, glide: 0.46,
+        vibRate: 0.42, vibDepth: 0.32, vibDelay: 0.24,
+        ensembleMode: 'classic', ensDepth: 0.72, ensRate: 0.54, stereoWidth: 0.88,
+        phaserOn: false, masterVol: 0.66,
+      },
+      channelFx: {
+        reverbEnabled: true, reverbModel: 'ambient_space', reverbSize: 0.90, reverbDecay: 0.84, reverbMix: 0.42,
+      },
+    },
+    {
+      name: 'Infinite Horizon Strina Void',
+      category: 'Pad',
+      params: {
+        revision: 'strina_1974', contraLevel: 0.42, celloLevel: 0.64, violaLevel: 0.76, violinLevel: 0.62,
+        trumpetLevel: 0.0, hornLevel: 0.30, choirLevel: 0.40, choirVowel: 0.35, bassLevel: 0.32,
+        bassSplit: true, paraphonic: false, crescendo: 0.68, sustain: 0.84, brilliance: 0.64, glide: 0.14,
+        vibRate: 0.18, vibDepth: 0.12, vibDelay: 0.50,
+        ensembleMode: 'classic', ensDepth: 0.86, ensRate: 0.44, stereoWidth: 0.96,
+        phaserOn: true, phaserRate: 0.10, phaserDepth: 0.56, masterVol: 0.62,
+      },
+      channelFx: {
+        reverbEnabled: true, reverbModel: 'ambient_space', reverbSize: 0.96, reverbDecay: 0.92, reverbMix: 0.50,
       },
     },
   ],

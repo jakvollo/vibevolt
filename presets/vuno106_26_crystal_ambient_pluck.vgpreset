@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Crystal Ambient Pluck",
+  "category": "Pluck & Arp",
+  "author": "Factory",
+  "filename": "vuno106_26_crystal_ambient_pluck.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "4'",
+    "sawOn": false,
+    "pulseOn": true,
+    "pwmAmt": 0.26,
+    "pwmMode": "man",
+    "subLevel": 0.34,
+    "noiseLevel": 0,
+    "hpfMode": 1,
+    "cutoff": 0.24,
+    "resonance": 0.24,
+    "envAmt": 0.66,
+    "kbdTrack": 0.55,
+    "attack": 0,
+    "decay": 0.22,
+    "sustain": 0,
+    "release": 0.34,
+    "vcaMode": "env",
+    "vcaLevel": 0.68,
+    "chorusMode": 1,
+    "bbdNoise": 0
+  },
+  "channelFx": {
+    "eqModel": "clean_eq",
+    "eqLow": 0,
+    "eqMid": 1.2,
+    "eqHigh": 2,
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.88,
+    "reverbDecay": 0.82,
+    "reverbMix": 0.4
+  }
+}

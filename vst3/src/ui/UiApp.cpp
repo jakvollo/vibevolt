@@ -2475,7 +2475,14 @@ void UiApp::renderLeftSidebar(BLContext& ctx, const ResolvedTheme& rt, const Rec
                       im.fullBrandModel() + " (" + std::to_string(im.year) + ") · " + im.subtitle,
                       im.circuitTag,
                       [this, id = im.id](double, double, int btn, Modifiers) {
-                        if (btn == 0) { model_.setActiveInstrument(id); setTab(WorkspaceTab::Synth); }
+                        if (btn == 0) {
+                          model_.setActiveInstrument(id);
+                          if (tab_ == WorkspaceTab::FxRack) {
+                            setFxMasterMode(false);
+                          } else {
+                            setTab(WorkspaceTab::Synth);
+                          }
+                        }
                       });
     registerCustomHit(mr, "side.mute." + im.id, im.fullBrandModel() + (ch.outputEnabled ? tr(" — Output ON", " — Wyjście WŁ") : tr(" — Muted", " — Wyciszony")),
                       tr("Click to mute/unmute channel", "Kliknij aby włączyć/wyciszyć kanał"),
@@ -3114,6 +3121,8 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     if (!kIsBlackKey[(startMidi + i) % 12]) ++whiteCount;
   }
   const double whiteW = pianoR.w / std::max(1, whiteCount);
+  const double biosW = std::max(6.0, snapK(whiteW));
+  const double biosStartX = snapK(pianoR.x + std::max(0.0, (pianoR.w - biosW * whiteCount) * 0.5));
 
   struct KeyBox { RectF r; int midi; };
   std::vector<KeyBox> whiteBoxes;
@@ -3125,7 +3134,9 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
     if (kIsBlackKey[midi % 12]) continue;
-    const RectF hitR{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.2, pianoR.h};
+    const RectF hitR = isBiosKbd
+                           ? RectF{biosStartX + wi * biosW, pianoR.y, biosW, pianoR.h}
+                           : RectF{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.2, pianoR.h};
     whiteBoxes.push_back({hitR, midi});
 
     const bool lit = isNoteLit(midi);
@@ -3134,9 +3145,10 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
 
     if (isBiosKbd) {
-      // PIXEL TERMINAL KEYBED: Flat 2x2 pixel-grid keys, zero gradients/AA, sharp 2px dividers!
-      const double sx = snapK(hitR.x), sy = snapK(hitR.y);
-      const double sw = std::max(4.0, snapK(hitR.x + hitR.w) - sx);
+      // PIXEL TERMINAL KEYBED: Uniform 2x2 pixel-grid keys (identical width across every octave!), sharp 2px dividers!
+      const double sx = biosStartX + wi * biosW;
+      const double sy = snapK(hitR.y);
+      const double sw = biosW;
       const double sh = std::max(10.0, snapK(hitR.y + hitR.h) - sy);
       ctx.set_fill_style(col(lit ? pressCol : 0xFFC2CDD9u));
       ctx.fill_rect(sx, sy, sw, sh);
@@ -3157,32 +3169,20 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     }
 
     if (isMatrixKbd) {
-      // CYBER MATRIX LED WHITE KEYS: Segmented LED ladder keys matching the active instrument's colorscheme!
+      // MATRIX LED WHITE KEYS: Clean minimalist dark keys with crisp instrument-accent border & bottom LED edge
       const auto* instM = model_.findInstrument(model_.activeInstrumentId());
       const uint32_t kAcc = instM ? instM->accentColor : rt.colors.accent;
-      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0B111Cu, kAcc, 0.42f) : 0xFF0A0E17u));
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0B111Cu, kAcc, 0.45f) : 0xFF0B101Au));
       ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
-      // Horizontal segmented LED ladder bars inside the key matching Cyber Matrix faders
-      const int segs = 7;
-      const double segGap = 2.0;
-      const double segAreaH = kr.h - 10.0;
-      const double segH = std::max(2.0, (segAreaH - (segs - 1) * segGap) / segs);
-      for (int s = 0; s < segs; ++s) {
-        const double sy = kr.y + 4.0 + s * (segH + segGap);
-        const bool botGlow = (s >= segs - 2);
-        const uint32_t sCol = lit
-                                  ? ThemeEngine::withAlpha(kAcc, 175 + (s * 10))
-                                  : (botGlow ? ThemeEngine::withAlpha(kAcc, 52 + (s - (segs - 2)) * 45)
-                                             : 0xFF151C2Au);
-        ctx.set_fill_style(col(sCol));
-        ctx.fill_rect(kr.x + 2.5, sy, std::max(2.0, kr.w - 5.0), segH);
-      }
-      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc, 115)));
-      ctx.set_stroke_width(lit ? 1.2 : 0.85);
+      // Minimalist bottom LED strip
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc, 145)));
+      ctx.fill_rect(kr.x + 2.0, kr.bottom() - 3.0, std::max(2.0, kr.w - 4.0), 2.0);
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc, 95)));
+      ctx.set_stroke_width(lit ? 1.2 : 0.8);
       ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
       if (midi % 12 == 0) {
         drawText(ctx, themes_.makeMonoFont(7.8f, true), "C" + std::to_string((midi / 12) - 1),
-                 kr.cx(), kr.bottom() - 8.5, kr.w - 2.0,
+                 kr.cx(), kr.bottom() - 9.5, kr.w - 2.0,
                  lit ? 0xFFFFFFFFu : ThemeEngine::blendColor(kAcc, 0xFFFFFFFFu, 0.35f), TextAlign::Center);
       }
       ++wi;
@@ -3281,9 +3281,11 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
     if (!kIsBlackKey[midi % 12]) { ++wi; continue; }
-    const double bw = whiteW * 0.62;
+    const double bw = isBiosKbd ? std::max(6.0, snapK(biosW * 0.62)) : (whiteW * 0.62);
     const double bh = pianoR.h * 0.61;
-    const RectF hitR{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, bh};
+    const RectF hitR = isBiosKbd
+                           ? RectF{biosStartX + wi * biosW - bw * 0.5, pianoR.y, bw, bh}
+                           : RectF{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, bh};
     blackBoxes.push_back({hitR, midi});
 
     const bool lit = isNoteLit(midi);
@@ -3291,9 +3293,9 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
 
     if (isBiosKbd) {
-      // PIXEL TERMINAL BLACK KEYS: Sharp 2x2 pixel block with hard shadow & 2px highlight edge
+      // PIXEL TERMINAL BLACK KEYS: Sharp 2x2 pixel block with uniform octave alignment
       const double sx = snapK(hitR.x), sy = snapK(hitR.y);
-      const double sw = std::max(6.0, snapK(hitR.x + hitR.w) - sx);
+      const double sw = bw;
       const double sh = std::max(10.0, snapK(hitR.y + hitR.h) - sy);
       ctx.set_fill_style(col(0xFF000000u));
       ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
@@ -3310,26 +3312,15 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     }
 
     if (isMatrixKbd) {
-      // CYBER MATRIX LED BLACK KEYS: Deep recessed LED ladder keys harmonized with active instrument's colorscheme
+      // MATRIX LED BLACK KEYS: Clean minimalist obsidian keys with crisp instrument-accent tip & outline
       const auto* instM = model_.findInstrument(model_.activeInstrumentId());
       const uint32_t kAcc2 = instM ? ThemeEngine::blendColor(instM->accentColor, 0xFFFFFFFFu, 0.24f) : rt.colors.accent2;
-      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0A0D16u, kAcc2, 0.55f) : 0xFF05080Fu));
+      ctx.set_fill_style(col(lit ? ThemeEngine::blendColor(0xFF0A0D16u, kAcc2, 0.55f) : 0xFF04070Du));
       ctx.fill_round_rect(kr.x, kr.y, kr.w, kr.h, 1.5);
-      const int segs = 5;
-      const double segGap = 2.0;
-      const double segAreaH = kr.h - 9.0;
-      const double segH = std::max(2.0, (segAreaH - (segs - 1) * segGap) / segs);
-      for (int s = 0; s < segs; ++s) {
-        const double sy = kr.y + 3.5 + s * (segH + segGap);
-        const bool isTip = (s == segs - 1);
-        const uint32_t sCol = lit
-                                  ? ThemeEngine::withAlpha(kAcc2, 185 + s * 14)
-                                  : (isTip ? ThemeEngine::withAlpha(kAcc2, 185) : 0xFF101622u);
-        ctx.set_fill_style(col(sCol));
-        ctx.fill_rect(kr.x + 2.5, sy, std::max(2.0, kr.w - 5.0), segH);
-      }
-      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc2, 165)));
-      ctx.set_stroke_width(lit ? 1.3 : 0.9);
+      ctx.set_fill_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc2, 180)));
+      ctx.fill_rect(kr.x + 2.0, kr.bottom() - 3.0, std::max(2.0, kr.w - 4.0), 2.0);
+      ctx.set_stroke_style(col(lit ? 0xFFFFFFFFu : ThemeEngine::withAlpha(kAcc2, 145)));
+      ctx.set_stroke_width(lit ? 1.2 : 0.85);
       ctx.stroke_round_rect(kr.x + 0.5, kr.y + 0.5, kr.w - 1.0, kr.h - 1.0, 1.5);
       continue;
     }
@@ -3556,6 +3547,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   const std::string pChFx = "fx." + activeInst + ".";
   const std::string pMix = "mixer." + activeInst + ".";
   auto routeBelongsToActive = [&](const std::string& target) -> bool {
+    if (modScopeGlobal_) return true;
     return target.rfind(pInst, 0) == 0 || target.rfind(pChFx, 0) == 0 ||
            target.rfind(pMix, 0) == 0 || target.rfind("fx.global.", 0) == 0 ||
            target.rfind("mod.", 0) == 0;
@@ -3563,7 +3555,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
 
   int visMacroCount = 0;
   for (const auto& m : model_.macros()) {
-    if (model_.isMacroRelevantToInstrument(m.id, activeInst)) ++visMacroCount;
+    if (modScopeGlobal_ ? m.visible : model_.isMacroRelevantToInstrument(m.id, activeInst)) ++visMacroCount;
   }
   int visLfoCount = 0;
   for (const auto& l : model_.modLfos()) { if (l.visible) ++visLfoCount; }
@@ -3572,7 +3564,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   const auto activeEnv = model_.instEnvImpact(activeInst);
   const bool supportsAnalog = activeMeta ? activeMeta->supportsEnvImpact : false;
 
-  // Header bar: [MOD] + Subsection Tabs + [CMP] + [+ MACRO/+ LFO/+ ENV] + [X]
+  // Header bar: [MOD] + Subsection Tabs + [THIS SYNTH | GLOBAL] + [CMP] + [+ MACRO/+ LFO/+ ENV] + [X]
   const RectF hdr{dr.x + 10.0, dr.y + 8.0, dr.w - 20.0, 24.0};
   ctx.set_fill_style(col(rt.colors.accent));
   ctx.fill_round_rect(hdr.x, hdr.y + 3.0, 44.0, 18.0, 3.0);
@@ -3601,6 +3593,21 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                   dirty_ = true;
                                 }, 8.0f, true);
     tx += modTabs[i].w + 4.0;
+  }
+
+  // Pinned scope switcher (always visible in header, never scrolled): THIS SYNTH vs GLOBAL
+  {
+    const RectF scR{tx + 6.0, hdr.y + 2.0, 92.0, 20.0};
+    drawAndRegisterActionButton(ctx, rt, scR, "mod.scope",
+                                modScopeGlobal_ ? tr("GLOBAL", "GLOBAL") : tr("THIS SYNTH", "TEN SYNTH"),
+                                modScopeGlobal_, 0xFFA78BFAu,
+                                tr("MOD Route Scope: THIS SYNTH vs GLOBAL", "Zakres połączeń MOD: TEN SYNTH vs GLOBAL"),
+                                tr("Toggle between showing routes for the active instrument only or ALL instruments globally",
+                                   "Przełącz między pokazywaniem połączeń tylko aktywnego instrumentu a WSZYSTKIMI instrumentami"),
+                                [this]() {
+                                  modScopeGlobal_ = !modScopeGlobal_;
+                                  dirty_ = true;
+                                }, 7.8f, true);
   }
 
   // Right header actions
@@ -4988,6 +4995,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.4",
+         "XD7 Velocity Dynamics, Stuck-Note & FX Sidebar Fix, Clean Neutral EQ, Comp ON/OFF, Ambient/Gated Reverbs, MOD Scope & Theme Polish",
+         "Dynamika Velocity XD7, Naprawa Zablokowanych Nut i FX Sidebar, Czysty EQ, Comp ON/OFF, Nowe Reverby, Zakres MOD i Motywy",
+         "• Authentic XD7 -36 dB exponential low-velocity dynamics, stuck MIDI note fix on synth switch, FX Rack sidebar stays in FX view & West 259 Dual Function 2x4 grid.",
+         "• Autentyczna krzywa velocity -36 dB w XD7, naprawa zablokowanych nut przy zmianie syntha, kliknięcie w sidebarze w FX Rack zostaje w FX oraz układ 2x4 w West 259 Dual Function.",
+         "• Added Clean Neutral EQ (4th console EQ model), Compressor & Limiter Top Bar ON/OFF, 2 new Reverbs (Ambient Space & Gated 80s) & pinned THIS SYNTH | GLOBAL toggle in MOD drawer.",
+         "• Dodano Clean Neutral EQ (4. model EQ), przełącznik ON/OFF na Compressor & Limiter, 2 nowe Reverby (Ambient Space i Gated 80s) oraz przypięty przełącznik TEN SYNTH | GLOBAL w panelu MOD.",
+         "• Shortened theme names (Titanium, Matrix LED, Pixel Term...), hid Satin Gunmetal, minimalist Matrix LED keybed & faders, uniform Pixel Term keybed + mod range & 6 new factory presets (371 total).",
+         "• Skrócone nazwy motywów (Titanium, Matrix LED, Pixel Term...), ukryty Gunmetal, minimalistyczna klawiatura i suwaki Matrix LED, równa klawiatura + zakres MOD w Pixel Term i 6 nowych presetów (371)."},
         {"v43.3",
          "Searchable MOD DEST Picker, FX Rack Prev/Next & True BYPASS, TopBar Hover Vol, Cyber Matrix Keybed, Strina Glide & 12 New Leads",
          "Wyszukiwarka DEST w MOD, FX Rack < > i Prawdziwy BYPASS, Suwak Głośności na Głośniczku, Klawiatura Matrix LED, Strina Glide i 12 Leadów",
@@ -5243,7 +5259,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v43.3");
+      const bool isCur = (std::string(rn.ver) == "v43.4");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -5292,7 +5308,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.3 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.4 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -5338,6 +5354,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                             0xFF0E1015u, 0xFF1A202Cu, rt.colors.accent, nullptr});
     std::vector<DropdownOption> customDiskOpts;
     for (const auto& pk : packs) {
+      if (pk.id == "builtin-gunmetal-3d") continue;
       if (pk.id.rfind("builtin-", 0) == 0) {
         const char* badge = nullptr;
         if (pk.panelStyle && *pk.panelStyle == PanelStyle::RecessedPbr3D) badge = "PBR";
@@ -5784,7 +5801,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.3 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.4 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -5792,10 +5809,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.3 · CHANGES", "v43.3 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.4 · CHANGES", "v43.4 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.3", "Wersja VibeVolt v43.3"),
-                    tr("Click to view version history (v28–v43.3)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.3)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.4", "Wersja VibeVolt v43.4"),
+                    tr("Click to view version history (v28–v43.4)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.4)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

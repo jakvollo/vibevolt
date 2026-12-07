@@ -489,7 +489,7 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const std::string volTxt = model_.formatParamValue(id + ".masterVol", model_.getNum(id, "masterVol", 0.65));
     drawText(ctx, themes_.makeMonoFont(8.4f, true), "OUTPUT · " + volTxt, in.cx(), yOut + 4.0, in.w, 0xFF141B26u, TextAlign::Center);
     drawAndRegisterFader(ctx, alRt, {in.x + 2.0, yOut + 14.0, in.w - 4.0, 24.0}, id + ".masterVol", "",
-                         tr("Master output level with -9.0 dB default headroom", "Głośność główna z domyślnym zapasem -9.0 dB"), false, capDark);
+                         tr("Instrument master output level", "Poziom wyjściowy instrumentu"), false, capDark);
   }
 
   // === MODULE 4A (Top-Right): 281 · DUAL FUNCTION GENERATOR (strictly ms/s!) ===
@@ -500,36 +500,37 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF in{m281.x + 7.0, m281.y + 26.0, m281.w - 14.0, m281.h - 38.0};
     const double rh = in.h * 0.5;
+    const double swW = 54.0;
+    const double knobAreaW = in.w - swW - 4.0;
 
-    // Row 1: Function 1 (LPG envelope)
-    const double w1 = (in.w - 58.0) / 3.0;
-    drawAndRegisterKnob(ctx, alRt, {in.x, in.y, w1, rh}, id + ".f1Attack", "F1 ATK",
+    // Row 1 (4 equal columns): F1 ATK | F1 DEC | CURVE | →FOLD  + [F1 LOOP]
+    const double w4 = knobAreaW / 4.0;
+    drawAndRegisterKnob(ctx, alRt, {in.x, in.y, w4, rh}, id + ".f1Attack", "F1 ATK",
                         tr("Function 1 rise time", "Czas narastania F1"), false, capYellow,
                         [](double v) { return formatMsExp(v, 0.001, 2.2, 2.2); });
-    drawAndRegisterKnob(ctx, alRt, {in.x + w1, in.y, w1, rh}, id + ".f1Decay", "F1 DEC",
+    drawAndRegisterKnob(ctx, alRt, {in.x + w4, in.y, w4, rh}, id + ".f1Decay", "F1 DEC",
                         tr("Function 1 fall time", "Czas opadania F1"), false, capYellow,
                         [](double v) { return formatMsExp(v, 0.025, 3.8, 2.2); });
-    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w1, in.y, w1, rh}, id + ".f1Curve", "CURVE",
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w4, in.y, w4, rh}, id + ".f1Curve", "CURVE",
                         tr("Log / Exp slope curve", "Krzywa opadania Log/Exp"), false, capYellow);
-    draw200Switch({in.right() - 56.0, in.y + (rh - 38.0) * 0.5, 54.0, 38.0}, id + ".f1Loop", "F1",
+    drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * w4, in.y, w4, rh}, id + ".f2ToFold", "F2→FLD",
+                        tr("Function 2 to Wavefolder Timbre", "F2 → Wavefolder Timbre"), true, capRed);
+    draw200Switch({in.right() - swW, in.y + (rh - 38.0) * 0.5, swW, 38.0}, id + ".f1Loop", "F1",
                   tr("Cycle/Loop Function 1 continuously", "Ciągłe zapętlenie generatora F1"), capYellow, "LOOP", "1-SH");
 
-    // Row 2: Function 2 (Timbre / FM / Pitch modulation)
+    // Row 2 (4 equal columns): F2 ATK | F2 DEC | →FM | →PIT  + [F2 LOOP]
     const double y2 = in.y + rh;
-    const double w2 = (in.w - 58.0) / 5.0;
-    drawAndRegisterKnob(ctx, alRt, {in.x, y2, w2, rh}, id + ".f2Attack", "F2 ATK",
+    drawAndRegisterKnob(ctx, alRt, {in.x, y2, w4, rh}, id + ".f2Attack", "F2 ATK",
                         tr("Function 2 rise time", "Czas narastania F2"), false, capYellow,
                         [](double v) { return formatMsExp(v, 0.001, 2.2, 2.2); });
-    drawAndRegisterKnob(ctx, alRt, {in.x + w2, y2, w2, rh}, id + ".f2Decay", "F2 DEC",
+    drawAndRegisterKnob(ctx, alRt, {in.x + w4, y2, w4, rh}, id + ".f2Decay", "F2 DEC",
                         tr("Function 2 fall time", "Czas opadania F2"), false, capYellow,
                         [](double v) { return formatMsExp(v, 0.020, 3.5, 2.2); });
-    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w2, y2, w2, rh}, id + ".f2ToFold", "→FOLD",
-                        tr("Function 2 to Wavefolder Timbre", "F2 → Wavefolder Timbre"), true, capRed);
-    drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * w2, y2, w2, rh}, id + ".f2ToFm", "→FM",
+    drawAndRegisterKnob(ctx, alRt, {in.x + 2.0 * w4, y2, w4, rh}, id + ".f2ToFm", "F2→FM",
                         tr("Function 2 to TZ-FM Index", "F2 → Indeks TZ-FM"), true, capRed);
-    drawAndRegisterKnob(ctx, alRt, {in.x + 4.0 * w2, y2, w2, rh}, id + ".f2ToPitch", "→PIT",
+    drawAndRegisterKnob(ctx, alRt, {in.x + 3.0 * w4, y2, w4, rh}, id + ".f2ToPitch", "F2→PIT",
                         tr("Function 2 to Principal Pitch", "F2 → Strój oscylatora"), true, capBlue);
-    draw200Switch({in.right() - 56.0, y2 + (rh - 38.0) * 0.5, 54.0, 38.0}, id + ".f2Loop", "F2",
+    draw200Switch({in.right() - swW, y2 + (rh - 38.0) * 0.5, swW, 38.0}, id + ".f2Loop", "F2",
                   tr("Cycle/Loop Function 2 continuously", "Ciągłe zapętlenie generatora F2"), capYellow, "LOOP", "1-SH");
   }
 

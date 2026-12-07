@@ -1465,7 +1465,7 @@ public:
     const double lo = std::min(velAmpModMin_, velAmpModMax_);
     const double hi = std::max(velAmpModMin_, velAmpModMax_);
     const double v = clamp(velocity, 0.0, 1.0);
-    const double curved = std::pow(v, 1.35);
+    const double curved = std::pow(v, 1.85);
     return lo + (hi - lo) * curved;
   }
 

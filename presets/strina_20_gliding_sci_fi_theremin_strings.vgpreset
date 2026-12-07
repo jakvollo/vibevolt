@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "strina",
+  "name": "Gliding Sci-Fi Theremin Strings",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "strina_20_gliding_sci_fi_theremin_strings.vgpreset",
+  "params": {
+    "revision": "strina_1974",
+    "contraLevel": 0,
+    "celloLevel": 0.35,
+    "violaLevel": 0.72,
+    "violinLevel": 0.86,
+    "trumpetLevel": 0,
+    "hornLevel": 0,
+    "choirLevel": 0.28,
+    "choirVowel": 0.62,
+    "bassLevel": 0,
+    "bassSplit": false,
+    "paraphonic": true,
+    "crescendo": 0.18,
+    "sustain": 0.64,
+    "brilliance": 0.82,
+    "glide": 0.46,
+    "vibRate": 0.42,
+    "vibDepth": 0.32,
+    "vibDelay": 0.24,
+    "ensembleMode": "classic",
+    "ensDepth": 0.72,
+    "ensRate": 0.54,
+    "stereoWidth": 0.88,
+    "phaserOn": false,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.9,
+    "reverbDecay": 0.84,
+    "reverbMix": 0.42
+  }
+}

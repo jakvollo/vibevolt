@@ -830,8 +830,21 @@ void NativeDspHost::noteOff(int midi, const std::string& targetId) {
   }
   auto* ch = findChannel(targetId);
   if (!ch) return;
-  ch->heldNotes.erase(midi);
-  if (ch->heldNotes.empty()) releaseModEnvs(ModEnvTrigger::Midi);
+  const bool erased = (ch->heldNotes.erase(midi) > 0);
+  if (!erased) {
+    for (auto& other : channels_) {
+      if (&other == ch) continue;
+      if (other.heldNotes.erase(midi) > 0 && other.dspEnabled) {
+        wakeChannel(other, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
+        if (other.synth) other.synth->noteOff(midi);
+      }
+    }
+  }
+  bool anyHeldLeft = false;
+  for (const auto& c : channels_) {
+    if (!c.heldNotes.empty()) { anyHeldLeft = true; break; }
+  }
+  if (!anyHeldLeft) releaseModEnvs(ModEnvTrigger::Midi);
   syncHeldNotesTelemetry();
   if (!ch->dspEnabled) return;
   wakeChannel(*ch, static_cast<int>(std::llround(lastSampleRate_ * 0.12)));
