@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Funky Unison Slap Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "ovxa_26_funky_unison_slap_bass.vgpreset",
+  "params": {
+    "revision": "ovxa_24db",
+    "osc1Pitch": -12,
+    "osc1Saw": true,
+    "osc1Pulse": true,
+    "pw": 0.44,
+    "osc2Pitch": -12,
+    "osc2Saw": true,
+    "osc2Pulse": false,
+    "osc2Detune": 0.06,
+    "cutoff": 0.26,
+    "resonance": 0.44,
+    "fltEnvAmt": 0.82,
+    "kbdTrack": 0.5,
+    "panSpread": 0.36,
+    "fltAttack": 0.002,
+    "fltDecay": 0.2,
+    "fltSustain": 0.14,
+    "fltRelease": 0.14,
+    "ampAttack": 0.002,
+    "ampDecay": 0.26,
+    "ampSustain": 0.58,
+    "ampRelease": 0.14,
+    "unison": true,
+    "unisonDetune": 0.24,
+    "masterVol": 0.68
+  },
+  "channelFx": {
+    "compEnabled": true,
+    "compThreshold": -14,
+    "compRatio": 3.6,
+    "compAttack": 0.006,
+    "compRelease": 0.08
+  }
+}

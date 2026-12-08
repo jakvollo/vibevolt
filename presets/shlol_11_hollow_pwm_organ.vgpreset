@@ -23,15 +23,5 @@
     "decay": 0.3,
     "sustain": 0.85,
     "release": 0.22
-  },
-  "modRoutes": [
-    {
-      "source": "velocity",
-      "target": "shlol.voiceAmp",
-      "min": 0.05,
-      "max": 1,
-      "depth": 1
-    }
-  ],
-  "velocityCurve": 4
+  }
 }

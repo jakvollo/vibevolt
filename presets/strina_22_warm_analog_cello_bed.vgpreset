@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "strina",
+  "name": "Warm Analog Cello Bed",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "strina_22_warm_analog_cello_bed.vgpreset",
+  "params": {
+    "revision": "strina_1974",
+    "contraLevel": 0.56,
+    "celloLevel": 0.92,
+    "violaLevel": 0.46,
+    "violinLevel": 0.12,
+    "trumpetLevel": 0,
+    "hornLevel": 0.26,
+    "choirLevel": 0,
+    "bassLevel": 0.48,
+    "bassSplit": true,
+    "paraphonic": false,
+    "crescendo": 0.46,
+    "sustain": 0.66,
+    "brilliance": 0.52,
+    "vibRate": 0.26,
+    "vibDepth": 0.14,
+    "vibDelay": 0.32,
+    "ensembleMode": "triple_bbd",
+    "ensDepth": 0.68,
+    "ensRate": 0.44,
+    "stereoWidth": 0.86,
+    "phaserOn": false,
+    "masterVol": 0.68
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbSize": 0.8,
+    "reverbDecay": 0.68,
+    "reverbMix": 0.32
+  }
+}

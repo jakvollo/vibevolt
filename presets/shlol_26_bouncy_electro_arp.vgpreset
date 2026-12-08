@@ -1,0 +1,40 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Bouncy Electro Arp",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "shlol_26_bouncy_electro_arp.vgpreset",
+  "params": {
+    "revision": "orig_1982",
+    "range": 8,
+    "sawLevel": 0.64,
+    "pulseLevel": 0.8,
+    "pw": 0.3,
+    "subLevel": 0.42,
+    "subMode": "1oct",
+    "cutoff": 0.38,
+    "resonance": 0.42,
+    "envAmt": 0.68,
+    "kbdTrack": 0.68,
+    "attack": 0.002,
+    "decay": 0.18,
+    "sustain": 0.14,
+    "release": 0.16,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "modEnabled": true,
+    "modMode": "chorus",
+    "modRate": 0.38,
+    "modDepth": 0.46,
+    "modMix": 0.34,
+    "delayEnabled": true,
+    "delayModel": "duck_2290",
+    "delayTimeL": 0.25,
+    "delayTimeR": 0.375,
+    "delayFeedback": 0.38,
+    "delayMix": 0.24
+  }
+}

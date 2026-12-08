@@ -1,0 +1,54 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Lo-Fi Dusty Tape Keys",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "vuno106_27_lo_fi_dusty_tape_keys.vgpreset",
+  "params": {
+    "revision": "vuno106_84",
+    "range": 8,
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.24,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.34,
+    "lfoRate": 0.26,
+    "lfoPitchAmt": 0.05,
+    "hpfMode": 1,
+    "cutoff": 0.46,
+    "resonance": 0.22,
+    "envAmt": 0.42,
+    "kbdTrack": 0.74,
+    "attack": 0.008,
+    "decay": 0.38,
+    "sustain": 0.32,
+    "release": 0.42,
+    "chorusMode": "1",
+    "bbdNoise": 0.35,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "driveEnabled": true,
+    "driveModel": "tape_sat",
+    "driveAmount": 0.24,
+    "driveTone": 0.46,
+    "driveMix": 0.36,
+    "delayEnabled": true,
+    "delayModel": "space_vibe_201",
+    "delayTimeL": 0.32,
+    "delayTimeR": 0.46,
+    "delayFeedback": 0.36,
+    "delayMix": 0.24
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

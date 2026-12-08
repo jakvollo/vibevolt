@@ -1,0 +1,45 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Percussive Modular Pluck",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "mvs20_27_percussive_modular_pluck.vgpreset",
+  "params": {
+    "revision": "k35_1978",
+    "vco1Wave": "saw",
+    "vco1Scale": 8,
+    "vco1Level": 0.86,
+    "vco2Wave": "ring",
+    "vco2Scale": 4,
+    "vco2Pitch": 0,
+    "vco2Level": 0.36,
+    "hpfCutoff": 0.2,
+    "hpfPeak": 0.28,
+    "lpfCutoff": 0.26,
+    "lpfPeak": 0.58,
+    "eg2FilterAmt": 0.78,
+    "eg2Attack": 0.002,
+    "eg2Decay": 0.18,
+    "eg2Sustain": 0.06,
+    "eg2Release": 0.2,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "spring_tank_3",
+    "reverbSize": 0.56,
+    "reverbDecay": 0.42,
+    "reverbMix": 0.24
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "mvs20.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

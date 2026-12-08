@@ -2,7 +2,7 @@
 
 > **Język / Language:** [English (`README.md`)](README.md) · **Polski**
 
-Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **37 układowych procesorów FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **371 presetów fabrycznych** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
+Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiające **16 sprzętowo modelowanych syntezatorów i automatów perkusyjnych**, **37 układowych procesorów FX** (niezależnie na każdym z 16 kanałów i na sumie Master), **16-kanałowy mikser Multi-Out (17 par stereo, OUT 1–32)**, **439 presetów fabrycznych** w jednym płaskim folderze `.vgpreset` (oraz zewnętrzne paczki `.vgpreset`) oraz **1500 deterministycznych parametrów automatyzacji VST3** (100% wstecznej kompatybilności ze wszystkimi 1333 ID z v26–v39) — spakowane w pojedynczą, samodzielną binarkę `VibeVolt.vst3` (~8 MB), bez WebView2, bez silnika JS i bez zewnętrznych zależności uruchomieniowych.
 
 > **Autorstwo i kod generowany przez AI:** Cały kod źródłowy tego projektu jest w całości wygenerowany przez AI pod bezpośrednim nadzorem i weryfikacją autora projektu. Wszystkie pomysły, kierunek rozwoju, specyfikacje funkcji, oceny brzmieniowe, decyzje UX oraz roadmapa zostały w pełni ustalone przez autora projektu.
 
@@ -10,8 +10,13 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.4)
+## Najważniejsze możliwości (v43.5)
 
+- **68 nowych presetów fabrycznych (`439` łącznie), poprawki `XD7` (Velocity / Slap Bass / Church Organ), domyślny `Linear` Velocity i poprawki silników Reverb/EQ (`v43.5`):**
+  - **68 nowych presetów dla wszystkich 16 instrumentów (`439` łącznie):** Rozbudowano każdy instrument o gotowe do miksu, różnorodne brzmienia (`+12` w `XD7` → `45` łącznie, po `+4` w pozostałych 11 syntezatorach oraz po `+3` w 4 automatach perkusyjnych).
+  - **Poprawki dynamiki i brzmień `XD7`:** Uporządkowano `velSens` na operatorach we wszystkich presetach `XD7` (stałe nośniki i operatory bazowe bez niepożądanej dynamiki), stworzono od zera `SLAP FM BASS (80s Pop)` (czysty, mięsisty slap na Algorytmie 5 bez wysokiego aliasingu) oraz podbito głośność `CHURCH ORGAN 16+8+4` ze stałą dynamiką organową.
+  - **Domyślny `Linear` Velocity i `AKTYWNY INSTRUMENT` w `MOD`:** Każdy preset fabryczny domyślnie korzysta z liniowej krzywej Velocity (krzywą wybiera użytkownik w `MOD`, działa zarówno na `voiceAmp`, jak i na operatorach `XD7`); przycisk zakresu w nagłówku `MOD` zmieniono na `AKTYWNY INSTRUMENT | GLOBAL`.
+  - **Poprawki Reverbów i EQ:** Zarejestrowano `Ambient Space`, `Gated 80s` oraz `Clean Neutral EQ` w rejestrze parametrów, dodano prawdziwą bramkę szumów w `Gated 80s`, wyraźnie wzmocniono `ShimmerVerb` (+12/+24st) oraz wprowadzono prawdziwy crossfade 0–100% dry/wet na reverbach.
 - **Graficzne krzywe i dead-zony `Velocity` w `MOD`, rozbudowa `FX Rack` (`Clean Neutral EQ`, `Ambient Space`, `Gated 80s`, Comp ON/OFF), przypięty zakres `MOD` i szlif motywów (`v43.4`):**
   - **Kontrolowalne krzywe `Velocity` i Dead-Zony w `MOD`:** Interaktywny wykres krzywej velocity (`LIN / SOFT / HARD / S-CRV / DEEP`) z dolnym (`LO CUT`) i górnym (`HI CUT`) dead-zonem w karcie `VELOCITY` w `MOD`, podpięty przez `VELOCITY -> <inst>.voiceAmp` w ekspresyjnych presetach (w 100% edytowalny i wyłączalny w `MOD`), plus naprawa zablokowanych nut MIDI, kliknięcie w sidebarze w `FX Rack` oraz siatka 2×4 w `West 259` `DUAL FUNCTION`.
   - **Nowości w `FX Rack` i `MOD`:** Dodano `Clean Neutral EQ` (4. model EQ), przełącznik `ON/OFF` w nagłówku `Compressor & Limiter`, 2 nowe Reverby (`Ambient Space` i `Gated 80s`, łącznie 7) oraz przypięty (nieprzewijany) przełącznik `TEN SYNTH | GLOBAL` w nagłówku `MOD`.

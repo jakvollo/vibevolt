@@ -486,12 +486,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     ]),
     // 1. Complex Evolving FM Pad (Alg 19: triple-carrier glass + slow harmonic bloom)
     xdPatch('Abyssal FM Evolving Pad', 'Pad', 'mk2_16bit', 19, 5, { speed: 18, wave: 'sine', pmd: 6, amd: 14 }, [
-      { ratio: 1,   detune: -3, level: 96, velSens: 2, r: [24, 18, 16, 26], l: [99, 88, 78, 0] },
-      { ratio: 2,   detune: 4,  level: 78, velSens: 4, r: [16, 22, 14, 24], l: [95, 72, 46, 0] },
-      { ratio: 3.5, detune: -5, level: 68, velSens: 5, r: [12, 18, 16, 28], l: [92, 64, 30, 0] },
-      { ratio: 1,   detune: 3,  level: 94, velSens: 2, r: [20, 18, 16, 24], l: [99, 86, 76, 0] },
-      { ratio: 0.5, detune: 2,  level: 90, velSens: 1, r: [28, 22, 18, 22], l: [99, 90, 82, 0] },
-      { ratio: 1.5, detune: -2, level: 74, velSens: 4, r: [14, 20, 16, 28], l: [94, 68, 42, 0] },
+      { ratio: 1,   detune: -3, level: 96, velSens: 0, r: [24, 18, 16, 26], l: [99, 88, 78, 0] },
+      { ratio: 2,   detune: 4,  level: 78, velSens: 2, r: [16, 22, 14, 24], l: [95, 72, 46, 0] },
+      { ratio: 3.5, detune: -5, level: 68, velSens: 3, r: [12, 18, 16, 28], l: [92, 64, 30, 0] },
+      { ratio: 1,   detune: 3,  level: 94, velSens: 0, r: [20, 18, 16, 24], l: [99, 86, 76, 0] },
+      { ratio: 0.5, detune: 2,  level: 90, velSens: 0, r: [28, 22, 18, 22], l: [99, 90, 82, 0] },
+      { ratio: 1.5, detune: -2, level: 74, velSens: 2, r: [14, 20, 16, 28], l: [94, 68, 42, 0] },
     ], {
       macros: [{ id: 1, name: 'HARMONIC BLOOM', value: 0.45, visible: true, enabled: true }],
       modRoutes: [
@@ -505,12 +505,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 2. Aggressive Industrial / EBM Growl FM Bass (Alg 1: deep stacked feedback growl)
     xdPatch('Cyber Industrial FM Bass', 'Bass', 'mk1_12bit', 1, 7, { speed: 12, pmd: 0, amd: 0 }, [
-      { ratio: 0.5, detune: 0,  level: 99, velSens: 2, r: [99, 54, 40, 78], l: [99, 88, 72, 0] },
-      { ratio: 0.5, detune: 2,  level: 90, velSens: 4, r: [99, 64, 44, 76], l: [99, 76, 48, 0] },
-      { ratio: 1,   detune: -2, level: 96, velSens: 2, r: [99, 50, 38, 76], l: [99, 86, 68, 0] },
-      { ratio: 2,   detune: 3,  level: 86, velSens: 5, r: [99, 68, 48, 74], l: [99, 66, 28, 0] },
-      { ratio: 3,   detune: -4, level: 78, velSens: 5, r: [99, 74, 52, 74], l: [99, 52, 16, 0] },
-      { ratio: 1,   detune: 5,  level: 88, velSens: 4, r: [99, 60, 42, 74], l: [99, 74, 42, 0] },
+      { ratio: 0.5, detune: 0,  level: 99, velSens: 0, r: [99, 54, 40, 78], l: [99, 88, 72, 0] },
+      { ratio: 0.5, detune: 2,  level: 90, velSens: 0, r: [99, 64, 44, 76], l: [99, 76, 48, 0] },
+      { ratio: 1,   detune: -2, level: 96, velSens: 0, r: [99, 50, 38, 76], l: [99, 86, 68, 0] },
+      { ratio: 2,   detune: 3,  level: 86, velSens: 3, r: [99, 68, 48, 74], l: [99, 66, 28, 0] },
+      { ratio: 3,   detune: -4, level: 78, velSens: 3, r: [99, 74, 52, 74], l: [99, 52, 16, 0] },
+      { ratio: 1,   detune: 5,  level: 88, velSens: 0, r: [99, 60, 42, 74], l: [99, 74, 42, 0] },
     ], {
       channelFx: {
         driveEnabled: true, driveModel: 'tube_amp', driveAmount: 0.32, driveTone: 0.58, driveMix: 0.45,
@@ -518,12 +518,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 3. Bowed FM Cello & Chamber Strings (Alg 15: rich warm bowed harmonic string texture)
     xdPatch('Bowed FM Cello Ensemble', 'Pad', 'mk2_16bit', 15, 6, { speed: 34, wave: 'sine', pmd: 10, amd: 6 }, [
-      { ratio: 1,   detune: -2, level: 98, velSens: 2, r: [38, 28, 22, 42], l: [99, 92, 86, 0] },
-      { ratio: 1,   detune: 2,  level: 82, velSens: 4, r: [34, 30, 22, 44], l: [96, 82, 68, 0] },
-      { ratio: 1,   detune: 4,  level: 96, velSens: 2, r: [36, 28, 22, 40], l: [99, 90, 84, 0] },
-      { ratio: 2,   detune: -3, level: 76, velSens: 4, r: [30, 26, 20, 42], l: [94, 78, 62, 0] },
-      { ratio: 3,   detune: 3,  level: 66, velSens: 5, r: [42, 34, 26, 46], l: [90, 66, 44, 0] },
-      { ratio: 1,   detune: -4, level: 78, velSens: 3, r: [32, 28, 22, 44], l: [95, 80, 66, 0] },
+      { ratio: 1,   detune: -2, level: 98, velSens: 0, r: [38, 28, 22, 42], l: [99, 92, 86, 0] },
+      { ratio: 1,   detune: 2,  level: 82, velSens: 0, r: [34, 30, 22, 44], l: [96, 82, 68, 0] },
+      { ratio: 1,   detune: 4,  level: 96, velSens: 0, r: [36, 28, 22, 40], l: [99, 90, 84, 0] },
+      { ratio: 2,   detune: -3, level: 76, velSens: 3, r: [30, 26, 20, 42], l: [94, 78, 62, 0] },
+      { ratio: 3,   detune: 3,  level: 66, velSens: 3, r: [42, 34, 26, 46], l: [90, 66, 44, 0] },
+      { ratio: 1,   detune: -4, level: 78, velSens: 0, r: [32, 28, 22, 44], l: [95, 80, 66, 0] },
     ], {
       channelFx: {
         modEnabled: true, modMode: 'dimension_v', modRate: 0.30, modDepth: 0.54, modMix: 0.42,
@@ -532,12 +532,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 4. Cinematic Titanium FM Brass Fanfare (Alg 22: bold metallic horn swell)
     xdPatch('Titanium Brass Fanfare', 'Brass & Poly', 'mk1_12bit', 22, 7, { speed: 28, pmd: 5, amd: 0 }, [
-      { ratio: 1,   detune: -2, level: 98, velSens: 2, r: [72, 48, 30, 58], l: [99, 92, 84, 0] },
-      { ratio: 1,   detune: 3,  level: 88, velSens: 5, r: [64, 44, 32, 60], l: [99, 86, 70, 0] },
-      { ratio: 1,   detune: 4,  level: 96, velSens: 2, r: [70, 46, 28, 56], l: [99, 90, 82, 0] },
-      { ratio: 1,   detune: -4, level: 94, velSens: 2, r: [68, 46, 28, 56], l: [99, 88, 80, 0] },
-      { ratio: 0.5, detune: 1,  level: 92, velSens: 2, r: [74, 50, 32, 58], l: [99, 90, 82, 0] },
-      { ratio: 1,   detune: 2,  level: 90, velSens: 5, r: [60, 42, 30, 62], l: [99, 88, 72, 0] },
+      { ratio: 1,   detune: -2, level: 98, velSens: 0, r: [72, 48, 30, 58], l: [99, 92, 84, 0] },
+      { ratio: 1,   detune: 3,  level: 88, velSens: 4, r: [64, 44, 32, 60], l: [99, 86, 70, 0] },
+      { ratio: 1,   detune: 4,  level: 96, velSens: 0, r: [70, 46, 28, 56], l: [99, 90, 82, 0] },
+      { ratio: 1,   detune: -4, level: 94, velSens: 0, r: [68, 46, 28, 56], l: [99, 88, 80, 0] },
+      { ratio: 0.5, detune: 1,  level: 92, velSens: 0, r: [74, 50, 32, 58], l: [99, 90, 82, 0] },
+      { ratio: 1,   detune: 2,  level: 90, velSens: 4, r: [60, 42, 30, 62], l: [99, 88, 72, 0] },
     ], {
       channelFx: {
         reverbEnabled: true, reverbModel: 'plate_140', reverbSize: 0.70, reverbDecay: 0.58, reverbMix: 0.28,
@@ -545,12 +545,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 5. Obsidian Acid FM Lead (Alg 16: screaming resonant-like FM sweep lead)
     xdPatch('Obsidian Acid FM Lead', 'Lead', 'mk1_12bit', 16, 7, { speed: 32, pmd: 0, amd: 0 }, [
-      { ratio: 1,   detune: 0,  level: 99, velSens: 2, r: [99, 58, 36, 68], l: [99, 88, 76, 0] },
-      { ratio: 1,   detune: 2,  level: 88, velSens: 4, r: [95, 62, 40, 66], l: [99, 76, 52, 0] },
-      { ratio: 3,   detune: -2, level: 82, velSens: 5, r: [98, 66, 44, 68], l: [99, 64, 24, 0] },
-      { ratio: 5,   detune: 4,  level: 74, velSens: 6, r: [99, 72, 50, 70], l: [99, 46, 12, 0] },
-      { ratio: 1,   detune: -3, level: 84, velSens: 4, r: [96, 60, 38, 66], l: [99, 72, 46, 0] },
-      { ratio: 2,   detune: 3,  level: 86, velSens: 5, r: [99, 64, 42, 68], l: [99, 78, 38, 0] },
+      { ratio: 1,   detune: 0,  level: 99, velSens: 0, r: [99, 58, 36, 68], l: [99, 88, 76, 0] },
+      { ratio: 1,   detune: 2,  level: 88, velSens: 0, r: [95, 62, 40, 66], l: [99, 76, 52, 0] },
+      { ratio: 3,   detune: -2, level: 82, velSens: 3, r: [98, 66, 44, 68], l: [99, 64, 24, 0] },
+      { ratio: 5,   detune: 4,  level: 74, velSens: 4, r: [99, 72, 50, 70], l: [99, 46, 12, 0] },
+      { ratio: 1,   detune: -3, level: 84, velSens: 0, r: [96, 60, 38, 66], l: [99, 72, 46, 0] },
+      { ratio: 2,   detune: 3,  level: 86, velSens: 3, r: [99, 64, 42, 68], l: [99, 78, 38, 0] },
     ], {
       channelFx: {
         delayEnabled: true, delayModel: 'duck_2290', delayTimeL: 0.26, delayTimeR: 0.39, delayFeedback: 0.42, delayMix: 0.28,
@@ -558,12 +558,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 6. Organic Wooden Kalimba / Marimba Pluck (Alg 5: woody percussive thumb piano)
     xdPatch('Crystalline Kalimba Pluck', 'SFX & Perc', 'mk2_16bit', 5, 3, { speed: 20, pmd: 0, amd: 0 }, [
-      { ratio: 1,    detune: 0,  level: 99, velSens: 3, r: [99, 68, 52, 72], l: [99, 64, 0, 0] },
-      { ratio: 3.98, detune: 3,  level: 72, velSens: 6, r: [99, 84, 68, 80], l: [99, 24, 0, 0] },
-      { ratio: 1,    detune: 2,  level: 94, velSens: 2, r: [99, 64, 48, 70], l: [99, 58, 0, 0] },
-      { ratio: 2.76, detune: -4, level: 68, velSens: 5, r: [99, 82, 66, 78], l: [99, 20, 0, 0] },
-      { ratio: 2,    detune: -1, level: 82, velSens: 3, r: [99, 74, 58, 74], l: [99, 42, 0, 0] },
-      { ratio: 6.14, detune: 5,  level: 62, velSens: 6, r: [99, 88, 72, 82], l: [99, 14, 0, 0] },
+      { ratio: 1,    detune: 0,  level: 99, velSens: 0, r: [99, 68, 52, 72], l: [99, 64, 0, 0] },
+      { ratio: 3.98, detune: 3,  level: 72, velSens: 5, r: [99, 84, 68, 80], l: [99, 24, 0, 0] },
+      { ratio: 1,    detune: 2,  level: 94, velSens: 0, r: [99, 64, 48, 70], l: [99, 58, 0, 0] },
+      { ratio: 2.76, detune: -4, level: 68, velSens: 4, r: [99, 82, 66, 78], l: [99, 20, 0, 0] },
+      { ratio: 2,    detune: -1, level: 82, velSens: 0, r: [99, 74, 58, 74], l: [99, 42, 0, 0] },
+      { ratio: 6.14, detune: 5,  level: 62, velSens: 5, r: [99, 88, 72, 82], l: [99, 14, 0, 0] },
     ], {
       channelFx: {
         delayEnabled: true, delayModel: 'space_vibe_201', delayTimeL: 0.24, delayTimeR: 0.36, delayFeedback: 0.46, delayMix: 0.30,
@@ -572,12 +572,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 7. Cathedral FM Choir Drone (Alg 32/20: airy formant vocal pad)
     xdPatch('Cathedral FM Choir Drone', 'Pad', 'mk2_16bit', 20, 4, { speed: 22, wave: 'sine', pmd: 8, amd: 10 }, [
-      { ratio: 1,   detune: -3, level: 96, velSens: 2, r: [26, 22, 18, 28], l: [99, 90, 82, 0] },
-      { ratio: 2,   detune: 2,  level: 94, velSens: 2, r: [22, 20, 16, 26], l: [96, 86, 78, 0] },
-      { ratio: 3,   detune: 4,  level: 72, velSens: 4, r: [18, 24, 18, 30], l: [92, 74, 58, 0] },
-      { ratio: 1,   detune: 3,  level: 95, velSens: 2, r: [24, 20, 18, 28], l: [99, 88, 80, 0] },
-      { ratio: 4,   detune: -4, level: 64, velSens: 4, r: [20, 26, 20, 32], l: [88, 66, 48, 0] },
-      { ratio: 0.5, detune: 1,  level: 68, velSens: 3, r: [20, 22, 18, 28], l: [90, 72, 54, 0] },
+      { ratio: 1,   detune: -3, level: 96, velSens: 0, r: [26, 22, 18, 28], l: [99, 90, 82, 0] },
+      { ratio: 2,   detune: 2,  level: 94, velSens: 0, r: [22, 20, 16, 26], l: [96, 86, 78, 0] },
+      { ratio: 3,   detune: 4,  level: 72, velSens: 0, r: [18, 24, 18, 30], l: [92, 74, 58, 0] },
+      { ratio: 1,   detune: 3,  level: 95, velSens: 0, r: [24, 20, 18, 28], l: [99, 88, 80, 0] },
+      { ratio: 4,   detune: -4, level: 64, velSens: 0, r: [20, 26, 20, 32], l: [88, 66, 48, 0] },
+      { ratio: 0.5, detune: 1,  level: 68, velSens: 0, r: [20, 22, 18, 28], l: [90, 72, 54, 0] },
     ], {
       channelFx: {
         reverbEnabled: true, reverbModel: 'hall_224', reverbSize: 0.90, reverbDecay: 0.84, reverbMix: 0.44,
@@ -585,12 +585,12 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
     }),
     // 8. Punchy Synthwave FM Poly Stab (Alg 7: bright crisp 80s poly stab)
     xdPatch('Synthwave FM Poly Stab', 'Brass & Poly', 'mk1_12bit', 7, 6, { speed: 24, pmd: 3, amd: 0 }, [
-      { ratio: 1,   detune: -3, level: 98, velSens: 2, r: [99, 52, 34, 62], l: [99, 82, 58, 0] },
-      { ratio: 1,   detune: 3,  level: 84, velSens: 5, r: [99, 64, 42, 66], l: [99, 68, 30, 0] },
-      { ratio: 1,   detune: 4,  level: 96, velSens: 2, r: [99, 50, 32, 60], l: [99, 80, 56, 0] },
-      { ratio: 2,   detune: -3, level: 80, velSens: 4, r: [99, 66, 44, 64], l: [99, 64, 24, 0] },
-      { ratio: 1,   detune: 2,  level: 78, velSens: 4, r: [99, 58, 38, 62], l: [99, 72, 40, 0] },
-      { ratio: 3,   detune: -4, level: 74, velSens: 5, r: [99, 70, 48, 66], l: [99, 56, 18, 0] },
+      { ratio: 1,   detune: -3, level: 98, velSens: 0, r: [99, 52, 34, 62], l: [99, 82, 58, 0] },
+      { ratio: 1,   detune: 3,  level: 84, velSens: 3, r: [99, 64, 42, 66], l: [99, 68, 30, 0] },
+      { ratio: 1,   detune: 4,  level: 96, velSens: 0, r: [99, 50, 32, 60], l: [99, 80, 56, 0] },
+      { ratio: 2,   detune: -3, level: 80, velSens: 3, r: [99, 66, 44, 64], l: [99, 64, 24, 0] },
+      { ratio: 1,   detune: 2,  level: 78, velSens: 0, r: [99, 58, 38, 62], l: [99, 72, 40, 0] },
+      { ratio: 3,   detune: -4, level: 74, velSens: 4, r: [99, 70, 48, 66], l: [99, 56, 18, 0] },
     ], {
       channelFx: {
         modEnabled: true, modMode: 'chorus', modRate: 0.34, modDepth: 0.46, modMix: 0.36,

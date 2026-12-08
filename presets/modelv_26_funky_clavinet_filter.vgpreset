@@ -1,0 +1,50 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "modelv",
+  "name": "Funky Clavinet Filter",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "modelv_26_funky_clavinet_filter.vgpreset",
+  "params": {
+    "revision": "rev2_74",
+    "osc1Range": 8,
+    "osc1Wave": "pulse_narrow",
+    "osc1On": true,
+    "osc1Vol": 0.88,
+    "osc2Range": 8,
+    "osc2Wave": "saw",
+    "osc2Detune": 0.04,
+    "osc2On": true,
+    "osc2Vol": 0.42,
+    "osc3On": false,
+    "cutoff": 0.32,
+    "emphasis": 0.54,
+    "contourAmt": 0.78,
+    "kbdCtrl1": true,
+    "fltAttack": 0.002,
+    "fltDecay": 0.22,
+    "fltSustain": 0.06,
+    "ampAttack": 0.002,
+    "ampDecay": 0.26,
+    "ampSustain": 0.04,
+    "decaySwitch": false,
+    "masterVol": 0.68
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "spring_tank_3",
+    "reverbSize": 0.48,
+    "reverbDecay": 0.36,
+    "reverbMix": 0.18
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "modelv.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

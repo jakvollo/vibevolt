@@ -1,0 +1,60 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "profit5",
+  "name": "Crystal Poly-Mod Pluck",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "profit5_30_crystal_poly_mod_pluck.vgpreset",
+  "params": {
+    "revision": "rev3_cem3320",
+    "oscAFreq": 0,
+    "oscASaw": true,
+    "oscAPulse": false,
+    "oscALevel": 0.84,
+    "oscBFreq": 12,
+    "oscBFine": 0.02,
+    "oscBTri": true,
+    "oscBSaw": false,
+    "oscBLevel": 0.34,
+    "polyFltEnvAmt": 0.42,
+    "polyOscBAmt": 0.3,
+    "polyDestFreqA": false,
+    "polyDestFilter": true,
+    "cutoff": 0.36,
+    "resonance": 0.38,
+    "fltEnvAmt": 0.68,
+    "kbdTrack": 0.76,
+    "fltAttack": 0.002,
+    "fltDecay": 0.24,
+    "fltSustain": 0.08,
+    "fltRelease": 0.3,
+    "ampAttack": 0.002,
+    "ampDecay": 0.3,
+    "ampSustain": 0.06,
+    "ampRelease": 0.34,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "duck_2290",
+    "delayTimeL": 0.25,
+    "delayTimeR": 0.375,
+    "delayFeedback": 0.44,
+    "delayMix": 0.3,
+    "reverbEnabled": true,
+    "reverbModel": "plate_140",
+    "reverbSize": 0.68,
+    "reverbDecay": 0.54,
+    "reverbMix": 0.24
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "profit5.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

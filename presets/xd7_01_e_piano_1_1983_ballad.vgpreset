@@ -17,7 +17,7 @@
     "op1.ratio": 1,
     "op1.level": 99,
     "op1.detune": 0,
-    "op1.velSens": 3,
+    "op1.velSens": 0,
     "op1.r1": 96,
     "op1.r2": 25,
     "op1.r3": 25,
@@ -43,7 +43,7 @@
     "op3.ratio": 1,
     "op3.level": 99,
     "op3.detune": 0,
-    "op3.velSens": 2,
+    "op3.velSens": 0,
     "op3.r1": 95,
     "op3.r2": 20,
     "op3.r3": 20,
@@ -56,7 +56,7 @@
     "op4.ratio": 1,
     "op4.level": 88,
     "op4.detune": 0,
-    "op4.velSens": 4,
+    "op4.velSens": 3,
     "op4.r1": 95,
     "op4.r2": 29,
     "op4.r3": 20,
@@ -69,7 +69,7 @@
     "op5.ratio": 1,
     "op5.level": 99,
     "op5.detune": 2,
-    "op5.velSens": 2,
+    "op5.velSens": 0,
     "op5.r1": 95,
     "op5.r2": 20,
     "op5.r3": 20,
@@ -82,7 +82,7 @@
     "op6.ratio": 1,
     "op6.level": 79,
     "op6.detune": -2,
-    "op6.velSens": 4,
+    "op6.velSens": 3,
     "op6.r1": 95,
     "op6.r2": 29,
     "op6.r3": 20,
@@ -96,7 +96,7 @@
     {
       "source": "velocity",
       "target": "xd7.voiceAmp",
-      "min": 0.05,
+      "min": 0.08,
       "max": 1,
       "depth": 1
     },
@@ -114,6 +114,5 @@
       "max": 1,
       "depth": 0.28
     }
-  ],
-  "velocityCurve": 4
+  ]
 }

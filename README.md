@@ -2,7 +2,7 @@
 
 > **Language / Język:** **English** · [Polski (`README.pl.md`)](README.pl.md)
 
-An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **37 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **371 factory presets** in a single flat `.vgpreset` folder (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
+An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vintage-modeled synthesizers and drum machines**, **37 circuit-modeled FX processors** (independently on all 16 channels and on the master bus), a **16-channel Multi-Out mixer (17 stereo pairs, OUT 1–32)**, **439 factory presets** in a single flat `.vgpreset` folder (plus drop-in external `.vgpreset` packs), and **1500 deterministic VST3 automation parameters** (100% backward compatible with all 1333 v26–v39 parameter IDs) — compiled into a single standalone `VibeVolt.vst3` binary (~8 MB) with zero WebView2, zero JavaScript runtime, and zero external runtime dependencies.
 
 > **Authorship & AI-Generated Code:** All source code in this repository is generated entirely by AI under the direct supervision and verification of the project author. Every concept, architectural direction, feature specification, sonic critique, UX decision, and release roadmap is conceived, directed, and approved by the human project author.
 
@@ -10,8 +10,13 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.4)
+## Highlights (v43.5)
 
+- **68 New Factory Presets (`439` Total), `XD7` Velocity/Slap Bass/Organ Fixes, Linear Velocity Default & Reverb Engine Upgrades (`v43.5`):**
+  - **68 Curated New Factory Presets Across All 16 Instruments (`439` Total):** Expanded every instrument with deliberate, mix-ready patches (`+12` on `XD7` → `45` total, `+4` each on all 11 other synths, `+3` each on all 4 drum machines).
+  - **`XD7` Dynamics & Patch Overhaul:** Fixed per-operator `velSens` across all `XD7` presets so carriers and fixed-timbre operators stay constant while expressive modulators respond cleanly, remade `SLAP FM BASS (80s Pop)` from scratch (clean Algorithm 5 punch without aliasing), and boosted `CHURCH ORGAN 16+8+4` to full level with zero velocity drop.
+  - **Linear Velocity Default & `CURRENT INSTRUMENT` Scope:** All factory presets now default to a `Linear` velocity curve (user-selectable in the `MOD` drawer and wired to both `voiceAmp` and `XD7` operators); renamed the pinned `MOD` drawer scope button to `CURRENT INSTRUMENT | GLOBAL`.
+  - **Reverb & EQ Engine Fixes:** Registered `Ambient Space`, `Gated 80s`, and `Clean Neutral EQ` in the parameter registry, added a real 80s gated reverb noise-gate envelope on `Gated 80s`, boosted `ShimmerVerb` +12/+24st presence, and switched reverb mix to a true 0–100% dry/wet crossfade.
 - **Graphical `MOD` Velocity Curves & Dead-Zones, `FX Rack` Upgrades (`Clean Neutral EQ`, `Ambient Space` & `Gated 80s`, Comp ON/OFF), Pinned `MOD` Scope & Theme Polish (`v43.4`):**
   - **Controllable `MOD` Velocity Curves & Dead-Zones:** Added an interactive Velocity transfer curve graph (`LIN / SOFT / HARD / S-CRV / DEEP`) with `LO CUT` & `HI CUT` dead-zones inside the `MOD` `VELOCITY` card, wired via `VELOCITY -> <inst>.voiceAmp` on expressive melodic presets (100% controllable & toggleable in `MOD`), plus stuck MIDI note fix, `FX Rack` sidebar navigation fix, and reorganized `West 259` `DUAL FUNCTION` 2×4 grid.
   - **`FX Rack` & `MOD` Upgrades:** Added `Clean Neutral EQ` (4th Console EQ model), `Compressor & Limiter` Top Bar ON/OFF toggle, 2 new Reverbs (`Ambient Space` & `Gated 80s`, 7 total), and a pinned `THIS SYNTH | GLOBAL` route-scope toggle in the `MOD` drawer header.

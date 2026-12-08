@@ -1014,8 +1014,8 @@ const NEW_FX_MODEL_SPECS: Array<{
     ],
   },
   { key: 'delayModel', label: 'Delay Circuit', options: ['space_vibe_201', 'memory_van_vvd', 'p3_evoplex', 'duck_2290', 'oil_container'] },
-  { key: 'reverbModel', label: 'Reverb Circuit', options: ['hall_224', 'plate_140', 'spring_tank_3', 'vrs_room', 'shimmer_verb'] },
-  { key: 'eqModel', label: 'EQ Circuit', options: ['console_4000v', 'vqp1a_tube', 'eq_550v'] },
+  { key: 'reverbModel', label: 'Reverb Circuit', options: ['hall_224', 'plate_140', 'spring_tank_3', 'vrs_room', 'shimmer_verb', 'ambient_space', 'gated_80s'] },
+  { key: 'eqModel', label: 'EQ Circuit', options: ['console_4000v', 'vqp1a_tube', 'eq_550v', 'clean_eq'] },
   { key: 'compModel', label: 'Comp Circuit', options: ['vbus_vca', 'lava_opto', 'v176_fet'] },
 ];
 

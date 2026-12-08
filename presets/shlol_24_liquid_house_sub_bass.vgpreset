@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Liquid House Sub Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "shlol_24_liquid_house_sub_bass.vgpreset",
+  "params": {
+    "revision": "orig_1982",
+    "range": 16,
+    "sawLevel": 0.22,
+    "pulseLevel": 0.36,
+    "pw": 0.5,
+    "subLevel": 0.94,
+    "subMode": "1oct",
+    "cutoff": 0.34,
+    "resonance": 0.18,
+    "envAmt": 0.34,
+    "kbdTrack": 0.44,
+    "attack": 0.003,
+    "decay": 0.28,
+    "sustain": 0.62,
+    "release": 0.2,
+    "masterVol": 0.7
+  }
+}

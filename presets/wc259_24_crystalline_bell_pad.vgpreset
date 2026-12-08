@@ -1,0 +1,54 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Crystalline Bell Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "wc259_24_crystalline_bell_pad.vgpreset",
+  "params": {
+    "revision": "bucha_259",
+    "polyMode": "poly",
+    "waveMorph": 0.1,
+    "foldTimbre": 0.34,
+    "foldSymmetry": 0.08,
+    "subLevel": 0.24,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 3,
+    "modFine": 0.02,
+    "fmIndex": 0.34,
+    "lpgMode": "lpf",
+    "lpgSpeed": 0.26,
+    "lpgOffset": 0,
+    "lpgRes": 0.16,
+    "lpgDecay": 0.78,
+    "strikeAmt": 0.2,
+    "f1Attack": 0.56,
+    "f1Decay": 0.78,
+    "f1Curve": 0.6,
+    "f1Loop": false,
+    "f2Attack": 0.42,
+    "f2Decay": 0.72,
+    "f2Loop": true,
+    "f2ToFold": 0.24,
+    "f2ToFm": 0.18,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.9,
+    "reverbDecay": 0.82,
+    "reverbMix": 0.42
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "wc259.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Cinematic Brass Fanfare",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "ovxa_27_cinematic_brass_fanfare.vgpreset",
+  "params": {
+    "revision": "ovxa_12db",
+    "osc1Pitch": 0,
+    "osc1Saw": true,
+    "osc1Pulse": false,
+    "osc2Pitch": 0,
+    "osc2Saw": true,
+    "osc2Pulse": false,
+    "osc2Detune": 0.08,
+    "cutoff": 0.42,
+    "resonance": 0.26,
+    "fltEnvAmt": 0.64,
+    "kbdTrack": 0.64,
+    "panSpread": 0.84,
+    "fltAttack": 0.07,
+    "fltDecay": 0.42,
+    "fltSustain": 0.64,
+    "fltRelease": 0.36,
+    "ampAttack": 0.04,
+    "ampDecay": 0.44,
+    "ampSustain": 0.84,
+    "ampRelease": 0.38,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbSize": 0.78,
+    "reverbDecay": 0.64,
+    "reverbMix": 0.32
+  }
+}

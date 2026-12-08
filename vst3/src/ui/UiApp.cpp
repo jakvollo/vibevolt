@@ -3595,19 +3595,19 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     tx += modTabs[i].w + 4.0;
   }
 
-  // Pinned scope switcher (always visible in header, never scrolled): THIS SYNTH vs GLOBAL
+  // Pinned scope switcher (always visible in header, never scrolled): CURRENT INSTRUMENT vs GLOBAL
   {
-    const RectF scR{tx + 6.0, hdr.y + 2.0, 92.0, 20.0};
+    const RectF scR{tx + 6.0, hdr.y + 2.0, 132.0, 20.0};
     drawAndRegisterActionButton(ctx, rt, scR, "mod.scope",
-                                modScopeGlobal_ ? tr("GLOBAL", "GLOBAL") : tr("THIS SYNTH", "TEN SYNTH"),
+                                modScopeGlobal_ ? tr("GLOBAL", "GLOBAL") : tr("CURRENT INSTRUMENT", "AKTYWNY INSTRUMENT"),
                                 modScopeGlobal_, 0xFFA78BFAu,
-                                tr("MOD Route Scope: THIS SYNTH vs GLOBAL", "Zakres połączeń MOD: TEN SYNTH vs GLOBAL"),
+                                tr("MOD Route Scope: CURRENT INSTRUMENT vs GLOBAL", "Zakres połączeń MOD: AKTYWNY INSTRUMENT vs GLOBAL"),
                                 tr("Toggle between showing routes for the active instrument only or ALL instruments globally",
                                    "Przełącz między pokazywaniem połączeń tylko aktywnego instrumentu a WSZYSTKIMI instrumentami"),
                                 [this]() {
                                   modScopeGlobal_ = !modScopeGlobal_;
                                   dirty_ = true;
-                                }, 7.8f, true);
+                                }, 7.4f, true);
   }
 
   // Right header actions
@@ -5082,6 +5082,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.5",
+         "68 New Factory Presets (439 Total), XD7 Velocity/Slap Bass/Organ Fixes, Linear Velocity Default & Reverb Engine Upgrades",
+         "68 Nowych Presetów (439 Łącznie), Poprawki XD7 (Velocity/Slap Bass/Organ), Domyślny Linear Velocity i Poprawki Reverbów",
+         "• Added 68 curated factory presets across all 16 instruments (439 total, +12 on XD7), fixed XD7 constant-operator velSens, remade Slap FM Bass & boosted Church Organ volume.",
+         "• Dodano 68 nowych presetów dla wszystkich 16 instrumentów (439 łącznie, +12 w XD7), poprawiono velSens w XD7, przerobiono Slap FM Bass i podbito głośność Church Organ.",
+         "• All factory presets now default to Linear velocity curve (user-selectable in MOD drawer & applied to XD7 operators); renamed MOD scope button to CURRENT INSTRUMENT | GLOBAL.",
+         "• Wszystkie presety startują z liniową krzywą Velocity (wybór krzywej przez użytkownika w MOD działa także na XD7); przycisk zakresu MOD zmieniony na AKTYWNY INSTRUMENT | GLOBAL.",
+         "• Registered Ambient Space, Gated 80s & Clean Neutral EQ in param registry, added real 80s gated reverb envelope, boosted Shimmer +12/+24st presence & true 100% wet crossfade.",
+         "• Zarejestrowano Ambient Space, Gated 80s i Clean Neutral EQ w rejestrze parametrów, dodano prawdziwą bramkę Gated 80s, wzmocniono Shimmer +12/+24st i prawdziwe 100% wet."},
         {"v43.4",
          "MOD Velocity Curves & Dead-Zones, FX Rack Upgrades (Clean EQ, Ambient/Gated Reverb, Comp ON/OFF), MOD Scope & Theme Polish",
          "Krzywe i Dead-Zony Velocity w MOD, Nowości FX Rack (Czysty EQ, Ambient/Gated Reverb, Comp ON/OFF), Zakres MOD i Motywy",
@@ -5346,7 +5355,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const RectF card{lx, cy, cardW, ch};
       cy += ch + 5.0;
       if (card.bottom() < listVp.y - 2.0 || card.y > listVp.bottom() + 2.0) continue;
-      const bool isCur = (std::string(rn.ver) == "v43.4");
+      const bool isCur = (std::string(rn.ver) == "v43.5");
       ctx.set_fill_style(col(isCur ? 0xFF151B28u : 0xFF111520u));
       ctx.fill_round_rect(card.x, card.y, card.w, card.h, 4.0);
       ctx.set_stroke_style(col(isCur ? ThemeEngine::withAlpha(rt.colors.accent, 115)
@@ -5395,7 +5404,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 85)));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(lx, fy - 8.0, lx + lw, fy - 8.0);
-    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.4 · VST3 64-bit · Zero WebView2 / QuickJS",
+    drawText(ctx, themes_.makeMonoFont(7.8f, false), "VibeVolt Studio v43.5 · VST3 64-bit · Zero WebView2 / QuickJS",
              pop.cx(), fy + 4.0, lw, ThemeEngine::withAlpha(rt.colors.dim, 165), TextAlign::Center);
     return;
   }
@@ -5888,7 +5897,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.4 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.5 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -5896,10 +5905,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.4 · CHANGES", "v43.4 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.5 · CHANGES", "v43.5 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.4", "Wersja VibeVolt v43.4"),
-                    tr("Click to view version history (v28–v43.4)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.4)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.5", "Wersja VibeVolt v43.5"),
+                    tr("Click to view version history (v28–v43.5)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.5)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

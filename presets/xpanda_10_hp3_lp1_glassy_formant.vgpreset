@@ -36,10 +36,9 @@
     {
       "source": "velocity",
       "target": "xpanda.voiceAmp",
-      "min": 0.05,
+      "min": 0.08,
       "max": 1,
       "depth": 1
     }
-  ],
-  "velocityCurve": 4
+  ]
 }

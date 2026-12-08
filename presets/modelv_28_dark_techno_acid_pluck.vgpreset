@@ -1,0 +1,56 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "modelv",
+  "name": "Dark Techno Acid Pluck",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "modelv_28_dark_techno_acid_pluck.vgpreset",
+  "params": {
+    "revision": "rev2_74",
+    "osc1Range": 16,
+    "osc1Wave": "saw",
+    "osc1On": true,
+    "osc1Vol": 0.92,
+    "osc2Range": 16,
+    "osc2Wave": "square",
+    "osc2Detune": 0.06,
+    "osc2On": true,
+    "osc2Vol": 0.54,
+    "osc3On": false,
+    "cutoff": 0.24,
+    "emphasis": 0.68,
+    "contourAmt": 0.84,
+    "kbdCtrl1": true,
+    "fltAttack": 0.002,
+    "fltDecay": 0.2,
+    "fltSustain": 0.08,
+    "ampAttack": 0.002,
+    "ampDecay": 0.24,
+    "ampSustain": 0.1,
+    "decaySwitch": false,
+    "masterVol": 0.68
+  },
+  "channelFx": {
+    "driveEnabled": true,
+    "driveModel": "tube_amp",
+    "driveAmount": 0.28,
+    "driveTone": 0.54,
+    "driveMix": 0.38,
+    "delayEnabled": true,
+    "delayModel": "duck_2290",
+    "delayTimeL": 0.25,
+    "delayTimeR": 0.375,
+    "delayFeedback": 0.48,
+    "delayMix": 0.3
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "modelv.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

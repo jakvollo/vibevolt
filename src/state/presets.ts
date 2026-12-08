@@ -101,7 +101,7 @@ function xdPreset(
     params[`${k}.ratio`] = op.ratio;
     params[`${k}.level`] = op.level;
     params[`${k}.detune`] = op.detune ?? 0;
-    params[`${k}.velSens`] = op.velSens ?? 2;
+    params[`${k}.velSens`] = op.velSens ?? 0;
     params[`${k}.r1`] = op.r[0];
     params[`${k}.r2`] = op.r[1];
     params[`${k}.r3`] = op.r[2];
@@ -2245,12 +2245,12 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
   xd7: [
     {
       ...xdPreset('E.PIANO 1 (1983 Ballad)', 'Keys & Bells', 'mk1_12bit', 5, 6, { speed: 34, pmd: 4, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [96, 25, 25, 67], l: [99, 75, 0, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [96, 25, 25, 67], l: [99, 75, 0, 0] },
         { ratio: 14, level: 58, velSens: 5, r: [95, 50, 35, 78], l: [99, 75, 0, 0] },
-        { ratio: 1, level: 99, velSens: 2, r: [95, 20, 20, 50], l: [99, 95, 0, 0] },
-        { ratio: 1, level: 88, velSens: 4, r: [95, 29, 20, 50], l: [99, 95, 0, 0] },
-        { ratio: 1, level: 99, detune: 2, velSens: 2, r: [95, 20, 20, 50], l: [99, 95, 0, 0] },
-        { ratio: 1, level: 79, detune: -2, velSens: 4, r: [95, 29, 20, 50], l: [99, 95, 0, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [95, 20, 20, 50], l: [99, 95, 0, 0] },
+        { ratio: 1, level: 88, velSens: 3, r: [95, 29, 20, 50], l: [99, 95, 0, 0] },
+        { ratio: 1, level: 99, detune: 2, velSens: 0, r: [95, 20, 20, 50], l: [99, 95, 0, 0] },
+        { ratio: 1, level: 79, detune: -2, velSens: 3, r: [95, 29, 20, 50], l: [99, 95, 0, 0] },
       ]),
       modRoutes: [
         { source: 'velocity', target: 'xd7.op2.level', min: 0.35, max: 0.9, depth: 0.36 },
@@ -2259,125 +2259,149 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
     },
     {
       ...xdPreset('E.PIANO 2 (MKII Bright Tines)', 'Keys & Bells', 'mk2_16bit', 5, 5, { speed: 30, pmd: 3, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [98, 30, 26, 68], l: [99, 78, 12, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [98, 30, 26, 68], l: [99, 78, 12, 0] },
         { ratio: 12, level: 68, velSens: 5, r: [98, 56, 38, 75], l: [99, 65, 0, 0] },
-        { ratio: 1, level: 96, velSens: 2, r: [97, 24, 20, 56], l: [99, 88, 10, 0] },
-        { ratio: 3, level: 74, velSens: 4, r: [96, 42, 28, 60], l: [99, 72, 0, 0] },
-        { ratio: 1, level: 98, detune: 3, velSens: 2, r: [97, 24, 20, 56], l: [99, 90, 15, 0] },
-        { ratio: 7, level: 64, detune: -3, velSens: 5, r: [98, 60, 40, 72], l: [99, 48, 0, 0] },
+        { ratio: 1, level: 96, velSens: 0, r: [97, 24, 20, 56], l: [99, 88, 10, 0] },
+        { ratio: 3, level: 74, velSens: 3, r: [96, 42, 28, 60], l: [99, 72, 0, 0] },
+        { ratio: 1, level: 98, detune: 3, velSens: 0, r: [97, 24, 20, 56], l: [99, 90, 15, 0] },
+        { ratio: 7, level: 64, detune: -3, velSens: 4, r: [98, 60, 40, 72], l: [99, 48, 0, 0] },
       ]),
       modRoutes: [
         { source: 'velocity', target: 'xd7.op2.level', min: 0.4, max: 0.95, depth: 0.34 },
       ],
     },
     xdPreset('SOLID FM BASS 1 (House)', 'Bass', 'mk1_12bit', 16, 7, { speed: 28, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, r: [99, 45, 35, 75], l: [99, 82, 60, 0] },
-      { ratio: 1, level: 84, r: [99, 58, 38, 70], l: [99, 65, 20, 0] },
-      { ratio: 2, level: 78, r: [99, 62, 40, 70], l: [99, 50, 10, 0] },
-      { ratio: 1, level: 72, r: [99, 70, 45, 70], l: [99, 45, 0, 0] },
-      { ratio: 0.5, level: 82, r: [99, 50, 35, 70], l: [99, 75, 30, 0] },
-      { ratio: 1, level: 76, r: [99, 65, 40, 70], l: [99, 60, 20, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [99, 45, 35, 75], l: [99, 82, 60, 0] },
+      { ratio: 1, level: 84, velSens: 3, r: [99, 58, 38, 70], l: [99, 65, 20, 0] },
+      { ratio: 2, level: 78, velSens: 3, r: [99, 62, 40, 70], l: [99, 50, 10, 0] },
+      { ratio: 1, level: 72, velSens: 0, r: [99, 70, 45, 70], l: [99, 45, 0, 0] },
+      { ratio: 0.5, level: 82, velSens: 0, r: [99, 50, 35, 70], l: [99, 75, 30, 0] },
+      { ratio: 1, level: 76, velSens: 0, r: [99, 65, 40, 70], l: [99, 60, 20, 0] },
     ]),
     {
-      ...xdPreset('SLAP FM BASS (80s Pop)', 'Bass', 'mk1_12bit', 17, 7, { speed: 22, pmd: 0, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [99, 52, 32, 78], l: [99, 76, 35, 0] },
-        { ratio: 1, level: 92, velSens: 5, r: [99, 68, 42, 72], l: [99, 54, 8, 0] },
-        { ratio: 4, level: 82, velSens: 4, r: [99, 76, 52, 75], l: [99, 32, 0, 0] },
-        { ratio: 1, level: 84, velSens: 4, r: [99, 62, 38, 72], l: [99, 62, 18, 0] },
-        { ratio: 2, level: 76, velSens: 4, r: [99, 70, 42, 72], l: [99, 44, 0, 0] },
-        { ratio: 7, level: 72, velSens: 5, r: [99, 82, 55, 75], l: [99, 25, 0, 0] },
+      ...xdPreset('SLAP FM BASS (80s Pop)', 'Bass', 'mk2_16bit', 5, 4, { speed: 20, pmd: 0, amd: 0 }, [
+        { ratio: 1, level: 99, velSens: 0, r: [99, 46, 32, 74], l: [99, 82, 42, 0] },
+        { ratio: 1, level: 78, velSens: 4, r: [99, 68, 48, 76], l: [99, 48, 8, 0] },
+        { ratio: 1, level: 94, detune: 1, velSens: 0, r: [99, 54, 38, 76], l: [99, 72, 24, 0] },
+        { ratio: 2, level: 80, velSens: 5, r: [99, 78, 56, 78], l: [99, 32, 0, 0] },
+        { ratio: 2, level: 72, detune: -1, velSens: 0, r: [99, 70, 50, 76], l: [99, 38, 0, 0] },
+        { ratio: 3, level: 68, velSens: 5, r: [99, 86, 66, 82], l: [99, 18, 0, 0] },
       ]),
+      params: {
+        ...xdPreset('SLAP FM BASS (80s Pop)', 'Bass', 'mk2_16bit', 5, 4, { speed: 20, pmd: 0, amd: 0 }, [
+          { ratio: 1, level: 99, velSens: 0, r: [99, 46, 32, 74], l: [99, 82, 42, 0] },
+          { ratio: 1, level: 78, velSens: 4, r: [99, 68, 48, 76], l: [99, 48, 8, 0] },
+          { ratio: 1, level: 94, detune: 1, velSens: 0, r: [99, 54, 38, 76], l: [99, 72, 24, 0] },
+          { ratio: 2, level: 80, velSens: 5, r: [99, 78, 56, 78], l: [99, 32, 0, 0] },
+          { ratio: 2, level: 72, detune: -1, velSens: 0, r: [99, 70, 50, 76], l: [99, 38, 0, 0] },
+          { ratio: 3, level: 68, velSens: 5, r: [99, 86, 66, 82], l: [99, 18, 0, 0] },
+        ]).params,
+        masterVol: 0.72,
+      },
       modRoutes: [
-        { source: 'velocity', target: 'xd7.op2.level', min: 0.48, max: 1.0, depth: 0.36 },
+        { source: 'velocity', target: 'xd7.op4.level', min: 0.48, max: 0.96, depth: 0.36 },
       ],
     },
     xdPreset('DEEP SUB DONK BASS', 'Bass', 'mk2_16bit', 5, 4, { speed: 20, pmd: 0, amd: 0 }, [
-      { ratio: 0.5, level: 99, r: [99, 40, 28, 72], l: [99, 88, 65, 0] },
-      { ratio: 2, level: 78, r: [99, 72, 48, 75], l: [99, 30, 0, 0] },
-      { ratio: 1, level: 95, r: [99, 44, 30, 72], l: [99, 82, 55, 0] },
-      { ratio: 3, level: 68, r: [99, 76, 50, 75], l: [99, 22, 0, 0] },
-      { ratio: 1, level: 85, detune: 2, r: [99, 52, 34, 72], l: [99, 70, 40, 0] },
-      { ratio: 1, level: 65, detune: -2, r: [99, 60, 40, 72], l: [99, 40, 0, 0] },
+      { ratio: 0.5, level: 99, velSens: 0, r: [99, 40, 28, 72], l: [99, 88, 65, 0] },
+      { ratio: 2, level: 78, velSens: 4, r: [99, 72, 48, 75], l: [99, 30, 0, 0] },
+      { ratio: 1, level: 95, velSens: 0, r: [99, 44, 30, 72], l: [99, 82, 55, 0] },
+      { ratio: 3, level: 68, velSens: 4, r: [99, 76, 50, 75], l: [99, 22, 0, 0] },
+      { ratio: 1, level: 85, detune: 2, velSens: 0, r: [99, 52, 34, 72], l: [99, 70, 40, 0] },
+      { ratio: 1, level: 65, detune: -2, velSens: 0, r: [99, 60, 40, 72], l: [99, 40, 0, 0] },
     ]),
     xdPreset('TUBULAR BELLS', 'Keys & Bells', 'mk1_12bit', 5, 5, { speed: 24, pmd: 2, amd: 0 }, [
-      { ratio: 1, level: 99, r: [98, 32, 22, 38], l: [99, 82, 0, 0] },
-      { ratio: 3.5, level: 88, r: [98, 38, 28, 42], l: [99, 65, 0, 0] },
-      { ratio: 1, level: 92, r: [98, 28, 20, 35], l: [99, 75, 0, 0] },
-      { ratio: 7.07, level: 82, r: [99, 55, 35, 45], l: [99, 35, 0, 0] },
-      { ratio: 2, level: 86, r: [98, 35, 22, 35], l: [99, 70, 0, 0] },
-      { ratio: 11.3, level: 75, r: [99, 65, 40, 50], l: [99, 20, 0, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [98, 32, 22, 38], l: [99, 82, 0, 0] },
+      { ratio: 3.5, level: 88, velSens: 4, r: [98, 38, 28, 42], l: [99, 65, 0, 0] },
+      { ratio: 1, level: 92, velSens: 0, r: [98, 28, 20, 35], l: [99, 75, 0, 0] },
+      { ratio: 7.07, level: 82, velSens: 4, r: [99, 55, 35, 45], l: [99, 35, 0, 0] },
+      { ratio: 2, level: 86, velSens: 0, r: [98, 35, 22, 35], l: [99, 70, 0, 0] },
+      { ratio: 11.3, level: 75, velSens: 5, r: [99, 65, 40, 50], l: [99, 20, 0, 0] },
     ]),
     xdPreset('MARIMBA / LOG DRUM', 'Keys & Bells', 'mk1_12bit', 5, 4, { speed: 20, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, r: [99, 55, 40, 62], l: [99, 60, 0, 0] },
-      { ratio: 4, level: 82, r: [99, 72, 55, 70], l: [99, 28, 0, 0] },
-      { ratio: 1, level: 92, r: [99, 52, 38, 60], l: [99, 55, 0, 0] },
-      { ratio: 10, level: 68, r: [99, 85, 65, 75], l: [99, 10, 0, 0] },
-      { ratio: 2, level: 76, r: [99, 62, 45, 65], l: [99, 35, 0, 0] },
-      { ratio: 1, level: 55, r: [99, 78, 55, 70], l: [99, 20, 0, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [99, 55, 40, 62], l: [99, 60, 0, 0] },
+      { ratio: 4, level: 82, velSens: 4, r: [99, 72, 55, 70], l: [99, 28, 0, 0] },
+      { ratio: 1, level: 92, velSens: 0, r: [99, 52, 38, 60], l: [99, 55, 0, 0] },
+      { ratio: 10, level: 68, velSens: 5, r: [99, 85, 65, 75], l: [99, 10, 0, 0] },
+      { ratio: 2, level: 76, velSens: 0, r: [99, 62, 45, 65], l: [99, 35, 0, 0] },
+      { ratio: 1, level: 55, velSens: 0, r: [99, 78, 55, 70], l: [99, 20, 0, 0] },
     ]),
     xdPreset('FUNK FM CLAVI 1', 'Keys & Bells', 'mk1_12bit', 1, 7, { speed: 25, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, r: [99, 48, 36, 76], l: [99, 72, 22, 0] },
-      { ratio: 2, level: 86, r: [99, 56, 40, 72], l: [99, 55, 10, 0] },
-      { ratio: 1, level: 94, r: [99, 46, 34, 74], l: [99, 70, 20, 0] },
-      { ratio: 3, level: 82, r: [99, 60, 42, 72], l: [99, 50, 8, 0] },
-      { ratio: 5, level: 74, r: [99, 68, 48, 72], l: [99, 32, 0, 0] },
-      { ratio: 1, level: 78, r: [99, 65, 45, 72], l: [99, 45, 0, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [99, 48, 36, 76], l: [99, 72, 22, 0] },
+      { ratio: 2, level: 86, velSens: 4, r: [99, 56, 40, 72], l: [99, 55, 10, 0] },
+      { ratio: 1, level: 94, velSens: 0, r: [99, 46, 34, 74], l: [99, 70, 20, 0] },
+      { ratio: 3, level: 82, velSens: 4, r: [99, 60, 42, 72], l: [99, 50, 8, 0] },
+      { ratio: 5, level: 74, velSens: 4, r: [99, 68, 48, 72], l: [99, 32, 0, 0] },
+      { ratio: 1, level: 78, velSens: 3, r: [99, 65, 45, 72], l: [99, 45, 0, 0] },
     ]),
-    xdPreset('CHURCH ORGAN 16+8+4', 'Keys & Bells', 'mk2_16bit', 32, 3, { speed: 42, pmd: 4, amd: 3 }, [
-      { ratio: 0.5, level: 92, r: [88, 60, 50, 62], l: [99, 92, 90, 0] },
-      { ratio: 1, level: 99, r: [88, 60, 50, 62], l: [99, 95, 92, 0] },
-      { ratio: 2, level: 86, r: [88, 60, 50, 62], l: [99, 90, 88, 0] },
-      { ratio: 3, level: 78, r: [88, 60, 50, 62], l: [99, 86, 84, 0] },
-      { ratio: 4, level: 74, r: [88, 60, 50, 62], l: [99, 84, 82, 0] },
-      { ratio: 8, level: 65, r: [88, 60, 50, 62], l: [99, 80, 78, 0] },
-    ]),
+    {
+      ...xdPreset('CHURCH ORGAN 16+8+4', 'Keys & Bells', 'mk2_16bit', 32, 3, { speed: 42, pmd: 4, amd: 3 }, [
+        { ratio: 0.5, level: 96, velSens: 0, r: [88, 60, 50, 62], l: [99, 95, 93, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [88, 60, 50, 62], l: [99, 97, 95, 0] },
+        { ratio: 2, level: 92, velSens: 0, r: [88, 60, 50, 62], l: [99, 93, 91, 0] },
+        { ratio: 3, level: 86, velSens: 0, r: [88, 60, 50, 62], l: [99, 89, 87, 0] },
+        { ratio: 4, level: 82, velSens: 0, r: [88, 60, 50, 62], l: [99, 87, 85, 0] },
+        { ratio: 8, level: 74, velSens: 0, r: [88, 60, 50, 62], l: [99, 82, 80, 0] },
+      ]),
+      params: {
+        ...xdPreset('CHURCH ORGAN 16+8+4', 'Keys & Bells', 'mk2_16bit', 32, 3, { speed: 42, pmd: 4, amd: 3 }, [
+          { ratio: 0.5, level: 96, velSens: 0, r: [88, 60, 50, 62], l: [99, 95, 93, 0] },
+          { ratio: 1, level: 99, velSens: 0, r: [88, 60, 50, 62], l: [99, 97, 95, 0] },
+          { ratio: 2, level: 92, velSens: 0, r: [88, 60, 50, 62], l: [99, 93, 91, 0] },
+          { ratio: 3, level: 86, velSens: 0, r: [88, 60, 50, 62], l: [99, 89, 87, 0] },
+          { ratio: 4, level: 82, velSens: 0, r: [88, 60, 50, 62], l: [99, 87, 85, 0] },
+          { ratio: 8, level: 74, velSens: 0, r: [88, 60, 50, 62], l: [99, 82, 80, 0] },
+        ]).params,
+        masterVol: 0.94,
+      },
+    },
     xdPreset('BRASS 1 (80s Fanfare)', 'Brass & Poly', 'mk2_16bit', 22, 7, { speed: 38, pmd: 6, amd: 0 }, [
-      { ratio: 1, level: 99, r: [72, 55, 35, 68], l: [99, 90, 84, 0] },
-      { ratio: 1, level: 86, r: [68, 50, 35, 68], l: [99, 82, 70, 0] },
-      { ratio: 1, level: 96, detune: 2, r: [70, 52, 35, 65], l: [99, 88, 82, 0] },
-      { ratio: 1, level: 95, detune: -2, r: [70, 52, 35, 65], l: [99, 88, 82, 0] },
-      { ratio: 1, level: 92, r: [70, 52, 35, 65], l: [99, 86, 80, 0] },
-      { ratio: 1, level: 84, r: [65, 48, 35, 65], l: [99, 78, 68, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [72, 55, 35, 68], l: [99, 90, 84, 0] },
+      { ratio: 1, level: 86, velSens: 4, r: [68, 50, 35, 68], l: [99, 82, 70, 0] },
+      { ratio: 1, level: 96, detune: 2, velSens: 0, r: [70, 52, 35, 65], l: [99, 88, 82, 0] },
+      { ratio: 1, level: 95, detune: -2, velSens: 0, r: [70, 52, 35, 65], l: [99, 88, 82, 0] },
+      { ratio: 1, level: 92, velSens: 0, r: [70, 52, 35, 65], l: [99, 86, 80, 0] },
+      { ratio: 1, level: 84, velSens: 4, r: [65, 48, 35, 65], l: [99, 78, 68, 0] },
     ]),
     xdPreset('SYN-STRINGS ENSEMBLE', 'Pad', 'mk2_16bit', 5, 5, { speed: 32, pmd: 6, amd: 2 }, [
-      { ratio: 1, level: 96, detune: 2, r: [42, 35, 28, 40], l: [99, 92, 88, 0] },
-      { ratio: 1, level: 74, detune: -2, r: [48, 38, 30, 42], l: [99, 84, 72, 0] },
-      { ratio: 1, level: 95, detune: -3, r: [40, 35, 28, 38], l: [99, 92, 88, 0] },
-      { ratio: 2, level: 68, detune: 3, r: [46, 38, 30, 40], l: [99, 78, 66, 0] },
-      { ratio: 2, level: 88, detune: 1, r: [44, 35, 28, 40], l: [99, 88, 84, 0] },
-      { ratio: 1, level: 72, detune: -1, r: [45, 35, 28, 42], l: [99, 80, 68, 0] },
+      { ratio: 1, level: 96, detune: 2, velSens: 0, r: [42, 35, 28, 40], l: [99, 92, 88, 0] },
+      { ratio: 1, level: 74, detune: -2, velSens: 0, r: [48, 38, 30, 42], l: [99, 84, 72, 0] },
+      { ratio: 1, level: 95, detune: -3, velSens: 0, r: [40, 35, 28, 38], l: [99, 92, 88, 0] },
+      { ratio: 2, level: 68, detune: 3, velSens: 2, r: [46, 38, 30, 40], l: [99, 78, 66, 0] },
+      { ratio: 2, level: 88, detune: 1, velSens: 0, r: [44, 35, 28, 40], l: [99, 88, 84, 0] },
+      { ratio: 1, level: 72, detune: -1, velSens: 2, r: [45, 35, 28, 42], l: [99, 80, 68, 0] },
     ]),
     xdPreset('CRYSTAL AMBIENT PAD', 'Pad', 'mk2_16bit', 7, 4, { speed: 24, pmd: 5, amd: 4 }, [
-      { ratio: 1, level: 96, r: [35, 28, 22, 30], l: [99, 88, 82, 0] },
-      { ratio: 2, level: 76, detune: 2, r: [42, 32, 24, 34], l: [99, 78, 65, 0] },
-      { ratio: 1, level: 92, detune: -2, r: [38, 30, 22, 30], l: [99, 86, 80, 0] },
-      { ratio: 5, level: 72, detune: 3, r: [52, 38, 28, 36], l: [99, 64, 42, 0] },
-      { ratio: 3, level: 64, r: [48, 36, 26, 36], l: [99, 58, 38, 0] },
-      { ratio: 7.07, level: 58, r: [65, 42, 32, 42], l: [99, 40, 12, 0] },
+      { ratio: 1, level: 96, velSens: 0, r: [35, 28, 22, 30], l: [99, 88, 82, 0] },
+      { ratio: 2, level: 76, detune: 2, velSens: 0, r: [42, 32, 24, 34], l: [99, 78, 65, 0] },
+      { ratio: 1, level: 92, detune: -2, velSens: 0, r: [38, 30, 22, 30], l: [99, 86, 80, 0] },
+      { ratio: 5, level: 72, detune: 3, velSens: 2, r: [52, 38, 28, 36], l: [99, 64, 42, 0] },
+      { ratio: 3, level: 64, velSens: 0, r: [48, 36, 26, 36], l: [99, 58, 38, 0] },
+      { ratio: 7.07, level: 58, velSens: 3, r: [65, 42, 32, 42], l: [99, 40, 12, 0] },
     ]),
     xdPreset('HARMONICA / FM LEAD', 'Lead', 'mk1_12bit', 4, 7, { speed: 46, pmd: 8, amd: 0 }, [
-      { ratio: 1, level: 99, r: [78, 55, 42, 65], l: [99, 92, 86, 0] },
-      { ratio: 1, level: 86, r: [74, 52, 40, 62], l: [99, 82, 72, 0] },
-      { ratio: 2, level: 76, r: [72, 50, 38, 60], l: [99, 70, 52, 0] },
-      { ratio: 1, level: 94, detune: 2, r: [80, 56, 42, 65], l: [99, 90, 84, 0] },
-      { ratio: 1, level: 82, detune: -2, r: [76, 52, 40, 62], l: [99, 78, 68, 0] },
-      { ratio: 3, level: 68, r: [70, 48, 38, 60], l: [99, 62, 45, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [78, 55, 42, 65], l: [99, 92, 86, 0] },
+      { ratio: 1, level: 86, velSens: 3, r: [74, 52, 40, 62], l: [99, 82, 72, 0] },
+      { ratio: 2, level: 76, velSens: 3, r: [72, 50, 38, 60], l: [99, 70, 52, 0] },
+      { ratio: 1, level: 94, detune: 2, velSens: 0, r: [80, 56, 42, 65], l: [99, 90, 84, 0] },
+      { ratio: 1, level: 82, detune: -2, velSens: 0, r: [76, 52, 40, 62], l: [99, 78, 68, 0] },
+      { ratio: 3, level: 68, velSens: 3, r: [70, 48, 38, 60], l: [99, 62, 45, 0] },
     ]),
     xdPreset('FM LASER / METALLIC ZAP', 'SFX & Perc', 'mk1_12bit', 1, 7, { speed: 78, pmd: 42, amd: 0 }, [
-      { ratio: 1, level: 99, r: [99, 55, 42, 52], l: [99, 55, 0, 0] },
-      { ratio: 5.4, level: 92, r: [99, 62, 48, 55], l: [99, 38, 0, 0] },
-      { ratio: 1, level: 88, r: [99, 50, 38, 50], l: [99, 45, 0, 0] },
-      { ratio: 9.1, level: 85, r: [99, 68, 52, 58], l: [99, 25, 0, 0] },
-      { ratio: 2.7, level: 78, r: [99, 60, 45, 55], l: [99, 30, 0, 0] },
-      { ratio: 14.3, level: 72, r: [99, 75, 58, 60], l: [99, 15, 0, 0] },
+      { ratio: 1, level: 99, velSens: 0, r: [99, 55, 42, 52], l: [99, 55, 0, 0] },
+      { ratio: 5.4, level: 92, velSens: 0, r: [99, 62, 48, 55], l: [99, 38, 0, 0] },
+      { ratio: 1, level: 88, velSens: 0, r: [99, 50, 38, 50], l: [99, 45, 0, 0] },
+      { ratio: 9.1, level: 85, velSens: 0, r: [99, 68, 52, 58], l: [99, 25, 0, 0] },
+      { ratio: 2.7, level: 78, velSens: 0, r: [99, 60, 45, 55], l: [99, 30, 0, 0] },
+      { ratio: 14.3, level: 72, velSens: 0, r: [99, 75, 58, 60], l: [99, 15, 0, 0] },
     ]),
     {
       ...xdPreset('FANTASIA / DIGITAL BELLS', 'Keys & Bells', 'mk2_16bit', 5, 5, { speed: 28, pmd: 4, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [96, 36, 26, 52], l: [99, 78, 20, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [96, 36, 26, 52], l: [99, 78, 20, 0] },
         { ratio: 7, level: 68, velSens: 5, r: [98, 56, 40, 60], l: [99, 44, 0, 0] },
-        { ratio: 1, level: 94, detune: 2, velSens: 2, r: [48, 30, 22, 46], l: [99, 86, 62, 0] },
-        { ratio: 2, level: 72, detune: -2, velSens: 4, r: [56, 36, 28, 50], l: [99, 70, 30, 0] },
-        { ratio: 1, level: 96, velSens: 2, r: [96, 34, 24, 52], l: [99, 80, 28, 0] },
+        { ratio: 1, level: 94, detune: 2, velSens: 0, r: [48, 30, 22, 46], l: [99, 86, 62, 0] },
+        { ratio: 2, level: 72, detune: -2, velSens: 0, r: [56, 36, 28, 50], l: [99, 70, 30, 0] },
+        { ratio: 1, level: 96, velSens: 0, r: [96, 34, 24, 52], l: [99, 80, 28, 0] },
         { ratio: 14, level: 58, velSens: 5, r: [98, 62, 44, 64], l: [99, 32, 0, 0] },
       ]),
       modRoutes: [
@@ -2386,11 +2410,11 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
     },
     {
       ...xdPreset('KOTO / FM PLUCK HARP', 'Keys & Bells', 'mk1_12bit', 7, 6, { speed: 20, pmd: 0, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [99, 50, 34, 62], l: [99, 64, 0, 0] },
-        { ratio: 2, level: 82, velSens: 4, r: [99, 62, 44, 68], l: [99, 38, 0, 0] },
-        { ratio: 1, level: 92, velSens: 2, r: [99, 46, 32, 58], l: [99, 58, 0, 0] },
-        { ratio: 3, level: 84, velSens: 5, r: [99, 68, 48, 70], l: [99, 32, 0, 0] },
-        { ratio: 5, level: 76, velSens: 5, r: [99, 74, 54, 72], l: [99, 22, 0, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [99, 50, 34, 62], l: [99, 64, 0, 0] },
+        { ratio: 2, level: 82, velSens: 3, r: [99, 62, 44, 68], l: [99, 38, 0, 0] },
+        { ratio: 1, level: 92, velSens: 0, r: [99, 46, 32, 58], l: [99, 58, 0, 0] },
+        { ratio: 3, level: 84, velSens: 4, r: [99, 68, 48, 70], l: [99, 32, 0, 0] },
+        { ratio: 5, level: 76, velSens: 4, r: [99, 74, 54, 72], l: [99, 22, 0, 0] },
         { ratio: 9, level: 68, velSens: 5, r: [99, 82, 60, 74], l: [99, 14, 0, 0] },
       ]),
       modRoutes: [
@@ -2400,12 +2424,12 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
     },
     {
       ...xdPreset('SOLO BRASS ENSEMBLE', 'Brass & Poly', 'mk2_16bit', 18, 7, { speed: 36, pmd: 5, amd: 0 }, [
-        { ratio: 1, level: 99, velSens: 3, r: [74, 52, 34, 66], l: [99, 90, 82, 0] },
-        { ratio: 1, level: 84, velSens: 5, r: [68, 48, 32, 64], l: [99, 78, 56, 0] },
-        { ratio: 1, level: 88, detune: 2, velSens: 4, r: [70, 50, 34, 64], l: [99, 82, 66, 0] },
-        { ratio: 2, level: 74, detune: -2, velSens: 5, r: [66, 46, 32, 62], l: [99, 68, 40, 0] },
-        { ratio: 1, level: 82, velSens: 4, r: [72, 50, 34, 64], l: [99, 76, 54, 0] },
-        { ratio: 3, level: 68, velSens: 5, r: [64, 44, 30, 62], l: [99, 58, 28, 0] },
+        { ratio: 1, level: 99, velSens: 0, r: [74, 52, 34, 66], l: [99, 90, 82, 0] },
+        { ratio: 1, level: 84, velSens: 4, r: [68, 48, 32, 64], l: [99, 78, 56, 0] },
+        { ratio: 1, level: 88, detune: 2, velSens: 0, r: [70, 50, 34, 64], l: [99, 82, 66, 0] },
+        { ratio: 2, level: 74, detune: -2, velSens: 4, r: [66, 46, 32, 62], l: [99, 68, 40, 0] },
+        { ratio: 1, level: 82, velSens: 0, r: [72, 50, 34, 64], l: [99, 76, 54, 0] },
+        { ratio: 3, level: 68, velSens: 4, r: [64, 44, 30, 62], l: [99, 58, 28, 0] },
       ]),
       modRoutes: [
         { source: 'velocity', target: 'xd7.op2.level', min: 0.4, max: 1.0, depth: 0.34 },
@@ -5364,6 +5388,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
 };
 
 import { V43_EXPANSION_PRESETS } from './presetsV43.ts';
+import { V435_EXPANSION_PRESETS } from './presetsV435.ts';
 
 // Clean non-drone West 259 lpgOffset floor (< 0.35 -> 0.0) so standard percussive/melodic patches decay to silence
 if (SYNTH_PRESETS.wc259) {
@@ -5375,38 +5400,40 @@ if (SYNTH_PRESETS.wc259) {
   }
 }
 
-// Append v43.0 factory presets (INIT for all 16 instruments + evolving pads + expanded XD7 FM palette + clean kits)
-for (const [instId, extraList] of Object.entries(V43_EXPANSION_PRESETS)) {
-  if (!SYNTH_PRESETS[instId]) continue;
-  for (const preset of extraList) {
-    if (!SYNTH_PRESETS[instId].some((p) => p.name === preset.name)) {
-      SYNTH_PRESETS[instId].push(preset);
+// Append v43.0 + v43.5 factory presets
+for (const expansion of [V43_EXPANSION_PRESETS, V435_EXPANSION_PRESETS]) {
+  for (const [instId, extraList] of Object.entries(expansion)) {
+    if (!SYNTH_PRESETS[instId]) continue;
+    for (const preset of extraList) {
+      if (!SYNTH_PRESETS[instId].some((p) => p.name === preset.name)) {
+        SYNTH_PRESETS[instId].push(preset);
+      }
     }
   }
 }
 
-// Ensure velocity-sensitive melodic presets (and all Keys/Piano/Pluck presets) have controllable MOD VELOCITY -> voiceAmp
+// Ensure velocity-sensitive melodic presets (and expressive Keys/Piano/Pluck presets — excluding Organs/Accordions)
+// have controllable MOD VELOCITY -> voiceAmp, with linear velocity curve by default (user-selectable in MOD drawer).
 const DRUM_INST_IDS = new Set(['d808', 'd909', 'leandrum', 'vdsv']);
 for (const [instId, list] of Object.entries(SYNTH_PRESETS)) {
   if (DRUM_INST_IDS.has(instId)) continue;
   const voiceAmpTarget = `${instId}.voiceAmp`;
   for (const preset of list) {
     if (preset.name === 'INIT' || preset.category === 'Init') continue;
+    const isFixedDynamics = /organ|accordion|musette/i.test(preset.name);
+    if (isFixedDynamics) continue;
     const routes = preset.modRoutes ?? [];
     const hasVelRoute = routes.some((r) => r.source === 'velocity');
     const isKeysOrPiano =
       preset.category === 'Keys & Bells' ||
-      /piano|ep\b|e-piano|tine|reed|clav|bell|marimba|vibes|harp|pluck|organ/i.test(preset.name);
+      /piano|ep\b|e-piano|tine|reed|clav|bell|marimba|vibe|harp|pluck|celesta|kalimba|steelpan/i.test(preset.name);
     if (!hasVelRoute && !isKeysOrPiano) continue;
     const hasVoiceAmp = routes.some((r) => r.source === 'velocity' && r.target === voiceAmpTarget);
     if (!hasVoiceAmp) {
       preset.modRoutes = [
-        { source: 'velocity', target: voiceAmpTarget, min: isKeysOrPiano ? 0.05 : 0.14, max: 1.0, depth: 1.0 },
+        { source: 'velocity', target: voiceAmpTarget, min: isKeysOrPiano ? 0.08 : 0.16, max: 1.0, depth: 1.0 },
         ...routes,
       ];
-    }
-    if (preset.velocityCurve === undefined) {
-      preset.velocityCurve = isKeysOrPiano ? 4 : 1; // 4 = DEEP (piano dynamics), 1 = SOFT
     }
   }
 }

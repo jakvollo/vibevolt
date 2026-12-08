@@ -1,0 +1,48 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Cosmic Ring-Mod Bell",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "carp2600_25_cosmic_ring_mod_bell.vgpreset",
+  "params": {
+    "revision": "rev2_4072",
+    "vco1Coarse": 0,
+    "vco1Wave": "sine",
+    "vco1Level": 0.56,
+    "vco2Coarse": 19,
+    "vco2Fine": 0.02,
+    "vco2Wave": "sine",
+    "vco2Level": 0.42,
+    "ringModLevel": 0.74,
+    "vco3Level": 0,
+    "cutoff": 0.68,
+    "resonance": 0.22,
+    "vcfAdsrAmt": 0.38,
+    "kbdTrack": 0.8,
+    "adsrAttack": 0.002,
+    "adsrDecay": 0.52,
+    "adsrSustain": 0.12,
+    "adsrRelease": 0.58,
+    "vcaSource": "adsr",
+    "springMix": 0.2,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.84,
+    "reverbDecay": 0.76,
+    "reverbMix": 0.38
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "carp2600.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

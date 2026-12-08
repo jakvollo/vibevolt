@@ -1,0 +1,60 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "Deep Analog Sub Pad",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "xpanda_34_deep_analog_sub_pad.vgpreset",
+  "params": {
+    "revision": "vatrix_12",
+    "polyMode": "poly",
+    "panSpread": 0.88,
+    "vco1Pitch": -12,
+    "vco1Tri": true,
+    "vco1Saw": true,
+    "vco1Level": 0.82,
+    "vco2Pitch": 0,
+    "vco2Fine": 0.06,
+    "vco2Saw": true,
+    "vco2Pulse": true,
+    "vco2Pw": 0.44,
+    "vco2Level": 0.62,
+    "filterMode": "lp4",
+    "cutoff": 0.34,
+    "resonance": 0.26,
+    "fltEnvAmt": 0.34,
+    "kbdTrack": 0.58,
+    "env1Attack": 0.68,
+    "env1Decay": 0.74,
+    "env1Sustain": 0.66,
+    "env1Release": 0.78,
+    "env2Attack": 0.62,
+    "env2Decay": 0.7,
+    "env2Sustain": 0.88,
+    "env2Release": 0.8,
+    "lfo1Rate": 0.12,
+    "lfo1Shape": "sine",
+    "mod1On": true,
+    "mod1Src": "lfo1",
+    "mod1Dst": "cutoff",
+    "mod1Amt": 0.24,
+    "masterVol": 0.65
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.9,
+    "reverbDecay": 0.82,
+    "reverbMix": 0.4
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

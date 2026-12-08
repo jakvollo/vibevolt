@@ -1205,7 +1205,7 @@ void NativeDspHost::syncVoiceAmpVelModForChannel(ChannelSlot& ch) {
       return;
     }
   }
-  ch.synth->setVoiceAmpVelMod(false, 0.0, 1.0);
+  ch.synth->setVoiceAmpVelMod(false, 0.0, 1.0, velocityCurve_, velocityDeadMin_, velocityDeadMax_);
 }
 
 void NativeDspHost::syncVoiceAmpVelModAll() {

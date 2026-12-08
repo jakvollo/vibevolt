@@ -1,0 +1,49 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Dub Techno Chord Pluck",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "shlol_25_dub_techno_chord_pluck.vgpreset",
+  "params": {
+    "revision": "orig_1982",
+    "range": 8,
+    "sawLevel": 0.72,
+    "pulseLevel": 0.58,
+    "pw": 0.38,
+    "subLevel": 0.28,
+    "subMode": "1oct",
+    "cutoff": 0.32,
+    "resonance": 0.48,
+    "envAmt": 0.66,
+    "kbdTrack": 0.64,
+    "attack": 0.004,
+    "decay": 0.2,
+    "sustain": 0.08,
+    "release": 0.22,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "space_vibe_201",
+    "delayTimeL": 0.375,
+    "delayTimeR": 0.5,
+    "delayFeedback": 0.6,
+    "delayMix": 0.38,
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbSize": 0.76,
+    "reverbDecay": 0.64,
+    "reverbMix": 0.3
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "shlol.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

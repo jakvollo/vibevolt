@@ -1,0 +1,46 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Deep Vactrol Sub Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "wc259_21_deep_vactrol_sub_bass.vgpreset",
+  "params": {
+    "revision": "bucha_259",
+    "polyMode": "mono",
+    "waveMorph": 0.08,
+    "foldTimbre": 0.24,
+    "foldSymmetry": 0.04,
+    "subLevel": 0.72,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 1,
+    "fmIndex": 0.08,
+    "lpgMode": "both",
+    "lpgSpeed": 0.62,
+    "lpgOffset": 0,
+    "lpgRes": 0.18,
+    "lpgDecay": 0.42,
+    "strikeAmt": 0.58,
+    "f1Attack": 0.002,
+    "f1Decay": 0.34,
+    "f1Curve": 0.35,
+    "f1Loop": false,
+    "f2Attack": 0.004,
+    "f2Decay": 0.22,
+    "f2Loop": false,
+    "f2ToFold": 0.3,
+    "glide": 0.1,
+    "masterVol": 0.72
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "wc259.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

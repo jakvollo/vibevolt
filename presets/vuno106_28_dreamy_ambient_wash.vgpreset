@@ -1,0 +1,38 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Dreamy Ambient Wash",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "vuno106_28_dreamy_ambient_wash.vgpreset",
+  "params": {
+    "revision": "vuno106_84",
+    "range": 8,
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.36,
+    "pwmMode": "lfo",
+    "pwmAmt": 0.54,
+    "lfoRate": 0.16,
+    "lfoDelay": 0.3,
+    "hpfMode": 1,
+    "cutoff": 0.44,
+    "resonance": 0.18,
+    "envAmt": 0.3,
+    "kbdTrack": 0.68,
+    "attack": 0.64,
+    "decay": 0.7,
+    "sustain": 0.84,
+    "release": 0.76,
+    "chorusMode": "1+2",
+    "masterVol": 0.64
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.9,
+    "reverbDecay": 0.82,
+    "reverbMix": 0.42
+  }
+}

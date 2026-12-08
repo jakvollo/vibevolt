@@ -1,0 +1,57 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Glassy FM Bell Keys",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "vp8000_26_glassy_fm_bell_keys.vgpreset",
+  "params": {
+    "revision": "vp8000_97",
+    "osc1Wave": "tri_mod",
+    "osc1Ctrl1": 0.42,
+    "osc1Ctrl2": 0.36,
+    "osc2Wave": "tri",
+    "osc2Range": 12,
+    "osc2Fine": 0.03,
+    "oscBalance": 0.48,
+    "xmod": 0.46,
+    "filterType": "lpf",
+    "slope24": false,
+    "cutoff": 0.72,
+    "resonance": 0.16,
+    "keyFollow": 0.8,
+    "fltEnvAmt": 0.42,
+    "fltAttack": 0.002,
+    "fltDecay": 0.42,
+    "fltSustain": 0.18,
+    "fltRelease": 0.48,
+    "ampAttack": 0.002,
+    "ampDecay": 0.5,
+    "ampSustain": 0.14,
+    "ampRelease": 0.54,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "duck_2290",
+    "delayTimeL": 0.28,
+    "delayTimeR": 0.42,
+    "delayFeedback": 0.4,
+    "delayMix": 0.26,
+    "reverbEnabled": true,
+    "reverbModel": "plate_140",
+    "reverbSize": 0.7,
+    "reverbDecay": 0.58,
+    "reverbMix": 0.26
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vp8000.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

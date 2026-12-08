@@ -654,6 +654,8 @@ void MasterFxRack::resetReverbState() noexcept {
   shimWrite_ = 0;
   shimPhase_ = 0.0;
   shimPhase2_ = 0.0;
+  revGateEnv_ = 0.0;
+  revGateHold_ = 0;
   revLfo_ = 0.0;
   for (auto& b : springBufs_) std::fill(b.begin(), b.end(), 0.0f);
   springApZ_.fill(0.0);
@@ -771,8 +773,8 @@ double MasterFxRack::computeMaxTailSec() const noexcept {
   }
   if (reverbEnabled && reverbMix > 0.001) {
     const double decSec = 0.8 + std::pow(clamp(reverbDecay, 0.0, 1.0), 2.15) * 32.0;
-    const double mult = (reverbModel == ReverbModelId::ShimmerVerb)
-                            ? 1.65
+    const double mult = (reverbModel == ReverbModelId::ShimmerVerb || reverbModel == ReverbModelId::AmbientSpace)
+                            ? 1.75
                             : (reverbModel == ReverbModelId::SpringTank3 ? 0.85 : 1.25);
     tailSec = std::max(tailSec, reverbPreDelay + decSec * mult);
   }
@@ -1686,7 +1688,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       } else {
         const bool isPlate = (reverbModel == ReverbModelId::Plate140);
         const bool isShimmerVerb = (reverbModel == ReverbModelId::ShimmerVerb);
-        const double erInScale = isPlate ? 0.15 : 0.45;
+        const bool isAmbient = (reverbModel == ReverbModelId::AmbientSpace);
+        const bool isGated = (reverbModel == ReverbModelId::Gated80s);
+        const double erInScale = isPlate ? 0.15 : (isGated ? 0.72 : (isAmbient ? 0.55 : 0.45));
         double xL = preOutL * 0.5 + preOutR * 0.15 + erSumL * erInScale;
         double xR = preOutR * 0.5 + preOutL * 0.15 + erSumR * erInScale;
 
@@ -1711,9 +1715,11 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
           datDiffWR_[d] = (wR + 1) & 2047;
         }
 
-        revLfo_ += (isPlate ? 0.55 : 0.92) / sampleRate;
+        const double modRateHz = isAmbient ? 0.36 : (isPlate ? 0.55 : 0.92);
+        const double modDepthSamp = isAmbient ? 16.0 : 10.0;
+        revLfo_ += modRateHz / sampleRate;
         if (revLfo_ >= 1.0) revLfo_ -= 1.0;
-        const int modEx = jsRoundToInt(std::sin(revLfo_ * TWO_PI) * (10.0 * srScale));
+        const int modEx = jsRoundToInt(std::sin(revLfo_ * TWO_PI) * (modDepthSamp * srScale));
 
         const int dw = datWrite_;
         const double delB2Tap = static_cast<double>(datTankDelB2_[static_cast<size_t>((dw - lenDelB2) & kDatMask)]);
@@ -1724,8 +1730,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         if (isShimmerVerb) {
           const double earlyTapA = static_cast<double>(datTankDelA1_[static_cast<size_t>((dw - (lenDelA1 >> 2)) & kDatMask)]);
           const double earlyTapB = static_cast<double>(datTankDelB1_[static_cast<size_t>((dw - (lenDelB1 >> 2)) & kDatMask)]);
-          shimBufL_[static_cast<size_t>(shimWrite_)] = static_cast<float>(xL * 0.45 + earlyTapA * 0.55 + delA2Tap * 0.65);
-          shimBufR_[static_cast<size_t>(shimWrite_)] = static_cast<float>(xR * 0.45 + earlyTapB * 0.55 + delB2Tap * 0.65);
+          shimBufL_[static_cast<size_t>(shimWrite_)] = static_cast<float>(xL * 0.58 + earlyTapA * 0.62 + delA2Tap * 0.74);
+          shimBufR_[static_cast<size_t>(shimWrite_)] = static_cast<float>(xR * 0.58 + earlyTapB * 0.62 + delB2Tap * 0.74);
 
           // +12st (2.0x speed: delay shrinks at -1 sample/sample while write moves +1)
           shimPhase_ = wrap01(shimPhase_ + shimInc);
@@ -1774,18 +1780,18 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
               (static_cast<double>(shimBufR_[tB0]) * (1.0 - gB) + static_cast<double>(shimBufR_[tB1]) * gB) * w2B;
 
           shimWrite_ = (shimWrite_ + 1) & 4095;
-          const double shimAmt = 0.48 + (1.0 - reverbDamp) * 0.34;
-          const double rawA = (oct1L * 0.72 + oct2L * 0.45) * shimAmt;
-          const double rawB = (oct1R * 0.72 + oct2R * 0.45) * shimAmt;
+          const double shimAmt = 0.78 + (1.0 - reverbDamp) * 0.36;
+          const double rawA = (oct1L * 0.78 + oct2L * 0.50) * shimAmt;
+          const double rawB = (oct1R * 0.78 + oct2R * 0.50) * shimAmt;
           // Subtle odd-harmonic air sheen to accentuate upper shimmer partials
-          shimFeedA = rawA + std::tanh(rawA * 1.8) * 0.16;
-          shimFeedB = rawB + std::tanh(rawB * 1.8) * 0.16;
+          shimFeedA = rawA + std::tanh(rawA * 1.8) * 0.22;
+          shimFeedB = rawB + std::tanh(rawB * 1.8) * 0.22;
         }
 
         const double tankInA = softLimit(
-            xL + (isShimmerVerb ? delB2Tap * 0.84 + shimFeedB * 0.48 : delB2Tap) * datDecay);
+            xL + (isShimmerVerb ? delB2Tap * 0.86 + shimFeedB * 0.66 : delB2Tap) * datDecay);
         const double tankInB = softLimit(
-            xR + (isShimmerVerb ? delA2Tap * 0.84 + shimFeedA * 0.48 : delA2Tap) * datDecay);
+            xR + (isShimmerVerb ? delA2Tap * 0.86 + shimFeedA * 0.66 : delA2Tap) * datDecay);
 
         const int tapLenApA1 = clampInt(lenApA1Base + modEx, 16, 4050);
         const double apA1Tap = static_cast<double>(datTankApA1_[static_cast<size_t>((dw - tapLenApA1) & 4095)]);
@@ -1828,7 +1834,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
             0.40 * static_cast<double>(datTankDelB2_[static_cast<size_t>((dw - tapOutL_B2) & kDatMask)]) -
             0.40 * static_cast<double>(datTankDelA1_[static_cast<size_t>((dw - tapOutL_A1) & kDatMask)]) -
             0.32 * static_cast<double>(datTankApA2_[static_cast<size_t>((dw - tapOutL_ApA2) & 8191)]) +
-            shimFeedA * 0.34;
+            shimFeedA * 0.78;
 
         const double outR =
             0.55 * static_cast<double>(datTankDelA1_[static_cast<size_t>((dw - tapOutR_A1_0) & kDatMask)]) +
@@ -1837,20 +1843,43 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
             0.40 * static_cast<double>(datTankDelA2_[static_cast<size_t>((dw - tapOutR_A2) & kDatMask)]) -
             0.40 * static_cast<double>(datTankDelB1_[static_cast<size_t>((dw - tapOutR_B1) & kDatMask)]) -
             0.32 * static_cast<double>(datTankApB2_[static_cast<size_t>((dw - tapOutR_ApB2) & 8191)]) +
-            shimFeedB * 0.34;
+            shimFeedB * 0.78;
 
         datWrite_ = (dw + 1) & kDatMask;
 
-        const double erMix = isPlate ? 0.12 : 0.42;
-        wetL = outL * 0.42 + erSumL * erMix;
-        wetR = outR * 0.42 + erSumR * erMix;
+        const double erMix = isPlate ? 0.16 : (isGated ? 0.88 : (isAmbient ? 0.44 : 0.48));
+        const double wetScale = isShimmerVerb ? 0.98 : (isAmbient ? 0.88 : (isGated ? 0.92 : 0.62));
+        wetL = softLimit(outL * wetScale + erSumL * erMix);
+        wetR = softLimit(outR * wetScale + erSumR * erMix);
+
+        if (isGated) {
+          // Authentic 80s Gated Chamber envelope: snaps open on transient, holds for 65..400 ms, then slams shut
+          const double inMag = std::max(std::abs(l), std::abs(r));
+          if (inMag > 0.006) {
+            revGateHold_ = static_cast<int>((0.065 + reverbDecay * 0.335) * sampleRate);
+          }
+          const double targetGate = (revGateHold_ > 0) ? 1.0 : 0.0;
+          if (revGateHold_ > 0) --revGateHold_;
+          const double gateCoeff = (targetGate > revGateEnv_)
+                                       ? (1.0 - std::exp(-1.0 / std::max(1.0, 0.002 * sampleRate)))
+                                       : (1.0 - std::exp(-1.0 / std::max(1.0, 0.018 * sampleRate)));
+          revGateEnv_ += (targetGate - revGateEnv_) * gateCoeff;
+          wetL *= revGateEnv_;
+          wetR *= revGateEnv_;
+        }
       }
 
       const double revMid = 0.5 * (wetL + wetR) * midGain;
       const double revSide = 0.5 * (wetL - wetR) * sideGain;
-      const double wetMix = reverbMix * 0.92;
-      l = l * (1.0 - wetMix * 0.3) + (revMid + revSide) * wetMix;
-      r = r * (1.0 - wetMix * 0.3) + (revMid - revSide) * wetMix;
+      // True dry/wet crossfade: lush parallel blend up to 50%, smoothly fading dry to 0% at 100% wet
+      const double dryGain = (reverbMix <= 0.5)
+                                 ? (1.0 - reverbMix * 0.25)
+                                 : (0.875 * (1.0 - (reverbMix - 0.5) * 2.0));
+      const double wetMix = (reverbMix <= 0.5)
+                                ? (reverbMix * 1.35)
+                                : (0.675 + (reverbMix - 0.5) * 2.35);
+      l = l * dryGain + (revMid + revSide) * wetMix;
+      r = r * dryGain + (revMid - revSide) * wetMix;
     }
         } break;
         case FxStageId::Eq: {

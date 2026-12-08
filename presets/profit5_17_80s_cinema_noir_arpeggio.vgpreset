@@ -31,7 +31,7 @@
     {
       "source": "velocity",
       "target": "profit5.voiceAmp",
-      "min": 0.14,
+      "min": 0.16,
       "max": 1,
       "depth": 1
     },
@@ -42,6 +42,5 @@
       "max": 0.88,
       "depth": 0.38
     }
-  ],
-  "velocityCurve": 1
+  ]
 }

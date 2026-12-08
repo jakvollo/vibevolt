@@ -290,6 +290,8 @@ private:
   int shimWrite_ = 0;
   double shimPhase_ = 0.0;
   double shimPhase2_ = 0.0;
+  double revGateEnv_ = 0.0;
+  int revGateHold_ = 0;
 
   // 3-Spring Tank 3-Spring Dispersive Tank
   std::array<double, 12> springApZ_{};

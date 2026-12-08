@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Cyberpunk Brass Stab",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "vp8000_24_cyberpunk_brass_stab.vgpreset",
+  "params": {
+    "revision": "vp8000_97",
+    "osc1Wave": "hypersaw",
+    "osc1Ctrl1": 0.66,
+    "osc1Ctrl2": 0.72,
+    "osc2Wave": "saw",
+    "osc2Range": 0,
+    "osc2Fine": -0.06,
+    "oscBalance": 0.46,
+    "filterType": "lpf",
+    "slope24": true,
+    "cutoff": 0.4,
+    "resonance": 0.34,
+    "keyFollow": 0.6,
+    "fltEnvAmt": 0.74,
+    "fltAttack": 0.018,
+    "fltDecay": 0.34,
+    "fltSustain": 0.44,
+    "fltRelease": 0.24,
+    "ampAttack": 0.008,
+    "ampDecay": 0.36,
+    "ampSustain": 0.74,
+    "ampRelease": 0.24,
+    "unison": true,
+    "unisonDetune": 0.38,
+    "masterVol": 0.64
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "gated_80s",
+    "reverbSize": 0.68,
+    "reverbDecay": 0.44,
+    "reverbMix": 0.34
+  }
+}

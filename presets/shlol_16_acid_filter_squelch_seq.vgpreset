@@ -47,7 +47,7 @@
     {
       "source": "velocity",
       "target": "shlol.voiceAmp",
-      "min": 0.14,
+      "min": 0.16,
       "max": 1,
       "depth": 1
     },
@@ -58,6 +58,5 @@
       "max": 0.88,
       "depth": 0.42
     }
-  ],
-  "velocityCurve": 1
+  ]
 }

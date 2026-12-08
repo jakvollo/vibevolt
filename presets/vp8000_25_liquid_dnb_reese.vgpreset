@@ -1,0 +1,43 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Liquid DnB Reese",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "vp8000_25_liquid_dnb_reese.vgpreset",
+  "params": {
+    "revision": "vp8000_97",
+    "osc1Wave": "hypersaw",
+    "osc1Ctrl1": 0.44,
+    "osc1Ctrl2": 0.54,
+    "osc2Wave": "saw",
+    "osc2Range": -12,
+    "osc2Fine": 0.1,
+    "oscBalance": 0.52,
+    "filterType": "lpf",
+    "slope24": true,
+    "cutoff": 0.32,
+    "resonance": 0.36,
+    "keyFollow": 0.42,
+    "fltEnvAmt": 0.26,
+    "fltAttack": 0.06,
+    "fltDecay": 0.52,
+    "fltSustain": 0.64,
+    "fltRelease": 0.3,
+    "ampAttack": 0.014,
+    "ampDecay": 0.44,
+    "ampSustain": 0.9,
+    "ampRelease": 0.28,
+    "chorusMix": 0.38,
+    "toneBass": 0.68,
+    "masterVol": 0.66
+  },
+  "channelFx": {
+    "driveEnabled": true,
+    "driveModel": "tube_amp",
+    "driveAmount": 0.22,
+    "driveTone": 0.44,
+    "driveMix": 0.3
+  }
+}

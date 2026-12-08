@@ -1,0 +1,53 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Liquid Wavefold Pluck",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "wc259_23_liquid_wavefold_pluck.vgpreset",
+  "params": {
+    "revision": "bucha_259",
+    "polyMode": "poly",
+    "waveMorph": 0.2,
+    "foldTimbre": 0.48,
+    "foldSymmetry": 0.16,
+    "subLevel": 0.18,
+    "modMode": "track",
+    "modWave": "tri",
+    "modCoarse": 2,
+    "fmIndex": 0.18,
+    "lpgMode": "both",
+    "lpgSpeed": 0.74,
+    "lpgOffset": 0,
+    "lpgRes": 0.28,
+    "lpgDecay": 0.34,
+    "strikeAmt": 0.82,
+    "f1Attack": 0.002,
+    "f1Decay": 0.26,
+    "f1Curve": 0.25,
+    "f1Loop": false,
+    "f2Attack": 0.002,
+    "f2Decay": 0.2,
+    "f2Loop": false,
+    "f2ToFold": 0.44,
+    "masterVol": 0.68
+  },
+  "channelFx": {
+    "delayEnabled": true,
+    "delayModel": "duck_2290",
+    "delayTimeL": 0.25,
+    "delayTimeR": 0.375,
+    "delayFeedback": 0.46,
+    "delayMix": 0.3
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "wc259.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

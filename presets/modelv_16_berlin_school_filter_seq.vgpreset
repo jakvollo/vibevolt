@@ -39,7 +39,7 @@
     {
       "source": "velocity",
       "target": "modelv.voiceAmp",
-      "min": 0.14,
+      "min": 0.16,
       "max": 1,
       "depth": 1
     },
@@ -50,6 +50,5 @@
       "max": 0.92,
       "depth": 0.38
     }
-  ],
-  "velocityCurve": 1
+  ]
 }
