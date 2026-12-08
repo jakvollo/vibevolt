@@ -42,6 +42,13 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "vp8000.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "vp8000.cutoff",
       "min": 0.14,
       "max": 0.9,
@@ -54,5 +61,6 @@
       "max": 1,
       "depth": 0.26
     }
-  ]
+  ],
+  "velocityCurve": 4
 }

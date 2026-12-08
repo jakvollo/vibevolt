@@ -239,6 +239,7 @@ void renderDrumSequencerBar(UiApp& app,
 
   const bool isBiosSeq = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
   const bool isCryoSeq = (rt.pbrFinish == PbrFinish::CryoGlassLab);
+  const bool isTitaniumSeq = (rt.pbrFinish == PbrFinish::TitaniumOled);
   auto snap2 = [](double v) noexcept { return std::floor(v * 0.5) * 2.0; };
 
   double rx = in.right() - rightClusterW + 6.0;
@@ -396,6 +397,39 @@ void renderDrumSequencerBar(UiApp& app,
       ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
       ctx.set_fill_style(col(isPlay ? 0xFF7DF9FFu : (on ? ThemeEngine::blendColor(beatCol, 0xFFFFFFFFu, 0.35f) : 0xFF1E3754u)));
       ctx.fill_round_rect(sr.x + 6.0, sr.y + 5.0, sr.w - 12.0, 3.0, 1.5);
+    } else if (isTitaniumSeq) {
+      // Titanium: CNC bead-blasted dark titanium trigger key with recessed bevel & dead-front optical LED light-bar slit
+      ctx.set_fill_style(col(0xAA04060Au));
+      ctx.fill_round_rect(sr.x + 0.8, sr.y + 1.4, sr.w, sr.h, 3.0);
+      BLGradient tg(BLLinearGradientValues(sr.x, sr.y, sr.x, sr.bottom()));
+      if (on) {
+        tg.add_stop(0.0, col(0xFF232934u));
+        tg.add_stop(0.5, col(0xFF1A1F29u));
+        tg.add_stop(1.0, col(0xFF131720u));
+      } else {
+        tg.add_stop(0.0, col(s % 4 == 0 ? 0xFF1B202Au : 0xFF151922u));
+        tg.add_stop(1.0, col(s % 4 == 0 ? 0xFF11151Cu : 0xFF0D1017u));
+      }
+      ctx.set_fill_style(tg);
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 3.0);
+      // Top machined highlight + recessed border
+      ctx.set_stroke_style(col(isPlay ? 0xFFFFFFFFu : (on ? ThemeEngine::withAlpha(beatCol, 195) : 0xFF2B3342u)));
+      ctx.set_stroke_width(isPlay ? 1.5 : 0.95);
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 3.0);
+      // Recessed dead-front optical LED slit bar
+      const RectF slitR{sr.x + 5.0, sr.y + 5.0, sr.w - 10.0, 3.6};
+      ctx.set_fill_style(col(0xFF05070Bu));
+      ctx.fill_round_rect(slitR.x - 0.8, slitR.y - 0.8, slitR.w + 1.6, slitR.h + 1.6, 1.8);
+      if (isPlay || on) {
+        const uint32_t ledCol = isPlay ? 0xFF38E8FFu : beatCol;
+        ctx.set_fill_style(col(ThemeEngine::withAlpha(ledCol, 90)));
+        ctx.fill_round_rect(slitR.x - 2.0, slitR.y - 1.5, slitR.w + 4.0, slitR.h + 3.0, 2.5);
+        ctx.set_fill_style(col(isPlay ? 0xFFFFFFFFu : ledCol));
+        ctx.fill_round_rect(slitR.x, slitR.y, slitR.w, slitR.h, 1.4);
+      } else {
+        ctx.set_fill_style(col(0xFF1E2532u));
+        ctx.fill_round_rect(slitR.x, slitR.y, slitR.w, slitR.h, 1.4);
+      }
     } else {
       ctx.set_fill_style(col(on ? ThemeEngine::withAlpha(beatCol, 215) : (s % 4 == 0 ? 0xFF1A202Cu : 0xFF12161Fu)));
       ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
@@ -409,7 +443,7 @@ void renderDrumSequencerBar(UiApp& app,
     }
 
     drawText(ctx, app.themes().makeMonoFont(9.0f, true), std::to_string(s + 1), sr.cx(), sr.bottom() - 10.0, sr.w - 4.0,
-             (on && !isCryoSeq) ? 0xFF090C11u : (on ? 0xFFFFFFFFu : rt.colors.dim), TextAlign::Center);
+             (on && !isCryoSeq && !isTitaniumSeq) ? 0xFF090C11u : (on ? 0xFFFFFFFFu : rt.colors.dim), TextAlign::Center);
 
     app.registerCustomHit(sr, "drum.st." + instId + "." + std::to_string(s),
                           std::string(app.tr("Step ", "Krok ")) + std::to_string(s + 1) + (editAcc ? " (ACCENT)" : (" (" + editVoice + ")")),

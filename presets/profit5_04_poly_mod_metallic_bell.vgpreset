@@ -31,5 +31,15 @@
     "ampDecay": 0.58,
     "ampSustain": 0,
     "ampRelease": 0.5
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "profit5.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

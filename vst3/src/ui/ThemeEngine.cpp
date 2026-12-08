@@ -984,8 +984,8 @@ BLFont ThemeEngine::makeMonoFont(float logicalSize, bool bold) const {
     return f;
   }
   if (effectiveMode == FontMode::Terminal3270) {
-    const BLFontFace& face = term3270_.is_valid() ? term3270_ : (bold ? monoBold_ : monoRegular_);
-    const float snappedSz = std::max(8.0f, std::round(sz * 1.06f * 0.5f) * 2.0f);
+    const BLFontFace& face = monoBold_.is_valid() ? monoBold_ : (term3270_.is_valid() ? term3270_ : monoRegular_);
+    const float snappedSz = std::max(8.0f, std::round(sz * 1.04f * 0.5f) * 2.0f);
     f.create_from_face(face, snappedSz);
     return f;
   }

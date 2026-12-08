@@ -1453,19 +1453,40 @@ public:
   virtual bool hasActiveAudio() const = 0;
   virtual void process(float* outL, float* outR, int numSamples, double sampleRate) = 0;
 
+  // Velocity curve & dead-zone transfer function shared by MOD Velocity card & per-voice voiceAmp:
+  // curve: 0=LIN, 1=SOFT (x^2), 2=HARD (sqrt(x)), 3=S-CRV (smoothstep), 4=DEEP (x^3 / wide piano)
+  static inline double shapeVelocity(double rawVel, int curve, double deadMin, double deadMax) noexcept {
+    const double dMin = clamp(deadMin, 0.0, 0.45);
+    const double dMax = clamp(deadMax, dMin + 0.05, 1.0);
+    const double v = clamp(rawVel, 0.0, 1.0);
+    if (v <= dMin) return 0.0;
+    if (v >= dMax) return 1.0;
+    const double t = (v - dMin) / (dMax - dMin);
+    switch (curve) {
+      case 1: return t * t;                           // SOFT
+      case 2: return std::sqrt(t);                    // HARD
+      case 3: return t * t * (3.0 - 2.0 * t);         // S-CRV
+      case 4: return t * t * t;                       // DEEP
+      default: return t;                              // LIN
+    }
+  }
+
   // Per-voice Velocity -> VCA modulation (driven strictly by VELOCITY -> <inst>.voiceAmp route).
   // Inactive by default (returns 1.0) so existing presets and DAW projects remain 100% bit-exact.
-  void setVoiceAmpVelMod(bool enabled, double minVal, double maxVal) noexcept {
+  void setVoiceAmpVelMod(bool enabled, double minVal, double maxVal,
+                         int curve = 0, double deadMin = 0.0, double deadMax = 1.0) noexcept {
     velAmpModEnabled_ = enabled;
     velAmpModMin_ = clamp(minVal, 0.0, 1.0);
     velAmpModMax_ = clamp(maxVal, 0.0, 1.0);
+    velAmpCurve_ = std::clamp(curve, 0, 4);
+    velAmpDeadMin_ = clamp(deadMin, 0.0, 0.45);
+    velAmpDeadMax_ = clamp(deadMax, velAmpDeadMin_ + 0.05, 1.0);
   }
   double computeVoiceAmpScale(double velocity) const noexcept {
     if (!velAmpModEnabled_) return 1.0;
     const double lo = std::min(velAmpModMin_, velAmpModMax_);
     const double hi = std::max(velAmpModMin_, velAmpModMax_);
-    const double v = clamp(velocity, 0.0, 1.0);
-    const double curved = std::pow(v, 1.85);
+    const double curved = shapeVelocity(velocity, velAmpCurve_, velAmpDeadMin_, velAmpDeadMax_);
     return lo + (hi - lo) * curved;
   }
 
@@ -1473,6 +1494,9 @@ protected:
   bool velAmpModEnabled_ = false;
   double velAmpModMin_ = 0.0;
   double velAmpModMax_ = 1.0;
+  int velAmpCurve_ = 0;
+  double velAmpDeadMin_ = 0.0;
+  double velAmpDeadMax_ = 1.0;
 };
 
 class DrumInstrument {

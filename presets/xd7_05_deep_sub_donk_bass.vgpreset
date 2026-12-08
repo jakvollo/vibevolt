@@ -91,5 +91,15 @@
     "op6.l2": 40,
     "op6.l3": 0,
     "op6.l4": 0
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xd7.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

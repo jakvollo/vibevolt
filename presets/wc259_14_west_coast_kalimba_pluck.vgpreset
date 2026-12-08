@@ -41,5 +41,15 @@
     "polyMode": "poly",
     "glide": 0,
     "masterVol": 0.66
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "wc259.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

@@ -103,6 +103,9 @@ export function toVoltPresetFile(
       : {}),
     ...(preset.modWheelEnabled !== undefined ? { modWheelEnabled: preset.modWheelEnabled } : {}),
     ...(preset.velocityEnabled !== undefined ? { velocityEnabled: preset.velocityEnabled } : {}),
+    ...(preset.velocityCurve !== undefined ? { velocityCurve: preset.velocityCurve } : {}),
+    ...(preset.velocityDeadMin !== undefined ? { velocityDeadMin: preset.velocityDeadMin } : {}),
+    ...(preset.velocityDeadMax !== undefined ? { velocityDeadMax: preset.velocityDeadMax } : {}),
   };
 }
 

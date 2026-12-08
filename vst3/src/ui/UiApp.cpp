@@ -4185,20 +4185,107 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
 
     // Card Body by Type
     if (c.kind == ModCardKind::CtrlMacro) {
-      const double leftW = modCompact_ ? 64.0 : 70.0;
-      if (c.sourceId == "velocity") {
-        const RectF box{cr.x + 6.0, cr.y + 28.0, leftW - 6.0, 74.0};
-        ctx.set_fill_style(col(0xFF0C1017u));
-        ctx.fill_round_rect(box.x, box.y, box.w, box.h, 4.0);
-        ctx.set_stroke_style(col(c.enabled ? ThemeEngine::withAlpha(c.accent, 110) : 0x24FFFFFFu));
+      const bool isVelCard = (c.sourceId == "velocity");
+      const double leftW = isVelCard ? (modCompact_ ? 94.0 : 112.0) : (modCompact_ ? 64.0 : 70.0);
+      if (isVelCard) {
+        const int vCurve = model_.velocityCurve();
+        const double dMin = model_.velocityDeadMin();
+        const double dMax = model_.velocityDeadMax();
+        const double lx0 = cr.x + 6.0;
+        const double lw = leftW - 6.0;
+
+        // 1. Graphical Velocity Curve + Dead-Zone OLED Graph
+        const RectF gBox{lx0, cr.y + 26.0, lw, 72.0};
+        ctx.set_fill_style(col(0xFF070B12u));
+        ctx.fill_round_rect(gBox.x, gBox.y, gBox.w, gBox.h, 4.0);
+        const double pad = 5.0;
+        const double gx = gBox.x + pad;
+        const double gy = gBox.y + pad;
+        const double gw = std::max(10.0, gBox.w - pad * 2.0);
+        const double gh = std::max(10.0, gBox.h - pad * 2.0);
+
+        // Subtle 4x4 grid
+        ctx.set_stroke_style(col(0x18FFFFFFu));
+        ctx.set_stroke_width(0.65);
+        for (int g = 1; g < 4; ++g) {
+          const double t = g * 0.25;
+          ctx.stroke_line(gx + gw * t, gy, gx + gw * t, gy + gh);
+          ctx.stroke_line(gx, gy + gh * t, gx + gw, gy + gh * t);
+        }
+
+        // Bottom dead-zone shaded region [0 .. dMin]
+        if (dMin > 0.005) {
+          const double dw = gw * dMin;
+          ctx.set_fill_style(col(0x36F43F5Eu));
+          ctx.fill_rect(gx, gy, dw, gh);
+          ctx.set_stroke_style(col(0xCCF43F5Eu));
+          ctx.set_stroke_width(1.0);
+          ctx.stroke_line(gx + dw, gy, gx + dw, gy + gh);
+        }
+        // Top dead-zone shaded region [dMax .. 1]
+        if (dMax < 0.995) {
+          const double dx0 = gx + gw * dMax;
+          ctx.set_fill_style(col(0x36F59E0Bu));
+          ctx.fill_rect(dx0, gy, (gx + gw) - dx0, gh);
+          ctx.set_stroke_style(col(0xCCF59E0Bu));
+          ctx.set_stroke_width(1.0);
+          ctx.stroke_line(dx0, gy, dx0, gy + gh);
+        }
+
+        // Transfer curve polyline
+        BLPath curvePath;
+        constexpr int kSegs = 28;
+        for (int s = 0; s <= kSegs; ++s) {
+          const double u = static_cast<double>(s) / static_cast<double>(kSegs);
+          const double yVal = Dsp::SynthInstrument::shapeVelocity(u, vCurve, dMin, dMax);
+          const double px = gx + u * gw;
+          const double py = gy + (1.0 - yVal) * gh;
+          if (s == 0) curvePath.move_to(px, py);
+          else curvePath.line_to(px, py);
+        }
+        ctx.set_stroke_style(col(c.enabled ? c.accent : 0xFF64748Bu));
+        ctx.set_stroke_width(1.7);
+        ctx.stroke_path(curvePath);
+
+        // Live velocity indicator dot
+        if (c.enabled) {
+          const double lv = std::clamp(model_.velocityValue(), 0.0, 1.0);
+          // Place marker at output level along curve
+          ctx.set_fill_style(col(0xFFFFFFFFu));
+          ctx.fill_circle(gx + gw - 3.0, gy + (1.0 - lv) * gh, 2.5);
+        }
+
+        ctx.set_stroke_style(col(c.enabled ? ThemeEngine::withAlpha(c.accent, 115) : 0x24FFFFFFu));
         ctx.set_stroke_width(0.9);
-        ctx.stroke_round_rect(box.x + 0.5, box.y + 0.5, box.w - 1.0, box.h - 1.0, 4.0);
-        drawText(ctx, themes_.makeMonoFont(7.6f, true), "MIDI", box.cx(), box.y + 18.0, box.w - 6.0,
-                 c.enabled ? c.accent : rt.colors.dim, TextAlign::Center);
-        drawText(ctx, themes_.makeMonoFont(8.6f, true), "NOTE", box.cx(), box.y + 36.0, box.w - 6.0,
-                 c.enabled ? 0xFFE2E8F0u : rt.colors.dim, TextAlign::Center);
-        drawText(ctx, themes_.makeMonoFont(7.2f, true), c.enabled ? "AUTO" : "100%", box.cx(), box.y + 54.0, box.w - 6.0,
-                 c.enabled ? 0xFF22D3EEu : 0xFF64748Bu, TextAlign::Center);
+        ctx.stroke_round_rect(gBox.x + 0.5, gBox.y + 0.5, gBox.w - 1.0, gBox.h - 1.0, 4.0);
+
+        // 2. Essential Velocity Curve Selector (LIN / SOFT / HARD / S-CRV / DEEP)
+        static constexpr const char* kCurveNames[5] = {"LIN", "SOFT", "HARD", "S-CRV", "DEEP"};
+        const std::string curName = kCurveNames[std::clamp(vCurve, 0, 4)];
+        const RectF crvBtn{lx0, cr.y + 102.0, lw, 18.0};
+        drawAndRegisterActionButton(ctx, rt, crvBtn, "vel.curve", "CURVE: " + curName,
+                                    vCurve != 0, c.accent,
+                                    tr("Velocity Curve: ", "Krzywa Velocity: ") + curName,
+                                    tr("Click to cycle: LIN / SOFT / HARD / S-CRV / DEEP (wide piano)",
+                                       "Kliknij aby przełączyć: LIN / SOFT / HARD / S-CRV / DEEP (szeroka dynamika pianina)"),
+                                    [this, vCurve, dMin, dMax]() {
+                                      model_.setVelocityShape((vCurve + 1) % 5, dMin, dMax);
+                                    }, 7.4f, true);
+
+        // 3. Bottom & Top Dead-Zone sliders (LO CUT 0..45%, HI CUT 55..100%)
+        char loBuf[16]{}, hiBuf[16]{};
+        std::snprintf(loBuf, sizeof(loBuf), "%.0f%%", dMin * 100.0);
+        std::snprintf(hiBuf, sizeof(hiBuf), "%.0f%%", dMax * 100.0);
+        drawMiniHBar({lx0, cr.y + 124.0, lw, 20.0}, "LO CUT", loBuf,
+                     std::clamp(dMin / 0.45, 0.0, 1.0), 0xFFF43F5Eu, "vel.dmin",
+                     [this, vCurve, dMax](double norm) {
+                       model_.setVelocityShape(vCurve, norm * 0.45, dMax);
+                     });
+        drawMiniHBar({lx0, cr.y + 148.0, lw, 20.0}, "HI CUT", hiBuf,
+                     std::clamp((dMax - 0.55) / 0.45, 0.0, 1.0), 0xFFF59E0Bu, "vel.dmax",
+                     [this, vCurve, dMin](double norm) {
+                       model_.setVelocityShape(vCurve, dMin, 0.55 + norm * 0.45);
+                     });
       } else {
         const RectF kr{cr.x + 4.0, cr.y + 26.0, leftW - 2.0, 76.0};
         drawAndRegisterKnob(ctx, rt, kr, c.dawId, "", c.title + " (" + c.dawId + ")", false, c.accent);
@@ -4996,14 +5083,14 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     };
     static constexpr ReleaseNote kReleases[] = {
         {"v43.4",
-         "XD7 Velocity Dynamics, Stuck-Note & FX Sidebar Fix, Clean Neutral EQ, Comp ON/OFF, Ambient/Gated Reverbs, MOD Scope & Theme Polish",
-         "Dynamika Velocity XD7, Naprawa Zablokowanych Nut i FX Sidebar, Czysty EQ, Comp ON/OFF, Nowe Reverby, Zakres MOD i Motywy",
-         "• Authentic XD7 -36 dB exponential low-velocity dynamics, stuck MIDI note fix on synth switch, FX Rack sidebar stays in FX view & West 259 Dual Function 2x4 grid.",
-         "• Autentyczna krzywa velocity -36 dB w XD7, naprawa zablokowanych nut przy zmianie syntha, kliknięcie w sidebarze w FX Rack zostaje w FX oraz układ 2x4 w West 259 Dual Function.",
+         "MOD Velocity Curves & Dead-Zones, FX Rack Upgrades (Clean EQ, Ambient/Gated Reverb, Comp ON/OFF), MOD Scope & Theme Polish",
+         "Krzywe i Dead-Zony Velocity w MOD, Nowości FX Rack (Czysty EQ, Ambient/Gated Reverb, Comp ON/OFF), Zakres MOD i Motywy",
+         "• Graphical MOD Velocity Curves (LIN/SOFT/HARD/S-CRV/DEEP) + LO/HI Dead-Zones wired via MOD voiceAmp on expressive presets, stuck MIDI fix, FX Rack sidebar fix & West 259 2x4 grid.",
+         "• Graficzne krzywe Velocity w MOD (LIN/SOFT/HARD/S-CRV/DEEP) + Dead-Zony LO/HI podpięte przez MOD voiceAmp w presetach, naprawa nut MIDI, FX sidebar oraz siatka 2x4 w West 259.",
          "• Added Clean Neutral EQ (4th console EQ model), Compressor & Limiter Top Bar ON/OFF, 2 new Reverbs (Ambient Space & Gated 80s) & pinned THIS SYNTH | GLOBAL toggle in MOD drawer.",
          "• Dodano Clean Neutral EQ (4. model EQ), przełącznik ON/OFF na Compressor & Limiter, 2 nowe Reverby (Ambient Space i Gated 80s) oraz przypięty przełącznik TEN SYNTH | GLOBAL w panelu MOD.",
-         "• Shortened theme names (Titanium, Matrix LED, Pixel Term...), hid Satin Gunmetal, minimalist Matrix LED keybed & faders, uniform Pixel Term keybed + mod range & 6 new factory presets (371 total).",
-         "• Skrócone nazwy motywów (Titanium, Matrix LED, Pixel Term...), ukryty Gunmetal, minimalistyczna klawiatura i suwaki Matrix LED, równa klawiatura + zakres MOD w Pixel Term i 6 nowych presetów (371)."},
+         "• Shortened theme names (Titanium, Matrix LED, Pixel Term...), Titanium optical drum triggers, thicker Pixel Term font + keybed/mod range, minimalist Matrix LED & 6 new presets (371).",
+         "• Skrócone nazwy motywów (Titanium, Matrix LED, Pixel Term...), optyczne triggery perkusyjne Titanium, grubszy font + równa klawiatura Pixel Term, minimalistyczny Matrix LED i 6 presetów (371)."},
         {"v43.3",
          "Searchable MOD DEST Picker, FX Rack Prev/Next & True BYPASS, TopBar Hover Vol, Cyber Matrix Keybed, Strina Glide & 12 New Leads",
          "Wyszukiwarka DEST w MOD, FX Rack < > i Prawdziwy BYPASS, Suwak Głośności na Głośniczku, Klawiatura Matrix LED, Strina Glide i 12 Leadów",

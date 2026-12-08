@@ -39,5 +39,15 @@
     "delayTimeR": 0.42,
     "delayFeedback": 0.34,
     "delayMix": 0.24
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "profit5.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

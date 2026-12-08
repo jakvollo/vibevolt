@@ -58,6 +58,9 @@ export interface SynthPreset {
   modRoutes?: PresetModRouteSpec[];
   modWheelEnabled?: boolean;
   velocityEnabled?: boolean;
+  velocityCurve?: number;
+  velocityDeadMin?: number;
+  velocityDeadMax?: number;
 }
 
 function grid(s: string): boolean[] {
@@ -5381,4 +5384,31 @@ for (const [instId, extraList] of Object.entries(V43_EXPANSION_PRESETS)) {
     }
   }
 }
+
+// Ensure velocity-sensitive melodic presets (and all Keys/Piano/Pluck presets) have controllable MOD VELOCITY -> voiceAmp
+const DRUM_INST_IDS = new Set(['d808', 'd909', 'leandrum', 'vdsv']);
+for (const [instId, list] of Object.entries(SYNTH_PRESETS)) {
+  if (DRUM_INST_IDS.has(instId)) continue;
+  const voiceAmpTarget = `${instId}.voiceAmp`;
+  for (const preset of list) {
+    if (preset.name === 'INIT' || preset.category === 'Init') continue;
+    const routes = preset.modRoutes ?? [];
+    const hasVelRoute = routes.some((r) => r.source === 'velocity');
+    const isKeysOrPiano =
+      preset.category === 'Keys & Bells' ||
+      /piano|ep\b|e-piano|tine|reed|clav|bell|marimba|vibes|harp|pluck|organ/i.test(preset.name);
+    if (!hasVelRoute && !isKeysOrPiano) continue;
+    const hasVoiceAmp = routes.some((r) => r.source === 'velocity' && r.target === voiceAmpTarget);
+    if (!hasVoiceAmp) {
+      preset.modRoutes = [
+        { source: 'velocity', target: voiceAmpTarget, min: isKeysOrPiano ? 0.05 : 0.14, max: 1.0, depth: 1.0 },
+        ...routes,
+      ];
+    }
+    if (preset.velocityCurve === undefined) {
+      preset.velocityCurve = isKeysOrPiano ? 4 : 1; // 4 = DEEP (piano dynamics), 1 = SOFT
+    }
+  }
+}
+
 

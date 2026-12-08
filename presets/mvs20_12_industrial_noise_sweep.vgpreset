@@ -39,5 +39,15 @@
       "from": "noise",
       "to": "vco_freq"
     }
-  ]
+  ],
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "mvs20.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

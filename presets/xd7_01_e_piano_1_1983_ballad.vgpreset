@@ -95,6 +95,13 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "xd7.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "xd7.op2.level",
       "min": 0.35,
       "max": 0.9,
@@ -107,5 +114,6 @@
       "max": 1,
       "depth": 0.28
     }
-  ]
+  ],
+  "velocityCurve": 4
 }

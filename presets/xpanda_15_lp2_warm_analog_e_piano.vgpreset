@@ -39,6 +39,13 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "xpanda.fmAmt",
       "min": 0.04,
       "max": 0.55,
@@ -51,5 +58,6 @@
       "max": 0.9,
       "depth": 0.28
     }
-  ]
+  ],
+  "velocityCurve": 4
 }

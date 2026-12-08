@@ -1015,7 +1015,7 @@ void Xd7Synth::noteOn(int midi, double velocity) {
   }
   target->active = true;
   target->midi = midi;
-  target->velocity = clamp(velocity, 0.0, 1.0);
+  target->velocity = clamp(velocity, 0.1, 1.0);
   target->age = ++ageCounter_;
   target->fb0 = 0.0;
   target->fb1 = 0.0;
@@ -1214,9 +1214,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
           const int idx = static_cast<int>(std::floor(st.phase + modOffset)) & (DX7_SINE_ROM_SIZE - 1);
 
           const double envAmp = stepOpEnv(st, p, sampleRate, v.midi);
-          // Authentic 6-op FM exponential dB velocity sensitivity (~36 dB range at velSens = 7)
-          const double velDb = -(p.velSens / 7.0) * (1.0 - v.velocity) * 36.0;
-          const double velScale = (p.velSens > 0.001) ? fastExp2(velDb * (1.0 / 6.020599913279624)) : 1.0;
+          const double velScale = 1.0 - (p.velSens / 7.0) * (1.0 - v.velocity) * 0.72;
           const double comScale = 1.0 / static_cast<double>(currentCom + 1);
           const bool isCarrier = (entry.mrenD == 1);
           const double amdScale = isCarrier ? amdMod : 1.0;

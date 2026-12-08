@@ -28,5 +28,15 @@
     "vcaSource": "ar",
     "springMix": 0.36,
     "masterVol": 0.63
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "carp2600.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

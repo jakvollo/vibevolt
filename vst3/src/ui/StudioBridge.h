@@ -251,6 +251,10 @@ public:
   bool isModSourceEnabled(const std::string& source) const;
   double modWheelValue() const noexcept { return modWheelVal_; }
   double velocityValue() const noexcept { return velocityVal_; }
+  int velocityCurve() const noexcept { return velocityCurve_; }
+  double velocityDeadMin() const noexcept { return velocityDeadMin_; }
+  double velocityDeadMax() const noexcept { return velocityDeadMax_; }
+  void setVelocityShape(int curve, double deadMin, double deadMax);
 
   // Drum & SH LOL & MVS20 specialized state
   void triggerDrumPad(const std::string& instId, const std::string& voice, double vel = 1.0);
@@ -436,6 +440,9 @@ private:
   bool modWheelEnabled_ = true;
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;
+  int velocityCurve_ = 0;       // 0=LIN, 1=SOFT, 2=HARD, 3=S-CRV, 4=DEEP
+  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.45]
+  double velocityDeadMax_ = 1.0; // Top dead-zone [0.55..1.0]
   std::array<MacroSlotUi, 8> macros_;
   std::array<ModLfoUi, MAX_MOD_LFOS> modLfos_;
   std::array<ModEnvUi, MAX_MOD_ENVS> modEnvs_;

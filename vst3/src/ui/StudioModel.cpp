@@ -1055,6 +1055,15 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         }
       }
     }
+    if (doc.contains("velocityCurve") && doc["velocityCurve"].is_number()) {
+      velocityCurve_ = std::clamp(doc["velocityCurve"].get<int>(), 0, 4);
+    }
+    if (doc.contains("velocityDeadMin") && doc["velocityDeadMin"].is_number()) {
+      velocityDeadMin_ = std::clamp(doc["velocityDeadMin"].get<double>(), 0.0, 0.45);
+    }
+    if (doc.contains("velocityDeadMax") && doc["velocityDeadMax"].is_number()) {
+      velocityDeadMax_ = std::clamp(doc["velocityDeadMax"].get<double>(), velocityDeadMin_ + 0.05, 1.0);
+    }
     if (doc.contains("macros") && doc["macros"].is_array()) {
       for (const auto& mc : doc["macros"]) {
         const int mid = mc.value("id", 0);
@@ -1419,6 +1428,9 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
     modWheelEnabled_ = doc.value("modWheelEnabled", modWheelEnabled_);
     velocityVal_ = std::clamp(doc.value("velocityValue", velocityVal_), 0.0, 1.0);
     velocityEnabled_ = doc.value("velocityEnabled", velocityEnabled_);
+    velocityCurve_ = std::clamp(doc.value("velocityCurve", velocityCurve_), 0, 4);
+    velocityDeadMin_ = std::clamp(doc.value("velocityDeadMin", velocityDeadMin_), 0.0, 0.45);
+    velocityDeadMax_ = std::clamp(doc.value("velocityDeadMax", velocityDeadMax_), velocityDeadMin_ + 0.05, 1.0);
 
     if (doc.contains("macros") && doc["macros"].is_array()) {
       for (size_t i = 0; i < 8 && i < doc["macros"].size(); ++i) {
@@ -1714,6 +1726,9 @@ std::string StudioModel::exportStateJson() const {
   doc["modWheelEnabled"] = modWheelEnabled_;
   doc["velocityValue"] = velocityVal_;
   doc["velocityEnabled"] = velocityEnabled_;
+  doc["velocityCurve"] = velocityCurve_;
+  doc["velocityDeadMin"] = velocityDeadMin_;
+  doc["velocityDeadMax"] = velocityDeadMax_;
 
   json macArr = json::array();
   for (const auto& m : macros_) {
@@ -2339,6 +2354,14 @@ void StudioModel::setVelocity(double norm) {
     bridge_->sendDspMessage(msg.dump());
     emitVstParamEditIfMapped("studio.velocity", Dsp::ParamVal::fromNumber(velocityVal_));
   }
+  notifyChanged();
+}
+
+void StudioModel::setVelocityShape(int curve, double deadMin, double deadMax) {
+  velocityCurve_ = std::clamp(curve, 0, 4);
+  velocityDeadMin_ = std::clamp(deadMin, 0.0, 0.45);
+  velocityDeadMax_ = std::clamp(deadMax, velocityDeadMin_ + 0.05, 1.0);
+  pushModRoutesToDsp();
   notifyChanged();
 }
 
@@ -3662,6 +3685,9 @@ void StudioModel::pushModRoutesToDsp() {
       {"routes", arr},
       {"modWheelEnabled", modWheelEnabled_},
       {"velocityEnabled", velocityEnabled_},
+      {"velocityCurve", velocityCurve_},
+      {"velocityDeadMin", velocityDeadMin_},
+      {"velocityDeadMax", velocityDeadMax_},
       {"macroStates", macStates},
       {"modLfos", lfoStates},
       {"modEnvs", envStates},

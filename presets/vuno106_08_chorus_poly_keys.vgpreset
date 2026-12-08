@@ -23,5 +23,15 @@
     "sustain": 0.38,
     "release": 0.32,
     "chorusMode": 1
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

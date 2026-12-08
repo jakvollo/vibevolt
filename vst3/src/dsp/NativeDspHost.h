@@ -280,7 +280,11 @@ private:
   double pitchBendRangeSemitones_ = 2.0;
   bool modWheelEnabled_ = true;
   double velocityVal_ = 0.88;
+  double velocityRaw_ = 0.88;
   bool velocityEnabled_ = true;
+  int velocityCurve_ = 0;       // 0=LIN, 1=SOFT, 2=HARD, 3=S-CRV, 4=DEEP
+  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.45]
+  double velocityDeadMax_ = 1.0; // Top dead-zone [0.55..1.0]
   std::array<double, 8> macroValues_{};
   std::array<MacroSlotState, 8> macroStates_{};
   std::array<ModLfoState, MAX_MOD_LFOS> modLfos_{};

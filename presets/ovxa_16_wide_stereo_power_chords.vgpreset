@@ -29,6 +29,13 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "ovxa.voiceAmp",
+      "min": 0.14,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "ovxa.cutoff",
       "min": 0.18,
       "max": 0.9,
@@ -41,5 +48,6 @@
       "max": 0.95,
       "depth": 0.24
     }
-  ]
+  ],
+  "velocityCurve": 1
 }

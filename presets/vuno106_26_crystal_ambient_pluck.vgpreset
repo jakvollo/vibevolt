@@ -39,5 +39,15 @@
     "reverbSize": 0.88,
     "reverbDecay": 0.82,
     "reverbMix": 0.4
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "vuno106.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

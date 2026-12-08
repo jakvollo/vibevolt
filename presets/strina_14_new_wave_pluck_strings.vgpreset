@@ -31,5 +31,15 @@
     "phaserRate": 0.3,
     "phaserDepth": 0.5,
     "masterVol": 0.65
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "strina.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

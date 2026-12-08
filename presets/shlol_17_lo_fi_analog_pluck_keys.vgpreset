@@ -27,10 +27,18 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "shlol.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "shlol.cutoff",
       "min": 0.18,
       "max": 0.86,
       "depth": 0.28
     }
-  ]
+  ],
+  "velocityCurve": 4
 }

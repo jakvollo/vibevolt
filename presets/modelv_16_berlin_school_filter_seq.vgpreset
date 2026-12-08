@@ -38,10 +38,18 @@
   "modRoutes": [
     {
       "source": "velocity",
+      "target": "modelv.voiceAmp",
+      "min": 0.14,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
       "target": "modelv.cutoff",
       "min": 0.12,
       "max": 0.92,
       "depth": 0.38
     }
-  ]
+  ],
+  "velocityCurve": 1
 }

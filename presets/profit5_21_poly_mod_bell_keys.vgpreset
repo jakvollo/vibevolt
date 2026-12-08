@@ -40,5 +40,15 @@
     "reverbModel": "plate_140",
     "reverbSize": 0.62,
     "reverbMix": 0.26
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "profit5.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }

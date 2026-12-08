@@ -750,7 +750,8 @@ void NativeDspHost::setHostTransport(double bpm, bool playing, bool hasPpq, doub
 
 void NativeDspHost::applyVelocityForNoteOn(double velocity) {
   if (!velocityEnabled_) return;
-  velocityVal_ = clamp(velocity, 0.0, 1.0);
+  velocityRaw_ = clamp(velocity, 0.0, 1.0);
+  velocityVal_ = SynthInstrument::shapeVelocity(velocityRaw_, velocityCurve_, velocityDeadMin_, velocityDeadMax_);
   for (const auto& t : sourceTargetCache_[9]) {
     applyEffectiveValueForTarget(t);
   }
@@ -1200,7 +1201,7 @@ void NativeDspHost::syncVoiceAmpVelModForChannel(ChannelSlot& ch) {
       const double hiRaw = clamp(std::max(r.min, r.max), 0.0, 1.0);
       const double depth = clamp(std::abs(r.depth), 0.0, 1.0);
       const double hi = clamp(lo + (hiRaw - lo) * depth, 0.0, 1.0);
-      ch.synth->setVoiceAmpVelMod(true, lo, hi);
+      ch.synth->setVoiceAmpVelMod(true, lo, hi, velocityCurve_, velocityDeadMin_, velocityDeadMax_);
       return;
     }
   }
@@ -2122,6 +2123,15 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       if (msg.contains("velocityEnabled") && msg["velocityEnabled"].is_boolean()) {
         velocityEnabled_ = msg["velocityEnabled"].get<bool>();
       }
+      if (msg.contains("velocityCurve") && msg["velocityCurve"].is_number()) {
+        velocityCurve_ = std::clamp(msg["velocityCurve"].get<int>(), 0, 4);
+      }
+      if (msg.contains("velocityDeadMin") && msg["velocityDeadMin"].is_number()) {
+        velocityDeadMin_ = clamp(msg["velocityDeadMin"].get<double>(), 0.0, 0.45);
+      }
+      if (msg.contains("velocityDeadMax") && msg["velocityDeadMax"].is_number()) {
+        velocityDeadMax_ = clamp(msg["velocityDeadMax"].get<double>(), velocityDeadMin_ + 0.05, 1.0);
+      }
       if (msg.contains("macroStates") && msg["macroStates"].is_array()) {
         for (size_t i = 0; i < 8 && i < msg["macroStates"].size(); ++i) {
           const auto& st = msg["macroStates"][i];
@@ -2265,6 +2275,9 @@ std::string NativeDspHost::exportStateJson() const {
   j["modWheelEnabled"] = modWheelEnabled_;
   j["velocityValue"] = velocityVal_;
   j["velocityEnabled"] = velocityEnabled_;
+  j["velocityCurve"] = velocityCurve_;
+  j["velocityDeadMin"] = velocityDeadMin_;
+  j["velocityDeadMax"] = velocityDeadMax_;
   j["pitchBendRange"] = pitchBendRangeSemitones_;
 
   json macArr = json::array();
@@ -2485,6 +2498,9 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
 
     modWheelEnabled_ = st.value("modWheelEnabled", true);
     velocityEnabled_ = st.value("velocityEnabled", true);
+    velocityCurve_ = std::clamp(st.value("velocityCurve", 0), 0, 4);
+    velocityDeadMin_ = clamp(st.value("velocityDeadMin", 0.0), 0.0, 0.45);
+    velocityDeadMax_ = clamp(st.value("velocityDeadMax", 1.0), velocityDeadMin_ + 0.05, 1.0);
     if (st.contains("velocityValue") && st["velocityValue"].is_number()) {
       velocityVal_ = clamp(st["velocityValue"].get<double>(), 0.0, 1.0);
     }
@@ -2500,6 +2516,9 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
         {"routes", st.contains("modRoutes") && st["modRoutes"].is_array() ? st["modRoutes"] : json::array()},
         {"modWheelEnabled", modWheelEnabled_},
         {"velocityEnabled", velocityEnabled_},
+        {"velocityCurve", velocityCurve_},
+        {"velocityDeadMin", velocityDeadMin_},
+        {"velocityDeadMax", velocityDeadMax_},
     };
     if (st.contains("macros") && st["macros"].is_array()) {
       modMsg["macroStates"] = st["macros"];

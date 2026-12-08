@@ -46,5 +46,15 @@
     "mod8Dst": "resonance",
     "mod8Amt": 0.35,
     "masterVol": 0.63
-  }
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.05,
+      "max": 1,
+      "depth": 1
+    }
+  ],
+  "velocityCurve": 4
 }
