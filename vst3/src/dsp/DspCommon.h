@@ -1456,7 +1456,7 @@ public:
   // Velocity curve & dead-zone transfer function shared by MOD Velocity card & per-voice voiceAmp:
   // curve: 0=LIN, 1=SOFT (x^2), 2=HARD (sqrt(x)), 3=S-CRV (smoothstep), 4=DEEP (x^3 / wide piano)
   static inline double shapeVelocity(double rawVel, int curve, double deadMin, double deadMax) noexcept {
-    const double dMin = clamp(deadMin, 0.0, 0.45);
+    const double dMin = clamp(deadMin, 0.0, 0.95);
     const double dMax = clamp(deadMax, dMin + 0.05, 1.0);
     const double v = clamp(rawVel, 0.0, 1.0);
     if (v <= dMin) return 0.0;
@@ -1479,7 +1479,7 @@ public:
     velAmpModMin_ = clamp(minVal, 0.0, 1.0);
     velAmpModMax_ = clamp(maxVal, 0.0, 1.0);
     velAmpCurve_ = std::clamp(curve, 0, 4);
-    velAmpDeadMin_ = clamp(deadMin, 0.0, 0.45);
+    velAmpDeadMin_ = clamp(deadMin, 0.0, 0.95);
     velAmpDeadMax_ = clamp(deadMax, velAmpDeadMin_ + 0.05, 1.0);
   }
   double computeVoiceAmpScale(double velocity) const noexcept {

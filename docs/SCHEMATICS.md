@@ -97,3 +97,17 @@ This document summarizes the electronic topologies, IC building blocks, and math
 ## 14. Lemons VDS-V (`vdsv`, 1981)
 - **Base Hardware Mode (`EXT: OFF`, Bit-Exact Bypass):** 7 classic hexagonal drum cards (`BASS`, `SNARE`, `TOM 1–3`, `HI-HAT`, `CYMBAL`) with Triangle VCO + bidirectional pitch bend, SSM2044 4-pole filter, `555` metallic clock + 2732 EPROM table, Click/Bell transient, and `PSU SAG`.
 - **Dynamic 16-Pad Pool + `EXTENDED` Engine:** Expands up to 16 preallocated RT-safe pads (`p8–p16`) with 6 extended DSP blocks: `Tone / Metallic Alloy & FM` (including 24-mode coupled B20 Bronze cymbals, 24-mode conical China, and 6-Osc CMOS XOR), `Noise, Snare Wire & Wash`, `Transient & Exciter` (3-partial Ride Bell, 4-hit studio Clap), `SSM2044 / SVF Filter (up to 21.8 kHz) & EQ`, `Drive + Drive Bias + Punch + Bit/Clock + Width`, and `Articulation` (`Choke G1–G4`, `Attack`, `Exp/Punch/Gated`, `Flam/Drag/Roll`, `Vel→Timbre`, `Humanize`).
+
+## 15. Amina · Strina V (`strina`, 1974)
+- **Divide-Down Core:** 12-TOG (top-octave generator) master clock divided down across 7 octaves (`C2–C8`), phase wrap at `128.0`, band-limited PolyBLEP divide-down waveforms, and 48+ note polyphony.
+- **Per-Stop Formant Networks:** 6 dedicated analog formant filter networks — `Violin`, `Viola`, `Trumpet`, `Horn`, `Cello`, `Contra Bass` (16' / 8' / 4' registrations).
+- **Bass Section:** Authentic monophonic `SPLIT C2–G3` (lowest-note priority on the lower 20 keys) with a 1-click `FULL RANGE` toggle; the Bass section bypasses the ensemble (clean mono center).
+- **Triple-BBD Ensemble:** 100% wet, 3-phase (120°) dual-LFO (`0.60 Hz + 6.0 Hz`) chorus with a 2-pole `~6.2 kHz` reconstruction LPF.
+- **Vocal Choir (VP-33V):** 3 parallel formant banks (`Aah → Eeh → Ooh`); switchable Paraphonic / Polyphonic gating; 6-stage analog allpass Phaser.
+
+## 16. Bucha · West 259 (`wc259`, 1975)
+- **Complex Oscillator:** West-Coast principal wave morph (`Sine → Tri → Saw → Square`) plus a dedicated Modulation Oscillator (`TRACK / AUDIO / LO`).
+- **Wavefolder:** 2× oversampled 5/7-stage analog diode wavefolder with `TIMBRE` + `SYMMETRY` DC bias and a live curve preview.
+- **Modulation:** Thru-Zero Linear FM, AM / Ring Mod, and `MOD → TIMBRE` routing.
+- **Vactrol Low-Pass Gate (CdS `292`):** `BOTH / LPF / VCA` modes, `FAST / MED / SLOW` time constants, dual-time-constant woody tail, and `STRIKE`.
+- **Function Generators & Random:** Dual Function Generators (`F1` / `F2` with `LOOP`) and a Fluctuating / Quantized Random Source (`0 Hz` true stop).

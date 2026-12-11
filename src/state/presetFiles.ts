@@ -106,6 +106,7 @@ export function toVoltPresetFile(
     ...(preset.velocityCurve !== undefined ? { velocityCurve: preset.velocityCurve } : {}),
     ...(preset.velocityDeadMin !== undefined ? { velocityDeadMin: preset.velocityDeadMin } : {}),
     ...(preset.velocityDeadMax !== undefined ? { velocityDeadMax: preset.velocityDeadMax } : {}),
+    ...(preset.tags && preset.tags.length > 0 ? { tags: [...preset.tags] } : {}),
   };
 }
 
@@ -282,6 +283,7 @@ export function parseVoltPresetFile(
       modRoutes: Array.isArray(data.modRoutes) ? data.modRoutes : undefined,
       modWheelEnabled: data.modWheelEnabled,
       velocityEnabled: data.velocityEnabled,
+      tags: Array.isArray(data.tags) ? data.tags : undefined,
     },
     { filename, author: data.author || 'User' }
   );

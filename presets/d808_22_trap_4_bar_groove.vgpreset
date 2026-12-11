@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "d808",
+  "name": "Trap 4-Bar Groove",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "d808_22_trap_4_bar_groove.vgpreset",
+  "params": {
+    "revision": "boom_mod",
+    "bpm": 140,
+    "shuffle": 0.06
+  }
+}

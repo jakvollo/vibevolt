@@ -19,6 +19,8 @@ struct UserConfigData {
   int undoLimit = 100;
   double masterTuningHz = 440.0;
   double pitchBendRange = 2.0;
+  bool rndSmart = true;               // RND 2.0 (smart musical ranges) vs full random
+  std::string presetTagsJson = "{}";  // preset color-tag overrides: { "<instId>|<presetName>": [0..7] }
 };
 
 // Persistent, versioned per-user global settings stored outside DAW projects/presets.

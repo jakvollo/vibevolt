@@ -41,6 +41,7 @@ struct UiTelemetry {
   std::atomic<uint64_t> heldNotesHi{0}; // MIDI notes 64..127
   std::atomic<int32_t> lastMidiNote{-1};
   std::atomic<uint32_t> lastMidiSeq{0};
+  std::atomic<float> lastMidiVelocity{0.0f}; // raw 0..1 velocity of the most recent MIDI note (for the MOD VELOCITY curve dot)
 
   static constexpr int MAX_MOD_LFOS = 16;
   static constexpr int MAX_MOD_ENVS = 16;

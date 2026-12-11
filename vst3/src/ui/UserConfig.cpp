@@ -123,6 +123,12 @@ bool UserConfig::loadFrom(const fs::path& filePath) {
         data_.pitchBendRange = std::clamp(std::round(pbr), 1.0, 48.0);
       }
     }
+    if (doc.contains("rndSmart") && doc["rndSmart"].is_boolean()) {
+      data_.rndSmart = doc["rndSmart"].get<bool>();
+    }
+    if (doc.contains("presetTags") && doc["presetTags"].is_object()) {
+      data_.presetTagsJson = doc["presetTags"].dump();
+    }
     return true;
   } catch (...) {
     // Corrupt JSON or unexpected schema: never fail or block plugin startup
@@ -142,6 +148,12 @@ bool UserConfig::saveTo(const fs::path& filePath) const {
       fs::create_directories(filePath.parent_path(), ec);
     }
 
+    json tagsObj = json::object();
+    try {
+      json parsedTags = json::parse(data_.presetTagsJson);
+      if (parsedTags.is_object()) tagsObj = std::move(parsedTags);
+    } catch (...) {
+    }
     json doc = {
         {"version", 1},
         {"language", languageCode(data_.language)},
@@ -154,6 +166,8 @@ bool UserConfig::saveTo(const fs::path& filePath) const {
         {"undoLimit", data_.undoLimit},
         {"masterTuningHz", std::round(std::clamp(data_.masterTuningHz, 415.0, 465.0) * 10.0) / 10.0},
         {"pitchBendRange", std::round(std::clamp(data_.pitchBendRange, 1.0, 48.0))},
+        {"rndSmart", data_.rndSmart},
+        {"presetTags", tagsObj},
     };
     const std::string payload = doc.dump(2) + "\n";
 

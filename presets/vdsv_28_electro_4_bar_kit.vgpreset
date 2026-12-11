@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vdsv",
+  "name": "Electro 4-Bar Kit",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "vdsv_28_electro_4_bar_kit.vgpreset",
+  "params": {
+    "revision": "vdsv_1981",
+    "bpm": 126,
+    "shuffle": 0
+  }
+}

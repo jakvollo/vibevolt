@@ -1,10 +1,10 @@
 # Building VibeVolt VST3 (Native C++20 DSP + Blend2D UI)
 
-`VibeVolt.vst3` is a **100% self-contained native C++20 VST3 plugin** — zero WebView2, zero QuickJS, zero external runtime folders required. All 14 instruments, 34 FX circuits, 239 factory presets, embedded fonts, and themes compile into one binary.
+`VibeVolt.vst3` is a **100% self-contained native C++20 VST3 plugin** — zero WebView2, zero QuickJS, zero external runtime folders required. All 16 instruments, 34 FX circuits, 463 factory presets, embedded fonts, and themes compile into one binary.
 
 ## Quick Install (Prebuilt Binary)
 
-1. Download **`VibeVolt-v33-Windows-x64-VST3-Host`** from GitHub Actions (`.github/workflows/build-vst3.yml`).
+1. Download **`VibeVolt-v43.7-Windows-x64-VST3-Host`** from GitHub Actions (`.github/workflows/build-vst3.yml`).
 2. Copy `VibeVolt.vst3` to `C:\Program Files\Common Files\VST3\VibeVolt.vst3` (or run `install-vst3.bat`).
 3. Rescan plugins in your DAW and load **VibeVolt**.
 

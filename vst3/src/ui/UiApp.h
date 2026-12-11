@@ -92,6 +92,7 @@ public:
   void setKeyboardMode(KeyboardMode mode);
   KeyboardMode keyboardMode() const noexcept { return kbdMode_; }
   void setMacroDrawerOpen(bool open);
+  void setPresetSearchQuery(const std::string& query);
   void setModSectionTab(ModSectionTab tab) noexcept { modSectionTab_ = tab; macroScrollX_ = 0.0; modScrollY_ = 0.0; dirty_ = true; }
   void setModMultiRow(bool multi) noexcept { modMultiRow_ = multi; modScrollY_ = 0.0; dirty_ = true; }
   void setOverlay(OverlayKind ov);
@@ -332,7 +333,7 @@ private:
   RectF macroDrawerRect_{};
   ModSectionTab modSectionTab_ = ModSectionTab::All;
   bool modMultiRow_ = false;
-  bool modCompact_ = false;
+  bool modCompact_ = true;  // (v43.6) Compact MOD card width is always ON
   double modScrollY_ = 0.0;
   double modMaxScrollY_ = 0.0;
   std::string modDragCardId_;
@@ -413,6 +414,10 @@ private:
   std::unordered_set<int> heldPreviewKeys_;
   std::unordered_map<int, int> heldQwertyNotes_; // keyCode -> midi note
   bool modScopeGlobal_ = false; // Pinned MOD drawer scope: false = CURRENT INSTRUMENT, true = GLOBAL
+  int velDeadDragEdge_ = -1;    // MOD VELOCITY dead-zone drag: -1 = none, 0 = LOW, 1 = HIGH, 2 = move range
+  double velDeadDragStartX_ = 0.0;
+  double velDeadDragInitMin_ = 0.0;
+  double velDeadDragInitMax_ = 1.0;
 
   // Dropdown state (independent layer so opening a dropdown inside Settings keeps Settings open!)
   bool dropdownOpen_ = false;
@@ -442,6 +447,12 @@ private:
   bool savingPresetInputActive_ = false;
   std::string savePresetNameBuf_;
   std::string savePresetCategory_ = "User";
+  bool presetSearchInputActive_ = false;
+  std::string presetSearchBuf_;
+  int presetTagFilter_ = -1; // -1 = all tags, otherwise color index 0..7
+  bool savePresetPanelOpen_ = false;
+  int presetTagEditIdx_ = -1;   // open 8-color preset-tag panel for this preset index (-1 = closed)
+  RectF presetTagEditRow_{};    // row rect anchoring the tag panel
 
   // Inline macro rename & HSV color picker state
   int editingMacroId_ = 0;

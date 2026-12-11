@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "d909",
+  "name": "Techno 4-Bar Drive",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "d909_22_techno_4_bar_drive.vgpreset",
+  "params": {
+    "revision": "techno_clip",
+    "bpm": 132,
+    "shuffle": 0
+  }
+}

@@ -61,6 +61,7 @@ export interface SynthPreset {
   velocityCurve?: number;
   velocityDeadMin?: number;
   velocityDeadMax?: number;
+  tags?: number[];
 }
 
 function grid(s: string): boolean[] {
@@ -2258,25 +2259,25 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       ],
     },
     {
-      ...xdPreset('E.PIANO 2 (MKII Bright Tines)', 'Keys & Bells', 'mk2_16bit', 5, 5, { speed: 30, pmd: 3, amd: 0 }, [
+      ...xdPreset('E.PIANO 2 (MKII Bright Tines)', 'Keys & Bells', 'mk2_16bit', 5, 3, { speed: 30, pmd: 3, amd: 0 }, [
         { ratio: 1, level: 99, velSens: 0, r: [98, 30, 26, 68], l: [99, 78, 12, 0] },
-        { ratio: 12, level: 68, velSens: 5, r: [98, 56, 38, 75], l: [99, 65, 0, 0] },
+        { ratio: 12, level: 56, velSens: 4, r: [98, 56, 38, 58], l: [99, 60, 0, 0] },
         { ratio: 1, level: 96, velSens: 0, r: [97, 24, 20, 56], l: [99, 88, 10, 0] },
         { ratio: 3, level: 74, velSens: 3, r: [96, 42, 28, 60], l: [99, 72, 0, 0] },
         { ratio: 1, level: 98, detune: 3, velSens: 0, r: [97, 24, 20, 56], l: [99, 90, 15, 0] },
-        { ratio: 7, level: 64, detune: -3, velSens: 4, r: [98, 60, 40, 72], l: [99, 48, 0, 0] },
+        { ratio: 7, level: 50, detune: -3, velSens: 3, r: [98, 60, 40, 56], l: [99, 44, 0, 0] },
       ]),
       modRoutes: [
         { source: 'velocity', target: 'xd7.op2.level', min: 0.4, max: 0.95, depth: 0.34 },
       ],
     },
-    xdPreset('SOLID FM BASS 1 (House)', 'Bass', 'mk1_12bit', 16, 7, { speed: 28, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, velSens: 0, r: [99, 45, 35, 75], l: [99, 82, 60, 0] },
-      { ratio: 1, level: 84, velSens: 3, r: [99, 58, 38, 70], l: [99, 65, 20, 0] },
-      { ratio: 2, level: 78, velSens: 3, r: [99, 62, 40, 70], l: [99, 50, 10, 0] },
-      { ratio: 1, level: 72, velSens: 0, r: [99, 70, 45, 70], l: [99, 45, 0, 0] },
-      { ratio: 0.5, level: 82, velSens: 0, r: [99, 50, 35, 70], l: [99, 75, 30, 0] },
-      { ratio: 1, level: 76, velSens: 0, r: [99, 65, 40, 70], l: [99, 60, 20, 0] },
+    xdPreset('SOLID FM BASS 1 (House)', 'Bass', 'mk1_12bit', 16, 4, { speed: 28, pmd: 0, amd: 0 }, [
+      { ratio: 1, level: 99, velSens: 0, r: [94, 45, 35, 75], l: [99, 82, 60, 0] },
+      { ratio: 1, level: 84, velSens: 3, r: [94, 58, 38, 70], l: [99, 65, 20, 0] },
+      { ratio: 2, level: 78, velSens: 3, r: [94, 62, 40, 70], l: [99, 50, 10, 0] },
+      { ratio: 1, level: 72, velSens: 0, r: [94, 70, 45, 70], l: [99, 45, 0, 0] },
+      { ratio: 0.5, level: 82, velSens: 0, r: [94, 50, 35, 70], l: [99, 75, 30, 0] },
+      { ratio: 1, level: 76, velSens: 0, r: [94, 65, 40, 70], l: [99, 60, 20, 0] },
     ]),
     {
       ...xdPreset('SLAP FM BASS (80s Pop)', 'Bass', 'mk2_16bit', 5, 4, { speed: 20, pmd: 0, amd: 0 }, [
@@ -2344,15 +2345,15 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         { ratio: 8, level: 74, velSens: 0, r: [88, 60, 50, 62], l: [99, 82, 80, 0] },
       ]),
       params: {
-        ...xdPreset('CHURCH ORGAN 16+8+4', 'Keys & Bells', 'mk2_16bit', 32, 3, { speed: 42, pmd: 4, amd: 3 }, [
-          { ratio: 0.5, level: 96, velSens: 0, r: [88, 60, 50, 62], l: [99, 95, 93, 0] },
-          { ratio: 1, level: 99, velSens: 0, r: [88, 60, 50, 62], l: [99, 97, 95, 0] },
-          { ratio: 2, level: 92, velSens: 0, r: [88, 60, 50, 62], l: [99, 93, 91, 0] },
-          { ratio: 3, level: 86, velSens: 0, r: [88, 60, 50, 62], l: [99, 89, 87, 0] },
-          { ratio: 4, level: 82, velSens: 0, r: [88, 60, 50, 62], l: [99, 87, 85, 0] },
-          { ratio: 8, level: 74, velSens: 0, r: [88, 60, 50, 62], l: [99, 82, 80, 0] },
+        ...xdPreset('CHURCH ORGAN 16+8+4', 'Keys & Bells', 'mk2_16bit', 32, 2, { speed: 42, pmd: 4, amd: 2 }, [
+          { ratio: 0.5, level: 90, velSens: 0, r: [88, 60, 50, 62], l: [99, 90, 88, 0] },
+          { ratio: 1, level: 94, velSens: 0, r: [88, 60, 50, 62], l: [99, 92, 90, 0] },
+          { ratio: 2, level: 86, velSens: 0, r: [88, 60, 50, 62], l: [99, 88, 86, 0] },
+          { ratio: 3, level: 80, velSens: 0, r: [88, 60, 50, 62], l: [99, 84, 82, 0] },
+          { ratio: 4, level: 76, velSens: 0, r: [88, 60, 50, 62], l: [99, 82, 80, 0] },
+          { ratio: 8, level: 68, velSens: 0, r: [88, 60, 50, 62], l: [99, 77, 75, 0] },
         ]).params,
-        masterVol: 0.94,
+        masterVol: 0.82,
       },
     },
     xdPreset('BRASS 1 (80s Fanfare)', 'Brass & Poly', 'mk2_16bit', 22, 7, { speed: 38, pmd: 6, amd: 0 }, [
@@ -2467,7 +2468,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         "op4.l2": 45,
         "op5.on": false,
         "op6.on": false,
-        "masterVol": 0.65
+        "masterVol": 0.74
       },
       "channelFx": {
         "chainOrder": "mod,delay,reverb,eq,comp,drive",
@@ -2484,7 +2485,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
         "reverbEnabled": true,
         "reverbModel": "shimmer_verb",
         "reverbSize": 0.72,
-        "reverbMix": 0.28
+        "reverbMix": 0.20
       }
     },
     {
@@ -3823,7 +3824,7 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
       modRoutes: [{ source: 'velocity', target: 'xpanda.cutoff', min: 0.15, max: 0.92, depth: 0.38 }],
     },
     {
-      name: 'LP2 Warm Analog E-Piano',
+      name: 'LP2 Warm Analog Poly',
       category: 'Keys & Bells',
       params: {
         revision: 'xpanda_1984', polyMode: 'poly', panSpread: 0.58,
@@ -5389,6 +5390,8 @@ export const SYNTH_PRESETS: Record<string, SynthPreset[]> = {
 
 import { V43_EXPANSION_PRESETS } from './presetsV43.ts';
 import { V435_EXPANSION_PRESETS } from './presetsV435.ts';
+import { V436_EXTRA_PRESETS } from './presetsV436.ts';
+import { V437_PRESETS } from './presetsV437.ts';
 
 // Clean non-drone West 259 lpgOffset floor (< 0.35 -> 0.0) so standard percussive/melodic patches decay to silence
 if (SYNTH_PRESETS.wc259) {
@@ -5400,8 +5403,8 @@ if (SYNTH_PRESETS.wc259) {
   }
 }
 
-// Append v43.0 + v43.5 factory presets
-for (const expansion of [V43_EXPANSION_PRESETS, V435_EXPANSION_PRESETS]) {
+// Append curated factory preset expansions.
+for (const expansion of [V43_EXPANSION_PRESETS, V435_EXPANSION_PRESETS, V436_EXTRA_PRESETS, V437_PRESETS]) {
   for (const [instId, extraList] of Object.entries(expansion)) {
     if (!SYNTH_PRESETS[instId]) continue;
     for (const preset of extraList) {
@@ -5437,5 +5440,8 @@ for (const [instId, list] of Object.entries(SYNTH_PRESETS)) {
     }
   }
 }
+
+// Preset color tags are user-defined (no default auto-coloring): users add colors via the
+// right-click 8-color picker in the Preset Picker, persisted in userconfig.json.
 
 

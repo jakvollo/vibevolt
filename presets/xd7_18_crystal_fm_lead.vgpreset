@@ -35,7 +35,7 @@
     "op4.l2": 45,
     "op5.on": false,
     "op6.on": false,
-    "masterVol": 0.65
+    "masterVol": 0.74
   },
   "channelFx": {
     "chainOrder": "mod,delay,reverb,eq,comp,drive",
@@ -52,6 +52,6 @@
     "reverbEnabled": true,
     "reverbModel": "shimmer_verb",
     "reverbSize": 0.72,
-    "reverbMix": 0.28
+    "reverbMix": 0.2
   }
 }

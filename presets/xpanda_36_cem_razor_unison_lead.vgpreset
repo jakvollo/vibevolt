@@ -1,0 +1,62 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "CEM Razor Unison Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "xpanda_36_cem_razor_unison_lead.vgpreset",
+  "params": {
+    "revision": "vatrix12_mod",
+    "polyMode": "unison",
+    "panSpread": 0.7,
+    "unisonDetune": 0.5,
+    "vco1Pitch": 0,
+    "vco1Saw": true,
+    "vco1Level": 0.92,
+    "vco2Pitch": 0,
+    "vco2Fine": 0.12,
+    "vco2Saw": true,
+    "vco2Level": 0.86,
+    "fmAmt": 0.16,
+    "fmDest": "vco1",
+    "filterMode": "lp4",
+    "cutoff": 0.5,
+    "resonance": 0.34,
+    "fltEnvAmt": 0.5,
+    "kbdTrack": 0.7,
+    "env1Attack": 0.001,
+    "env1Decay": 0.5,
+    "env1Sustain": 0.4,
+    "env1Release": 0.34,
+    "env2Attack": 0.001,
+    "env2Decay": 0.4,
+    "env2Sustain": 0.7,
+    "env2Release": 0.3,
+    "glide": 0.12,
+    "masterVol": 0.7
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.16,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.2,
+      "max": 0.92,
+      "depth": 0.32
+    },
+    {
+      "source": "velocity",
+      "target": "xpanda.fmAmt",
+      "min": 0.05,
+      "max": 0.5,
+      "depth": 0.3
+    }
+  ]
+}

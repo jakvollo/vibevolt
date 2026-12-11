@@ -124,13 +124,13 @@ export const V435_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
       },
     }),
 
-    xdPatch('Solid 90s House FM Bass', 'Bass', 'mk1_12bit', 16, 6, { speed: 16, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, velSens: 0, r: [99, 48, 36, 78], l: [99, 86, 54, 0] },
-      { ratio: 1, level: 82, velSens: 3, r: [99, 66, 44, 76], l: [99, 58, 12, 0] },
-      { ratio: 2, level: 74, velSens: 4, r: [99, 74, 52, 78], l: [99, 38, 0, 0] },
-      { ratio: 1, level: 68, velSens: 0, r: [99, 78, 56, 76], l: [99, 30, 0, 0] },
-      { ratio: 0.5, level: 80, velSens: 0, r: [99, 54, 38, 74], l: [99, 72, 26, 0] },
-      { ratio: 2, level: 70, velSens: 3, r: [99, 70, 48, 76], l: [99, 44, 0, 0] },
+    xdPatch('Solid 90s House FM Bass', 'Bass', 'mk1_12bit', 16, 4, { speed: 16, pmd: 0, amd: 0 }, [
+      { ratio: 1, level: 99, velSens: 0, r: [94, 48, 36, 78], l: [99, 86, 54, 0] },
+      { ratio: 1, level: 82, velSens: 3, r: [94, 66, 44, 76], l: [99, 58, 12, 0] },
+      { ratio: 2, level: 74, velSens: 4, r: [94, 74, 52, 78], l: [99, 38, 0, 0] },
+      { ratio: 1, level: 68, velSens: 0, r: [94, 78, 56, 76], l: [99, 30, 0, 0] },
+      { ratio: 0.5, level: 80, velSens: 0, r: [94, 54, 38, 74], l: [99, 72, 26, 0] },
+      { ratio: 2, level: 70, velSens: 3, r: [94, 70, 48, 76], l: [99, 44, 0, 0] },
     ], {
       masterVol: 0.72,
       channelFx: {
@@ -196,40 +196,42 @@ export const V435_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
       },
     }),
 
-    xdPatch('Island Steelpan Drums', 'Keys & Bells', 'mk2_16bit', 5, 4, { speed: 24, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, velSens: 0, r: [99, 54, 38, 60], l: [99, 72, 0, 0] },
-      { ratio: 2, level: 78, velSens: 4, r: [99, 66, 48, 68], l: [99, 44, 0, 0] },
-      { ratio: 2, level: 90, detune: 2, velSens: 0, r: [99, 58, 42, 62], l: [99, 64, 0, 0] },
-      { ratio: 4, level: 68, velSens: 5, r: [99, 74, 54, 72], l: [99, 28, 0, 0] },
-      { ratio: 3, level: 76, detune: -2, velSens: 0, r: [99, 64, 48, 66], l: [99, 48, 0, 0] },
-      { ratio: 6, level: 60, velSens: 5, r: [99, 82, 62, 76], l: [99, 16, 0, 0] },
+    xdPatch('Island Wood Marimba', 'Keys & Bells', 'mk2_16bit', 5, 3, { speed: 32, wave: 'tri', pmd: 6, amd: 2 }, [
+      { ratio: 1, level: 99, velSens: 0, r: [99, 52, 30, 58], l: [99, 74, 22, 0] },
+      { ratio: 2, level: 84, velSens: 5, r: [99, 60, 36, 62], l: [99, 52, 0, 0] },
+      { ratio: 1, detune: 4, level: 90, velSens: 0, r: [99, 56, 34, 60], l: [99, 68, 14, 0] },
+      { ratio: 3, level: 72, velSens: 4, r: [99, 66, 44, 66], l: [99, 40, 0, 0] },
+      { ratio: 2, detune: -4, level: 86, velSens: 0, r: [99, 54, 32, 58], l: [99, 64, 10, 0] },
+      { ratio: 4.02, level: 56, velSens: 5, r: [99, 84, 60, 74], l: [96, 20, 0, 0] },
     ], {
       channelFx: {
         reverbEnabled: true, reverbModel: 'vrs_room', reverbSize: 0.60, reverbDecay: 0.46, reverbMix: 0.24,
       },
     }),
 
-    xdPatch('Cyberpunk FM Arpeggio', 'Arp & Seq', 'mk2_16bit', 7, 5, { speed: 22, pmd: 0, amd: 0 }, [
-      { ratio: 1, level: 99, velSens: 0, r: [99, 62, 44, 72], l: [99, 60, 0, 0] },
-      { ratio: 2, level: 82, velSens: 4, r: [99, 74, 54, 76], l: [99, 34, 0, 0] },
-      { ratio: 1, level: 94, detune: 3, velSens: 0, r: [99, 60, 42, 70], l: [99, 56, 0, 0] },
-      { ratio: 3, level: 76, velSens: 4, r: [99, 76, 56, 78], l: [99, 28, 0, 0] },
-      { ratio: 1, level: 72, detune: -3, velSens: 0, r: [99, 68, 48, 74], l: [99, 42, 0, 0] },
-      { ratio: 5, level: 62, velSens: 5, r: [99, 84, 64, 80], l: [99, 16, 0, 0] },
+    xdPatch('Cyberpunk FM Arpeggio', 'Arp & Seq', 'mk1_12bit', 5, 7, { speed: 26, wave: 'tri', pmd: 2, amd: 0 }, [
+      { ratio: 1, level: 96, velSens: 0, r: [99, 40, 26, 54], l: [99, 42, 0, 0] },
+      { ratio: 2, level: 88, velSens: 5, r: [99, 58, 40, 62], l: [99, 20, 0, 0] },
+      { ratio: 1, detune: 12, level: 92, velSens: 0, r: [99, 44, 30, 56], l: [99, 38, 0, 0] },
+      { ratio: 7, level: 82, velSens: 6, r: [99, 70, 52, 68], l: [99, 10, 0, 0] },
+      { ratio: 1, detune: -12, level: 88, velSens: 0, r: [99, 50, 34, 58], l: [99, 30, 0, 0] },
+      { ratio: 13, level: 78, velSens: 6, r: [99, 78, 60, 72], l: [99, 6, 0, 0] },
     ], {
+      masterVol: 0.7,
       channelFx: {
-        delayEnabled: true, delayModel: 'duck_2290', delayTimeL: 0.25, delayTimeR: 0.375, delayFeedback: 0.46, delayMix: 0.32,
-        reverbEnabled: true, reverbModel: 'plate_140', reverbSize: 0.66, reverbDecay: 0.52, reverbMix: 0.24,
+        driveEnabled: true, driveMode: 'bitcrusher', driveAmount: 0.45, driveTone: 0.6, driveMix: 0.85,
+        delayEnabled: true, delayModel: 'duck_2290', delayTimeL: 0.25, delayTimeR: 0.375, delayFeedback: 0.42, delayMix: 0.3,
+        reverbEnabled: true, reverbModel: 'plate_140', reverbSize: 0.6, reverbDecay: 0.44, reverbMix: 0.2,
       },
     }),
 
     xdPatch('Deep Space Glass Pad', 'Pad', 'mk2_16bit', 19, 4, { speed: 16, wave: 'sine', pmd: 5, amd: 12 }, [
-      { ratio: 1, detune: -3, level: 96, velSens: 0, r: [22, 18, 16, 24], l: [99, 90, 82, 0] },
-      { ratio: 3, detune: 3, level: 70, velSens: 2, r: [18, 22, 16, 26], l: [94, 68, 40, 0] },
-      { ratio: 2, detune: 4, level: 92, velSens: 0, r: [20, 18, 16, 24], l: [99, 86, 78, 0] },
-      { ratio: 1, detune: 3, level: 94, velSens: 0, r: [24, 20, 16, 26], l: [99, 88, 80, 0] },
-      { ratio: 0.5, detune: -2, level: 88, velSens: 0, r: [26, 22, 18, 24], l: [99, 90, 84, 0] },
-      { ratio: 7, detune: -4, level: 54, velSens: 3, r: [14, 20, 16, 28], l: [90, 56, 26, 0] },
+      { ratio: 1, detune: -3, level: 96, velSens: 0, r: [44, 18, 16, 24], l: [99, 90, 82, 0] },
+      { ratio: 3, detune: 3, level: 70, velSens: 2, r: [40, 22, 16, 26], l: [94, 68, 40, 0] },
+      { ratio: 2, detune: 4, level: 92, velSens: 0, r: [42, 18, 16, 24], l: [99, 86, 78, 0] },
+      { ratio: 1, detune: 3, level: 94, velSens: 0, r: [46, 20, 16, 26], l: [99, 88, 80, 0] },
+      { ratio: 0.5, detune: -2, level: 88, velSens: 0, r: [48, 22, 18, 24], l: [99, 90, 84, 0] },
+      { ratio: 7, detune: -4, level: 54, velSens: 3, r: [36, 20, 16, 28], l: [90, 56, 26, 0] },
     ], {
       channelFx: {
         modEnabled: true, modMode: 'dimension_v', modRate: 0.20, modDepth: 0.56, modMix: 0.44,

@@ -64,6 +64,17 @@ int main(int argc, char** argv) {
   app.model().setActiveInstrument("vuno106");
   app.setOverlay(VibeVolt::Ui::OverlayKind::PresetBrowser);
   if (renderPng(app, W, H, outDir / "view_preset_browser.png")) ++saved;
+  // Exercise the real right-mouse-button path on a factory preset row.
+  app.onMouseMove(250.0, 185.0, {});
+  app.onMouseDown(250.0, 185.0, 1, {});
+  app.onMouseUp(250.0, 185.0, 1, {});
+  if (renderPng(app, W, H, outDir / "view_preset_browser_tags.png")) ++saved;
+  app.setOverlay(VibeVolt::Ui::OverlayKind::None);
+
+  // Exercise live preset search input and keyboard filtering.
+  app.setOverlay(VibeVolt::Ui::OverlayKind::PresetBrowser);
+  app.setPresetSearchQuery("bass");
+  if (renderPng(app, W, H, outDir / "view_preset_browser_search.png")) ++saved;
   app.setOverlay(VibeVolt::Ui::OverlayKind::None);
 
   // Rich PPM Value & Mod Editor context menu
@@ -107,8 +118,8 @@ int main(int argc, char** argv) {
   if (renderPng(app, W, H, outDir / "view_settings_appearance.png")) ++saved;
   app.setSettingsAppearanceOpen(false);
   renderPng(app, W, H, outDir / "view_settings.png");
-  // Click "v41 · CHANGES" button at bottom-right of main Settings popover (y=38+498-26=510..528)
-  app.onMouseDown(1130.0, 519.0, 0, {});
+  // Click current version history button near the bottom-right of the main Settings popover.
+  app.onMouseDown(1135.0, 601.0, 0, {});
   app.onMouseUp(1130.0, 519.0, 0, {});
   if (renderPng(app, W, H, outDir / "view_settings_changelog.png")) ++saved;
   app.setSettingsAppearanceOpen(false);

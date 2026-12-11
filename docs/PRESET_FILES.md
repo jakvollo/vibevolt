@@ -19,7 +19,7 @@ Documents/VibeVolt/presets/
 
 *(Legacy `presets/<instrumentId>/` subfolders remain 100% transparently readable for backward compatibility.)*
 
-Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all **353** factory flat `.vgpreset` files cleanly from `src/state/presets.ts` + `src/state/presetsV43.ts`.
+Run `node --experimental-strip-types scripts/sync-presets.mjs` to regenerate all **439** factory flat `.vgpreset` files cleanly from `src/state/presets.ts` + `src/state/presetsV43.ts`.
 
 ## File Schema (`VoltPresetFile`)
 

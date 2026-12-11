@@ -621,6 +621,11 @@ void StudioModel::loadEmbeddedCatalog() {
           e.category = p.value("category", "");
           e.author = p.value("author", "VibeVolt");
           e.isUser = false;
+          if (p.contains("tags") && p["tags"].is_array()) {
+            for (const auto& t : p["tags"]) {
+              if (t.is_number_integer()) e.tags.push_back(static_cast<uint8_t>(std::clamp(t.get<int>(), 0, 7)));
+            }
+          }
           e.rawJson = p.dump();
           list.push_back(std::move(e));
         }
@@ -674,6 +679,11 @@ void StudioModel::refreshUserPresets(const std::string& instId) {
       e.relPath = std::move(relPath);
       e.packName = std::move(packName);
       e.isUser = true;
+      if (parsed.contains("tags") && parsed["tags"].is_array()) {
+        for (const auto& t : parsed["tags"]) {
+          if (t.is_number_integer()) e.tags.push_back(static_cast<uint8_t>(std::clamp(t.get<int>(), 0, 7)));
+        }
+      }
       e.rawJson = std::move(raw);
       out.push_back(std::move(e));
     }
@@ -792,6 +802,46 @@ bool StudioModel::loadPreset(const std::string& instId, int presetIndex) {
   const auto& list = presetsFor(instId);
   if (presetIndex < 0 || presetIndex >= static_cast<int>(list.size())) return false;
   return loadPresetFromJson(instId, list[static_cast<size_t>(presetIndex)].rawJson, presetIndex);
+}
+
+std::vector<uint8_t> StudioModel::effectivePresetTags(const std::string& instId, int presetIndex) const {
+  const auto& list = presetsFor(instId);
+  if (presetIndex < 0 || presetIndex >= static_cast<int>(list.size())) return {};
+  auto it = presetTagOverrides_.find(instId + "|" + list[static_cast<size_t>(presetIndex)].name);
+  if (it != presetTagOverrides_.end()) return it->second;
+  return list[static_cast<size_t>(presetIndex)].tags;
+}
+
+void StudioModel::togglePresetTag(const std::string& instId, int presetIndex, int colorIdx) {
+  if (colorIdx < 0 || colorIdx > 7) return;
+  const auto& list = presetsFor(instId);
+  if (presetIndex < 0 || presetIndex >= static_cast<int>(list.size())) return;
+  const std::string key = instId + "|" + list[static_cast<size_t>(presetIndex)].name;
+  std::vector<uint8_t> cur;
+  auto it = presetTagOverrides_.find(key);
+  if (it != presetTagOverrides_.end()) cur = it->second;
+  else cur = list[static_cast<size_t>(presetIndex)].tags;
+  auto pos = std::find(cur.begin(), cur.end(), static_cast<uint8_t>(colorIdx));
+  if (pos != cur.end()) cur.erase(pos);
+  else cur.push_back(static_cast<uint8_t>(colorIdx));
+  std::sort(cur.begin(), cur.end());
+  presetTagOverrides_[key] = std::move(cur);
+  notifyChanged();
+}
+
+void StudioModel::setPresetTagOverrides(const std::unordered_map<std::string, std::vector<uint8_t>>& overrides) {
+  presetTagOverrides_ = overrides;
+  notifyChanged();
+}
+
+std::string StudioModel::presetTagOverridesJson() const {
+  json o = json::object();
+  for (const auto& [k, v] : presetTagOverrides_) {
+    json arr = json::array();
+    for (uint8_t c : v) arr.push_back(static_cast<int>(c));
+    o[k] = std::move(arr);
+  }
+  return o.dump();
 }
 
 bool StudioModel::loadPresetFromJson(const std::string& instId, const std::string& rawJson, int presetIndexToSet) {
@@ -2359,7 +2409,7 @@ void StudioModel::setVelocity(double norm) {
 
 void StudioModel::setVelocityShape(int curve, double deadMin, double deadMax) {
   velocityCurve_ = std::clamp(curve, 0, 4);
-  velocityDeadMin_ = std::clamp(deadMin, 0.0, 0.45);
+  velocityDeadMin_ = std::clamp(deadMin, 0.0, 0.95);
   velocityDeadMax_ = std::clamp(deadMax, velocityDeadMin_ + 0.05, 1.0);
   pushModRoutesToDsp();
   notifyChanged();
@@ -3928,20 +3978,38 @@ void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
 
     Dsp::ParamVal val = def.defaultValue;
     if (def.kind == "float") {
-      double n = distFloat(rng);
+      double n;
+      if (rndSmart_) {
+        // RND 2.0: musical ranges — bias levels upward, keep other params moderate
+        auto keyEndsWith = [&](const char* suf) {
+          const size_t sl = std::strlen(suf);
+          return def.key.size() >= sl && def.key.compare(def.key.size() - sl, sl, suf) == 0;
+        };
+        const bool isLevelKey = keyEndsWith("Level") || keyEndsWith("Vol") || def.key == "level" ||
+                                def.key == "volume" || def.key == "mix" || def.key == "Mix";
+        n = isLevelKey ? (0.55 + dist01(rng) * 0.40) : (0.22 + dist01(rng) * 0.58);
+      } else {
+        n = distFloat(rng);
+      }
       // Keep resonance, noise, and feedback in musical non-clipping zones
       if (def.key.find("res") != std::string::npos || def.key.find("Res") != std::string::npos ||
           def.key.find("noise") != std::string::npos || def.key.find("Noise") != std::string::npos ||
           def.key.find("feedback") != std::string::npos || def.key.find("Feedback") != std::string::npos) {
-        n *= 0.65;
+        n *= (rndSmart_ ? 0.5 : 0.65);
       }
       val = denormalize(def, n);
     } else if (def.kind == "int") {
       val = denormalize(def, dist01(rng));
     } else if (def.kind == "bool") {
-      // Keep at least one oscillator waveform enabled when randomizing bools
-      const double prob = (def.key.find("Saw") != std::string::npos || def.key.find("Pulse") != std::string::npos) ? 0.65 : 0.40;
-      val = Dsp::ParamVal::fromBool(dist01(rng) < prob);
+      // RND 2.0: force operator/enable switches ON so a randomized patch always makes sound.
+      const bool isOnKey = def.key.size() >= 3 && def.key.compare(def.key.size() - 3, 3, ".on") == 0;
+      if (rndSmart_ && isOnKey) {
+        val = Dsp::ParamVal::fromBool(true);
+      } else {
+        // Keep at least one oscillator waveform enabled when randomizing bools
+        const double prob = (def.key.find("Saw") != std::string::npos || def.key.find("Pulse") != std::string::npos) ? 0.65 : 0.40;
+        val = Dsp::ParamVal::fromBool(dist01(rng) < prob);
+      }
     } else if (def.kind == "enum" && !def.options.empty()) {
       const size_t pick = static_cast<size_t>(std::floor(dist01(rng) * static_cast<double>(def.options.size()))) % def.options.size();
       val = Dsp::ParamVal::fromString(def.options[pick]);
@@ -3949,6 +4017,60 @@ void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
     pmap[def.key] = val;
     batch[def.key] = paramValToJson(val);
     emitVstParamEditIfMapped(def.canonicalId, val);
+  }
+  if (rndSmart_ && instId == "xd7") {
+    // Carrier operators derived from the existing 32-algorithm DX7 UI topology table.
+    static constexpr std::array<uint8_t, 32> kCarrierMasks = {
+        0x05, 0x05, 0x09, 0x09, 0x15, 0x15, 0x1D, 0x1D,
+        0x1D, 0x39, 0x39, 0x3D, 0x3D, 0x35, 0x35, 0x17,
+        0x17, 0x0F, 0x19, 0x3B, 0x3B, 0x1D, 0x1B, 0x1F,
+        0x1F, 0x3B, 0x3B, 0x25, 0x17, 0x27, 0x1F, 0x3F,
+    };
+    const int algorithm = std::clamp(static_cast<int>(std::llround(getNum(instId, "algorithm", 5.0))), 1, 32);
+    const uint8_t carrierMask = kCarrierMasks[static_cast<size_t>(algorithm - 1)];
+    for (int op = 1; op <= 6; ++op) {
+      const std::string prefix = "op" + std::to_string(op) + ".";
+      const bool isCarrier = (carrierMask & (1u << (op - 1))) != 0;
+      auto setInt = [&](const char* suffix, int minimum) {
+        const std::string key = prefix + suffix;
+        const int current = static_cast<int>(std::llround(pmap[key].asNumber(0.0)));
+        if (current < minimum) {
+          const auto* def = findParam(instId + "." + key);
+          if (!def) return;
+          const Dsp::ParamVal value = Dsp::ParamVal::fromNumber(static_cast<double>(minimum));
+          pmap[key] = value;
+          batch[key] = paramValToJson(value);
+          emitVstParamEditIfMapped(def->canonicalId, value);
+        }
+      };
+      if (isCarrier) {
+        const std::string onKey = prefix + "on";
+        if (!pmap[onKey].asBool()) {
+          const auto* def = findParam(instId + "." + onKey);
+          if (def) {
+            const Dsp::ParamVal value = Dsp::ParamVal::fromBool(true);
+            pmap[onKey] = value;
+            batch[onKey] = paramValToJson(value);
+            emitVstParamEditIfMapped(def->canonicalId, value);
+          }
+        }
+        setInt("level", 72);
+        setInt("l1", 80);
+        setInt("r1", 35);
+      } else {
+        const std::string levelKey = prefix + "level";
+        const int level = static_cast<int>(std::llround(pmap[levelKey].asNumber(0.0)));
+        if (level > 82) {
+          const auto* def = findParam(instId + "." + levelKey);
+          if (def) {
+            const Dsp::ParamVal value = Dsp::ParamVal::fromNumber(82.0);
+            pmap[levelKey] = value;
+            batch[levelKey] = paramValToJson(value);
+            emitVstParamEditIfMapped(def->canonicalId, value);
+          }
+        }
+      }
+    }
   }
   if (!batch.empty() && bridge_) {
     json msg = {{"type", "setParams"}, {"id", instId}, {"params", batch}};

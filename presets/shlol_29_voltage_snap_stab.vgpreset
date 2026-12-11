@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Voltage Snap Stab",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "shlol_29_voltage_snap_stab.vgpreset",
+  "params": {
+    "range": "8",
+    "vcoWave": "saw",
+    "pulseLevel": 0.68,
+    "sawLevel": 0.78,
+    "subLevel": 0.34,
+    "cutoff": 0.68,
+    "resonance": 0.2,
+    "envAmt": 0.82,
+    "kbdTrack": 0.42,
+    "attack": 0.001,
+    "decay": 0.2,
+    "sustain": 0.06,
+    "release": 0.14,
+    "vcaMode": "env",
+    "arpMode": "off",
+    "masterVol": 0.62
+  }
+}

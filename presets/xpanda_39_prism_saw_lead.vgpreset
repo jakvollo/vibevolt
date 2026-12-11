@@ -1,0 +1,57 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "Prism Saw Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "xpanda_39_prism_saw_lead.vgpreset",
+  "params": {
+    "polyMode": "unison",
+    "panSpread": 0.42,
+    "unisonDetune": 0.24,
+    "vco1Pitch": 0,
+    "vco1Saw": true,
+    "vco1Pulse": false,
+    "vco1Level": 0.78,
+    "vco2Pitch": 0,
+    "vco2Fine": 0.13,
+    "vco2Saw": true,
+    "vco2Pulse": true,
+    "vco2Pw": 0.36,
+    "vco2Level": 0.72,
+    "fmAmt": 0.08,
+    "fmDest": "vco1",
+    "filterMode": "lp4",
+    "cutoff": 0.54,
+    "resonance": 0.28,
+    "fltEnvAmt": 0.48,
+    "kbdTrack": 0.72,
+    "env1Attack": 0.001,
+    "env1Decay": 0.48,
+    "env1Sustain": 0.42,
+    "env1Release": 0.26,
+    "env2Attack": 0.001,
+    "env2Decay": 0.36,
+    "env2Sustain": 0.62,
+    "env2Release": 0.24,
+    "glide": 0.04,
+    "masterVol": 0.64
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.16,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.24,
+      "max": 0.88,
+      "depth": 0.28
+    }
+  ]
+}

@@ -774,6 +774,7 @@ void NativeDspHost::syncHeldNotesTelemetry() noexcept {
 void NativeDspHost::noteOn(int midi, double velocity, const std::string& targetId) {
   if (telemetry_) {
     telemetry_->lastMidiNote.store(midi, std::memory_order_relaxed);
+    telemetry_->lastMidiVelocity.store(static_cast<float>(clamp(velocity, 0.0, 1.0)), std::memory_order_relaxed);
     telemetry_->lastMidiSeq.fetch_add(1u, std::memory_order_release);
   }
   const std::string& id = targetId.empty() ? activeId_ : targetId;
@@ -2499,7 +2500,7 @@ bool NativeDspHost::importStateJson(const std::string& rawJson) {
     modWheelEnabled_ = st.value("modWheelEnabled", true);
     velocityEnabled_ = st.value("velocityEnabled", true);
     velocityCurve_ = std::clamp(st.value("velocityCurve", 0), 0, 4);
-    velocityDeadMin_ = clamp(st.value("velocityDeadMin", 0.0), 0.0, 0.45);
+    velocityDeadMin_ = clamp(st.value("velocityDeadMin", 0.0), 0.0, 0.95);
     velocityDeadMax_ = clamp(st.value("velocityDeadMax", 1.0), velocityDeadMin_ + 0.05, 1.0);
     if (st.contains("velocityValue") && st["velocityValue"].is_number()) {
       velocityVal_ = clamp(st["velocityValue"].get<double>(), 0.0, 1.0);
@@ -2663,7 +2664,9 @@ uint32_t NativeDspHost::processMultiBus(
     const double gainR = std::sin(panAngle) * SQRT2 * ch.gain;
 
     const bool mixActive = ch.outputEnabled && (!anySolo || ch.solo);
-    const bool stemActive = ch.outputEnabled;
+    // (v43.6) SOLO must also mute the per-instrument Multi-Out stems (OUT 1-32),
+    // so monitoring via stems matches the Main Mix solo instead of only slightly ducking.
+    const bool stemActive = ch.outputEnabled && (!anySolo || ch.solo);
 
     double pL = std::isfinite(ch.peakL) ? ch.peakL * decayMult : 0.0;
     double pR = std::isfinite(ch.peakR) ? ch.peakR * decayMult : 0.0;

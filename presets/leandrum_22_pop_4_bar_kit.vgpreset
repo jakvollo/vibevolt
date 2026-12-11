@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "leandrum",
+  "name": "Pop 4-Bar Kit",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "leandrum_22_pop_4_bar_kit.vgpreset",
+  "params": {
+    "revision": "lmv_35khz",
+    "bpm": 118,
+    "shuffle": 0.08
+  }
+}

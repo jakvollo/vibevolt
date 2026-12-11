@@ -124,6 +124,7 @@ struct PresetEntry {
   std::string relPath;  // relative path under Documents/VibeVolt/presets/
   bool isUser = false;
   std::string rawJson;  // JSON payload of preset object
+  std::vector<uint8_t> tags; // colored preset-dot tag indices (0..7)
 };
 
 // Host abstraction so UI works identically in VST3, CLAP, Standalone, and Headless PNG Tester
@@ -176,6 +177,17 @@ public:
   bool deleteUserPreset(const std::string& instId, int presetIndex);
   bool exportCurrentPresetToFile(const std::string& instId) const;
   bool importPresetFromFile(const std::string& instId);
+
+  // Preset color tags (colored preset dots, DIVA / Arturia style). Effective tags are the preset's
+  // own `tags` field, overridden by the user's persistent per-preset tag overrides.
+  std::vector<uint8_t> effectivePresetTags(const std::string& instId, int presetIndex) const;
+  void togglePresetTag(const std::string& instId, int presetIndex, int colorIdx);
+  void setPresetTagOverrides(const std::unordered_map<std::string, std::vector<uint8_t>>& overrides);
+  std::string presetTagOverridesJson() const;
+
+  // RND mode: RND 2.0 (smart musical ranges) vs full random
+  void setRndSmart(bool smart) noexcept { rndSmart_ = smart; }
+  bool rndSmart() const noexcept { return rndSmart_; }
 
   // Full studio state JSON import/export (compatible 1:1 with vibevolt-studio-state v1)
   void resetToFactoryDefaults();
@@ -413,6 +425,8 @@ private:
   std::unordered_map<std::string, std::vector<PresetEntry>> factoryPresets_;
   std::unordered_map<std::string, std::vector<PresetEntry>> combinedPresets_;
   std::unordered_map<std::string, int> activePresetIdx_;
+  std::unordered_map<std::string, std::vector<uint8_t>> presetTagOverrides_; // key = instId + "|" + presetName
+  bool rndSmart_ = true; // RND 2.0 (smart) vs full random
 
   std::string activeId_ = "vuno106";
   double hostBpm_ = 120.0;

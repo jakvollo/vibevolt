@@ -1,6 +1,6 @@
 # Multi-Out Studio Bus & Native C++20 VST3 Routing Architecture
 
-**VibeVolt** isolates every instrument on its own dedicated stereo output bus (`Bus 1..14`, `OUT 1-2` through `OUT 27-28`) alongside the summed studio master mix (`Bus 0`, `Main Stereo Mix`) inside the single-binary native C++20 **`VibeVolt.vst3`** plugin.
+**VibeVolt** isolates every instrument on its own dedicated stereo output bus (`Bus 1..16`, `OUT 1-2` through `OUT 31-32`) alongside the summed studio master mix (`Bus 0`, `Main Stereo Mix`) inside the single-binary native C++20 **`VibeVolt.vst3`** plugin.
 
 ## Stereo Bus Map (`NativeDspHost::processMultiBus`)
 
@@ -21,6 +21,8 @@
 | **Bus 12** | `OUT 23-24` | `d909` | 909 | Instrument DSP -> Ch.12 FX Insert -> Final Master Level -> Pan -> Stem Out |
 | **Bus 13** | `OUT 25-26` | `leandrum` | LeanDrum LM-V | Instrument DSP -> Ch.13 FX Insert -> Final Master Level -> Pan -> Stem Out |
 | **Bus 14** | `OUT 27-28` | `vdsv` | Lemons VDS-V | Instrument DSP -> Ch.14 FX Insert -> Final Master Level -> Pan -> Stem Out |
+| **Bus 15** | `OUT 29-30` | `strina` | Amina · Strina V | Instrument DSP -> Ch.15 FX Insert -> Final Master Level -> Pan -> Stem Out |
+| **Bus 16** | `OUT 31-32` | `wc259` | Bucha · West 259 | Instrument DSP -> Ch.16 FX Insert -> Final Master Level -> Pan -> Stem Out |
 
 ## Signal Flow Per Instrument Channel
 
@@ -33,13 +35,13 @@
        ▼
 [Final Master Level (0..150%) & Equal-Power Pan]
        │
-       ├──► outputs[busIndex] (Dedicated DAW Mixer Stem: OUT 1-2 .. OUT 27-28)
+       ├──► outputs[busIndex] (Dedicated DAW Mixer Stem: OUT 1-2 .. OUT 31-32)
        │
        └──► (if dspEnabled && outputEnabled && !otherSolo) ──► Bus 0 Sum ──► [Global Master FX Rack] ──► outputs[0]
 ```
 
 ## Native `VibeVolt.vst3` Routing Notes
 
-- **15 Stereo Buses (30 Audio Channels):** `VibeVolt.vst3` declares 1 Main Stereo Mix bus (`Bus 0`) plus 14 auxiliary stereo stem buses (`Bus 1..14`) with fixed 128-bit VST3 UIDs (`vst3/src/VibeVoltUIDs.h`).
+- **17 Stereo Buses (34 Audio Channels):** `VibeVolt.vst3` declares 1 Main Stereo Mix bus (`Bus 0`) plus 16 auxiliary stereo stem buses (`Bus 1..16`) with fixed 128-bit VST3 UIDs (`vst3/src/VibeVoltUIDs.h`).
 - **Physical DSP Power-Off:** Disabling a channel's DSP power releases the instrument instance, emits exact `0.0` on its stem bus, and uses `0%` CPU.
 - **Zero-Allocation RT Audio Path:** All 15 stereo buses are processed sample-accurately in C++20 (`/fp:precise`) with zero heap allocations inside `processMultiBus`.

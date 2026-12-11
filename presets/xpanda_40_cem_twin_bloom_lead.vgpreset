@@ -1,0 +1,55 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "xpanda",
+  "name": "CEM Twin Bloom Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "xpanda_40_cem_twin_bloom_lead.vgpreset",
+  "params": {
+    "polyMode": "unison",
+    "panSpread": 0.34,
+    "unisonDetune": 0.18,
+    "vco1Pitch": 0,
+    "vco1Saw": true,
+    "vco1Level": 0.78,
+    "vco2Pitch": 0,
+    "vco2Fine": 0.08,
+    "vco2Tri": true,
+    "vco2Saw": true,
+    "vco2Level": 0.56,
+    "fmAmt": 0.12,
+    "fmDest": "vco1",
+    "filterMode": "lp2",
+    "cutoff": 0.62,
+    "resonance": 0.24,
+    "fltEnvAmt": 0.36,
+    "kbdTrack": 0.68,
+    "env1Attack": 0.001,
+    "env1Decay": 0.54,
+    "env1Sustain": 0.5,
+    "env1Release": 0.32,
+    "env2Attack": 0.001,
+    "env2Decay": 0.42,
+    "env2Sustain": 0.72,
+    "env2Release": 0.3,
+    "glide": 0.08,
+    "masterVol": 0.62
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "xpanda.voiceAmp",
+      "min": 0.16,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "velocity",
+      "target": "xpanda.cutoff",
+      "min": 0.2,
+      "max": 0.84,
+      "depth": 0.25
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Acid 4-Bar Sequence",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "shlol_28_acid_4_bar_sequence.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "bpm": 128,
+    "gateLength": 0.5,
+    "glide": 0.1,
+    "vcoWave": "saw",
+    "subLevel": 0.45,
+    "cutoff": 0.34,
+    "resonance": 0.72,
+    "fltEnvAmt": 0.66,
+    "kbdTrack": 0.4,
+    "envSustain": 0.05,
+    "envDecay": 0.28,
+    "envRelease": 0.16,
+    "masterVol": 0.7
+  }
+}
