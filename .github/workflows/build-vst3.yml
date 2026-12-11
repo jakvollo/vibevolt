@@ -141,7 +141,7 @@ jobs:
           path: vst3/build-mac/VST3/Release/VibeVolt.vst3
 
   build-windows-standalone:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_standalone }}
+    if: ${{ github.event_name == 'push' || inputs.build_standalone }}
     name: Windows x64 Native Standalone (VibeVolt.exe)
     runs-on: windows-latest
     steps:
@@ -186,7 +186,7 @@ jobs:
           path: dist-release/win64-standalone
 
   build-linux-standalone:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_standalone }}
+    if: ${{ github.event_name == 'push' || inputs.build_standalone }}
     name: Linux x64 Native Standalone (VibeVolt)
     runs-on: ubuntu-latest
     steps:
