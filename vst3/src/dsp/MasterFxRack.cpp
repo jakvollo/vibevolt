@@ -584,6 +584,9 @@ void MasterFxRack::resetDriveState() noexcept {
   drivePrevInR_ = 0.0;
   driveFuzzEnvL_ = 0.0;
   driveFuzzEnvR_ = 0.0;
+  driveAutoInEnv_ = 0.0;
+  driveAutoOutEnv_ = 0.0;
+  driveAutoGain_ = 1.0;
   lofiHoldL_ = 0.0;
   lofiHoldR_ = 0.0;
   lofiCounter_ = 0;
@@ -1378,6 +1381,17 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         wL = accL * 0.5;
         wR = accR * 0.5;
       }
+
+      // Smooth RMS-matched auto-gain compensation so high-gain Drive models (Big Muv, Alone Ventaur, etc.)
+      // match dry synth loudness instead of jumping +12 dB and clipping downstream.
+      const double inMag = 0.5 * (std::abs(dryL) + std::abs(dryR));
+      const double outMag = 0.5 * (std::abs(wL) + std::abs(wR));
+      driveAutoInEnv_ += (inMag - driveAutoInEnv_) * (inMag > driveAutoInEnv_ ? envAtk : envRel);
+      driveAutoOutEnv_ += (outMag - driveAutoOutEnv_) * (outMag > driveAutoOutEnv_ ? envAtk : envRel);
+      const double targetAutoGain = clamp((driveAutoInEnv_ + 0.025) / (driveAutoOutEnv_ + 0.025), 0.16, 1.15);
+      driveAutoGain_ += (targetAutoGain - driveAutoGain_) * envAtk;
+      wL = softLimit(wL * driveAutoGain_);
+      wR = softLimit(wR * driveAutoGain_);
 
       l = dryL * (1.0 - driveMix) + wL * driveMix;
       r = dryR * (1.0 - driveMix) + wR * driveMix;

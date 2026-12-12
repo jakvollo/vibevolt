@@ -1219,6 +1219,15 @@ instEnum('wc259', 'polyMode', 'Voice Mode', ['poly', 'mono', 'unison'], 'poly');
 instFloat('wc259', 'glide', 'Glide', 0.0);
 instFloat('wc259', 'masterVol', 'Master Volume', 0.65);
 
+// >>> QOL_LINKS_BEGIN
+addParam({ canonicalId: 'studio.qolPreset',       scope: 'studio', key: 'qolPreset',       label: 'QoL: Preset Select',   kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+addParam({ canonicalId: 'studio.qolInstrument',   scope: 'studio', key: 'qolInstrument',   label: 'QoL: Synth Select',    kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+addParam({ canonicalId: 'studio.qolPatternSlot',  scope: 'studio', key: 'qolPatternSlot',  label: 'QoL: Pattern Slot',    kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+addParam({ canonicalId: 'studio.qolPatternChain', scope: 'studio', key: 'qolPatternChain', label: 'QoL: Pattern Chain',   kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+addParam({ canonicalId: 'studio.qolThemeNext',    scope: 'studio', key: 'qolThemeNext',    label: 'QoL: Next Theme',      kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+addParam({ canonicalId: 'studio.qolThemePrev',    scope: 'studio', key: 'qolThemePrev',    label: 'QoL: Prev Theme',      kind: 'float', min: 0, max: 1, step: 0, defaultValue: 0 });
+// <<< QOL_LINKS_END
+
 export const STUDIO_PARAM_REGISTRY: readonly StudioParamDef[] = Object.freeze(REGISTRY_LIST);
 
 export function getParamDef(canonicalId: string): StudioParamDef | undefined {

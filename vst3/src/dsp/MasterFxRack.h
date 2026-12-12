@@ -216,6 +216,9 @@ private:
   double drivePrevInR_ = 0.0;
   double driveFuzzEnvL_ = 0.0;
   double driveFuzzEnvR_ = 0.0;
+  double driveAutoInEnv_ = 0.0;
+  double driveAutoOutEnv_ = 0.0;
+  double driveAutoGain_ = 1.0;
   double lofiHoldL_ = 0.0;
   double lofiHoldR_ = 0.0;
   int lofiCounter_ = 0;

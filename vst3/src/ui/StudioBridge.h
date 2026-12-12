@@ -427,6 +427,14 @@ private:
   std::unordered_map<std::string, int> activePresetIdx_;
   std::unordered_map<std::string, std::vector<uint8_t>> presetTagOverrides_; // key = instId + "|" + presetName
   bool rndSmart_ = true; // RND 2.0 (smart) vs full random
+  std::unordered_map<std::string, double> qolValues_;
+  std::function<void(int)> themeCycleCb_;
+
+public:
+  void setThemeCycleCallback(std::function<void(int)> cb) { themeCycleCb_ = std::move(cb); }
+  void cycleTheme(int delta) { if (themeCycleCb_) themeCycleCb_(delta); }
+
+private:
 
   std::string activeId_ = "vuno106";
   double hostBpm_ = 120.0;

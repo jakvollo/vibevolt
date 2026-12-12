@@ -1013,17 +1013,35 @@ void Xd7Synth::noteOn(int midi, double velocity) {
       }
     }
   }
+  const bool wasSameMidiActive = target->active && target->midi == midi;
+  bool anyOpSounding = wasSameMidiActive;
+  if (!anyOpSounding) {
+    for (int o = 0; o < 6; ++o) {
+      if (target->ops[static_cast<size_t>(o)].envStage != 0) {
+        anyOpSounding = true;
+        break;
+      }
+    }
+  }
   target->active = true;
   target->midi = midi;
   target->velocity = clamp(velocity, 0.0, 1.0);
   target->age = ++ageCounter_;
-  target->fb0 = 0.0;
-  target->fb1 = 0.0;
-  target->delayBuf = 0.0;
+  if (!anyOpSounding) {
+    target->fb0 = 0.0;
+    target->fb1 = 0.0;
+    target->delayBuf = 0.0;
+  }
   for (int o = 0; o < 6; ++o) {
-    target->ops[static_cast<size_t>(o)].phase = 0.0;
-    target->ops[static_cast<size_t>(o)].envStage = 1;
-    target->ops[static_cast<size_t>(o)].envDb = opParams_[static_cast<size_t>(o)].l4;
+    auto& st = target->ops[static_cast<size_t>(o)];
+    const double l4 = opParams_[static_cast<size_t>(o)].l4;
+    if (!anyOpSounding) {
+      st.phase = 0.0;
+      st.envDb = l4;
+    } else {
+      st.envDb = std::max(st.envDb, l4);
+    }
+    st.envStage = 1;
   }
 }
 

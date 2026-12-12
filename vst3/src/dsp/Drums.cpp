@@ -3739,8 +3739,8 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
         ch.apR2 = yR1 + aR2 * yR2;
 
         const double w = e.stereoWidth * 0.72;
-        sigL = sig * (1.0 - w * 0.35) + (yL2 - yR2) * (w * 0.55);
-        sigR = sig * (1.0 - w * 0.35) + (yR2 - yL2) * (w * 0.55);
+        sigL = sig * (1.0 - w * 0.35) + yL2 * (w * 0.45);
+        sigR = sig * (1.0 - w * 0.35) + yR2 * (w * 0.45);
       }
 
       mixL += sigL * vPanL_[u];

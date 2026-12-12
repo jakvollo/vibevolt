@@ -45,17 +45,37 @@ const mod = (ratio: number, level: number, decay = 24): XdOpSpec => ({
 
 export const V437_PRESETS: Record<string, SynthPreset[]> = {
   xd7: [
-    xdPatch('Chrome Impact FM Hit', 'SFX & Perc', 32, 5, 0.62, [
-      hold(90, 98), mod(2, 62, 8), mod(3, 54, 6), mod(4, 48, 5), mod(5, 42, 4), hold(76, 99),
+    xdPatch('Tokyo Neon Electric Grand', 'Keys & Bells', 5, 3, 0.72, [
+      { ratio: 1, level: 96, velSens: 0, r: [99, 44, 24, 58], l: [99, 74, 34, 0] },
+      { ratio: 2, level: 74, velSens: 5, r: [99, 60, 38, 64], l: [99, 32, 0, 0] },
+      { ratio: 1, detune: 3, level: 90, velSens: 0, r: [99, 48, 28, 60], l: [99, 68, 24, 0] },
+      { ratio: 14, level: 62, velSens: 6, r: [99, 86, 68, 76], l: [99, 12, 0, 0] },
+      { ratio: 1, detune: -3, level: 84, velSens: 0, r: [99, 52, 30, 62], l: [99, 62, 18, 0] },
+      { ratio: 3, level: 68, velSens: 4, r: [99, 66, 44, 68], l: [99, 26, 0, 0] },
     ]),
-    xdPatch('Glass Anvil FM Hit', 'SFX & Perc', 32, 3, 0.60, [
-      hold(86, 99), mod(1.414, 70, 12), mod(2.4, 62, 8), mod(3.7, 52, 6), mod(5.2, 42, 4), hold(80, 99),
+    xdPatch('Obsidian Sub Bass', 'Bass', 5, 3, 0.70, [
+      { ratio: 0.5, level: 98, velSens: 0, r: [94, 48, 28, 56], l: [99, 80, 48, 0] },
+      { ratio: 1, level: 78, velSens: 4, r: [94, 62, 42, 64], l: [99, 28, 0, 0] },
+      { ratio: 1, detune: 2, level: 88, velSens: 0, r: [94, 52, 32, 58], l: [99, 66, 20, 0] },
+      { ratio: 2, level: 68, velSens: 5, r: [94, 68, 46, 66], l: [99, 18, 0, 0] },
+      { ratio: 0.5, detune: -2, level: 80, velSens: 0, r: [94, 54, 34, 58], l: [99, 60, 14, 0] },
+      { ratio: 3, level: 54, velSens: 5, r: [94, 74, 52, 70], l: [99, 10, 0, 0] },
     ]),
-    xdPatch('Afterburner Bright Lead', 'Lead', 5, 4, 0.66, [
-      hold(92), mod(2, 42, 64), hold(90), mod(3, 38, 58), hold(88), mod(7, 28, 48),
+    xdPatch('Shatter Clavinet', 'Keys & Bells', 7, 5, 0.72, [
+      { ratio: 1, level: 96, velSens: 0, r: [99, 54, 34, 66], l: [99, 64, 0, 0] },
+      { ratio: 3, level: 82, velSens: 5, r: [99, 68, 46, 70], l: [99, 26, 0, 0] },
+      { ratio: 1, detune: 4, level: 90, velSens: 0, r: [99, 58, 38, 66], l: [99, 58, 0, 0] },
+      { ratio: 5, level: 72, velSens: 6, r: [99, 76, 54, 72], l: [99, 14, 0, 0] },
+      { ratio: 2, level: 82, velSens: 0, r: [99, 60, 40, 68], l: [99, 50, 0, 0] },
+      { ratio: 7, level: 64, velSens: 6, r: [99, 82, 60, 76], l: [99, 8, 0, 0] },
     ]),
-    xdPatch('Velvet Prism Lead', 'Lead', 22, 3, 0.64, [
-      hold(90), mod(1, 34, 70), hold(86), mod(2, 26, 62), mod(3, 20, 56), mod(5, 16, 48),
+    xdPatch('Solaris Choir Pad', 'Pad', 19, 3, 0.68, [
+      { ratio: 1, detune: -3, level: 94, velSens: 0, r: [42, 22, 18, 28], l: [99, 90, 82, 0] },
+      { ratio: 2, detune: 3, level: 66, velSens: 2, r: [40, 26, 20, 30], l: [92, 68, 44, 0] },
+      { ratio: 1, detune: 4, level: 90, velSens: 0, r: [38, 24, 18, 28], l: [99, 86, 78, 0] },
+      { ratio: 3, detune: -2, level: 58, velSens: 3, r: [36, 28, 22, 32], l: [88, 60, 32, 0] },
+      { ratio: 2, detune: 5, level: 78, velSens: 0, r: [34, 24, 18, 26], l: [94, 80, 68, 0] },
+      { ratio: 4, level: 52, velSens: 3, r: [32, 30, 24, 34], l: [84, 52, 22, 0] },
     ]),
   ],
   xpanda: [
@@ -176,6 +196,40 @@ export const V437_PRESETS: Record<string, SynthPreset[]> = {
         f2Attack: 0.001, f2Decay: 0.16, f2Loop: false, f2ToFold: 0.3, f2ToFm: 0.12,
         f2ToPitch: 0.02, rndRate: 0, rndSmooth: 0.5, rndToFold: 0, rndToPitch: 0,
         masterVol: 0.66,
+      },
+    },
+  ],
+  vuno106: [
+    {
+      name: 'Midnight Juno Pluck', category: 'Arp & Seq',
+      params: {
+        dcoSaw: true, dcoPulse: true, dcoPwm: 0.34, dcoSub: 0.42, dcoNoise: 0.0,
+        hpf: 1, cutoff: 0.48, resonance: 0.24, envAmt: 0.62, kbdTrack: 0.60,
+        attack: 0.002, decay: 0.28, sustain: 0.14, release: 0.22,
+        chorusMode: 'i', masterVol: 0.70,
+      },
+    },
+  ],
+  mvs20: [
+    {
+      name: 'Korgy Acid Squelch', category: 'Bass',
+      params: {
+        vco1Wave: 'saw', vco2Wave: 'square', vco2Pitch: 0, vco1Level: 0.90, vco2Level: 0.65,
+        hpfCutoff: 0.18, hpfPeak: 0.22, lpfCutoff: 0.34, lpfPeak: 0.62,
+        eg2Rev: 0.68, attack: 0.002, decay: 0.26, sustain: 0.16, release: 0.14,
+        masterVol: 0.68,
+      },
+    },
+  ],
+  ovxa: [
+    {
+      name: 'Silk Brass Ensemble', category: 'Brass & Poly',
+      params: {
+        polyMode: 'poly', osc1Saw: true, osc1Pulse: false, osc2Saw: true, osc2Pulse: false,
+        osc2Detune: 0.24, oscMix: 0.50, filterSlope: '12dB', cutoff: 0.46, resonance: 0.16,
+        fltEnvAmt: 0.58, fltAttack: 0.06, fltDecay: 0.48, fltSustain: 0.42, fltRelease: 0.32,
+        ampAttack: 0.04, ampDecay: 0.45, ampSustain: 0.72, ampRelease: 0.36,
+        masterVol: 0.68,
       },
     },
   ],

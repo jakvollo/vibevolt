@@ -583,19 +583,6 @@ export const V43_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
         reverbEnabled: true, reverbModel: 'hall_224', reverbSize: 0.90, reverbDecay: 0.84, reverbMix: 0.44,
       },
     }),
-    // 8. Punchy Synthwave FM Poly Stab (Alg 7: bright crisp 80s poly stab)
-    xdPatch('Synthwave FM Poly Stab', 'Brass & Poly', 'mk1_12bit', 7, 6, { speed: 24, pmd: 3, amd: 0 }, [
-      { ratio: 1,   detune: -3, level: 98, velSens: 0, r: [99, 52, 34, 62], l: [99, 82, 58, 0] },
-      { ratio: 1,   detune: 3,  level: 84, velSens: 3, r: [99, 64, 42, 66], l: [99, 68, 30, 0] },
-      { ratio: 1,   detune: 4,  level: 96, velSens: 0, r: [99, 50, 32, 60], l: [99, 80, 56, 0] },
-      { ratio: 2,   detune: -3, level: 80, velSens: 3, r: [99, 66, 44, 64], l: [99, 64, 24, 0] },
-      { ratio: 1,   detune: 2,  level: 78, velSens: 0, r: [99, 58, 38, 62], l: [99, 72, 40, 0] },
-      { ratio: 3,   detune: -4, level: 74, velSens: 4, r: [99, 70, 48, 66], l: [99, 56, 18, 0] },
-    ], {
-      channelFx: {
-        modEnabled: true, modMode: 'chorus', modRate: 0.34, modDepth: 0.46, modMix: 0.36,
-      },
-    }),
   ],
 
   // 9. CARP 2600

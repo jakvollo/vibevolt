@@ -424,7 +424,7 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
     // =========================================================================
     // Dedicated 1974 Per-Stop Analog Formant Filter Networks (Pre-Chorus)
     // =========================================================================
-    const double normVoices = 0.26;
+    const double normVoices = 0.26 / std::sqrt(std::max(1.0, static_cast<double>(activeCount) * 0.45));
 
     // 1. Violin 4': 350Hz HPF + classic violin body & bow formants (480Hz / 2.4kHz / 4.8kHz)
     double outViolin = 0.0;

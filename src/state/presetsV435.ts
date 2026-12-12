@@ -196,32 +196,33 @@ export const V435_EXPANSION_PRESETS: Record<string, SynthPreset[]> = {
       },
     }),
 
-    xdPatch('Island Wood Marimba', 'Keys & Bells', 'mk2_16bit', 5, 3, { speed: 32, wave: 'tri', pmd: 6, amd: 2 }, [
-      { ratio: 1, level: 99, velSens: 0, r: [99, 52, 30, 58], l: [99, 74, 22, 0] },
-      { ratio: 2, level: 84, velSens: 5, r: [99, 60, 36, 62], l: [99, 52, 0, 0] },
-      { ratio: 1, detune: 4, level: 90, velSens: 0, r: [99, 56, 34, 60], l: [99, 68, 14, 0] },
-      { ratio: 3, level: 72, velSens: 4, r: [99, 66, 44, 66], l: [99, 40, 0, 0] },
-      { ratio: 2, detune: -4, level: 86, velSens: 0, r: [99, 54, 32, 58], l: [99, 64, 10, 0] },
-      { ratio: 4.02, level: 56, velSens: 5, r: [99, 84, 60, 74], l: [96, 20, 0, 0] },
+    xdPatch('Island Steelpan', 'Keys & Bells', 'mk2_16bit', 5, 2, { speed: 28, wave: 'tri', pmd: 4, amd: 0 }, [
+      { ratio: 1, level: 99, velSens: 0, r: [99, 58, 38, 62], l: [99, 74, 24, 0] },
+      { ratio: 2, detune: 2, level: 86, velSens: 4, r: [99, 66, 44, 66], l: [99, 56, 0, 0] },
+      { ratio: 2, detune: -3, level: 88, velSens: 0, r: [99, 60, 40, 62], l: [99, 62, 12, 0] },
+      { ratio: 3.01, level: 76, velSens: 5, r: [99, 74, 52, 70], l: [99, 42, 0, 0] },
+      { ratio: 1, detune: 3, level: 82, velSens: 0, r: [99, 62, 42, 64], l: [99, 58, 10, 0] },
+      { ratio: 5.42, level: 68, velSens: 6, r: [99, 88, 70, 78], l: [99, 14, 0, 0] },
     ], {
+      masterVol: 0.72,
       channelFx: {
-        reverbEnabled: true, reverbModel: 'vrs_room', reverbSize: 0.60, reverbDecay: 0.46, reverbMix: 0.24,
+        reverbEnabled: true, reverbModel: 'vrs_room', reverbSize: 0.56, reverbDecay: 0.42, reverbMix: 0.22,
       },
     }),
 
-    xdPatch('Cyberpunk FM Arpeggio', 'Arp & Seq', 'mk1_12bit', 5, 7, { speed: 26, wave: 'tri', pmd: 2, amd: 0 }, [
-      { ratio: 1, level: 96, velSens: 0, r: [99, 40, 26, 54], l: [99, 42, 0, 0] },
-      { ratio: 2, level: 88, velSens: 5, r: [99, 58, 40, 62], l: [99, 20, 0, 0] },
-      { ratio: 1, detune: 12, level: 92, velSens: 0, r: [99, 44, 30, 56], l: [99, 38, 0, 0] },
-      { ratio: 7, level: 82, velSens: 6, r: [99, 70, 52, 68], l: [99, 10, 0, 0] },
-      { ratio: 1, detune: -12, level: 88, velSens: 0, r: [99, 50, 34, 58], l: [99, 30, 0, 0] },
-      { ratio: 13, level: 78, velSens: 6, r: [99, 78, 60, 72], l: [99, 6, 0, 0] },
+    xdPatch('Cyberpunk FM Arpeggio', 'Arp & Seq', 'mk1_12bit', 5, 7, { speed: 26, wave: 'tri', pmd: 3, amd: 0 }, [
+      { ratio: 0.5, level: 96, velSens: 0, r: [99, 52, 34, 60], l: [99, 68, 22, 0] },
+      { ratio: 1, detune: 4, level: 92, velSens: 4, r: [99, 62, 42, 64], l: [99, 48, 0, 0] },
+      { ratio: 1, detune: -5, level: 94, velSens: 0, r: [99, 54, 36, 60], l: [99, 64, 18, 0] },
+      { ratio: 3, detune: 6, level: 84, velSens: 5, r: [99, 70, 48, 68], l: [99, 32, 0, 0] },
+      { ratio: 2, detune: -4, level: 82, velSens: 0, r: [99, 58, 40, 62], l: [99, 44, 0, 0] },
+      { ratio: 4.02, level: 74, velSens: 6, r: [99, 76, 54, 70], l: [99, 20, 0, 0] },
     ], {
-      masterVol: 0.7,
+      masterVol: 0.68,
       channelFx: {
-        driveEnabled: true, driveMode: 'bitcrusher', driveAmount: 0.45, driveTone: 0.6, driveMix: 0.85,
-        delayEnabled: true, delayModel: 'duck_2290', delayTimeL: 0.25, delayTimeR: 0.375, delayFeedback: 0.42, delayMix: 0.3,
-        reverbEnabled: true, reverbModel: 'plate_140', reverbSize: 0.6, reverbDecay: 0.44, reverbMix: 0.2,
+        driveEnabled: true, driveModel: 'tape_1073', driveAmount: 0.36, driveTone: 0.62, driveMix: 0.48,
+        delayEnabled: true, delayModel: 'duck_2290', delayTimeL: 0.1875, delayTimeR: 0.375, delayFeedback: 0.40, delayMix: 0.28,
+        reverbEnabled: true, reverbModel: 'plate_140', reverbSize: 0.58, reverbDecay: 0.40, reverbMix: 0.18,
       },
     }),
 

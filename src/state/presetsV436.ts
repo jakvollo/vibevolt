@@ -52,14 +52,6 @@ function xdLead(
 
 export const V436_EXTRA_PRESETS: Record<string, SynthPreset[]> = {
   xd7: [
-    xdLead('Plasma Cutter Lead', 'Lead', 'mk2_16bit', 5, 7, { speed: 30, pmd: 2, amd: 0 }, [
-      { ratio: 1, level: 97, velSens: 0, r: [99, 60, 40, 70], l: [99, 74, 62, 0] },
-      { ratio: 2, level: 82, velSens: 5, r: [99, 72, 50, 74], l: [99, 40, 0, 0] },
-      { ratio: 1, detune: 8, level: 92, velSens: 0, r: [99, 62, 42, 72], l: [99, 70, 58, 0] },
-      { ratio: 5, level: 76, velSens: 6, r: [99, 78, 56, 76], l: [99, 28, 0, 0] },
-      { ratio: 1, detune: -8, level: 88, velSens: 0, r: [99, 66, 46, 72], l: [99, 62, 50, 0] },
-      { ratio: 9, level: 70, velSens: 6, r: [99, 84, 62, 78], l: [99, 14, 0, 0] },
-    ]),
     xdLead('Vortex Sync Screamer', 'Lead', 'mk1_12bit', 16, 7, { speed: 26, pmd: 3, amd: 0 }, [
       { ratio: 1, level: 99, velSens: 0, r: [99, 58, 38, 66], l: [99, 66, 48, 0] },
       { ratio: 1, detune: 6, level: 90, velSens: 4, r: [99, 64, 44, 68], l: [99, 58, 0, 0] },
@@ -67,14 +59,6 @@ export const V436_EXTRA_PRESETS: Record<string, SynthPreset[]> = {
       { ratio: 1, detune: -6, level: 88, velSens: 0, r: [99, 60, 40, 68], l: [99, 54, 40, 0] },
       { ratio: 7, level: 74, velSens: 6, r: [99, 82, 60, 76], l: [99, 10, 0, 0] },
       { ratio: 2, level: 80, velSens: 5, r: [99, 70, 50, 72], l: [99, 34, 0, 0] },
-    ], { masterVol: 0.7 }),
-    xdLead('Neon Runner Lead', 'Lead', 'mk2_16bit', 22, 6, { speed: 34, pmd: 4, amd: 2 }, [
-      { ratio: 1, level: 96, velSens: 0, r: [99, 56, 36, 64], l: [99, 72, 56, 0] },
-      { ratio: 1, level: 84, velSens: 5, r: [99, 68, 48, 70], l: [99, 44, 0, 0] },
-      { ratio: 1, detune: 5, level: 90, velSens: 0, r: [99, 58, 38, 66], l: [99, 68, 52, 0] },
-      { ratio: 3, level: 78, velSens: 6, r: [99, 76, 54, 74], l: [99, 26, 0, 0] },
-      { ratio: 6, level: 70, velSens: 6, r: [99, 80, 58, 76], l: [99, 12, 0, 0] },
-      { ratio: 1, detune: -5, level: 86, velSens: 0, r: [99, 62, 42, 68], l: [99, 60, 44, 0] },
     ], { masterVol: 0.7 }),
     xdLead('Glass Fang Lead', 'Lead', 'mk2_16bit', 5, 4, { speed: 28, pmd: 3, amd: 0 }, [
       { ratio: 1, level: 94, velSens: 0, r: [99, 48, 30, 58], l: [99, 80, 64, 0] },

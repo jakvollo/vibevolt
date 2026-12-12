@@ -86,6 +86,10 @@ add_library(vibevolt_ui STATIC
   src/ui/Widgets.cpp
   src/ui/UiApp.h
   src/ui/UiApp.cpp
+  src/ui/QolLinks.h
+  src/ui/QolLinks.cpp
+  src/ui/views/QolLinksView.h
+  src/ui/views/QolLinksView.cpp
   src/ui/views/StudioViews.cpp
   src/ui/panels/PanelsWave1.cpp
   src/ui/panels/PanelsWave2.cpp

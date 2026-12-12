@@ -1,4 +1,5 @@
 #include "StudioBridge.h"
+#include "QolLinks.h"
 #include "../dsp/LegacyAliases.h"
 #include "../PresetManager.h"
 #include "../../generated/vibevolt_assets.h"
@@ -3892,6 +3893,10 @@ double StudioModel::getCanonicalNormalized(const std::string& canonicalId) const
   if (p->scope == "studio") {
     if (p->key == "modWheel") return modWheelVal_;
     if (p->key == "velocity") return velocityVal_;
+    if (p->key.rfind("qol", 0) == 0) {
+      auto it = qolValues_.find(p->key);
+      return it != qolValues_.end() ? it->second : 0.0;
+    }
     if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
       int idx = p->key[5] - '1';
       if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].value;
@@ -3935,7 +3940,13 @@ void StudioModel::setCanonicalNormalized(const std::string& canonicalId, double 
   } else if (p->scope == "studio") {
     if (p->key == "modWheel") setModWheel(norm);
     else if (p->key == "velocity") setVelocity(norm);
-    else if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
+    else if (p->key.rfind("qol", 0) == 0) {
+      const double clamped = std::clamp(norm, 0.0, 1.0);
+      const double prev = qolValues_.count(p->key) ? qolValues_[p->key] : 0.0;
+      qolValues_[p->key] = clamped;
+      emitVstParamEditIfMapped(canonicalId, Dsp::ParamVal::fromNumber(clamped));
+      QolLinks::handle(*this, p->key, prev, clamped);
+    } else if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
       setMacroValue(p->key[5] - '0', norm);
     }
   }
@@ -3987,7 +3998,12 @@ void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
         };
         const bool isLevelKey = keyEndsWith("Level") || keyEndsWith("Vol") || def.key == "level" ||
                                 def.key == "volume" || def.key == "mix" || def.key == "Mix";
-        n = isLevelKey ? (0.55 + dist01(rng) * 0.40) : (0.22 + dist01(rng) * 0.58);
+        n = isLevelKey ? (0.58 + dist01(rng) * 0.36) : (0.22 + dist01(rng) * 0.56);
+        if (def.key == "cutoff" || def.key == "lpfCutoff") n = std::max(n, 0.30);
+        if (def.key == "hpfCutoff") n = std::min(n, 0.42);
+        if (def.key == "attack" || def.key == "ampAttack" || def.key == "f1Attack") n = std::min(n, 0.38);
+        if (def.key == "decay" || def.key == "ampDecay" || def.key == "lpgDecay" || def.key == "f1Decay") n = std::max(n, 0.20);
+        if (def.key == "sustain" || def.key == "ampSustain") n = std::max(n, 0.18);
       } else {
         n = distFloat(rng);
       }
@@ -4003,7 +4019,8 @@ void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
     } else if (def.kind == "bool") {
       // RND 2.0: force operator/enable switches ON so a randomized patch always makes sound.
       const bool isOnKey = def.key.size() >= 3 && def.key.compare(def.key.size() - 3, 3, ".on") == 0;
-      if (rndSmart_ && isOnKey) {
+      const bool isPrimaryOsc = (def.key == "dcoSaw" || def.key == "vco1Saw" || def.key == "osc1Saw");
+      if (rndSmart_ && (isOnKey || isPrimaryOsc)) {
         val = Dsp::ParamVal::fromBool(true);
       } else {
         // Keep at least one oscillator waveform enabled when randomizing bools

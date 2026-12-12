@@ -1,4 +1,5 @@
 #include "UiApp.h"
+#include "views/QolLinksView.h"
 #include "../PresetManager.h"
 #include "../dsp/DspCommon.h"
 #include <nlohmann/json.hpp>
@@ -79,6 +80,20 @@ UiApp::UiApp(IHostBridge* bridge) : model_(bridge), bridge_(bridge) {
   model_.setMasterTuningHz(userConfig_.data().masterTuningHz);
   model_.setPitchBendRange(userConfig_.data().pitchBendRange);
   model_.setOnStateChanged([this]() { dirty_ = true; });
+  model_.setThemeCycleCallback([this](int delta) {
+    std::vector<std::string> ids = {""};
+    for (const auto& pk : themes_.userPacks()) ids.push_back(pk.id);
+    if (ids.empty()) return;
+    int cur = 0;
+    for (size_t i = 0; i < ids.size(); ++i) {
+      if (ids[i] == themes_.activePackId()) { cur = static_cast<int>(i); break; }
+    }
+    const int n = static_cast<int>(ids.size());
+    const int next = ((cur + delta) % n + n) % n;
+    themes_.setActivePack(ids[static_cast<size_t>(next)]);
+    persistUserConfig();
+    dirty_ = true;
+  });
   drumEditVoices_["d808"] = "bd";
   drumEditVoices_["d909"] = "bd";
   drumEditVoices_["leandrum"] = "bd";
@@ -5401,6 +5416,11 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                       });
   }
 
+  // Optional QoL Links sub-view inside Settings
+  if (QolLinksView::renderIfOpen(*this, ctx, rt, pop)) {
+    return;
+  }
+
   // Optional calm monochrome changelog sub-view inside Settings (non-ostentatious)
   if (settingsChangelogOpen_) {
     drawText(ctx, themes_.makeMonoFont(8.8f, true),
@@ -6235,16 +6255,16 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
     y += cat.h + 10.0;
   }
 
-  // --- CATEGORY 3: RANDOMIZE MODE (single compact toggle) ---
+  // --- CATEGORY 3: RANDOMIZE MODE + QoL LINKS (DAW) (compact 2-column row) ---
   {
-    const RectF cat{lx, y, lw, 34.0};
-    drawCategoryBox(cat, tr("RANDOMIZE MODE", "TRYB LOSOWANIA"), rt.colors.accent);
+    const double halfCatW = (lw - 8.0) * 0.5;
+    const RectF catL{lx, y, halfCatW, 44.0};
+    drawCategoryBox(catL, tr("RANDOMIZE", "LOSOWANIE"), rt.colors.accent);
     const bool sm = model_.rndSmart();
-    const RectF rndToggle{cat.right() - 94.0, cat.y + 7.0, 82.0, 20.0};
-    drawAndRegisterActionButton(ctx, rt, rndToggle, "set.rnd.mode", sm ? "RND 2.0" : "RND",
-                                sm, rt.colors.accent,
+    drawAndRegisterActionButton(ctx, rt, {catL.x + 10.0, catL.y + 19.0, catL.w - 20.0, 19.0}, "set.rnd.mode",
+                                sm ? "RND 2.0" : "RND", sm, rt.colors.accent,
                                 tr("Randomization mode", "Tryb losowania"),
-                                sm ? tr("Smart musical parameter ranges", "Muzyczne zakresy parametrów")
+                                sm ? tr("Smart musical parameter ranges (default)", "Muzyczne zakresy parametrów (domyślne)")
                                    : tr("Full parameter randomization", "Pełna losowość parametrów"),
                                 [this, sm]() {
                                   model_.setRndSmart(!sm);
@@ -6252,7 +6272,19 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                                   persistUserConfig();
                                   dirty_ = true;
                                 }, 8.0f, true);
-    y += cat.h + 10.0;
+
+    const RectF catR{lx + halfCatW + 8.0, y, halfCatW, 44.0};
+    drawCategoryBox(catR, tr("QoL LINKS (DAW)", "LINKI QoL (DAW)"), rt.colors.accent2);
+    drawAndRegisterActionButton(ctx, rt, {catR.x + 10.0, catR.y + 19.0, catR.w - 20.0, 19.0}, "set.qol.open",
+                                tr("MIDI / DAW LINKS", "LINKI MIDI / DAW"), false, rt.colors.accent2,
+                                tr("DAW QoL Links", "Linki QoL dla DAW"),
+                                tr("Map Preset, Synth, Pattern A-D & Theme to MIDI controllers",
+                                   "Przypisz wybór Presetu, Synthu, Patternu A-D i Motywu do kontrolera MIDI"),
+                                [this]() {
+                                  QolLinksView::setOpen(true);
+                                  dirty_ = true;
+                                }, 8.0f, true);
+    y += catL.h + 10.0;
   }
 
   // --- CATEGORY 4: LIBRARY FOLDERS ---
