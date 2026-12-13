@@ -1078,6 +1078,35 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
                      modRoutes_.end());
     userAddedMacrosByInst_[instId] = 0u;
 
+    auto isSlotUsedByOther = [&](int mid) -> bool {
+      const std::string src = "macro" + std::to_string(mid);
+      for (const auto& r : modRoutes_) {
+        if (r.source == src) return true;
+      }
+      for (const auto& kv : userAddedMacrosByInst_) {
+        if (kv.first != instId && (kv.second & static_cast<uint8_t>(1u << (mid - 1))) != 0u) return true;
+      }
+      return false;
+    };
+    std::array<int, 9> macroRemap = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+    uint8_t claimedMask = 0u;
+    auto mapIncomingMacro = [&](int origMid) -> int {
+      if (origMid < 1 || origMid > 8) return origMid;
+      if (macroRemap[static_cast<size_t>(origMid)] != origMid) return macroRemap[static_cast<size_t>(origMid)];
+      if (!isSlotUsedByOther(origMid) && (claimedMask & static_cast<uint8_t>(1u << (origMid - 1))) == 0u) {
+        claimedMask |= static_cast<uint8_t>(1u << (origMid - 1));
+        return origMid;
+      }
+      for (int cand = 1; cand <= 8; ++cand) {
+        if (!isSlotUsedByOther(cand) && (claimedMask & static_cast<uint8_t>(1u << (cand - 1))) == 0u) {
+          claimedMask |= static_cast<uint8_t>(1u << (cand - 1));
+          macroRemap[static_cast<size_t>(origMid)] = cand;
+          return cand;
+        }
+      }
+      return origMid;
+    };
+
     uint8_t presetMacroMask = 0u;
     if (doc.contains("modRoutes") && doc["modRoutes"].is_array()) {
       int rIdx = 0;
@@ -1094,8 +1123,10 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         mr.bipolar = rt.value("bipolar", false);
         if (!mr.target.empty()) {
           if (mr.source.rfind("macro", 0) == 0 && mr.source.size() == 6) {
-            const int mid = mr.source[5] - '0';
+            const int origMid = mr.source[5] - '0';
+            const int mid = mapIncomingMacro(origMid);
             if (mid >= 1 && mid <= 8) {
+              mr.source = "macro" + std::to_string(mid);
               presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
               auto& slot = macros_[static_cast<size_t>(mid - 1)];
               slot.visible = true;
@@ -1117,7 +1148,8 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
     }
     if (doc.contains("macros") && doc["macros"].is_array()) {
       for (const auto& mc : doc["macros"]) {
-        const int mid = mc.value("id", 0);
+        const int origMid = mc.value("id", 0);
+        const int mid = mapIncomingMacro(origMid);
         if (mid >= 1 && mid <= 8) {
           presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
           auto& slot = macros_[static_cast<size_t>(mid - 1)];
@@ -1869,6 +1901,11 @@ void StudioModel::applyHostParamNormalized(uint32_t vstId, double normVal) {
     else if (p->key == "enabled" || p->key == "envEnabled") envImpact_.enabled = raw.asBool();
     else if (p->key == "tempC" || p->key == "envTempC") envImpact_.tempC = std::clamp(raw.asNumber(22.0), -15.0, 55.0);
     else if (p->key == "humidityPct" || p->key == "envHumidityPct") envImpact_.humidityPct = std::clamp(raw.asNumber(45.0), 5.0, 98.0);
+    else if (p->key.rfind("qol", 0) == 0) {
+      const double prev = qolValues_.count(p->key) ? qolValues_[p->key] : 0.0;
+      qolValues_[p->key] = clamped;
+      QolLinks::handle(*this, p->key, prev, clamped);
+    }
     else if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
       int mIdx = p->key[5] - '1';
       if (mIdx >= 0 && mIdx < 8) macros_[static_cast<size_t>(mIdx)].value = clamped;

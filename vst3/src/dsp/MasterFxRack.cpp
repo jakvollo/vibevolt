@@ -738,7 +738,7 @@ double MasterFxRack::readDlyLinear(const std::vector<float>& buf, double delaySa
 }
 
 bool MasterFxRack::isCleanBypass() const noexcept {
-  if (fxBypass) return true;
+  if (fxBypass) return std::abs(masterGain - 1.0) < 0.002;
   const bool eqActive = std::abs(eqLowDb) > 0.02 || std::abs(eqMidDb) > 0.02 || std::abs(eqHighDb) > 0.02;
   const bool compActive = compEnabled && (compRatio > 1.02 || std::abs(compMakeup - 1.0) > 0.01);
   return !driveEnabled &&
@@ -1101,6 +1101,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
     if (!std::isfinite(l)) l = 0.0;
     if (!std::isfinite(r)) r = 0.0;
 
+    if (!fxBypass) {
     for (int stagePos = 0; stagePos < 6; ++stagePos) {
       switch (chainOrder[static_cast<size_t>(stagePos)]) {
         case FxStageId::Drive: {
@@ -1957,6 +1958,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         } break;
       } // switch (chainOrder)
     } // for (stagePos)
+    } // if (!fxBypass)
 
     if (!std::isfinite(l) || !std::isfinite(r)) {
       reset();

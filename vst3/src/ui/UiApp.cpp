@@ -5207,9 +5207,6 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
                       presetScrollY_ = std::clamp(presetScrollY_ - dy * 42.0, 0.0, maxScroll);
                     });
 
-  std::string hoveredLongName;
-  RectF hoveredLongNameRow{};
-  BLFont hoveredLongNameFont;
   ctx.save();
   ctx.clip_to_rect(BLRect(listR.x, listR.y, itemW + 2.0, listR.h));
   for (size_t ri = 0; ri < rows.size(); ++ri) {
@@ -5227,7 +5224,10 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
     const int i = row.presetIdx;
     const auto& p = presets[static_cast<size_t>(i)];
     const bool sel = (i == curIdx);
-    const bool hov = (hoveredId_ == "pb.item." + std::to_string(i));
+    const std::string itemHitId = "pb.item." + std::to_string(i);
+    const std::string tagPrefix = "pb.tag." + std::to_string(i) + ".";
+    const bool hov = (hoveredId_ == itemHitId || hoveredId_.rfind(tagPrefix, 0) == 0 ||
+                      hoveredId_ == "pb.del." + std::to_string(i));
     ctx.set_fill_style(col(sel ? ThemeEngine::withAlpha(rt.colors.accent, 52) : (hov ? 0xFF1B2130u : 0xFF131722u)));
     ctx.fill_round_rect(rr.x, rr.y, rr.w, rr.h, 3.5);
 
@@ -5235,32 +5235,69 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
     std::snprintf(num, sizeof(num), "%02d", i + 1);
     drawText(ctx, themes_.makeMonoFont(8.4f, true), num, rr.x + 8.0, rr.cy(), 22.0,
              sel ? rt.colors.accent : rt.colors.dim, TextAlign::Left);
-    const double rightReserve = p.isUser ? 110.0 : 86.0;
-    const double nameMaxW = std::max(40.0, (rr.right() - rightReserve) - (rr.x + 30.0) - 8.0);
-    const BLFont nameFont = themes_.makeSansFont(9.8f, sel);
-    const std::string nameClipped = truncateText(nameFont, p.name, nameMaxW);
-    const double nameW = measureTextWidth(nameFont, nameClipped);
-    if (hov && nameClipped != p.name) {
-      hoveredLongName = p.name;
-      hoveredLongNameRow = rr;
-      hoveredLongNameFont = nameFont;
-    }
-    drawText(ctx, nameFont, nameClipped, rr.x + 30.0, rr.cy(), nameMaxW,
-             sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
 
-    // Colored preset-dot tags (DIVA / Arturia style): contiguous dots right after the name.
-    // Add/remove colors via right-click on the preset row (opens the 8-color picker).
-    {
-      const auto rowTags = model_.effectivePresetTags(instId, i);
-      double dotX = rr.x + 30.0 + nameW + 8.0;
-      for (uint8_t c : rowTags) {
+    const auto rowTags = model_.effectivePresetTags(instId, i);
+    const double badgeReserve = p.isUser ? 96.0 : 76.0;
+    const double dotsRight = rr.right() - badgeReserve;
+    const double dotsWidth = hov ? (8.0 * 11.0 + 4.0) : (rowTags.empty() ? 0.0 : (static_cast<double>(rowTags.size()) * 9.0 + 4.0));
+    const double dotsLeft = dotsRight - dotsWidth;
+    const double nameX = rr.x + 30.0;
+    const double nameMaxW = std::max(40.0, dotsLeft - nameX - 6.0);
+    const BLFont nameFont = themes_.makeSansFont(9.8f, sel);
+    const double fullNameW = measureTextWidth(nameFont, p.name);
+
+    if (hov && fullNameW > nameMaxW) {
+      // Smooth marquee scroll bounded strictly before the tag-dots zone
+      const double overflow = fullNameW - nameMaxW + 10.0;
+      const double speed = 28.0; // px/sec
+      const double cycle = 0.45 + overflow / speed + 0.55;
+      const double t = std::fmod(hoverTimeSec_, cycle);
+      const double offset = (t < 0.45) ? 0.0 : std::min(overflow, (t - 0.45) * speed);
+      ctx.save();
+      ctx.clip_to_rect(BLRect(nameX, rr.y, nameMaxW, rr.h));
+      drawText(ctx, nameFont, p.name, nameX - offset, rr.cy(), fullNameW + 16.0,
+               sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+      ctx.restore();
+      dirty_ = true;
+    } else {
+      const std::string nameClipped = truncateText(nameFont, p.name, nameMaxW);
+      drawText(ctx, nameFont, nameClipped, nameX, rr.cy(), nameMaxW,
+               sel ? 0xFFFFFFFFu : rt.colors.text, TextAlign::Left);
+    }
+
+    // Right-aligned tag dots (or inline 8-color picker in the exact same right-side spot on hover)
+    if (hov) {
+      for (int c = 0; c < 8; ++c) {
+        const bool on = std::find(rowTags.begin(), rowTags.end(), static_cast<uint8_t>(c)) != rowTags.end();
+        const double cx = dotsRight - 6.0 - static_cast<double>(7 - c) * 11.0;
+        const std::string tid = tagPrefix + std::to_string(c);
+        const bool cHov = (hoveredId_ == tid);
+        const double rad = on ? 3.8 : (cHov ? 3.6 : 2.8);
+        ctx.set_fill_style(col(kPresetTagColors[c]));
+        ctx.fill_circle(cx, rr.cy(), rad);
+        ctx.set_stroke_style(col(on ? 0xFFFFFFFFu : (cHov ? rt.colors.accent : 0x66000000u)));
+        ctx.set_stroke_width(on ? 1.2 : 0.7);
+        ctx.stroke_circle(cx, rr.cy(), rad);
+        registerCustomHit({cx - 5.5, rr.y + 1.0, 11.0, rr.h - 2.0}, tid, "", "",
+                          [this, instId, i, c](double, double, int btn, Modifiers) {
+                            if (btn == 0) {
+                              model_.togglePresetTag(instId, i, c);
+                              userConfig_.data().presetTagsJson = model_.presetTagOverridesJson();
+                              persistUserConfig();
+                              dirty_ = true;
+                            }
+                          });
+      }
+    } else {
+      for (size_t k = 0; k < rowTags.size(); ++k) {
+        const uint8_t c = rowTags[rowTags.size() - 1 - k];
         if (c > 7) continue;
+        const double dotX = dotsRight - 5.0 - static_cast<double>(k) * 9.0;
         ctx.set_fill_style(col(kPresetTagColors[c]));
         ctx.fill_circle(dotX, rr.cy(), 3.2);
         ctx.set_stroke_style(col(0x66000000u));
         ctx.set_stroke_width(0.7);
         ctx.stroke_circle(dotX, rr.cy(), 3.2);
-        dotX += 9.0;
       }
     }
 
@@ -5277,15 +5314,10 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
                                       ? (std::string(tr("External preset: ", "Zewnętrzny preset: ")) +
                                          (!p.relPath.empty() ? p.relPath : p.filename))
                                       : (std::string(tr("Category: ", "Kategoria: ")) + p.category);
-    registerCustomHit({rr.x, rr.y, rr.w - (p.isUser ? 22.0 : 0.0), rr.h}, "pb.item." + std::to_string(i),
-                      p.name, tipDetail + std::string(tr(" · RMB: color tags", " · PPM: kolorowe tagi")),
-                      [this, instId, i, rr](double, double, int btn, Modifiers) {
-                        if (btn == 1) {
-                          presetTagEditIdx_ = (presetTagEditIdx_ == i) ? -1 : i;
-                          presetTagEditRow_ = rr;
-                          dirty_ = true;
-                        }
-                        else if (btn == 0) { model_.loadPreset(instId, i); setOverlay(OverlayKind::None); }
+    registerCustomHit({rr.x, rr.y, dotsLeft - rr.x - 2.0, rr.h}, itemHitId,
+                      p.name, tipDetail,
+                      [this, instId, i](double, double, int btn, Modifiers) {
+                        if (btn == 0) { model_.loadPreset(instId, i); setOverlay(OverlayKind::None); }
                       });
     if (p.isUser) {
       const RectF delR{rr.right() - 20.0, rr.y + 3.0, 18.0, rr.h - 6.0};
@@ -5297,22 +5329,6 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
     }
   }
   ctx.restore();
-
-  if (!hoveredLongName.empty()) {
-    const double labelW = std::min(kDesignW - 24.0, measureTextWidth(hoveredLongNameFont, hoveredLongName) + 20.0);
-    const double labelH = 25.0;
-    double labelX = pop.right() + 7.0;
-    if (labelX + labelW > kDesignW - 8.0) labelX = std::max(8.0, pop.x - labelW - 7.0);
-    const double labelY = std::clamp(hoveredLongNameRow.y - 1.0, 8.0, kDesignH - labelH - 8.0);
-    const RectF labelR{labelX, labelY, labelW, labelH};
-    ctx.set_fill_style(col(0xFA0E131Du));
-    ctx.fill_round_rect(labelR.x + 2.0, labelR.y + 2.0, labelR.w, labelR.h, 4.0);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 210)));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(labelR.x + 0.5, labelR.y + 0.5, labelR.w - 1.0, labelR.h - 1.0, 4.0);
-    drawText(ctx, hoveredLongNameFont, truncateText(hoveredLongNameFont, hoveredLongName, labelR.w - 16.0),
-             labelR.x + 8.0, labelR.cy(), labelR.w - 16.0, 0xFFFFFFFFu, TextAlign::Left);
-  }
 
   if (rows.empty()) {
     drawText(ctx, themes_.makeSansFont(9.0f, false), tr("No matching presets", "Brak pasujących presetów"),
@@ -5339,47 +5355,6 @@ void UiApp::renderPresetBrowserOverlay(BLContext& ctx, const ResolvedTheme& rt) 
                       tr("Scroll preset list", "Przewijanie listy presetów"), tr("Drag up / down or use mouse wheel", "Przeciągnij w górę / w dół lub użyj kółka myszy"),
                       [applySb](double, double ly, int btn, Modifiers) { if (btn == 0) applySb(ly); },
                       [applySb](double, double ly) { applySb(ly); });
-  }
-
-  // Preset color-tag picker panel (8 colors, shown above the list)
-  if (presetTagEditIdx_ >= 0 && presetTagEditIdx_ < static_cast<int>(presets.size())) {
-    const double sw = 20.0;
-    const double pw = sw * 8.0 + 20.0;
-    const double ph = 34.0;
-    double px = std::min(presetTagEditRow_.right() - pw, pop.right() - 10.0 - pw);
-    px = std::max(px, pop.x + 10.0);
-    double py = presetTagEditRow_.bottom() + 2.0;
-    if (py + ph > pop.bottom() - 10.0) py = presetTagEditRow_.y - ph - 2.0;
-    const RectF panel{px, py, pw, ph};
-    ctx.set_fill_style(col(0xF0101520u));
-    ctx.fill_round_rect(panel.x, panel.y, panel.w, panel.h, 5.0);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.accent, 200)));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(panel.x + 0.5, panel.y + 0.5, panel.w - 1.0, panel.h - 1.0, 5.0);
-    registerCustomHit(panel, "pb.tag.bg", "", "", [](double, double, int, Modifiers) {});
-    const auto activeTags = model_.effectivePresetTags(instId, presetTagEditIdx_);
-    for (int c = 0; c < 8; ++c) {
-      const bool on = std::find(activeTags.begin(), activeTags.end(), static_cast<uint8_t>(c)) != activeTags.end();
-      const RectF swatch{panel.x + 10.0 + sw * static_cast<double>(c) + 2.0, panel.y + 7.0, 16.0, 20.0};
-      ctx.set_fill_style(col(0xFF090C12u));
-      ctx.fill_round_rect(swatch.x, swatch.y, swatch.w, swatch.h, 3.5);
-      ctx.set_fill_style(col(kPresetTagColors[c]));
-      ctx.fill_round_rect(swatch.x + 3.0, swatch.y + 3.0, swatch.w - 6.0, swatch.h - 6.0, 2.5);
-      ctx.set_stroke_style(col(on ? 0xFFFFFFFFu : (hoveredId_ == ("pb.tag." + std::to_string(c)) ? rt.colors.accent : 0x667C8A9Au)));
-      ctx.set_stroke_width(on ? 1.5 : 0.8);
-      ctx.stroke_round_rect(swatch.x + 0.5, swatch.y + 0.5, swatch.w - 1.0, swatch.h - 1.0, 3.5);
-      registerCustomHit({panel.x + 10.0 + sw * static_cast<double>(c), panel.y + 4.0, sw, ph - 8.0},
-                        "pb.tag." + std::to_string(c), "",
-                        tr("Toggle this color", "Przełącz ten kolor"),
-                        [this, instId, c](double, double, int btn, Modifiers) {
-                          if (btn == 0) {
-                            model_.togglePresetTag(instId, presetTagEditIdx_, c);
-                            userConfig_.data().presetTagsJson = model_.presetTagOverridesJson();
-                            persistUserConfig();
-                            dirty_ = true;
-                          }
-                        });
-    }
   }
 }
 
@@ -5444,6 +5419,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.8",
+         "Drive Auto-Gain, XD7/Strina Polyphony DAC Headroom, Main Out Fix, Per-Instrument CHARACTER, Hover Preset Tags & Marquee, QoL Links (DAW) & Compact RND 2.0",
+         "Auto-Gain Drive, Headroom DAC XD7/Strina, Naprawa Main Out, Per-Instrument CHARACTER, Tagi Hover & Przewijanie Nazw, Linki QoL (DAW) i Kompaktowy RND 2.0",
+         "• Added Drive RMS auto-gain compensation, XD7 & Strina polyphony headroom before DAC/softLimit, XD7 fast-retrigger phase/env fix, VDSV stereo-center pan fix, and Main Out Master fader fix when FX are bypassed.",
+         "• Dodano kompensację RMS w Drive, headroom polifonii XD7 i Strina przed DAC/softLimit, poprawkę retriggera XD7, centrowanie panowania VDSV oraz działanie suwaka Main Out Master przy wyłączonych efektach.",
+         "• Separated CHARACTER macro per instrument; replaced 7 redundant presets with 7 curated ones + reworked Island Steelpan & Cyberpunk FM Arpeggio (463 total); inline hover tag picker on the right + marquee scrolling for long preset names.",
+         "• Rozdzielono makro CHARACTER per-instrument; zastąpiono 7 redundantnych presetów 7 nowymi + przerobiono Island Steelpan i Cyberpunk FM Arpeggio (463 łącznie); paleta tagów przy hoverze po prawej + przewijanie długich nazw.",
+         "• Added stateful QoL Links (DAW/MIDI encoder sync) and compact RND 2.0 default with musical safety bounds.",
+         "• Dodano stanowe Linki QoL (synchronizacja enkodera MIDI/DAW) oraz kompaktowy RND 2.0 jako tryb domyślny z muzycznymi granicami."},
         {"v43.7",
          "Preset Browser Search & Tag Filters, Theme-Aligned MOD Controls, XD7 Smart Randomization & 13 New Punchy Presets (463 Total)",
          "Wyszukiwarka i Filtry Tagów, Kontrolki MOD zgodne z Motywem, Inteligentne RND XD7 i 13 Nowych Presetów (463 Łącznie)",
@@ -6309,7 +6293,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.7 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.8 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -6317,10 +6301,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.7 · CHANGES", "v43.7 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.8 · CHANGES", "v43.8 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.7", "Wersja VibeVolt v43.7"),
-                    tr("Click to view version history (v28–v43.7)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.7)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.8", "Wersja VibeVolt v43.8"),
+                    tr("Click to view version history (v28–v43.8)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.8)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

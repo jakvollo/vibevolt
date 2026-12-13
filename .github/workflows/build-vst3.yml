@@ -1,7 +1,7 @@
 name: Build VibeVolt App Folder & VST3 Host Binary
 
 env:
-  VIBEVOLT_VERSION: v43.7
+  VIBEVOLT_VERSION: v43.8
 
 on:
   workflow_dispatch:

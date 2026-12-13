@@ -1188,6 +1188,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
     const double amdMod = 1.0 - ((lfoVal + 1.0) * 0.5) * (lfoAmd_ / 99.0) * 0.75;
 
     double voiceSum = 0.0;
+    int activeVoices = 0;
 
     for (int vIdx = 0; vIdx < 16; ++vIdx) {
       auto& v = voices_[static_cast<size_t>(vIdx)];
@@ -1272,9 +1273,11 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
       }
 
       voiceSum += mReg * computeVoiceAmpScale(v.velocity);
+      ++activeVoices;
     }
 
-    const double dacSample = dx7DacQuantize(voiceSum * 0.42, isMk2);
+    const double polyScale = 0.42 / std::sqrt(std::max(1.0, static_cast<double>(activeVoices) * 0.50));
+    const double dacSample = dx7DacQuantize(voiceSum * polyScale, isMk2);
     lp16k1_ += (dacSample - lp16k1_) * rc16k;
     lp16k2_ += (lp16k1_ - lp16k2_) * rc16k;
     const double out = softLimit(lp16k2_ * masterVolToGain(masterVol_) * 1.22);
