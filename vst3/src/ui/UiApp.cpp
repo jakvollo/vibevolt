@@ -4132,7 +4132,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                             if (btn == 0 || btn == 1) {
                               contextMenuOpen_ = true;
                               contextMenuCanonical_ = "inst.env.tempC";
-                              contextMenuAnchor_ = {cr.x + 10.0, cr.y + 46.0};
+                              contextMenuX_ = cr.x + 10.0;
+                              contextMenuY_ = cr.y + 46.0;
                               contextInputActive_ = true;
                               contextInputBuf_ = std::to_string(static_cast<int>(std::llround(activeEnv.tempC)));
                               dirty_ = true;
