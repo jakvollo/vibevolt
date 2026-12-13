@@ -2304,12 +2304,27 @@ const Dsp::EnvironmentState& StudioModel::instEnvImpact(const std::string& instI
 void StudioModel::setInstEnvImpact(const std::string& instId, bool enabled, double tempC, double humidityPct) {
   auto& es = instEnvImpact_[instId];
   es.enabled = enabled;
-  es.tempC = std::clamp(tempC, -15.0, 55.0);
+  es.tempC = std::clamp(tempC, -50.0, 150.0);
   es.humidityPct = std::clamp(humidityPct, 5.0, 98.0);
   if (bridge_) {
     json msg = {{"type", "setInstEnvImpact"},
                 {"id", instId},
                 {"env", {{"enabled", es.enabled}, {"tempC", es.tempC}, {"humidityPct", es.humidityPct}}}};
+    bridge_->sendDspMessage(msg.dump());
+  }
+  syncStateToHostNow();
+  notifyChanged();
+}
+
+bool StudioModel::instArtifactsEnabled(const std::string& instId) const {
+  auto it = instArtifacts_.find(instId);
+  return (it != instArtifacts_.end()) ? it->second : false;
+}
+
+void StudioModel::setInstArtifactsEnabled(const std::string& instId, bool enabled) {
+  instArtifacts_[instId] = enabled;
+  if (bridge_) {
+    json msg = {{"type", "setInstArtifacts"}, {"id", instId}, {"enabled", enabled}};
     bridge_->sendDspMessage(msg.dump());
   }
   syncStateToHostNow();
@@ -4038,9 +4053,23 @@ void StudioModel::randomizeInstrumentSafe(const std::string& instId) {
         n = isLevelKey ? (0.58 + dist01(rng) * 0.36) : (0.22 + dist01(rng) * 0.56);
         if (def.key == "cutoff" || def.key == "lpfCutoff") n = std::max(n, 0.30);
         if (def.key == "hpfCutoff") n = std::min(n, 0.42);
-        if (def.key == "attack" || def.key == "ampAttack" || def.key == "f1Attack") n = std::min(n, 0.38);
+        if (def.key == "attack" || def.key == "ampAttack" || def.key == "f1Attack" || def.key == "fltAttack") n = std::min(n, 0.38);
         if (def.key == "decay" || def.key == "ampDecay" || def.key == "lpgDecay" || def.key == "f1Decay") n = std::max(n, 0.20);
         if (def.key == "sustain" || def.key == "ampSustain") n = std::max(n, 0.18);
+        // Musical LFO rate/depth & S&H microtonality limits
+        if (def.key == "lfoRate" || def.key == "lfoSpeed" || def.key == "mgRate" || def.key == "vibRate" || def.key == "modRate") {
+          n = 0.15 + dist01(rng) * 0.45;
+        }
+        if (def.key == "lfoDepth" || def.key == "pmd" || def.key == "amd" || def.key == "mgPitchAmt" ||
+            def.key == "mgFilterAmt" || def.key == "vibDepth" || def.key == "lfoAmt" || def.key == "modAmt") {
+          n = 0.04 + dist01(rng) * 0.28;
+        }
+        if (def.key == "shAmt" || def.key == "rndToPitch" || def.key == "rndToFold" || def.key == "fmAmt") {
+          n = dist01(rng) * 0.16;
+        }
+        if (def.key == "detune" || def.key == "osc2Detune" || def.key == "unisonDetune" || def.key == "fine" || def.key == "osc2Fine") {
+          n = 0.06 + dist01(rng) * 0.28;
+        }
       } else {
         n = distFloat(rng);
       }

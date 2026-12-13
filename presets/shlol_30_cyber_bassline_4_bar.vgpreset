@@ -1,0 +1,24 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Cyber Bassline 4-Bar",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "shlol_30_cyber_bassline_4_bar.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "bpm": 130,
+    "gateLength": 0.55,
+    "glide": 0.14,
+    "vcoWave": "saw",
+    "subLevel": 0.52,
+    "cutoff": 0.38,
+    "resonance": 0.62,
+    "fltEnvAmt": 0.58,
+    "envDecay": 0.26,
+    "envSustain": 0.08,
+    "envRelease": 0.14,
+    "masterVol": 0.68
+  }
+}

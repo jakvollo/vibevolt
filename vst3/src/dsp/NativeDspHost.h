@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DspCommon.h"
+#include "CircuitArtifacts.h"
 #include "Drums.h"
 #include "MasterFxRack.h"
 #include "SynthsPart1.h"
@@ -175,6 +176,7 @@ private:
     int awakeFrames = 0;
     int uiActiveHoldFrames = 0;
     EnvironmentState envImpact{}; // Per-synth REAL ENV (default enabled = false -> 0.0 drift)
+    CircuitArtifactsState artifacts{}; // Per-synth parasitic circuit artifacts (OFF by default)
     std::unordered_set<int> heldNotes;
     MasterFxRack fx;
     ParamMap paramMirror;

@@ -2038,9 +2038,14 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
       if (auto* ch = findChannel(chId)) {
         const json& e = (msg.contains("env") && msg["env"].is_object()) ? msg["env"] : msg;
         ch->envImpact.enabled = e.value("enabled", ch->envImpact.enabled);
-        ch->envImpact.tempC = clamp(e.value("tempC", ch->envImpact.tempC), -15.0, 55.0);
+        ch->envImpact.tempC = clamp(e.value("tempC", ch->envImpact.tempC), -50.0, 150.0);
         ch->envImpact.humidityPct = clamp(e.value("humidityPct", ch->envImpact.humidityPct), 5.0, 98.0);
         propagateEnvironmentForChannel(*ch);
+      }
+    } else if (type == "setInstArtifacts") {
+      const std::string chId = msg.value("id", activeId_);
+      if (auto* ch = findChannel(chId)) {
+        ch->artifacts.enabled = msg.value("enabled", ch->artifacts.enabled);
       }
     } else if (type == "setModLfo") {
       const int idx = msg.value("id", 0) - 1;
@@ -2654,6 +2659,7 @@ uint32_t NativeDspHost::processMultiBus(
 
     if (ch.synth) ch.synth->process(chL_.data(), chR_.data(), numSamples, fs);
     else if (ch.drum) ch.drum->process(chL_.data(), chR_.data(), numSamples, fs);
+    processCircuitArtifacts(ch.id, ch.artifacts, chL_.data(), chR_.data(), numSamples, fs);
 
     // Channel gain itself defaults to -9.0 dB (kInternalHeadroomTrim) so headroom is visible on the top/mixer slider.
 

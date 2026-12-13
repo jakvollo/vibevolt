@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "d808",
+  "name": "Miami Electro 4-Bar",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "d808_23_miami_electro_4_bar.vgpreset",
+  "params": {
+    "revision": "boom_mod",
+    "bpm": 126,
+    "shuffle": 0.04
+  }
+}

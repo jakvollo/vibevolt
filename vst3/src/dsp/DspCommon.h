@@ -380,7 +380,7 @@ inline CircuitEnvFactors computeCircuitEnvFactors(
   if (!env.enabled) {
     return CircuitEnvFactors{};
   }
-  const double dT = clamp(env.tempC, -15.0, 55.0) - 22.0;
+  const double dT = clamp(env.tempC, -50.0, 150.0) - 22.0;
   const double dH = (clamp(env.humidityPct, 5.0, 98.0) - 45.0) / 50.0;
 
   const double pitchCommon = dT * 0.011 * vcoThermalSens;

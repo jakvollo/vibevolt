@@ -233,4 +233,84 @@ export const V437_PRESETS: Record<string, SynthPreset[]> = {
       },
     },
   ],
+  strina: [
+    {
+      name: 'Velvet Solina Strings', category: 'Strings & Choir',
+      params: {
+        paraphonic: false, ensembleMode: 2, stereoWidth: 0.78,
+        violinLevel: 0.84, violaLevel: 0.78, trumpetLevel: 0.0, hornLevel: 0.0,
+        choirLevel: 0.28, contraLevel: 0.35, celloLevel: 0.45,
+        crescendo: 0.28, sustain: 0.62, brilliance: 0.66, masterVol: 0.72,
+      },
+    },
+  ],
 };
+
+// Full 4-slot A-D sequencer presets (v43.9)
+const g16 = (s: string): boolean[] => Array.from({ length: 16 }, (_, i) => s[i] === 'x');
+
+V437_PRESETS.shlol.push({
+  name: 'Cyber Bassline 4-Bar',
+  category: 'Arp & Seq',
+  params: {
+    revision: 'nova_mod', bpm: 130, gateLength: 0.55, glide: 0.14,
+    vcoWave: 'saw', subLevel: 0.52, cutoff: 0.38, resonance: 0.62,
+    fltEnvAmt: 0.58, envDecay: 0.26, envSustain: 0.08, envRelease: 0.14, masterVol: 0.68,
+  },
+  patternChainEnabled: true,
+  patternRepeatCounts: [1, 1, 1, 1],
+  patternSlots: [
+    { label: 'A', populated: true, shlolNotes: [36, 36, 48, 36, 39, 36, 43, 36, 36, 48, 36, 41, 43, 39, 36, 39] },
+    { label: 'B', populated: true, shlolNotes: [36, 48, 36, 48, 39, 51, 39, 43, 36, 48, 41, 53, 43, 55, 41, 39] },
+    { label: 'C', populated: true, shlolNotes: [41, 41, 53, 41, 44, 41, 48, 41, 43, 43, 55, 43, 46, 43, 50, 43] },
+    { label: 'D', populated: true, shlolNotes: [36, 39, 41, 43, 46, 48, 46, 43, 36, 48, 51, 55, 51, 48, 43, 39] },
+  ],
+});
+
+V437_PRESETS.d808 = [
+  {
+    name: 'Miami Electro 4-Bar',
+    category: 'Drum Kits',
+    params: { revision: 'boom_mod', bpm: 126, shuffle: 0.04 },
+    patternChainEnabled: true,
+    patternRepeatCounts: [1, 1, 1, 1],
+    patternSlots: [
+      { label: 'A', populated: true, drumPattern: { bd: g16('x..x..x...x.....'), sd: g16('....x.......x...'), ch: g16('x.x.x.x.x.x.x.x.') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'B', populated: true, drumPattern: { bd: g16('x..x..x...x..x..'), sd: g16('....x.......x...'), ch: g16('x.x.x.x.x.x.x.x.'), cb: g16('..x...x...x...x.') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'C', populated: true, drumPattern: { bd: g16('x..x..x...x.....'), sd: g16('....x.......x...'), cp: g16('....x.......x...'), oh: g16('..x...x...x...x.') }, drumAccents: g16('x.x.x.x.x.x.x.x.') },
+      { label: 'D', populated: true, drumPattern: { bd: g16('x..x..x...x...x.'), sd: g16('....x.....x.x...'), ch: g16('xxxxxxxxxxxxxxxx'), lt: g16('..........xx....'), ht: g16('..............xx') }, drumAccents: g16('x...x...x...x...') },
+    ],
+  },
+];
+
+V437_PRESETS.d909 = [
+  {
+    name: 'Warehouse Acid 4-Bar',
+    category: 'Drum Kits',
+    params: { revision: 'techno_clip', bpm: 136, shuffle: 0.0 },
+    patternChainEnabled: true,
+    patternRepeatCounts: [1, 1, 1, 1],
+    patternSlots: [
+      { label: 'A', populated: true, drumPattern: { bd: g16('x...x...x...x...'), ch: g16('..x...x...x...x.') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'B', populated: true, drumPattern: { bd: g16('x...x...x...x...'), ch: g16('x.x.x.x.x.x.x.x.'), cp: g16('....x.......x...') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'C', populated: true, drumPattern: { bd: g16('x...x...x...x...'), ch: g16('xxxxxxxxxxxxxxxx'), oh: g16('..x...x...x...x.'), sd: g16('....x.......x...') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'D', populated: true, drumPattern: { bd: g16('x...x...x...x.x.'), ch: g16('xxxxxxxxxxxxxxxx'), sd: g16('....x.....x.x.x.'), cr: g16('x...............') }, drumAccents: g16('x...x..x...x...x') },
+    ],
+  },
+];
+
+V437_PRESETS.vdsv = [
+  {
+    name: 'Synthpop Hex 4-Bar',
+    category: 'Drum Kits',
+    params: { revision: 'vdsv_1981', bpm: 122, shuffle: 0.02 },
+    patternChainEnabled: true,
+    patternRepeatCounts: [1, 1, 1, 1],
+    patternSlots: [
+      { label: 'A', populated: true, drumPattern: { bd: g16('x...x...x...x...'), hh: g16('x.x.x.x.x.x.x.x.') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'B', populated: true, drumPattern: { bd: g16('x...x...x...x...'), hh: g16('x.x.x.x.x.x.x.x.'), sd: g16('....x.......x...') }, drumAccents: g16('x...x...x...x...') },
+      { label: 'C', populated: true, drumPattern: { bd: g16('x...x...x...x...'), hh: g16('x.x.x.x.x.x.x.x.'), sd: g16('....x.......x...'), lt: g16('......x.......x.') }, drumAccents: g16('x.x.x.x.x.x.x.x.') },
+      { label: 'D', populated: true, drumPattern: { bd: g16('x...x...x...x...'), hh: g16('xxxxxxxxxxxxxxxx'), sd: g16('....x.....x.x...'), mt: g16('..........xx....'), ht: g16('............xx..'), cy: g16('x...............') }, drumAccents: g16('x...x...x...x...') },
+    ],
+  },
+];

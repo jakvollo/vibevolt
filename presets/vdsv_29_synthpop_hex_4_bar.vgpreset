@@ -1,0 +1,14 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vdsv",
+  "name": "Synthpop Hex 4-Bar",
+  "category": "Drum Kits",
+  "author": "Factory",
+  "filename": "vdsv_29_synthpop_hex_4_bar.vgpreset",
+  "params": {
+    "revision": "vdsv_1981",
+    "bpm": 122,
+    "shuffle": 0.02
+  }
+}

@@ -10,7 +10,9 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.8)
+## Highlights (v43.9)
+
+- **Analog Character & 3D Theme (`v43.9`):** Fixed `Strina` paraphonic note-to-note release tail, added manual `-50..150C` `REAL ENV` temperature entry, refined `RND 2.0` category bounds, added modular `Circuit Artifacts` (`OV-Xa`, `Vuno-106`, `Strina`, `Profit-5`), added the `Render 3D Test` theme pack, tamed `MVS20` preset modulation, and added 5 new presets including 4-slot `A–D` patterns (**468** total).
 
 - **Audio & Workflow Polish (`v43.8`):** Added `Drive` RMS auto-gain compensation, `XD7` & `Strina` polyphony headroom before DAC/`softLimit`, `XD7` retrigger fix, `VDSV` stereo-center pan fix, and `Main Out Master` fader fix on FX bypass. Separated `CHARACTER` macro per instrument, added inline hover preset tag picker + marquee scrolling for long preset names, stateful `QoL Links` (DAW/MIDI sync), compact `RND 2.0` default, and 7 curated replacement presets + reworked `Island Steelpan` & `Cyberpunk FM Arpeggio` (**463** total).
 - **Preset Browser, MOD workflow & 13 new presets (`v43.7`):** Split preset search from save controls; added live search by preset name/category/tag/pack, one-click color filters, full-name hover cards, and fixed right-click preset tagging and the folder button's instrument-subfolder action. Updated the `RND` mode control to a compact theme-accented toggle, aligned the MOD scope switch with the theme widget language, added dragging the active velocity dead-zone band as a range, and made smart `XD7` randomization keep at least one audible carrier per algorithm. Added two transient hits and two fast leads for `XD7`, a CEM hit and two unison leads for `X-Panda`, brass hit/lead pairs for `Profit-5` and `VP-8000`, plus a `SH LOL` stab and a `West 259` vactrol hit (**463 factory presets total**).

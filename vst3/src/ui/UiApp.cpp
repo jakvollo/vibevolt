@@ -2,6 +2,7 @@
 #include "views/QolLinksView.h"
 #include "../PresetManager.h"
 #include "../dsp/DspCommon.h"
+#include "../dsp/CircuitArtifacts.h"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -836,6 +837,22 @@ void UiApp::openParamContextMenu(double lx, double ly, const std::string& canoni
 }
 
 void UiApp::commitContextValueInput() {
+  if (contextMenuCanonical_ == "inst.env.tempC") {
+    if (!contextInputBuf_.empty()) {
+      std::string s = contextInputBuf_;
+      for (char& ch : s) if (ch == ',') ch = '.';
+      try {
+        const double v = std::clamp(std::stod(s), -50.0, 150.0);
+        const std::string aid = model_.activeInstrumentId();
+        const auto env = model_.instEnvImpact(aid);
+        model_.setInstEnvImpact(aid, env.enabled, v, env.humidityPct);
+      } catch (...) {}
+    }
+    contextInputActive_ = false;
+    contextMenuOpen_ = false;
+    dirty_ = true;
+    return;
+  }
   const auto* p = model_.findParam(contextMenuCanonical_);
   if (!p || contextInputBuf_.empty()) {
     contextInputActive_ = false;
@@ -4107,6 +4124,20 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                      [this, activeInst, activeEnv](double v) {
                        model_.setInstEnvImpact(activeInst, activeEnv.enabled, 10.0 + v * 35.0, activeEnv.humidityPct);
                      });
+        // RMB on TEMP value opens numeric editor for extreme manual temperatures (-50..150C)
+        registerCustomHit({cr.right() - 56.0, cr.y + 32.0, 46.0, 12.0}, "mod.analog.temp.edit",
+                          tr("Manual Temperature (-50..150 C)", "Ręczna temperatura (-50..150 C)"),
+                          tr("Click to type extreme temperature outside 10-45 C slider", "Kliknij aby wpisać temperaturę poza suwak 10-45 C"),
+                          [this, cr, activeEnv](double, double, int btn, Modifiers) {
+                            if (btn == 0 || btn == 1) {
+                              contextMenuOpen_ = true;
+                              contextMenuCanonical_ = "inst.env.tempC";
+                              contextMenuAnchor_ = {cr.x + 10.0, cr.y + 46.0};
+                              contextInputActive_ = true;
+                              contextInputBuf_ = std::to_string(static_cast<int>(std::llround(activeEnv.tempC)));
+                              dirty_ = true;
+                            }
+                          });
         drawMiniHBar({cr.x + 10.0, cr.y + 66.0, cr.w - 20.0, 22.0}, tr("HUMIDITY", "WILGOTN."), hBuf,
                      std::clamp((activeEnv.humidityPct - 15.0) / 75.0, 0.0, 1.0), 0xFF38BDF8u, "mod.analog.hum",
                      [this, activeInst, activeEnv](double v) {
@@ -4125,11 +4156,43 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                     tr("Hot stage (38C / 72% RH)", "Gorąca scena (38C / 72% RH)"), "",
                                     [this, activeInst]() { model_.setInstEnvImpact(activeInst, true, 38.0, 72.0); }, 7.4f, true);
 
-        drawText(ctx, themes_.makeSansFont(8.4f, false),
-                 activeEnv.enabled
-                     ? tr("Per-synth thermal VCO/VCF drift ACTIVE", "Dryf termiczny VCO/VCF dla syntha AKTYWNY")
-                     : tr("OFF = 0.000 drift (zero CPU overhead)", "WYŁ = 0.000 dryfu (zero obciążenia)"),
-                 cr.cx(), cr.bottom() - 22.0, cr.w - 16.0, activeEnv.enabled ? 0xFF4ADE80u : rt.colors.dim, TextAlign::Center);
+        if (Dsp::supportsCircuitArtifacts(activeInst)) {
+          const double sepY = cr.y + 125.0;
+          ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 120)));
+          ctx.set_stroke_width(1.0);
+          ctx.stroke_line(cr.x + 10.0, sepY, cr.right() - 10.0, sepY);
+
+          const bool artOn = model_.instArtifactsEnabled(activeInst);
+          drawText(ctx, themes_.makeMonoFont(7.8f, true), tr("CIRCUIT ARTIFACTS", "ZAKŁÓCENIA UKŁADU"),
+                   cr.x + 10.0, sepY + 13.0, cr.w - 64.0, 0xFFF59E0Bu, TextAlign::Left);
+          const char* tipEn = (activeInst == "ovxa")
+                                  ? "OFF = ideal logical components. ON = 60 Hz PSU hum, op-amp hiss & dual voice-card crosstalk."
+                                  : (activeInst == "vuno106")
+                                        ? "OFF = ideal logical components. ON = 50 Hz rail ripple, BBD clock bleed & subtle op-amp hiss."
+                                        : (activeInst == "strina")
+                                              ? "OFF = ideal logical components. ON = 50 Hz mains hum, triple-BBD clock bleed & divider ripple."
+                                              : "OFF = ideal logical components. ON = 60 Hz PSU ripple, SSM/CEM hiss & stereo voice crosstalk.";
+          const char* tipPl = (activeInst == "ovxa")
+                                  ? "WYŁ = idealna reprodukcja logiczna komponentów. WŁ = przydźwięk 60 Hz PSU, szum op-ampów i przesłuch kart głosów."
+                                  : (activeInst == "vuno106")
+                                        ? "WYŁ = idealna reprodukcja logiczna komponentów. WŁ = tętnienia zasilania 50 Hz, przesłuch zegara BBD i lekki szum."
+                                        : (activeInst == "strina")
+                                              ? "WYŁ = idealna reprodukcja logiczna komponentów. WŁ = przydźwięk sieci 50 Hz, zegar potrójnego BBD i tętnienia TOG."
+                                              : "WYŁ = idealna reprodukcja logiczna komponentów. WŁ = tętnienia PSU 60 Hz, szum SSM/CEM i przesłuch stereo.";
+          drawAndRegisterActionButton(ctx, rt, {cr.right() - 48.0, sepY + 4.0, 42.0, 17.0}, "mod.analog.art",
+                                      artOn ? "ON" : "OFF", artOn, artOn ? 0xFFF59E0Bu : 0xFF475569u,
+                                      tr("Parasitic Circuit Artifacts", "Pasożytnicze Zakłócenia Układu"),
+                                      tr(tipEn, tipPl),
+                                      [this, activeInst, artOn]() {
+                                        model_.setInstArtifactsEnabled(activeInst, !artOn);
+                                      }, 8.0f, true);
+        } else {
+          drawText(ctx, themes_.makeSansFont(8.4f, false),
+                   activeEnv.enabled
+                       ? tr("Per-synth thermal VCO/VCF drift ACTIVE", "Dryf termiczny VCO/VCF dla syntha AKTYWNY")
+                       : tr("OFF = 0.000 drift (zero CPU overhead)", "WYŁ = 0.000 dryfu (zero obciążenia)"),
+                   cr.cx(), cr.bottom() - 22.0, cr.w - 16.0, activeEnv.enabled ? 0xFF4ADE80u : rt.colors.dim, TextAlign::Center);
+        }
       } else {
         drawText(ctx, themes_.makeSansFont(9.2f, true),
                  tr("Digital Instrument — Analog Drift N/A", "Instrument Cyfrowy — Dryf Analogowy N/D"),
@@ -5419,6 +5482,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v43.9",
+         "Strina Release Tail Fix, Extreme REAL ENV Input, Musical RND 2.0, Circuit Artifacts (4 Synths), Render 3D Test Theme & 4-Slot Sequencer Presets (468 Total)",
+         "Poprawka Wybrzmienia Strina, Ręczne TEMP w REAL ENV, Muzyczne RND 2.0, Zakłócenia Układu (4 Synthy), Motyw Render 3D Test i Presety 4-Slotowe (468 Łącznie)",
+         "• Fixed Strina paraphonic note-to-note 14ms cut-off so previous notes ring out naturally; added manual -50..150C text entry for REAL ENV; refined RND 2.0 category bounds across all synths.",
+         "• Naprawiono 14ms ucinanie nut w Strina przy grze legato; dodano ręczny wpis temperatury -50..150C w REAL ENV; dostrojono kategorie RND 2.0 dla wszystkich syntezatorów.",
+         "• Added modular Circuit Artifacts ON/OFF in MOD -> ANALOG for OV-Xa, Vuno-106, Strina & Profit-5; added Render 3D Test theme pack; tamed MVS20 modulation; added 5 new presets incl. 4-slot A-D patterns (468 total).",
+         "• Dodano modularne Zakłócenia Układu WŁ/WYŁ w MOD -> ANALOG dla OV-Xa, Vuno-106, Strina i Profit-5; dodano motyw Render 3D Test; złagodzono modulację MVS20; dodano 5 nowych presetów w tym 4-slotowe A-D (468 łącznie).",
+         "• Total: 468 factory presets.",
+         "• Łącznie: 468 presetów fabrycznych."},
         {"v43.8",
          "Drive Auto-Gain, XD7/Strina Polyphony DAC Headroom, Main Out Fix, Per-Instrument CHARACTER, Hover Preset Tags & Marquee, QoL Links (DAW) & Compact RND 2.0",
          "Auto-Gain Drive, Headroom DAC XD7/Strina, Naprawa Main Out, Per-Instrument CHARACTER, Tagi Hover & Przewijanie Nazw, Linki QoL (DAW) i Kompaktowy RND 2.0",
@@ -6293,7 +6365,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.8 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.9 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -6301,10 +6373,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.8 · CHANGES", "v43.8 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.9 · CHANGES", "v43.9 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.8", "Wersja VibeVolt v43.8"),
-                    tr("Click to view version history (v28–v43.8)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.8)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.9", "Wersja VibeVolt v43.9"),
+                    tr("Click to view version history (v28–v43.9)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.9)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

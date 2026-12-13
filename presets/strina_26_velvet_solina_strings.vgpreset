@@ -1,0 +1,25 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "strina",
+  "name": "Velvet Solina Strings",
+  "category": "Strings & Choir",
+  "author": "Factory",
+  "filename": "strina_26_velvet_solina_strings.vgpreset",
+  "params": {
+    "paraphonic": false,
+    "ensembleMode": 2,
+    "stereoWidth": 0.78,
+    "violinLevel": 0.84,
+    "violaLevel": 0.78,
+    "trumpetLevel": 0,
+    "hornLevel": 0,
+    "choirLevel": 0.28,
+    "contraLevel": 0.35,
+    "celloLevel": 0.45,
+    "crescendo": 0.28,
+    "sustain": 0.62,
+    "brilliance": 0.66,
+    "masterVol": 0.72
+  }
+}

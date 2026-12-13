@@ -10,7 +10,9 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.8)
+## Najważniejsze możliwości (v43.9)
+
+- **Charakter Analogowy i Motyw 3D (`v43.9`):** Naprawiono wybrzmiewanie `Strina` przy grze legato, dodano ręczny wpis temperatury `-50..150C` w `REAL ENV`, dostrojono kategorie `RND 2.0`, dodano modularne `Zakłócenia Układu` (`OV-Xa`, `Vuno-106`, `Strina`, `Profit-5`), dodano paczkę motywu `Render 3D Test`, złagodzono modulację `MVS20` oraz dodano 5 nowych presetów w tym 4-slotowe `A–D` (**468** łącznie).
 
 - **Audio i Ergonomia (`v43.8`):** Dodano kompensację RMS w `Drive`, headroom polifonii `XD7` i `Strina` przed DAC/`softLimit`, poprawkę retriggera `XD7`, centrowanie panowania `VDSV` oraz działanie suwaka `Main Out Master` przy wyłączonych efektach. Rozdzielono makro `CHARACTER` per-instrument, dodano paletę tagów przy hoverze po prawej + przewijanie długich nazw presetów, stanowe `QoL Links` (synchronizacja MIDI/DAW), kompaktowy domyślny `RND 2.0` oraz 7 nowych presetów + przerobione `Island Steelpan` i `Cyberpunk FM Arpeggio` (**463** łącznie).
 - **Preset Browser, workflow `MOD` i 13 nowych presetów (`v43.7`):** Rozdzielono wyszukiwanie presetów od zapisu; dodano filtrowanie na żywo po nazwie/kategorii/tagu/paczce, szybkie filtry kolorów tagów, pełne nazwy po najechaniu i naprawiono edycję tagów PPM oraz otwieranie podfolderu instrumentu z przycisku folderu. Przycisk trybu `RND` jest kompaktowy i dopasowany do motywu, przełącznik zakresu `MOD` korzysta z widgetu motywu, można przeciągać całe pasmo dead-zone Velocity, a inteligentna randomizacja `XD7` pilnuje nośnika w każdym algorytmie. Dodano dwa transjentowe hity i dwa szybkie leady `XD7`, hit i dwa unisonowe leady `X-Panda`, pary hit/lead dla `Profit-5` i `VP-8000`, stab `SH LOL` oraz hit `West 259` (**463 presety fabryczne łącznie**).

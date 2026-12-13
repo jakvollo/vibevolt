@@ -325,7 +325,8 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       if (ks.held) {
         ks.gate += (1.0 - ks.gate) * keyGateAtkCoeff;
       } else if (!paraphonic_ || heldCount_ > 0) {
-        ks.gate += (0.0 - ks.gate) * keyGateRelCoeff;
+        // Ring out released notes with Sustain release time (relCoeff) instead of 14ms cut-off
+        ks.gate += (0.0 - ks.gate) * relCoeff;
       }
       if (paraphonic_ && heldCount_ == 0 && paraEnv_ <= 1e-5) {
         ks.gate = 0.0;

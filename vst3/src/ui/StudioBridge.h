@@ -242,6 +242,8 @@ public:
   void setEnvImpact(bool enabled, double tempC, double humidityPct);
   const Dsp::EnvironmentState& instEnvImpact(const std::string& instId) const;
   void setInstEnvImpact(const std::string& instId, bool enabled, double tempC, double humidityPct);
+  bool instArtifactsEnabled(const std::string& instId) const;
+  void setInstArtifactsEnabled(const std::string& instId, bool enabled);
   static double mixerGainToFaderPos(double gain) noexcept;
   static double faderPosToMixerGain(double pos) noexcept;
 
@@ -442,6 +444,7 @@ private:
   bool hasHostClock_ = false;
   Dsp::EnvironmentState envImpact_{};
   std::unordered_map<std::string, Dsp::EnvironmentState> instEnvImpact_;
+  std::unordered_map<std::string, bool> instArtifacts_;
 
   std::unordered_map<std::string, Dsp::ParamMap> instParams_;
   Dsp::ParamMap globalFx_;
