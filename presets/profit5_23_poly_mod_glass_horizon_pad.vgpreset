@@ -49,7 +49,7 @@
     "unisonMode": "poly",
     "unisonDetune": 0.28,
     "glide": 0.1,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "modEnabled": true,

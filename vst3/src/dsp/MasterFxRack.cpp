@@ -229,10 +229,10 @@ ParamMap createDefaultFxState() {
   m.emplace("delayEnabled", ParamVal::fromBool(false));
   m.emplace("delayModel", ParamVal::fromString("space_vibe_201"));
   m.emplace("delayTimeL", ParamVal::fromNumber(0.375));
-  m.emplace("delayTimeLSync", ParamVal::fromBool(false));
-  m.emplace("delayTimeR", ParamVal::fromNumber(0.5));
-  m.emplace("delayTimeRSync", ParamVal::fromBool(false));
-  m.emplace("delayLink", ParamVal::fromBool(false));
+  m.emplace("delayTimeLSync", ParamVal::fromBool(true));
+  m.emplace("delayTimeR", ParamVal::fromNumber(0.375));
+  m.emplace("delayTimeRSync", ParamVal::fromBool(true));
+  m.emplace("delayLink", ParamVal::fromBool(true));
   m.emplace("delayPingPong", ParamVal::fromBool(true));
   m.emplace("delayFeedback", ParamVal::fromNumber(0.38));
   m.emplace("delayDamp", ParamVal::fromNumber(0.55));
@@ -1936,20 +1936,22 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         compOptoSlowEnv_ += (absIn - compOptoSlowEnv_) * (absIn > compOptoSlowEnv_ ? compAtk * 0.45 : compRelSlow);
         det = compEnv_ * 0.55 + compOptoSlowEnv_ * 0.45;
       }
+      // Map compThreshold (0.15..1.0) quadratically to -34 dB .. -1.4 dB so normal synth levels compress cleanly
+      const double effThresh = std::max(0.015, compThreshold * compThreshold * 0.85);
       double gr = 1.0;
-      if (det > compThreshold) {
-        const double over = det / compThreshold;
+      if (det > effThresh) {
+        const double over = det / effThresh;
         gr = std::pow(over, -compSlope);
       }
       const double gain = gr * compMakeup;
       if (compModel == CompModelId::V176Fet) {
-        l = fastTanh(l * gain * 1.08);
-        r = fastTanh(r * gain * 1.08);
+        l = fastTanh(l * gain * 1.18);
+        r = fastTanh(r * gain * 1.18);
       } else if (compModel == CompModelId::LaVaOpto) {
         const double xL = l * gain;
         const double xR = r * gain;
-        l = xL + 0.04 * xL * xL * signOf(xL);
-        r = xR + 0.04 * xR * xR * signOf(xR);
+        l = softLimit(xL + 0.05 * xL * xL * signOf(xL));
+        r = softLimit(xR + 0.05 * xR * xR * signOf(xR));
       } else {
         l *= gain;
         r *= gain;
@@ -1968,8 +1970,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       lastTailPeak_ = 0.0;
       return;
     }
-    const double outL = softLimit(l * masterGain);
-    const double outR = softLimit(r * masterGain);
+    const double effMasterGain = (masterGain <= 0.001) ? 0.0 : masterGain;
+    const double outL = softLimit(l * effMasterGain);
+    const double outR = softLimit(r * effMasterGain);
     if (!std::isfinite(outL) || !std::isfinite(outR)) {
       reset();
       std::fill(bufL, bufL + numSamples, 0.0f);

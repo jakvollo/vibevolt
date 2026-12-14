@@ -30,7 +30,7 @@
     "vcaSource": "adsr",
     "portamento": 0.14,
     "springMix": 0.14,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "driveEnabled": true,

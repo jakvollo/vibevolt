@@ -392,6 +392,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
       }
     };
 
+    int draggedIdx = -1;
     for (int i = 0; i < 6; ++i) {
       const auto st = order[static_cast<size_t>(i)];
       const char* lbl = "";
@@ -401,26 +402,31 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
       const RectF trR{slotsX + i * (tileW + arrowW), chainBar.y + 3.5, tileW, 19.0};
       const std::string hitId = "fx.chain.st." + std::to_string(static_cast<int>(st));
-      const bool hov = (hoveredId_ == hitId);
+      const bool draggingThis = (activeDragId_ == hitId);
+      const bool hov = (hoveredId_ == hitId) || draggingThis;
+      if (draggingThis) draggedIdx = i;
 
-      ctx.set_fill_style(col(isOn ? ThemeEngine::blendColor(0xFF141924u, acc, hov ? 0.34f : 0.22f)
-                                  : (hov ? 0xFF1B2230u : 0xFF121620u)));
+      ctx.set_fill_style(col(draggingThis ? 0x33141924u
+                                          : (isOn ? ThemeEngine::blendColor(0xFF141924u, acc, hov ? 0.34f : 0.22f)
+                                                  : (hov ? 0xFF1B2230u : 0xFF121620u))));
       ctx.fill_round_rect(trR.x, trR.y, trR.w, trR.h, 3.5);
-      ctx.set_stroke_style(col(isOn ? ThemeEngine::withAlpha(acc, hov ? 245 : 185)
-                                    : ThemeEngine::withAlpha(rt.colors.border, hov ? 200 : 120)));
+      ctx.set_stroke_style(col(draggingThis ? ThemeEngine::withAlpha(acc, 90)
+                                            : (isOn ? ThemeEngine::withAlpha(acc, hov ? 245 : 185)
+                                                    : ThemeEngine::withAlpha(rt.colors.border, hov ? 200 : 120))));
       ctx.set_stroke_width(isOn ? 1.1 : 0.85);
       ctx.stroke_round_rect(trR.x + 0.5, trR.y + 0.5, trR.w - 1.0, trR.h - 1.0, 3.5);
 
-      ctx.set_fill_style(col(isOn ? acc : 0x4464748Bu));
-      ctx.fill_circle(trR.x + 8.0, trR.cy(), 2.4);
-
-      drawText(ctx, themes_.makeMonoFont(7.8f, true), std::to_string(i + 1) + ". " + lbl,
-               trR.x + 14.0, trR.cy(), trR.w - 18.0,
-               isOn ? 0xFFF8FAFCu : ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Left);
+      if (!draggingThis) {
+        ctx.set_fill_style(col(isOn ? acc : 0x4464748Bu));
+        ctx.fill_circle(trR.x + 8.0, trR.cy(), 2.4);
+        drawText(ctx, themes_.makeMonoFont(7.8f, true), std::to_string(i + 1) + ". " + lbl,
+                 trR.x + 14.0, trR.cy(), trR.w - 18.0,
+                 isOn ? 0xFFF8FAFCu : ThemeEngine::withAlpha(rt.colors.dim, 220), TextAlign::Left);
+      }
 
       registerCustomHit(trR, hitId,
                         std::string(tr("Signal Chain Stage: ", "Blok toru sygnału: ")) + lbl,
-                        tr("Drag left/right to reorder this FX stage in the signal chain", "Przeciągnij w lewo/prawo, aby zmienić kolejność tego bloku w torze sygnału"),
+                        tr("Grab & drag left/right to reorder this FX stage", "Chwyć i przeciągnij w lewo/prawo, aby zmienić kolejność bloku FX"),
                         [](double, double, int, Modifiers) {},
                         [this, scope, st, slotsX, tileW, arrowW](double lx, double) {
                           const int targetPos = std::clamp(
@@ -449,6 +455,25 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                  trR.right() + arrowW * 0.5, chainBar.cy(), arrowW,
                  ThemeEngine::withAlpha(rt.colors.dim, 180), TextAlign::Center);
       }
+    }
+
+    if (draggedIdx >= 0) {
+      const auto st = order[static_cast<size_t>(draggedIdx)];
+      const char* lbl = "";
+      uint32_t acc = rt.colors.accent;
+      bool isOn = false;
+      stageMeta(st, lbl, acc, isOn);
+      const double fx = std::clamp(mouseX_ - tileW * 0.5, slotsX - 4.0, slotsRight - tileW + 4.0);
+      const RectF flR{fx, chainBar.y + 1.5, tileW, 21.0};
+      ctx.set_fill_style(col(0x90000000u));
+      ctx.fill_round_rect(flR.x + 2.0, flR.y + 3.0, flR.w, flR.h, 4.0);
+      ctx.set_fill_style(col(ThemeEngine::blendColor(0xFF1A2232u, acc, 0.35f)));
+      ctx.fill_round_rect(flR.x, flR.y, flR.w, flR.h, 4.0);
+      ctx.set_stroke_style(col(acc));
+      ctx.set_stroke_width(1.5);
+      ctx.stroke_round_rect(flR.x + 0.5, flR.y + 0.5, flR.w - 1.0, flR.h - 1.0, 4.0);
+      drawText(ctx, themes_.makeMonoFont(7.8f, true), std::string(":: ") + lbl,
+               flR.x + 8.0, flR.cy(), flR.w - 14.0, 0xFFFFFFFFu, TextAlign::Left);
     }
   }
 
@@ -720,8 +745,8 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                          {"small_stone_vaser", "Small Stone Vaser", "4-Stage OTA Phaser"},
                          {"flanger", "VXR V117 Flanger", "BBD Jet Flanger"}},
                         tr("Modulation circuit type", "Typ efektu modulacyjnego"), 0xFF38BDF8u);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 54.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u);
     const bool mSync = model_.getCanonicalNormalized(pfx + "modRateSync") >= 0.5;
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 54.0, cr.y + 29.0, 44.0, 20.0}, pfx + "modRateSync", 0xFF38BDF8u, mSync ? "BPM" : "HZ");
     const RectF inner{cr.x + 8.0, cr.y + 62.0, cr.w - 16.0, cr.h - 68.0};
     const double cw = inner.w / 4.0;
     drawAndRegisterKnob(ctx, rt, {inner.x, inner.y, cw, inner.h}, pfx + "modRate", "RATE", tr("Modulation rate (calibrated 0.06–6.6 Hz)", "Szybkość modulacji (kalibrowane 0.06–6.6 Hz)"), false, 0xFF38BDF8u,
@@ -738,7 +763,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawFxToggleCard(cr, "STEREO DELAY (5)", "delayEnabled",
                      tr("Toggle Stereo Delay ON / OFF", "Włącz / Wyłącz Stereo Delay"), 0xFF2EC4B6u);
     drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 49.0, cr.y + 29.0, 39.0, 20.0}, pfx + "delayPingPong", 0xFFF59E0Bu, "PONG");
-    const bool dlyLinked = model_.getFxBool(scope, "delayLink", false);
+    const bool dlyLinked = model_.getFxBool(scope, "delayLink", true);
     drawAndRegisterActionButton(ctx, rt, {cr.right() - 88.0, cr.y + 29.0, 36.0, 20.0}, pfx + "delayLink", "LINK",
                                 dlyLinked, 0xFF38BDF8u,
                                 tr("Link Delay Time L & R", "Połącz czas Delay L i R"),
@@ -746,9 +771,11 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 [this, scope, dlyLinked]() {
                                   model_.setFxParam(scope, "delayLink", Dsp::ParamVal::fromBool(!dlyLinked));
                                 }, 7.4f, true);
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 123.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, "R·S");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 158.0, cr.y + 29.0, 32.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, "L·S");
-    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 172.0, 24.0}, "delayModel",
+    const bool syncLBtn = model_.getCanonicalNormalized(pfx + "delayTimeLSync") >= 0.5;
+    const bool syncRBtn = model_.getCanonicalNormalized(pfx + "delayTimeRSync") >= 0.5;
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 125.0, cr.y + 29.0, 34.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, syncRBtn ? "R·BP" : "R·MS");
+    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 162.0, cr.y + 29.0, 34.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, syncLBtn ? "L·BP" : "L·MS");
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 176.0, 24.0}, "delayModel",
                         {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
                          {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
                          {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},
@@ -888,7 +915,7 @@ void UiApp::renderMixerView(BLContext& ctx, const ResolvedTheme& rt, const RectF
     if (!ch.id.empty() && ch.dspEnabled) ++dspOnCnt;
   }
   drawText(ctx, themes_.makeMonoFont(9.2f, true),
-           std::string(tr("MIXER 16 · STEM OUTPUTS (OUT 1–32) · ACTIVE DSP MODULES: ", "MIXER 16 · WYJŚCIA STEM (OUT 1–32) · AKTYWNE MODUŁY DSP: ")) + std::to_string(dspOnCnt) + "/16",
+           std::string(tr("MIXER · STEM OUTPUTS (OUT 1–32) · ACTIVE DSP MODULES: ", "MIXER · WYJŚCIA STEM (OUT 1–32) · AKTYWNE MODUŁY DSP: ")) + std::to_string(dspOnCnt) + "/16",
            bar.x + 10.0, bar.cy(), bar.w - 280.0, rt.colors.text, TextAlign::Left);
 
   drawAndRegisterActionButton(ctx, rt, {bar.right() - 126.0, bar.y + 3.0, 120.0, 22.0}, "mix.unmuteall",

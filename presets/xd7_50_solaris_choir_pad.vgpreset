@@ -10,7 +10,7 @@
     "revision": "mk2_16bit",
     "algorithm": 19,
     "feedback": 3,
-    "masterVol": 0.68,
+    "masterVol": 0.675,
     "lfoSpeed": 24,
     "lfoPmd": 0,
     "lfoAmd": 0,

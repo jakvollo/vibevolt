@@ -31,7 +31,7 @@
     "env2Decay": 0.22,
     "env2Sustain": 0.8,
     "env2Release": 0.18,
-    "masterVol": 0.62
+    "masterVol": 0.659
   },
   "channelFx": {
     "chainOrder": "drive,eq,comp,delay,mod,reverb",

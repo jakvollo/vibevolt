@@ -10,7 +10,9 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v43.9)
+## Highlights (v44.0)
+
+- **Master FX/Compressors, BPM Sync & Preset Calibration (`v44.0`):** Fixed Master FX & Compressor threshold curves (VCA/Opto/FET), enforced `-inf` dB hard mute on Master fader, defaulted Stereo Delay to linked BPM sync, added explicit `BPM`/`HZ` and `L·BP`/`R·BP` toggles + floating drag card in Signal Chain, renamed `MIXER 16` -> `MIXER`, removed `'R'` randomization shortcut, and calibrated `masterVol` across all 468 factory presets.
 
 - **Analog Character & 3D Theme (`v43.9`):** Fixed `Strina` paraphonic note-to-note release tail, added manual `-50..150C` `REAL ENV` temperature entry, refined `RND 2.0` category bounds, added modular `Circuit Artifacts` (`OV-Xa`, `Vuno-106`, `Strina`, `Profit-5`), added the `Render 3D Test` theme pack, tamed `MVS20` preset modulation, and added 5 new presets including 4-slot `A–D` patterns (**468** total).
 

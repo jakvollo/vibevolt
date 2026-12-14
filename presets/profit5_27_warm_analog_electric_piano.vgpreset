@@ -31,7 +31,7 @@
     "ampDecay": 0.52,
     "ampSustain": 0.22,
     "ampRelease": 0.46,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "modEnabled": true,

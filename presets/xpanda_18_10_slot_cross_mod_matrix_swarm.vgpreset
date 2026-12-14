@@ -84,6 +84,6 @@
     "mod10Src": "lfo3",
     "mod10Dst": "noiseLvl",
     "mod10Amt": 0.18,
-    "masterVol": 0.64
+    "masterVol": 0.664
   }
 }

@@ -63,7 +63,7 @@
     "mod9Src": "ramp",
     "mod9Dst": "noiseLvl",
     "mod9Amt": 0.22,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "modRoutes": [
     {

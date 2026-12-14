@@ -30,7 +30,7 @@
     "ampDecay": 0.6,
     "ampSustain": 0.84,
     "ampRelease": 0.8,
-    "masterVol": 0.62
+    "masterVol": 0.659
   },
   "channelFx": {
     "reverbEnabled": true,

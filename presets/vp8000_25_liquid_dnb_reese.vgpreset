@@ -31,7 +31,7 @@
     "ampRelease": 0.28,
     "chorusMix": 0.38,
     "toneBass": 0.68,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "driveEnabled": true,

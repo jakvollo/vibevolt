@@ -29,7 +29,7 @@
     "vcaSource": "adsr",
     "portamento": 0.12,
     "springMix": 0,
-    "masterVol": 0.7
+    "masterVol": 0.68
   },
   "modRoutes": [
     {

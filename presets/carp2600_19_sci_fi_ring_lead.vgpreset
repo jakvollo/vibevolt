@@ -22,7 +22,7 @@
     "adsrSustain": 0.68,
     "adsrRelease": 0.35,
     "portamento": 0.14,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "chainOrder": "mod,delay,reverb,drive,eq,comp",

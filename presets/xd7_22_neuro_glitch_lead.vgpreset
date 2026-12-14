@@ -45,7 +45,7 @@
     "op6.r1": 99,
     "op6.r2": 60,
     "op6.l2": 62,
-    "masterVol": 0.62
+    "masterVol": 0.659
   },
   "channelFx": {
     "chainOrder": "drive,mod,delay,eq,comp,reverb",

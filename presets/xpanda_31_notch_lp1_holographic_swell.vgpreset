@@ -45,7 +45,7 @@
     "mod2Src": "lfo2",
     "mod2Dst": "vco2_pw",
     "mod2Amt": 0.38,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "delayEnabled": true,

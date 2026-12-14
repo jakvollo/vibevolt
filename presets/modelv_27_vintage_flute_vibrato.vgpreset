@@ -37,7 +37,7 @@
     "decaySwitch": true,
     "glideOn": true,
     "glide": 0.12,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "delayEnabled": true,

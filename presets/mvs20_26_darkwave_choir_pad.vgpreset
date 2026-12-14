@@ -27,7 +27,7 @@
     "eg2Release": 0.64,
     "mgRate": 0.18,
     "mgFilterAmt": 0.2,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "modEnabled": true,

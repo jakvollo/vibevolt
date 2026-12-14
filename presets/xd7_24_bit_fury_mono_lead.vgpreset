@@ -32,7 +32,7 @@
     "op4.r1": 99,
     "op5.on": false,
     "op6.on": false,
-    "masterVol": 0.63
+    "masterVol": 0.661
   },
   "channelFx": {
     "chainOrder": "drive,eq,comp,delay,mod,reverb",

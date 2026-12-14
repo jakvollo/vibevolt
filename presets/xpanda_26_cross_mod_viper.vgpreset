@@ -36,7 +36,7 @@
     "mod2Src": "lfo1",
     "mod2Dst": "cutoff",
     "mod2Amt": 0.18,
-    "masterVol": 0.63
+    "masterVol": 0.661
   },
   "channelFx": {
     "chainOrder": "drive,eq,delay,reverb,mod,comp",

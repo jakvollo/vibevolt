@@ -26,7 +26,7 @@
     "ampDecay": 0.65,
     "ampSustain": 0.18,
     "ampRelease": 0.55,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "chainOrder": "delay,reverb,eq,comp,drive,mod",

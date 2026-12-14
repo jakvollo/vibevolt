@@ -22,7 +22,7 @@
     "sustain": 0.16,
     "release": 0.14,
     "chorusMode": "off",
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "driveEnabled": true,

@@ -33,7 +33,7 @@
     "mod1Src": "env1",
     "mod1Dst": "resonance",
     "mod1Amt": 0.24,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "chainOrder": "eq,drive,delay,reverb,mod,comp",

@@ -39,7 +39,7 @@
     "mod1Src": "lfo1",
     "mod1Dst": "vco1_pw",
     "mod1Amt": 0.36,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "modEnabled": true,

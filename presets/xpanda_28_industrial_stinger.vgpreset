@@ -33,7 +33,7 @@
     "mod1Src": "env1",
     "mod1Dst": "vco1Pitch",
     "mod1Amt": 0.24,
-    "masterVol": 0.63
+    "masterVol": 0.661
   },
   "channelFx": {
     "chainOrder": "drive,eq,reverb,comp,delay,mod",

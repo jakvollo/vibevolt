@@ -33,7 +33,7 @@
     "env2Decay": 0.28,
     "env2Sustain": 0.06,
     "env2Release": 0.22,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "reverbEnabled": true,

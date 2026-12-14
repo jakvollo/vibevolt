@@ -29,7 +29,7 @@
     "ensRate": 0.44,
     "stereoWidth": 0.86,
     "phaserOn": false,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "reverbEnabled": true,

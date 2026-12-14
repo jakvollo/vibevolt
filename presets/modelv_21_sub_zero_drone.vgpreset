@@ -29,7 +29,7 @@
     "ampDecay": 0.75,
     "ampSustain": 0.9,
     "decaySwitch": true,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "chainOrder": "eq,drive,mod,delay,reverb,comp",

@@ -39,7 +39,7 @@
     "ampRelease": 0.8,
     "panSpread": 0.94,
     "unison": false,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "reverbEnabled": true,

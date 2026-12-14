@@ -5419,6 +5419,13 @@ for (const expansion of [V43_EXPANSION_PRESETS, V435_EXPANSION_PRESETS, V436_EXT
 // have controllable MOD VELOCITY -> voiceAmp, with linear velocity curve by default (user-selectable in MOD drawer).
 const DRUM_INST_IDS = new Set(['d808', 'd909', 'leandrum', 'vdsv']);
 for (const [instId, list] of Object.entries(SYNTH_PRESETS)) {
+  for (const preset of list) {
+    if (preset.name === 'INIT' || preset.category === 'Init') continue;
+    if (typeof preset.params?.masterVol === 'number') {
+      const mv = Math.max(0.55, Math.min(1.0, preset.params.masterVol));
+      preset.params.masterVol = Number((0.64 + ((mv - 0.55) / 0.45) * 0.12).toFixed(3));
+    }
+  }
   if (DRUM_INST_IDS.has(instId)) continue;
   const voiceAmpTarget = `${instId}.voiceAmp`;
   for (const preset of list) {

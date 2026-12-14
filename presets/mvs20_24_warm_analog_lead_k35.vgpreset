@@ -27,7 +27,7 @@
     "mgRate": 0.44,
     "mgPitchAmt": 0.08,
     "portamento": 0.16,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "delayEnabled": true,

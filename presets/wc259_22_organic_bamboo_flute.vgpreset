@@ -33,7 +33,7 @@
     "f2ToFold": 0.16,
     "f2ToPitch": 0.02,
     "glide": 0.14,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "reverbEnabled": true,

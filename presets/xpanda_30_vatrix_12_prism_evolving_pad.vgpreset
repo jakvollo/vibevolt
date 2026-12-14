@@ -74,7 +74,7 @@
     "mod5Src": "lfo3",
     "mod5Dst": "res",
     "mod5Amt": 0.22,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "reverbEnabled": true,

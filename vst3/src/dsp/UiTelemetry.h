@@ -10,7 +10,7 @@
 
 namespace VibeVolt::Dsp {
 
-// Canonical channel index order matching NativeDspHost::kChannelOrder and VST3 multi-out buses (Bus 1..16).
+// Canonical channel index order matching NativeDspHost::kChannelOrder and VST3 multi-out buses (Bus 1..17).
 inline int telemetryChannelIndex(std::string_view id) noexcept {
   static constexpr std::array<std::string_view, 16> kOrder = {
       "modelv", "vp8000", "mvs20",  "profit5", "vuno106",  "ovxa",   "shlol",

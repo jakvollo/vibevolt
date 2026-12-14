@@ -30,7 +30,7 @@
     "ampDecay": 0.48,
     "ampSustain": 0.42,
     "ampRelease": 0.44,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "delayEnabled": true,

@@ -15,7 +15,7 @@
     "lfoWave": "sine",
     "lfoPmd": 8,
     "lfoAmd": 10,
-    "masterVol": 0.65,
+    "masterVol": 0.667,
     "op1.on": true,
     "op1.ratio": 1,
     "op1.detune": -3,

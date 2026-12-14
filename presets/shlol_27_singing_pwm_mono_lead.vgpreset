@@ -27,7 +27,7 @@
     "sustain": 0.78,
     "release": 0.3,
     "portamento": 0.16,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "delayEnabled": true,

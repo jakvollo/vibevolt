@@ -36,7 +36,7 @@
     "env2Sustain": 0.62,
     "env2Release": 0.24,
     "glide": 0.04,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "modRoutes": [
     {

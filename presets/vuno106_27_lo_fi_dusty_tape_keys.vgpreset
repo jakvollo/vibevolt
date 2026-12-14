@@ -27,7 +27,7 @@
     "release": 0.42,
     "chorusMode": "1",
     "bbdNoise": 0.35,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "driveEnabled": true,

@@ -27,7 +27,7 @@
     "adsrRelease": 0.58,
     "vcaSource": "adsr",
     "springMix": 0.2,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "reverbEnabled": true,

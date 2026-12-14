@@ -48,7 +48,7 @@
     "delayTime": 0.48,
     "delayFeedback": 0.48,
     "delayMix": 0.34,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "reverbEnabled": true,

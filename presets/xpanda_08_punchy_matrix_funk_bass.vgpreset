@@ -43,6 +43,6 @@
     "mod7Src": "trk",
     "mod7Dst": "fltEnvAmt",
     "mod7Amt": 0.32,
-    "masterVol": 0.66
+    "masterVol": 0.669
   }
 }

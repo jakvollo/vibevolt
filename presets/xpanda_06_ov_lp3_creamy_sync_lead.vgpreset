@@ -44,6 +44,6 @@
     "mod7Src": "lag",
     "mod7Dst": "cutoff",
     "mod7Amt": 0.24,
-    "masterVol": 0.64
+    "masterVol": 0.664
   }
 }

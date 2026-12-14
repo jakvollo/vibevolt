@@ -48,7 +48,7 @@
     "mod8Src": "vel",
     "mod8Dst": "vco2Lvl",
     "mod8Amt": 0.28,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "modRoutes": [
     {

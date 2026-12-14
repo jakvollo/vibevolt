@@ -20,7 +20,7 @@
     "crescendo": 0.38,
     "sustain": 0.82,
     "brilliance": 0.62,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "chainOrder": "reverb,mod,delay,eq,comp,drive",

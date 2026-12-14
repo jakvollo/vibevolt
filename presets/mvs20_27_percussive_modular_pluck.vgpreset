@@ -24,7 +24,7 @@
     "eg2Decay": 0.18,
     "eg2Sustain": 0.06,
     "eg2Release": 0.2,
-    "masterVol": 0.66
+    "masterVol": 0.669
   },
   "channelFx": {
     "reverbEnabled": true,

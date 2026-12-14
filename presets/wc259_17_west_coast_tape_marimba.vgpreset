@@ -20,7 +20,7 @@
     "f1Attack": 0.003,
     "f1Decay": 0.26,
     "polyMode": "poly",
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "chainOrder": "delay,reverb,eq,comp,drive,mod",

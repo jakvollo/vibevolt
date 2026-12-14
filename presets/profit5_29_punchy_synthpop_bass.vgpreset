@@ -32,7 +32,7 @@
     "ampSustain": 0.68,
     "ampRelease": 0.16,
     "unison": true,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "compEnabled": true,

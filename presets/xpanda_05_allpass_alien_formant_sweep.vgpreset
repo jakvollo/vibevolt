@@ -45,7 +45,7 @@
     "mod8Src": "ramp2",
     "mod8Dst": "resonance",
     "mod8Amt": 0.35,
-    "masterVol": 0.63
+    "masterVol": 0.661
   },
   "modRoutes": [
     {

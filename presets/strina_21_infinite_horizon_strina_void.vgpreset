@@ -33,7 +33,7 @@
     "phaserOn": true,
     "phaserRate": 0.1,
     "phaserDepth": 0.56,
-    "masterVol": 0.62
+    "masterVol": 0.659
   },
   "channelFx": {
     "reverbEnabled": true,

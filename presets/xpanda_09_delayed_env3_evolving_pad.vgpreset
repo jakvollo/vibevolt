@@ -51,6 +51,6 @@
     "mod8Src": "ramp2",
     "mod8Dst": "vco2Lvl",
     "mod8Amt": 0.45,
-    "masterVol": 0.64
+    "masterVol": 0.664
   }
 }

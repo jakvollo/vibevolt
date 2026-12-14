@@ -41,7 +41,7 @@
     "mod2Src": "vel",
     "mod2Dst": "cutoff",
     "mod2Amt": 0.32,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "channelFx": {
     "chainOrder": "drive,mod,delay,reverb,eq,comp",

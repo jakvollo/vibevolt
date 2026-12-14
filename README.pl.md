@@ -10,7 +10,9 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v43.9)
+## Najważniejsze możliwości (v44.0)
+
+- **Master FX/Kompresory, Sync BPM i Kalibracja Presetów (`v44.0`):** Naprawiono krzywe progu kompresorów (VCA/Opto/FET), twarde wyciszenie `-inf` dB suwaka Master, domyślny linked BPM sync w Stereo Delay, wyraźne przełączniki `BPM`/`HZ` i `L·BP`/`R·BP` + unoszący się kafelek przy przeciąganiu w łańcuchu FX, zmieniono `MIXER 16` -> `MIXER`, usunięto skrót `'R'` do losowania i wyrównano głośność `masterVol` we wszystkich 468 presetach fabrycznych.
 
 - **Charakter Analogowy i Motyw 3D (`v43.9`):** Naprawiono wybrzmiewanie `Strina` przy grze legato, dodano ręczny wpis temperatury `-50..150C` w `REAL ENV`, dostrojono kategorie `RND 2.0`, dodano modularne `Zakłócenia Układu` (`OV-Xa`, `Vuno-106`, `Strina`, `Profit-5`), dodano paczkę motywu `Render 3D Test`, złagodzono modulację `MVS20` oraz dodano 5 nowych presetów w tym 4-slotowe `A–D` (**468** łącznie).
 

@@ -30,7 +30,7 @@
     "phaserOn": false,
     "phaserRate": 0.3,
     "phaserDepth": 0.5,
-    "masterVol": 0.65
+    "masterVol": 0.667
   },
   "modRoutes": [
     {

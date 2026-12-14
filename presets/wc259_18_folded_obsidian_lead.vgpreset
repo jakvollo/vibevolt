@@ -22,7 +22,7 @@
     "f1Decay": 0.65,
     "polyMode": "mono",
     "glide": 0.14,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "chainOrder": "drive,delay,reverb,mod,eq,comp",

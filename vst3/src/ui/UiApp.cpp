@@ -300,7 +300,7 @@ void UiApp::openGroupedModTargetDropdown(const RectF& anchor,
     if (p->scope == "mod") return tr("MODULATORS (LFO / ENV)", "MODULATORY (LFO / ENV)");
     if (p->scope == "channelFx") return "CHANNEL FX (" + shortInstrumentLabel(p->instrumentId) + ")";
     if (p->scope == "globalFx") return "GLOBAL MASTER FX";
-    if (p->scope == "mixer") return "MIXER 16";
+    if (p->scope == "mixer") return "MIXER";
     return "STUDIO";
   };
 
@@ -1444,16 +1444,7 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     }
   }
 
-  // Press 'R' while actively dragging any numeric control to randomize it live!
-  if (!activeDragCanonical_.empty() &&
-      (keyCode == 'R' || keyCode == 'r' || utf32Char == 'r' || utf32Char == 'R')) {
-    model_.randomizeCanonical(activeDragCanonical_);
-    dragStartX_ = mouseX_;
-    dragStartY_ = mouseY_;
-    dragStartNorm_ = model_.getCanonicalNormalized(activeDragCanonical_);
-    dirty_ = true;
-    return true;
-  }
+  // (v44.0) 'R' key randomization removed — randomization uses Middle-Click / context menu only.
 
   // XD7 algorithm picker left/right keyboard navigation
   if (overlay_ == OverlayKind::Xd7AlgPicker && (keyCode == 37 || keyCode == 39)) {
@@ -2212,7 +2203,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   const TabSpec tabs[3] = {
       {WorkspaceTab::Synth, "SYNTH", tr("Active instrument front panel", "Widok panelu wybranego instrumentu"), 56.0},
       {WorkspaceTab::FxRack, "FX RACK", tr("Global & per-channel FX rack (Drive, Mod, Delay, Reverb, EQ, Comp)", "Globalny i per-kanałowy rack efektów (Drive, Mod, Delay, Reverb, EQ, Comp)"), 66.0},
-      {WorkspaceTab::Mixer, "MIXER 16", tr("16-channel mixer, stem outputs & DSP power switches", "16-kanałowy mikser, wyjścia stem oraz włączniki zasilania DSP"), 72.0},
+      {WorkspaceTab::Mixer, "MIXER", tr("Multi-channel mixer, stem outputs & DSP power switches", "Wielokanałowy mikser, wyjścia stem oraz włączniki zasilania DSP"), 58.0},
   };
   for (int i = 0; i < 3; ++i) {
     const RectF tr{x, 6.0, tabs[i].w, 24.0};
@@ -5483,6 +5474,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v44.0",
+         "Master FX/Compressors Fix, BPM Sync, Drag Card & Preset Calibration",
+         "Naprawa Master FX/Kompresorów, Sync BPM, Przeciąganie FX i Kalibracja Presetów",
+         "• Fixed Master FX & Compressor threshold curves (VCA/Opto/FET), enforced -inf dB hard mute on Master fader.",
+         "• Naprawiono krzywe progu kompresorów (VCA/Opto/FET) oraz twarde wyciszenie -inf dB suwaka Master.",
+         "• Defaulted Stereo Delay to linked BPM sync with BPM/HZ & L.BP/R.BP toggles + floating drag card in Signal Chain.",
+         "• Domyślny linked BPM sync w Stereo Delay z przełącznikami BPM/HZ i L.BP/R.BP oraz unoszący się kafelek przy przeciąganiu FX.",
+         "• Renamed MIXER 16 -> MIXER, removed 'R' randomization shortcut, and calibrated masterVol across all 468 factory presets.",
+         "• Zmieniono MIXER 16 -> MIXER, usunięto skrót 'R' do losowania i wyrównano głośność masterVol we wszystkich 468 presetach fabrycznych."},
         {"v43.9",
          "Strina Release Tail Fix, Extreme REAL ENV Input, Musical RND 2.0, Circuit Artifacts (4 Synths), Render 3D Test Theme & 4-Slot Sequencer Presets (468 Total)",
          "Poprawka Wybrzmienia Strina, Ręczne TEMP w REAL ENV, Muzyczne RND 2.0, Zakłócenia Układu (4 Synthy), Motyw Render 3D Test i Presety 4-Slotowe (468 Łącznie)",
@@ -6366,7 +6366,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v43.9 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v44.0 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -6374,10 +6374,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v43.9 · CHANGES", "v43.9 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v44.0 · CHANGES", "v44.0 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v43.9", "Wersja VibeVolt v43.9"),
-                    tr("Click to view version history (v28–v43.9)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v43.9)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v44.0", "Wersja VibeVolt v44.0"),
+                    tr("Click to view version history (v28–v44.0)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v44.0)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

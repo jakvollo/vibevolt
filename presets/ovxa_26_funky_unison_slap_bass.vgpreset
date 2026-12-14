@@ -31,7 +31,7 @@
     "ampRelease": 0.14,
     "unison": true,
     "unisonDetune": 0.24,
-    "masterVol": 0.68
+    "masterVol": 0.675
   },
   "channelFx": {
     "compEnabled": true,

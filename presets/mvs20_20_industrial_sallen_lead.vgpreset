@@ -23,7 +23,7 @@
     "eg2Decay": 0.42,
     "eg2Sustain": 0.74,
     "eg2Release": 0.28,
-    "masterVol": 0.64
+    "masterVol": 0.664
   },
   "channelFx": {
     "chainOrder": "drive,delay,reverb,eq,comp,mod",
