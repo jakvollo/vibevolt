@@ -456,6 +456,7 @@ private:
 
   // Inline macro rename & HSV color picker state
   int editingMacroId_ = 0;
+  std::string editingModSourceId_;
   std::string editingMacroBuf_;
   int colorPickerMacroId_ = 0; // 0 = closed, 1..8 = open for MACRO N
   RectF colorPickerAnchor_{};

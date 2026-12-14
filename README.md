@@ -10,7 +10,9 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v44.0)
+## Highlights (v44.1)
+
+- **Master Bus Gating, 808 Cymbal Split, Drum Self-Cut & MOD Polish (`v44.1`):** Fixed inactive Aux Multi-Out stem buses leaking dry audio past Master FX & Master Fader, cleaned compressor saturation below 0 dBFS, separated `808 CY` with a dedicated 2.65 kHz mid-band + `TONE` crossfade distinct from `OH`, added clean hardware-faithful self-cut retrigger on `808` & `VDS-V`, matched `MOD` `MIN/MAX` knob arcs 1:1 with DSP, added inline renaming for `LFO` & `ENV` cards, and simplified Stereo Delay sync to a single `BPM`/`MS` button.
 
 - **Master FX/Compressors, BPM Sync & Preset Calibration (`v44.0`):** Fixed Master FX & Compressor threshold curves (VCA/Opto/FET), enforced `-inf` dB hard mute on Master fader, defaulted Stereo Delay to linked BPM sync, added explicit `BPM`/`HZ` and `L·BP`/`R·BP` toggles + floating drag card in Signal Chain, renamed `MIXER 16` -> `MIXER`, removed `'R'` randomization shortcut, and calibrated `masterVol` across all 468 factory presets.
 

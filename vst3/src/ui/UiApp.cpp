@@ -631,7 +631,7 @@ std::string UiApp::formatDelayDivision(double norm) {
 bool UiApp::isTextInputActive() const noexcept {
   return (overlay_ == OverlayKind::PresetBrowser && (savingPresetInputActive_ || presetSearchInputActive_)) ||
          (contextMenuOpen_ && contextInputActive_) ||
-         (macroDrawerOpen_ && editingMacroId_ > 0) ||
+         (macroDrawerOpen_ && !editingModSourceId_.empty()) ||
          (dropdownOpen_ && dropdownSearchable_);
 }
 
@@ -1013,11 +1013,12 @@ void UiApp::onMouseDown(double physX, double physY, int button, Modifiers mods) 
 
   const auto* hit = hitTest(lx, ly);
 
-  // Commit pending inline macro rename if clicking outside its title box
-  if (editingMacroId_ > 0 && (!hit || hit->id != ("mac.title." + std::to_string(editingMacroId_)))) {
+  // Commit pending inline MOD source rename (MACRO / LFO / ENV) if clicking outside its title box
+  if (!editingModSourceId_.empty() && (!hit || hit->id != ("mod.title." + editingModSourceId_))) {
     const std::string beforeRename = model_.exportStateJson();
-    model_.renameMacro(editingMacroId_, editingMacroBuf_);
+    model_.renameModSource(editingModSourceId_, editingMacroBuf_);
     pushUndoSnapshotIfChanged(beforeRename);
+    editingModSourceId_.clear();
     editingMacroId_ = 0;
     editingMacroBuf_.clear();
     dirty_ = true;
@@ -1360,7 +1361,7 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
       return true;
     }
     if (colorPickerMacroId_ > 0) { colorPickerMacroId_ = 0; dirty_ = true; return true; }
-    if (editingMacroId_ > 0) { editingMacroId_ = 0; editingMacroBuf_.clear(); dirty_ = true; return true; }
+    if (!editingModSourceId_.empty()) { editingModSourceId_.clear(); editingMacroId_ = 0; editingMacroBuf_.clear(); dirty_ = true; return true; }
     if (contextInputActive_) { contextInputActive_ = false; dirty_ = true; return true; }
     if (contextMenuOpen_) { contextMenuOpen_ = false; dirty_ = true; return true; }
     if (overlay_ != OverlayKind::None) {
@@ -1458,8 +1459,8 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     return true;
   }
 
-  // 1. Inline Macro Rename input
-  if (macroDrawerOpen_ && editingMacroId_ > 0) {
+  // 1. Inline MOD source Rename input (MACRO / LFO / ENV)
+  if (macroDrawerOpen_ && !editingModSourceId_.empty()) {
     if (keyCode == 8) {
       if (!editingMacroBuf_.empty()) editingMacroBuf_.pop_back();
       dirty_ = true;
@@ -1467,8 +1468,9 @@ bool UiApp::onKeyDown(int keyCode, uint32_t utf32Char, Modifiers mods) {
     }
     if (keyCode == 13) {
       const std::string beforeRename = model_.exportStateJson();
-      model_.renameMacro(editingMacroId_, editingMacroBuf_);
+      model_.renameModSource(editingModSourceId_, editingMacroBuf_);
       pushUndoSnapshotIfChanged(beforeRename);
+      editingModSourceId_.clear();
       editingMacroId_ = 0;
       editingMacroBuf_.clear();
       dirty_ = true;
@@ -4310,7 +4312,11 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                 }, 7.8f, true);
     hx -= 33.0;
 
-    const bool isRenaming = (c.kind == ModCardKind::CtrlMacro && c.slotId > 0 && editingMacroId_ == c.slotId);
+    const bool canRename =
+        ((c.kind == ModCardKind::CtrlMacro && c.slotId > 0) ||
+         c.kind == ModCardKind::Lfo || c.kind == ModCardKind::Env) &&
+        !c.sourceId.empty();
+    const bool isRenaming = canRename && (editingModSourceId_ == c.sourceId);
     const RectF titleR{titleLeft, cr.y + 4.0, std::max(36.0, hx - titleLeft), 17.0};
     if (isRenaming) {
       ctx.set_fill_style(col(0xFF090C12u));
@@ -4323,12 +4329,12 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       drawText(ctx, themes_.makeSansFont(9.2f, true), c.title, titleR.x + 2.0, titleR.cy(), titleR.w - 4.0,
                c.enabled ? c.accent : rt.colors.dim, TextAlign::Left);
     }
-    if (c.kind == ModCardKind::CtrlMacro && c.slotId > 0) {
-      registerCustomHit(titleR, "mac.title." + std::to_string(c.slotId),
+    if (canRename) {
+      registerCustomHit(titleR, "mod.title." + c.sourceId,
                         std::string(tr("Rename: ", "Zmień nazwę: ")) + c.title,
                         tr("Click, type new name and press Enter", "Kliknij, wpisz nową nazwę i naciśnij Enter"),
-                        [this, mid = c.slotId, curName = c.title](double, double, int btn, Modifiers) {
-                          if (btn == 0) { editingMacroId_ = mid; editingMacroBuf_ = curName; dirty_ = true; }
+                        [this, srcId = c.sourceId, curName = c.title](double, double, int btn, Modifiers) {
+                          if (btn == 0) { editingModSourceId_ = srcId; editingMacroBuf_ = curName; dirty_ = true; }
                         });
     }
 
@@ -5474,6 +5480,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v44.1",
+         "Master FX/Fader Bus Gating Fix, 808 CY/OH Split, Drum Self-Cut, MOD MIN/MAX & LFO/ENV Rename",
+         "Naprawa Master FX/Suwaka, Rozdzielenie 808 CY/OH, Self-Cut Perkusji, Zakres MOD MIN/MAX i Nazwy LFO/ENV",
+         "• Fixed inactive Aux Multi-Out stem buses leaking dry audio past Master FX & Master Fader; removed forced compressor saturation below 0 dBFS.",
+         "• Naprawiono przeciek nieaktywnych szyn Aux Multi-Out omijających Master FX i suwak Master; usunięto wymuszoną saturację kompresorów poniżej 0 dBFS.",
+         "• Gave 808 Cymbal (CY) a dedicated 2.65 kHz mid-band filter with TONE crossfade distinct from OH; added clean hardware-faithful self-cut retrigger on 808 & VDS-V.",
+         "• Rozdzielono 808 Cymbal (CY) osobnym filtrem pasmowym 2.65 kHz z regulacją TONE (odmiennym od OH); dodano czysty monofoniczny retrigger (self-cut) w 808 i VDS-V.",
+         "• Matched MOD MIN/MAX knob arcs 1:1 with DSP, enabled click-to-rename on LFO & ENV cards, and unified Stereo Delay sync into a single BPM/MS button.",
+         "• Dopasowano łuki MOD MIN/MAX na knobach 1:1 z DSP, dodano zmianę nazw kart LFO i ENV oraz uproszczono przełącznik Stereo Delay do jednego przycisku BPM/MS."},
         {"v44.0",
          "Master FX/Compressors Fix, BPM Sync, Drag Card & Preset Calibration",
          "Naprawa Master FX/Kompresorów, Sync BPM, Przeciąganie FX i Kalibracja Presetów",
@@ -6366,7 +6381,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v44.0 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v44.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -6374,10 +6389,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v44.0 · CHANGES", "v44.0 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v44.1 · CHANGES", "v44.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v44.0", "Wersja VibeVolt v44.0"),
-                    tr("Click to view version history (v28–v44.0)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v44.0)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v44.1", "Wersja VibeVolt v44.1"),
+                    tr("Click to view version history (v28–v44.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v44.1)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });

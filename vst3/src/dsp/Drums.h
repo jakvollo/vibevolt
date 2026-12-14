@@ -191,6 +191,7 @@ private:
 
   BiquadBpf cbFilter_;
   BiquadBpf cpFilter_;
+  BiquadBpf cyMidFilter_;
 
   BilinearBpf3 metalBpf1_{-131302.5210084, -1793.40028694, 21627.29000861, -9182.73645546, -8912.6559714795};
   BilinearBpf3 metalBpf2_{-270562.77056277, -3695.49150037, 44565.32486623, -45454.54545455, -27548.20936639118};

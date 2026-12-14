@@ -1945,13 +1945,11 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       }
       const double gain = gr * compMakeup;
       if (compModel == CompModelId::V176Fet) {
-        l = fastTanh(l * gain * 1.18);
-        r = fastTanh(r * gain * 1.18);
+        l = softLimit(l * gain);
+        r = softLimit(r * gain);
       } else if (compModel == CompModelId::LaVaOpto) {
-        const double xL = l * gain;
-        const double xR = r * gain;
-        l = softLimit(xL + 0.05 * xL * xL * signOf(xL));
-        r = softLimit(xR + 0.05 * xR * xR * signOf(xR));
+        l = softLimit(l * gain);
+        r = softLimit(r * gain);
       } else {
         l *= gain;
         r *= gain;

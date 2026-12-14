@@ -771,11 +771,18 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
                                 [this, scope, dlyLinked]() {
                                   model_.setFxParam(scope, "delayLink", Dsp::ParamVal::fromBool(!dlyLinked));
                                 }, 7.4f, true);
-    const bool syncLBtn = model_.getCanonicalNormalized(pfx + "delayTimeLSync") >= 0.5;
-    const bool syncRBtn = model_.getCanonicalNormalized(pfx + "delayTimeRSync") >= 0.5;
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 125.0, cr.y + 29.0, 34.0, 20.0}, pfx + "delayTimeRSync", 0xFF2EC4B6u, syncRBtn ? "R·BP" : "R·MS");
-    drawSyncMiniBtn(*this, ctx, rt, {cr.right() - 162.0, cr.y + 29.0, 34.0, 20.0}, pfx + "delayTimeLSync", 0xFF2EC4B6u, syncLBtn ? "L·BP" : "L·MS");
-    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 176.0, 24.0}, "delayModel",
+    const bool dlySync = (model_.getCanonicalNormalized(pfx + "delayTimeLSync") >= 0.5) ||
+                         (model_.getCanonicalNormalized(pfx + "delayTimeRSync") >= 0.5);
+    drawAndRegisterActionButton(ctx, rt, {cr.right() - 134.0, cr.y + 29.0, 42.0, 20.0}, pfx + "delaySyncAll",
+                                dlySync ? "BPM" : "MS", dlySync, 0xFF2EC4B6u,
+                                tr("Delay Tempo Sync (BPM / MS)", "Synchronizacja Delay (BPM / MS)"),
+                                tr("Switch Stereo Delay between DAW BPM sync and milliseconds", "Przełącza Stereo Delay między synchronizacją BPM a milisekundami"),
+                                [this, pfx, dlySync]() {
+                                  const double next = dlySync ? 0.0 : 1.0;
+                                  model_.setCanonicalNormalized(pfx + "delayTimeLSync", next);
+                                  model_.setCanonicalNormalized(pfx + "delayTimeRSync", next);
+                                }, 7.6f, true);
+    drawFxModelSelector({cr.x + 10.0, cr.y + 27.0, cr.w - 148.0, 24.0}, "delayModel",
                         {{"space_vibe_201", "Space Vibe 201", "3-Head Tape Echo"},
                          {"memory_van_vvd", "Memory Van VVD", "MN3005 Analog BBD"},
                          {"p3_evoplex", "P3 Evoplex", "JFET Tape Preamp"},

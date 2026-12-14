@@ -466,6 +466,20 @@ Steinberg::tresult PLUGIN_API VibeVoltProcessor::process(Steinberg::Vst::Process
     for (int b = 0; b < outBusCount; ++b) {
       auto& bus = data.outputs[b];
       if (!bus.channelBuffers32 || bus.numChannels == 0) continue;
+      // Bus 0 (Main Mix) is always active; Aux stem buses (1..16) only output when explicitly activated by the DAW host.
+      // Prevents hosts that sum all non-silent buses onto the default mixer insert from leaking dry stems past Master FX / Master Fader.
+      if (b > 0) {
+        auto* vstBus = getAudioOutput(b);
+        if (!vstBus || !vstBus->isActive()) {
+          bus.silenceFlags = (bus.numChannels >= 2 ? 3ULL : 1ULL);
+          for (int ch = 0; ch < std::min<int>(bus.numChannels, 2); ++ch) {
+            if (bus.channelBuffers32[ch]) {
+              std::memset(bus.channelBuffers32[ch], 0, static_cast<size_t>(data.numSamples) * sizeof(float));
+            }
+          }
+          continue;
+        }
+      }
       busL[static_cast<size_t>(b)] = bus.channelBuffers32[0];
       busR[static_cast<size_t>(b)] = bus.numChannels >= 2 ? bus.channelBuffers32[1] : bus.channelBuffers32[0];
     }

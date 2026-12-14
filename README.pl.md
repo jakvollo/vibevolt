@@ -10,7 +10,9 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v44.0)
+## Najważniejsze możliwości (v44.1)
+
+- **Szyna Master, Rozdzielenie 808 CY/OH, Self-Cut Perkusji i MOD (`v44.1`):** Naprawiono przeciek nieaktywnych szyn Aux Multi-Out omijających Master FX i suwak Master, wyczyszczono kompresory z wymuszonej saturacji poniżej 0 dBFS, dodano osobny tor 2.65 kHz + `TONE` dla `808 CY` (wyraźnie odmienny od `OH`), dodano czysty sprzętowy retrigger (self-cut) w `808` i `VDS-V`, dopasowano łuki `MOD` `MIN/MAX` 1:1 z DSP, dodano zmianę nazw kart `LFO` i `ENV` oraz uproszczono synchronizację Stereo Delay do jednego przycisku `BPM`/`MS`.
 
 - **Master FX/Kompresory, Sync BPM i Kalibracja Presetów (`v44.0`):** Naprawiono krzywe progu kompresorów (VCA/Opto/FET), twarde wyciszenie `-inf` dB suwaka Master, domyślny linked BPM sync w Stereo Delay, wyraźne przełączniki `BPM`/`HZ` i `L·BP`/`R·BP` + unoszący się kafelek przy przeciąganiu w łańcuchu FX, zmieniono `MIXER 16` -> `MIXER`, usunięto skrót `'R'` do losowania i wyrównano głośność `masterVol` we wszystkich 468 presetach fabrycznych.
 

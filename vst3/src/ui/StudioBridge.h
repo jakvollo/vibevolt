@@ -371,6 +371,7 @@ public:
   void setMacroColor(int macroId, uint32_t argb);
   void randomizeMacroColor(int macroId);
   void renameMacro(int macroId, const std::string& name);
+  void renameModSource(const std::string& sourceId, const std::string& name);
   int addNextVisibleMacro();
   void removeMacroSlot(int macroId);
   int addNextVisibleLfo();

@@ -950,6 +950,7 @@ void D808DrumMachine::triggerVoice(int voiceIdx, double velocity) noexcept {
   const double vel = clamp(velocity, 0.2, 1.35);
   switch (voiceIdx) {
     case BD:
+      bdRes_.silence();
       bdRes_.excite(0.75 * vel);
       // Capacitor C16 charge retrigger "sigh": consecutive fast triggers sound subtly deeper
       bdPitchEnv_ = 1.0 - bdSighCap_ * 0.25;
@@ -957,20 +958,27 @@ void D808DrumMachine::triggerVoice(int voiceIdx, double velocity) noexcept {
       bdClickEnv_ = 0.28 * vel;
       break;
     case SD:
+      sdRes1_.silence();
+      sdRes2_.silence();
       sdRes1_.excite(0.55 * vel);
       sdRes2_.excite(0.48 * vel);
       sdNoiseEnv_ = 0.75 * vel;
       break;
     case LT:
+      ltRes_.silence();
       ltRes_.excite(0.68 * vel);
       break;
     case MT:
+      mtRes_.silence();
       mtRes_.excite(0.68 * vel);
       break;
     case HT:
+      htRes_.silence();
       htRes_.excite(0.68 * vel);
       break;
     case RS:
+      rsRes1_.silence();
+      rsRes2_.silence();
       if (rsClaves_) {
         rsRes1_.excite(0.74 * vel);
       } else {
@@ -1410,8 +1418,10 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
 
         cyHighVca_ += (cyHighEnv_ - cyHighVca_) * cyAtkCoeff;
         cyMidVca_ += (cyMidEnv_ - cyMidVca_) * cyAtkCoeff;
-        const double cyMidBand = hpfMid * cyMidVca_ * cyMidTilt;
-        const double cyHighBand = hpfHigh * cyHighVca_ * cyHighTilt;
+        // Authentic 808 Cymbal dual-band topology: dedicated 2.65 kHz metallic mid body + 7-10 kHz shimmer, crossfaded by TONE
+        const double cyMidRaw = cyMidFilter_.process(metalSum, 2650.0 * pitchScale, 1.65, sampleRate);
+        const double cyMidBand = cyMidRaw * cyMidVca_ * (1.25 - toneTilt * 0.85) * 0.95;
+        const double cyHighBand = hpfHigh * cyHighVca_ * (0.18 + toneTilt * 0.95) * 0.14;
         cyOut = (cyMidBand + cyHighBand) * cyLevel_ * 0.92;
 
         chEnv_ *= chCoeff;
@@ -2612,6 +2622,13 @@ void VdsVDrumMachine::triggerVoice(int voiceIdx, double velocity, bool isSubHit)
   ch.attackEnv = (p.ext.enabled && p.ext.ampAttack > 0.002) ? 0.0 : 1.0;
 
   if (p.isMetal) {
+    ch.cymWashLp = 0.0;
+    ch.cymWashHp = 0.0;
+    ch.cymAirHp = 0.0;
+    ch.cymFlangeBp1 = 0.0;
+    ch.cymFlangeBp2 = 0.0;
+    ch.cymApX.fill(0.0);
+    ch.cymApY.fill(0.0);
     ch.bellPhase1 = 0.0;
     ch.bellPhase2 = 0.25;
     ch.bellPhase3 = 0.50;

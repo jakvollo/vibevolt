@@ -3460,6 +3460,33 @@ void StudioModel::renameMacro(int macroId, const std::string& name) {
   notifyChanged();
 }
 
+void StudioModel::renameModSource(const std::string& sourceId, const std::string& name) {
+  std::string trimmed = name;
+  while (!trimmed.empty() && trimmed.front() == ' ') trimmed.erase(trimmed.begin());
+  while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+  if (sourceId.rfind("macro", 0) == 0 && sourceId.size() == 6) {
+    renameMacro(sourceId[5] - '0', trimmed);
+    return;
+  }
+  if (sourceId.rfind("lfo", 0) == 0 && sourceId.size() >= 4) {
+    const int id = std::atoi(sourceId.c_str() + 3);
+    if (id >= 1 && id <= MAX_MOD_LFOS) {
+      auto copy = modLfos_[static_cast<size_t>(id - 1)];
+      copy.name = trimmed.empty() ? ("LFO " + std::to_string(id)) : trimmed;
+      updateModLfo(copy);
+    }
+    return;
+  }
+  if (sourceId.rfind("env", 0) == 0 && sourceId.size() >= 4) {
+    const int id = std::atoi(sourceId.c_str() + 3);
+    if (id >= 1 && id <= MAX_MOD_ENVS) {
+      auto copy = modEnvs_[static_cast<size_t>(id - 1)];
+      copy.name = trimmed.empty() ? ("ENV " + std::to_string(id)) : trimmed;
+      updateModEnv(copy);
+    }
+  }
+}
+
 bool StudioModel::isMacroRelevantToInstrument(int macroId, const std::string& instId) const {
   if (macroId < 1 || macroId > 8) return false;
   const auto& slot = macros_[static_cast<size_t>(macroId - 1)];
@@ -3844,25 +3871,29 @@ StudioModel::ModVisualRange StudioModel::getModVisualFor(const std::string& cano
       ++seenCount;
     }
 
-    const double span = std::max(0.0, r.max - r.min);
-    const double effDepth = r.depth * span;
+    const double rMin = std::clamp(std::min(r.min, r.max), 0.0, 1.0);
+    const double rMax = std::clamp(std::max(r.min, r.max), 0.0, 1.0);
+    const double span = std::max(0.0, rMax - rMin);
+    const double boundLo = std::min(base, rMin);
+    const double boundHi = std::max(base, rMax);
     if (r.bipolar) {
-      const double a = std::clamp(base - std::abs(effDepth), 0.0, 1.0);
-      const double b = std::clamp(base + std::abs(effDepth), 0.0, 1.0);
+      const double halfAmp = std::abs(r.depth) * span * 0.5;
+      const double a = std::clamp(base - halfAmp, boundLo, boundHi);
+      const double b = std::clamp(base + halfAmp, boundLo, boundHi);
       lo = std::min(lo, a);
       hi = std::max(hi, b);
-      curOffset += (srcVal * 2.0 - 1.0) * effDepth;
+      curOffset += (srcVal * 2.0 - 1.0) * r.depth * span * 0.5;
     } else {
-      const double end = std::clamp(base + effDepth, 0.0, 1.0);
+      const double end = std::clamp(base + r.depth * span, boundLo, boundHi);
       lo = std::min(lo, end);
       hi = std::max(hi, end);
-      curOffset += srcVal * effDepth;
+      curOffset += srcVal * r.depth * span;
     }
   }
   out.active = any;
-  out.minNorm = lo;
-  out.maxNorm = hi;
-  out.currentNorm = std::clamp(base + curOffset, 0.0, 1.0);
+  out.minNorm = std::clamp(lo, 0.0, 1.0);
+  out.maxNorm = std::clamp(hi, 0.0, 1.0);
+  out.currentNorm = std::clamp(base + curOffset, out.minNorm, out.maxNorm);
   out.sourceCount = seenCount;
   return out;
 }
