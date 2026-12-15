@@ -577,8 +577,8 @@ void StrinaVSynth::process(float* outL, float* outR, int numSamples, double samp
       sigR = sigR * (1.0 - d * 0.35) + pR * d;
     }
 
-    outL[i] += static_cast<float>(softLimit(sigL * mGain));
-    outR[i] += static_cast<float>(softLimit(sigR * mGain));
+    outL[i] += static_cast<float>(safeAudioRail(sigL * mGain));
+    outR[i] += static_cast<float>(safeAudioRail(sigR * mGain));
   }
 
   if (anyActiveKey) {
@@ -1004,8 +1004,8 @@ void West259Synth::process(float* outL, float* outR, int numSamples, double samp
     dcX_ = monoDc;
     dcY_ = dcOut;
 
-    outL[i] += static_cast<float>(softLimit((sumL - dcOff) * normGain));
-    outR[i] += static_cast<float>(softLimit((sumR - dcOff) * normGain));
+    outL[i] += static_cast<float>(safeAudioRail((sumL - dcOff) * normGain));
+    outR[i] += static_cast<float>(safeAudioRail((sumR - dcOff) * normGain));
   }
 }
 

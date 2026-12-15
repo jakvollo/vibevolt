@@ -1455,7 +1455,7 @@ void D808DrumMachine::process(float* outL, float* outR, int numSamples, double s
         mtOut * chokeMult_[MT] + htOut * chokeMult_[HT] + rsOut * chokeMult_[RS] +
         cpOut * chokeMult_[CP] + cbOut * chokeMult_[CB] + chOut * chokeMult_[CH] +
         ohOut * chokeMult_[OH] + cyOut * chokeMult_[CY] + hum;
-    const float finalSample = static_cast<float>(softLimit(mix * masterVolToGain(masterVol_)));
+    const float finalSample = static_cast<float>(safeAudioRail(mix * masterVolToGain(masterVol_)));
 
     outL[i] += finalSample;
     outR[i] += finalSample;
@@ -2030,7 +2030,7 @@ void D909DrumMachine::process(float* outL, float* outR, int numSamples, double s
         }
       }
     }
-    const float out = static_cast<float>(softLimit(mix * masterVolToGain(masterVol_)));
+    const float out = static_cast<float>(safeAudioRail(mix * masterVolToGain(masterVol_)));
 
     outL[i] += out;
     outR[i] += out;
@@ -2077,15 +2077,12 @@ LeanDrumMachine::LeanDrumMachine() {
   populateViews(b35, bufs35k_);
   populateViews(b28, bufs28k_);
 
-  constexpr std::array<double, VOICE_COUNT> defaultPans = {
-      0.0, 0.0, -0.25, 0.35, 0.35,
-      0.45, 0.05, -0.45, -0.55, 0.55,
-      -0.3, 0.15, -0.4, 0.45, -0.2};
-
+  // Align DSP default pans with paramRegistry.ts (all 0.0 center) so voices at UI PAN 0
+  // are exact L == R center even before a preset or pan knob edit is applied.
   for (int idx = 0; idx < VOICE_COUNT; ++idx) {
     const size_t u = static_cast<size_t>(idx);
     levels_[u] = (idx == BD || idx == SD) ? 0.92 : 0.76;
-    pans_[u] = defaultPans[u];
+    pans_[u] = 0.0;
     // Authentic 1982 LM-V schematic: 4-pole CEM3320 LPF with ~30 ms attack CV pulse is on Bass, Toms, and Conga ONLY.
     // Snare, Sidestick, Clap, Cowbell, Cabasa, Tambourine, Hats & Cymbals go straight through 4558 op-amps!
     voiceHasCem3320_[u] = (idx == BD || idx == LT || idx == MT || idx == HT || idx == CGA) ? 1u : 0u;
@@ -2425,8 +2422,8 @@ void LeanDrumMachine::process(float* outL, float* outR, int numSamples, double s
     }
 
     const double mGain = masterVolToGain(masterVol_);
-    outL[i] += static_cast<float>(softLimit(sumL * mGain));
-    outR[i] += static_cast<float>(softLimit(sumR * mGain));
+    outL[i] += static_cast<float>(safeAudioRail(sumL * mGain));
+    outR[i] += static_cast<float>(safeAudioRail(sumR * mGain));
   }
 }
 
@@ -3154,7 +3151,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
           const double filteredBody = ch.filter.process(hp2, cutHz, clamp(res * envF.resMult, 0.0, 0.75), sampleRate);
 
           const double voiceSample = (filteredBody * ch.ampEnv * 1.35 + transientSig) * ch.trigRamp * ch.chokeMult * p.level;
-          const double shaped = isVds7 ? fastTanh(voiceSample * 1.32) : softLimit(voiceSample);
+          const double shaped = isVds7 ? fastTanh(voiceSample * 1.32) : safeAudioRail(voiceSample);
 
           mixL += shaped * vPanL_[u];
           mixR += shaped * vPanR_[u];
@@ -3204,7 +3201,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
         const double voiceSample = (vcoBody + noisePortion + clickPulse * 0.32) * ch.trigRamp * ch.chokeMult * 1.18 * p.level;
         const double bCoeff = (idx == BD) ? bdBendCoeff : (idx == SD ? sdBendCoeff : tomBendCoeff);
 
-        const double shaped = isVds7 ? fastTanh(voiceSample * 1.32) : softLimit(voiceSample);
+        const double shaped = isVds7 ? fastTanh(voiceSample * 1.32) : safeAudioRail(voiceSample);
         if (idx == BD || idx == LT) lowEnergySum += std::abs(shaped);
 
         mixL += shaped * vPanL_[u];
@@ -3736,7 +3733,7 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
         sig = ch.bitHold;
       }
 
-      sig = softLimit(sig * ch.trigRamp * ch.chokeMult * 1.18 * p.level);
+      sig = safeAudioRail(sig * ch.trigRamp * ch.chokeMult * 1.18 * p.level);
       if (!p.isMetal && vBaseFreqOrClk_[u] < 130.0) lowEnergySum += std::abs(sig);
 
       // Stereo Width decorrelation (0.0 = pure mono panned, 1.0 = lush wide stereo all-pass spread)
@@ -3787,8 +3784,8 @@ void VdsVDrumMachine::process(float* outL, float* outR, int numSamples, double s
     }
 
     const double mGain = masterVolToGain(masterVol_ / 1.5);
-    outL[i] += static_cast<float>(softLimit(mixL * 0.72 * mGain * railMult));
-    outR[i] += static_cast<float>(softLimit(mixR * 0.72 * mGain * railMult));
+    outL[i] += static_cast<float>(safeAudioRail(mixL * 0.72 * mGain * railMult));
+    outR[i] += static_cast<float>(safeAudioRail(mixR * 0.72 * mGain * railMult));
   }
 }
 

@@ -546,7 +546,7 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, rt, {in.x, in.y, hw, kh}, id + ".mgRate", "FREQ", tr("LFO modulation rate", "Częstotliwość LFO"), false, mvsGold,
                         [s](double v) { return s ? formatBpmDivision(v) : formatLfoHzRange(v, 0.15, 24.0); });
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y, hw, kh}, id + ".mgShape", "WAVE", tr("LFO waveform", "Kształt LFO"), false, mvsGold);
-    drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".modAmt", "MOD AMT", tr("Patch cable depth", "Głębokość kabli"), false, mvsGold);
+    drawAndRegisterKnob(ctx, rt, {in.x, in.y + kh, hw, kh}, id + ".modAmt", "MOD AMT", tr("Patchbay cable modulation depth", "Głębokość modulacji kabli patchbaya"), false, mvsGold);
     drawAndRegisterKnob(ctx, rt, {in.x + hw, in.y + kh, hw, kh}, id + ".mgPitchAmt", "LFO→PIT", tr("LFO to pitch", "LFO na wysokość"), false, mvsGold);
   }
 

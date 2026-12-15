@@ -105,7 +105,7 @@ struct ModEnvState {
 
 struct ModRoute {
   std::string id;
-  std::string source; // "modWheel" | "velocity" | "macro1".."macro8" | "lfo1".."lfo16" | "env1".."env16"
+  std::string source; // "modWheel" | "velocity" | "macro1".."macro24" | "lfo1".."lfo16" | "env1".."env16"
   std::string target; // canonical param ID OR "mod.lfo1.rate" | "mod.lfo1.depth" | "mod.env1.depth" ...
   double min = 0.0;
   double max = 1.0;
@@ -117,9 +117,15 @@ class NativeDspHost {
 public:
   static constexpr int NUM_CHANNELS = 16;
   static constexpr int NUM_BUSES = 17; // Bus 0 = Main Mix, Bus 1..16 = Individual stems
+  static constexpr int MAX_MACROS = 24;
   static constexpr int MAX_MOD_LFOS = 16;
   static constexpr int MAX_MOD_ENVS = 16;
-  static constexpr int MAX_MOD_SOURCES = 42; // 0:MW, 1..8:M1..8, 9:VEL, 10..25:LFO1..16, 26..41:ENV1..16
+  static constexpr int SRC_IDX_MW = 0;
+  static constexpr int SRC_IDX_VEL = 1;
+  static constexpr int SRC_IDX_MACRO_BASE = 2;
+  static constexpr int SRC_IDX_LFO_BASE = SRC_IDX_MACRO_BASE + MAX_MACROS;
+  static constexpr int SRC_IDX_ENV_BASE = SRC_IDX_LFO_BASE + MAX_MOD_LFOS;
+  static constexpr int MAX_MOD_SOURCES = SRC_IDX_ENV_BASE + MAX_MOD_ENVS;
 
   NativeDspHost();
   ~NativeDspHost() = default;
@@ -285,10 +291,10 @@ private:
   double velocityRaw_ = 0.88;
   bool velocityEnabled_ = true;
   int velocityCurve_ = 0;       // 0=LIN, 1=SOFT, 2=HARD, 3=S-CRV, 4=DEEP
-  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.45]
-  double velocityDeadMax_ = 1.0; // Top dead-zone [0.55..1.0]
-  std::array<double, 8> macroValues_{};
-  std::array<MacroSlotState, 8> macroStates_{};
+  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.95]
+  double velocityDeadMax_ = 1.0; // Top dead-zone [0.05..1.0]
+  std::array<double, MAX_MACROS> macroValues_{};
+  std::array<MacroSlotState, MAX_MACROS> macroStates_{};
   std::array<ModLfoState, MAX_MOD_LFOS> modLfos_{};
   std::array<ModEnvState, MAX_MOD_ENVS> modEnvs_{};
   bool hasDynamicModRoutes_ = false;

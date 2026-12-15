@@ -3567,9 +3567,13 @@ void UiApp::renderMultiActionBar(BLContext& ctx, const ResolvedTheme& rt) {
   drawAndRegisterActionButton(ctx, rt, {bx, bar.y + 5.0, 68.0, 22.0}, "multi.mac", "+ MACRO", false, 0xFFF59E0Bu,
                               tr("Bind to Macro", "Przypisz do Makra"), tr("Create modulation routes from first available Macro", "Utwórz trasy modulacji z pierwszego wolnego Makra"),
                               [this]() {
-                                int mid = 1;
-                                for (const auto& m : model_.macros()) { if (m.visible) { mid = m.id; break; } }
-                                if (!model_.macros()[static_cast<size_t>(mid - 1)].visible) mid = std::max(1, model_.addNextVisibleMacro());
+                                const std::string activeInst = model_.activeInstrumentId();
+                                int mid = -1;
+                                for (const auto& m : model_.macros()) {
+                                  if (model_.isMacroRelevantToInstrument(m.id, activeInst)) { mid = m.id; break; }
+                                }
+                                if (mid < 1) mid = model_.addNextVisibleMacroForInstrument(activeInst);
+                                if (mid < 1) return;
                                 const std::string src = "macro" + std::to_string(mid);
                                 for (const auto& cid : multiSelected_) model_.addModRoute(src, cid);
                                 macroDrawerOpen_ = true;
@@ -3659,9 +3663,13 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     if (modScopeGlobal_ ? m.visible : model_.isMacroRelevantToInstrument(m.id, activeInst)) ++visMacroCount;
   }
   int visLfoCount = 0;
-  for (const auto& l : model_.modLfos()) { if (l.visible) ++visLfoCount; }
+  for (const auto& l : model_.modLfos()) {
+    if (modScopeGlobal_ ? l.visible : model_.isLfoRelevantToInstrument(l.id, activeInst)) ++visLfoCount;
+  }
   int visEnvCount = 0;
-  for (const auto& e : model_.modEnvs()) { if (e.visible) ++visEnvCount; }
+  for (const auto& e : model_.modEnvs()) {
+    if (modScopeGlobal_ ? e.visible : model_.isEnvRelevantToInstrument(e.id, activeInst)) ++visEnvCount;
+  }
   const auto activeEnv = model_.instEnvImpact(activeInst);
   const bool supportsAnalog = activeMeta ? activeMeta->supportsEnvImpact : false;
 
@@ -3735,8 +3743,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                 tr("Add Global ENV (1–16)", "Dodaj Globalne ENV (1–16)"),
                                 tr("Adds another global ADSR / Audio Follower / Transient modulator",
                                    "Dodaje kolejny globalny modulator ADSR / Audio Follower / Transient"),
-                                [this]() {
-                                  int nid = model_.addNextVisibleEnv();
+                                [this, activeInst]() {
+                                  int nid = model_.addNextVisibleEnvForInstrument(activeInst);
                                   if (nid > 0) {
                                     if (!modMultiRow_) macroScrollX_ = macroMaxScrollX_ + 340.0;
                                     else modScrollY_ = modMaxScrollY_ + 240.0;
@@ -3750,8 +3758,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                                 tr("Add Global LFO (1–16)", "Dodaj Globalne LFO (1–16)"),
                                 tr("Adds another global LFO (8 shapes, Sync, Audio-Rate AM)",
                                    "Dodaje kolejne globalne LFO (8 kształtów, Sync, Audio-Rate AM)"),
-                                [this]() {
-                                  int nid = model_.addNextVisibleLfo();
+                                [this, activeInst]() {
+                                  int nid = model_.addNextVisibleLfoForInstrument(activeInst);
                                   if (nid > 0) {
                                     if (!modMultiRow_) macroScrollX_ = macroMaxScrollX_ + 340.0;
                                     else modScrollY_ = modMaxScrollY_ + 240.0;
@@ -3762,9 +3770,9 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   if (modSectionTab_ == ModSectionTab::All || modSectionTab_ == ModSectionTab::CtrlMacros) {
     drawAndRegisterActionButton(ctx, rt, {rx - 66.0, hdr.y + 2.0, 66.0, 20.0}, "macro.addslot",
                                 "+ MACRO", false, 0xFF38BDF8u,
-                                tr("Add Macro (1–8)", "Dodaj Makro (1–8)"),
-                                tr("Reveals next Macro slot (DAW automatable)",
-                                   "Odsłania kolejny slot Makra (automatyzowalny w DAW)"),
+                                tr("Add Macro (1–24)", "Dodaj Makro (1–24)"),
+                                tr("Reveals next unused Macro slot (1–8 DAW automatable)",
+                                   "Odsłania kolejny wolny slot Makra (1–8 automatyzowalne w DAW)"),
                                 [this, activeInst]() {
                                   int nid = model_.addNextVisibleMacroForInstrument(activeInst);
                                   if (nid > 0) {
@@ -3785,7 +3793,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     uint32_t accent = 0xFF38BDF8u;
     double value = 0.0;
     bool enabled = true;
-    int slotId = 0; // macro 1..8, lfo 1..16, env 1..16
+    int slotId = 0; // macro 1..24, lfo 1..16, env 1..16
   };
   std::vector<CardInfo> cards;
 
@@ -3806,10 +3814,13 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
     }
     if (cid.rfind("macro", 0) == 0 && (modSectionTab_ == ModSectionTab::All || modSectionTab_ == ModSectionTab::CtrlMacros)) {
       const int id = std::atoi(cid.c_str() + 5);
-      if (id >= 1 && id <= 8 && model_.isMacroRelevantToInstrument(id, activeInst)) {
+      if (id >= 1 && id <= StudioModel::MAX_MACROS) {
         const auto& m = model_.macros()[static_cast<size_t>(id - 1)];
-        cards.push_back({ModCardKind::CtrlMacro, cid, m.name, "studio.macro" + std::to_string(m.id),
-                         m.color, m.value, m.enabled, m.id});
+        const bool show = modScopeGlobal_ ? m.visible : model_.isMacroRelevantToInstrument(id, activeInst);
+        if (show) {
+          cards.push_back({ModCardKind::CtrlMacro, cid, m.name, "studio.macro" + std::to_string(m.id),
+                           m.color, m.value, m.enabled, m.id});
+        }
       }
       return;
     }
@@ -3817,7 +3828,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       const int id = std::atoi(cid.c_str() + 3);
       if (id >= 1 && id <= StudioModel::MAX_MOD_LFOS) {
         const auto& l = model_.modLfos()[static_cast<size_t>(id - 1)];
-        if (l.visible) {
+        const bool show = modScopeGlobal_ ? l.visible : model_.isLfoRelevantToInstrument(id, activeInst);
+        if (show) {
           cards.push_back({ModCardKind::Lfo, cid, l.name, "", l.color, model_.liveModSourceValue(cid), l.enabled, l.id});
         }
       }
@@ -3827,7 +3839,8 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
       const int id = std::atoi(cid.c_str() + 3);
       if (id >= 1 && id <= StudioModel::MAX_MOD_ENVS) {
         const auto& e = model_.modEnvs()[static_cast<size_t>(id - 1)];
-        if (e.visible) {
+        const bool show = modScopeGlobal_ ? e.visible : model_.isEnvRelevantToInstrument(id, activeInst);
+        if (show) {
           cards.push_back({ModCardKind::Env, cid, e.name, "", e.color, model_.liveModSourceValue(cid), e.enabled, e.id});
         }
       }
@@ -4271,11 +4284,11 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
                           if (btn != 0) return;
                           if (kind == ModCardKind::CtrlMacro) {
                             if (colorPickerMacroId_ == sid) colorPickerMacroId_ = 0;
-                            model_.removeMacroSlot(sid);
+                            model_.removeMacroSlot(sid, modScopeGlobal_);
                           } else if (kind == ModCardKind::Lfo) {
-                            model_.removeModLfo(sid);
+                            model_.removeModLfo(sid, modScopeGlobal_);
                           } else if (kind == ModCardKind::Env) {
-                            model_.removeModEnv(sid);
+                            model_.removeModEnv(sid, modScopeGlobal_);
                           }
                         });
       hx -= 19.0;
@@ -4753,7 +4766,7 @@ void UiApp::renderMacroDrawer(BLContext& ctx, const ResolvedTheme& rt) {
   }
 
   // Minimalist Macro HSV Color Picker Popover (Mini SxV Square + Full Hue Strip + #HEX + RND)
-  if (colorPickerMacroId_ >= 1 && colorPickerMacroId_ <= 8) {
+  if (colorPickerMacroId_ >= 1 && colorPickerMacroId_ <= StudioModel::MAX_MACROS) {
     auto hsvToArgb = [](double h, double s, double v) -> uint32_t {
       h = std::fmod(std::fmod(h, 360.0) + 360.0, 360.0);
       s = std::clamp(s, 0.0, 1.0);
@@ -5480,6 +5493,15 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
       const char* l3Pl;
     };
     static constexpr ReleaseNote kReleases[] = {
+        {"v44.2",
+         "Internal Headroom Audit, MVS20 Patchbay MOD AMT, LeanDrum PAN 0 & Global MOD Isolation",
+         "Audyt Headroomu DSP, MVS20 MOD AMT, Centrum LeanDrum PAN 0 i Izolacja Globalnego MOD",
+         "• Replaced internal -1.7 dBFS softLimit bottlenecks across all 16 instruments, BBD chorus, Channel/Master FX & mixer summing with linear +18 dBFS headroom (and linear >0 dBFS XD7 DAC headroom).",
+         "• Usunięto wewnętrzne progi softLimit (-1.7 dBFS) we wszystkich 16 instrumentach, BBD chorusie, FX i mikserze na rzecz liniowego headroomu +18 dBFS (oraz liniowego headroomu DAC w XD7).",
+         "• Scoped MVS20 MOD AMT strictly to patchbay cables (no unpatched filter cutoff shift); centered LeanDrum LM-V default stereo panning at PAN 0.",
+         "• Ograniczono MVS20 MOD AMT wyłącznie do kabli patchbaya (brak przesuwania cutoffu bez patchy); wycentrowano domyślne panoramowanie LeanDrum LM-V na PAN 0.",
+         "• Isolated MOD Macros (expanded to 24 slots), LFOs & ENVs per instrument across preset loads, quick-bind & CURRENT INSTRUMENT scope so same-named macros never collide.",
+         "• Odizolowano makra MOD (24 sloty), LFO i ENV per instrument przy ładowaniu presetów, szybkim bindowaniu i w widoku AKTYWNY INSTRUMENT — makra o tej samej nazwie nigdy się nie łączą."},
         {"v44.1",
          "Master FX/Fader Bus Gating Fix, 808 CY/OH Split, Drum Self-Cut, MOD MIN/MAX & LFO/ENV Rename",
          "Naprawa Master FX/Suwaka, Rozdzielenie 808 CY/OH, Self-Cut Perkusji, Zakres MOD MIN/MAX i Nazwy LFO/ENV",
@@ -6381,7 +6403,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 95)));
   ctx.set_stroke_width(1.0);
   ctx.stroke_line(lx, fy - 4.0, lx + lw, fy - 4.0);
-  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v44.1 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
+  drawText(ctx, themes_.makeMonoFont(8.0f, false), "VibeVolt v44.2 · C++20 DSP + Blend2D", lx, fy + 9.0, lw - 96.0,
            ThemeEngine::withAlpha(rt.colors.dim, 185), TextAlign::Left);
   const RectF verBtn{lx + lw - 94.0, fy, 94.0, 18.0};
   const bool verHov = (hoveredId_ == "set.ver.hist");
@@ -6389,10 +6411,10 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
   ctx.fill_round_rect(verBtn.x, verBtn.y, verBtn.w, verBtn.h, 3.5);
   ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, verHov ? 180 : 100)));
   ctx.stroke_round_rect(verBtn.x + 0.5, verBtn.y + 0.5, verBtn.w - 1.0, verBtn.h - 1.0, 3.5);
-  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v44.1 · CHANGES", "v44.1 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
+  drawText(ctx, themes_.makeMonoFont(7.8f, false), tr("v44.2 · CHANGES", "v44.2 · ZMIANY"), verBtn.cx(), verBtn.cy(), verBtn.w - 6.0,
            verHov ? rt.colors.text : ThemeEngine::withAlpha(rt.colors.dim, 200), TextAlign::Center);
-  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v44.1", "Wersja VibeVolt v44.1"),
-                    tr("Click to view version history (v28–v44.1)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v44.1)"),
+  registerCustomHit(verBtn, "set.ver.hist", tr("VibeVolt v44.2", "Wersja VibeVolt v44.2"),
+                    tr("Click to view version history (v28–v44.2)", "Kliknij aby zobaczyć skróconą historię zmian (v28–v44.2)"),
                     [this](double, double, int btn, Modifiers) {
                       if (btn == 0) { settingsChangelogOpen_ = true; changelogScrollY_ = 0.0; dirty_ = true; }
                     });
@@ -6692,14 +6714,15 @@ void UiApp::renderContextMenuOverlay(BLContext& ctx, const ResolvedTheme& rt) {
                               [this]() { model_.addModRoute("velocity", contextMenuCanonical_); macroDrawerOpen_ = true; },
                               8.4f, true);
   drawAndRegisterActionButton(ctx, rt, {lx + 2.0 * (bw3 + 4.0), y, bw3, 22.0}, "ctx.mac", tr("+ MACRO", "+ MAKRO"), false, 0xFFF59E0Bu,
-                              tr("Bind to Macro", "Przypisz do Makra"), tr("Uses first active Macro (or opens MACRO 1)", "Używa pierwszego aktywnego Makra (lub otwiera MACRO 1)"),
+                              tr("Bind to Macro", "Przypisz do Makra"), tr("Uses active instrument's Macro (or allocates a new unused Macro)", "Używa Makra aktywnego instrumentu (lub otwiera nowe wolne Makro)"),
                               [this]() {
-                                int mid = 1;
-                                bool foundVis = false;
+                                const std::string activeInst = model_.activeInstrumentId();
+                                int mid = -1;
                                 for (const auto& m : model_.macros()) {
-                                  if (m.visible) { mid = m.id; foundVis = true; break; }
+                                  if (model_.isMacroRelevantToInstrument(m.id, activeInst)) { mid = m.id; break; }
                                 }
-                                if (!foundVis) mid = std::max(1, model_.addNextVisibleMacro());
+                                if (mid < 1) mid = model_.addNextVisibleMacroForInstrument(activeInst);
+                                if (mid < 1) return;
                                 model_.addModRoute("macro" + std::to_string(mid), contextMenuCanonical_);
                                 macroDrawerOpen_ = true;
                               }, 8.4f, true);
@@ -6707,31 +6730,33 @@ void UiApp::renderContextMenuOverlay(BLContext& ctx, const ResolvedTheme& rt) {
 
   const double bw2 = (lw - 4.0) * 0.5;
   drawAndRegisterActionButton(ctx, rt, {lx, y, bw2, 22.0}, "ctx.lfo", "+ LFO", false, 0xFF34D399u,
-                              tr("Bind to Global LFO", "Przypisz do Globalnego LFO"),
-                              tr("Creates modulation route from first visible LFO and opens MOD -> LFO",
-                                 "Tworzy trasę z pierwszego widocznego LFO i otwiera MOD -> LFO"),
+                              tr("Bind to LFO", "Przypisz do LFO"),
+                              tr("Binds to an LFO belonging to this instrument (or allocates a free LFO)",
+                                 "Przypisuje LFO tego instrumentu (lub otwiera nowe wolne LFO)"),
                               [this]() {
-                                int lid = 1;
-                                bool foundVis = false;
+                                const std::string activeInst = model_.activeInstrumentId();
+                                int lid = -1;
                                 for (const auto& l : model_.modLfos()) {
-                                  if (l.visible) { lid = l.id; foundVis = true; break; }
+                                  if (model_.isLfoRelevantToInstrument(l.id, activeInst)) { lid = l.id; break; }
                                 }
-                                if (!foundVis) lid = std::max(1, model_.addNextVisibleLfo());
+                                if (lid < 1) lid = model_.addNextVisibleLfoForInstrument(activeInst);
+                                if (lid < 1) return;
                                 model_.addModRoute("lfo" + std::to_string(lid), contextMenuCanonical_);
                                 macroDrawerOpen_ = true;
                                 setModSectionTab(ModSectionTab::Lfo);
                               }, 8.4f, true);
   drawAndRegisterActionButton(ctx, rt, {lx + bw2 + 4.0, y, bw2, 22.0}, "ctx.env", "+ ENV", false, 0xFFFBBF24u,
-                              tr("Bind to Global ENV", "Przypisz do Globalnego ENV"),
-                              tr("Creates modulation route from first visible ENV and opens MOD -> ENV",
-                                 "Tworzy trasę z pierwszego widocznego ENV i otwiera MOD -> ENV"),
+                              tr("Bind to ENV", "Przypisz do ENV"),
+                              tr("Binds to an ENV belonging to this instrument (or allocates a free ENV)",
+                                 "Przypisuje ENV tego instrumentu (lub otwiera nowe wolne ENV)"),
                               [this]() {
-                                int eid = 1;
-                                bool foundVis = false;
+                                const std::string activeInst = model_.activeInstrumentId();
+                                int eid = -1;
                                 for (const auto& e : model_.modEnvs()) {
-                                  if (e.visible) { eid = e.id; foundVis = true; break; }
+                                  if (model_.isEnvRelevantToInstrument(e.id, activeInst)) { eid = e.id; break; }
                                 }
-                                if (!foundVis) eid = std::max(1, model_.addNextVisibleEnv());
+                                if (eid < 1) eid = model_.addNextVisibleEnvForInstrument(activeInst);
+                                if (eid < 1) return;
                                 model_.addModRoute("env" + std::to_string(eid), contextMenuCanonical_);
                                 macroDrawerOpen_ = true;
                                 setModSectionTab(ModSectionTab::Env);

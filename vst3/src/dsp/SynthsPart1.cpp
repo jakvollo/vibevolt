@@ -365,7 +365,7 @@ void ModelVSynth::process(float* outL, float* outR, int numSamples, double sampl
       hum = std::sin(humPhase_ * TWO_PI) * env1.humLevel;
     }
 
-    const double vca = softLimit((filtered * aEnv * computeVoiceAmpScale(noteVel_) + hum) * masterVolToGain(masterVol_) * 0.92);
+    const double vca = safeAudioRail((filtered * aEnv * computeVoiceAmpScale(noteVel_) + hum) * masterVolToGain(masterVol_) * 0.92);
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + vca);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + vca);
   }
@@ -655,7 +655,7 @@ void ShLolSynth::process(float* outL, float* outR, int numSamples, double sample
     const bool gateActive = (seqPlaying_ || arpMode_ != ArpMode::Off) ? seqGate_ : (noteStackCount_ > 0);
     gateEnv_ += ((gateActive ? 1.0 : 0.0) - gateEnv_) * gateAlpha;
     const double vca = (vcaMode_ == VcaMode::Gate) ? gateEnv_ : envVal;
-    const double out = softLimit(filtered * vca * computeVoiceAmpScale(noteVel_) * masterVolToGain(masterVol_) * 0.90);
+    const double out = safeAudioRail(filtered * vca * computeVoiceAmpScale(noteVel_) * masterVolToGain(masterVol_) * 0.90);
 
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + out);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + out);
@@ -862,19 +862,21 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
         case PatchFrom::None: break;
       }
       switch (cable.to) {
-        case PatchTo::Total: pTotal += srcVal * modAmt_; break;
-        case PatchTo::VcoFreq: pVcoFreq += srcVal * modAmt_; break;
-        case PatchTo::Vco2Freq: pVco2Freq += srcVal * modAmt_; break;
-        case PatchTo::HpfCut: pHpfCut += srcVal * modAmt_; break;
-        case PatchTo::LpfCut: pLpfCut += srcVal * modAmt_; break;
-        case PatchTo::VcaGain: pVcaGain += srcVal * modAmt_; break;
+        case PatchTo::Total: pTotal += srcVal * mAmt; break;
+        case PatchTo::VcoFreq: pVcoFreq += srcVal * mAmt; break;
+        case PatchTo::Vco2Freq: pVco2Freq += srcVal * mAmt; break;
+        case PatchTo::HpfCut: pHpfCut += srcVal * mAmt; break;
+        case PatchTo::LpfCut: pLpfCut += srcVal * mAmt; break;
+        case PatchTo::VcaGain: pVcaGain += srcVal * mAmt; break;
         case PatchTo::None: break;
       }
     }
 
+    // Hardware MVS20 hardwired attenuators (LFO->PIT, ENV1->PIT, LFO->HPF/LPF, ENV2->HPF/LPF)
+    // act directly without being scaled by patchbay MOD AMT, so turning MOD AMT never shifts filter cutoff when unpatched.
     const double pitchModSemis =
-        mgTri * (mgPitchAmt_ * mAmt) * 7.0 +
-        e1 * eg1PitchAmt_ * mAmt * 12.0 +
+        mgTri * mgPitchAmt_ * 7.0 +
+        e1 * eg1PitchAmt_ * 12.0 +
         (pTotal + pVcoFreq) * 7.0 +
         pitchBend_ * 2.0 +
         masterTune_ * 2.0;
@@ -893,13 +895,13 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
 
     const double hpfHz =
         baseHpfHz *
-        fastExp2((e2 * hpfEg2Amt_ * 4.5 + mgTri * hpfMgAmt_ * 3.5) * mAmt + (pTotal + pHpfCut) * 2.5);
+        fastExp2(e2 * hpfEg2Amt_ * 4.5 + mgTri * hpfMgAmt_ * 3.5 + (pTotal + pHpfCut) * 2.5);
 
     const double lpfHz =
         baseLpfHz *
         fastExp2(
-            e2 * eg2FilterAmt_ * mAmt * 4.8 +
-            mgTri * (mgFilterAmt_ * mAmt) * 3.5 +
+            e2 * eg2FilterAmt_ * 4.8 +
+            mgTri * mgFilterAmt_ * 3.5 +
             (pTotal + pLpfCut) * 3.0);
 
     const double filtered = filter_.process(
@@ -911,7 +913,7 @@ void Mvs20Synth::process(float* outL, float* outR, int numSamples, double sample
         sampleRate,
         isV35);
     const double vcaAmt = clamp(e2 + pVcaGain * 0.5, 0.0, 1.4);
-    const double out = softLimit(filtered * vcaAmt * computeVoiceAmpScale(noteVel_) * masterVolToGain(masterVol_) * 0.90);
+    const double out = safeAudioRail(filtered * vcaAmt * computeVoiceAmpScale(noteVel_) * masterVolToGain(masterVol_) * 0.90);
 
     outL[i] = static_cast<float>(static_cast<double>(outL[i]) + out);
     outR[i] = static_cast<float>(static_cast<double>(outR[i]) + out);
@@ -1269,10 +1271,10 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
 
       const double absSum = std::abs(busOut);
       if (absSum > sumPeak) sumPeak = absSum;
-      const double mono = softLimit(busOut * norm * masterVolToGain(smVcaLevel_) * 1.05);
+      const double mono = safeAudioRail(busOut * norm * masterVolToGain(smVcaLevel_) * 1.05);
       chorus_.processStereo(mono, sampleRate, chorusMode_, bbdNoise_);
-      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(chorus_.outL * 0.90));
-      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(chorus_.outR * 0.90));
+      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + safeAudioRail(chorus_.outL * 0.90));
+      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + safeAudioRail(chorus_.outR * 0.90));
     }
   } else {
     // EXTENDED PATH (Portion 1): Dedicated Filter ADSR, Sub-Osc Shapes, Glide, Stereo Voice Spread, VCF Drive + Bass Comp, Extended Chorus Mix/Width
@@ -1394,8 +1396,8 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
       if (absSum > sumPeak) sumPeak = absSum;
 
       const double gainMul = norm * masterVolToGain(smVcaLevel_) * 1.05;
-      const double dryL = softLimit(busOutL * gainMul);
-      const double dryR = softLimit(busOutR * gainMul);
+      const double dryL = safeAudioRail(busOutL * gainMul);
+      const double dryR = safeAudioRail(busOutR * gainMul);
       const double monoSum = 0.5 * (dryL + dryR);
       chorus_.processStereo(monoSum, sampleRate, chorusMode_, bbdNoise_);
 
@@ -1407,8 +1409,8 @@ void Vuno106Synth::process(float* outL, float* outR, int numSamples, double samp
       const double mixAmt = (chorusMode_ > 0) ? extChorusMix_ : 0.0;
       const double mixL = dryL * (1.0 - mixAmt * 0.5) + wetL * mixAmt;
       const double mixR = dryR * (1.0 - mixAmt * 0.5) + wetR * mixAmt;
-      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(mixL * 0.90));
-      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(mixR * 0.90));
+      outL[i] = static_cast<float>(static_cast<double>(outL[i]) + safeAudioRail(mixL * 0.90));
+      outR[i] = static_cast<float>(static_cast<double>(outR[i]) + safeAudioRail(mixR * 0.90));
     }
   }
 
@@ -1736,8 +1738,8 @@ void OvXaSynth::process(float* outL, float* outR, int numSamples, double sampleR
       sumR += amp * panR_[static_cast<size_t>(vIdx)];
     }
 
-    outL[i] = static_cast<float>(static_cast<double>(outL[i]) + softLimit(sumL * norm));
-    outR[i] = static_cast<float>(static_cast<double>(outR[i]) + softLimit(sumR * norm));
+    outL[i] = static_cast<float>(static_cast<double>(outL[i]) + safeAudioRail(sumL * norm));
+    outR[i] = static_cast<float>(static_cast<double>(outR[i]) + safeAudioRail(sumR * norm));
   }
 }
 

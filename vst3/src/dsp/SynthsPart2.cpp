@@ -590,8 +590,8 @@ void Carp2600Synth::process(float* outL, float* outR, int numSamples, double sam
     }
 
     const double mGain = masterVolToGain(masterVol_) * 0.92;
-    const double outLVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetL * springMix_) * mGain);
-    const double outRVal = softLimit((dry * (1.0 - springMix_ * 0.3) + springWetR * springMix_) * mGain);
+    const double outLVal = safeAudioRail((dry * (1.0 - springMix_ * 0.3) + springWetL * springMix_) * mGain);
+    const double outRVal = safeAudioRail((dry * (1.0 - springMix_ * 0.3) + springWetR * springMix_) * mGain);
 
     outL[i] += static_cast<float>(outLVal);
     outR[i] += static_cast<float>(outRVal);
@@ -960,8 +960,8 @@ void Profit5Synth::process(float* outL, float* outR, int numSamples, double samp
       }
     }
 
-    outL[i] += static_cast<float>(softLimit(sumL * scaleGain));
-    outR[i] += static_cast<float>(softLimit(sumR * scaleGain));
+    outL[i] += static_cast<float>(safeAudioRail(sumL * scaleGain));
+    outR[i] += static_cast<float>(safeAudioRail(sumR * scaleGain));
   }
 }
 
@@ -1280,7 +1280,7 @@ void Xd7Synth::process(float* outL, float* outR, int numSamples, double sampleRa
     const double dacSample = dx7DacQuantize(voiceSum * polyScale, isMk2);
     lp16k1_ += (dacSample - lp16k1_) * rc16k;
     lp16k2_ += (lp16k1_ - lp16k2_) * rc16k;
-    const double out = softLimit(lp16k2_ * masterVolToGain(masterVol_) * 1.22);
+    const double out = safeAudioRail(lp16k2_ * masterVolToGain(masterVol_) * 1.22);
 
     outL[i] += static_cast<float>(out);
     outR[i] += static_cast<float>(out);
@@ -1894,16 +1894,16 @@ void Vp8000Synth::process(float* outL, float* outR, int numSamples, double sampl
       const int dRead = (delayWrite_ - delaySamples) & delayBufMask;
       delayLpL_ += (static_cast<double>(delayBufL_[static_cast<size_t>(dRead)]) - delayLpL_) * delayLpCoeff;
       delayLpR_ += (static_cast<double>(delayBufR_[static_cast<size_t>(dRead)]) - delayLpR_) * delayLpCoeff;
-      delayBufL_[static_cast<size_t>(delayWrite_)] = static_cast<float>(softLimit(tL + delayLpR_ * fb));
-      delayBufR_[static_cast<size_t>(delayWrite_)] = static_cast<float>(softLimit(tR + delayLpL_ * fb));
+      delayBufL_[static_cast<size_t>(delayWrite_)] = static_cast<float>(safeFeedbackLimit(tL + delayLpR_ * fb));
+      delayBufR_[static_cast<size_t>(delayWrite_)] = static_cast<float>(safeFeedbackLimit(tR + delayLpL_ * fb));
       delayWrite_ = (delayWrite_ + 1) & delayBufMask;
 
       tL = tL + delayLpL_ * dMix * 0.75;
       tR = tR + delayLpR_ * dMix * 0.75;
     }
 
-    outL[i] += static_cast<float>(softLimit(tL * masterGain));
-    outR[i] += static_cast<float>(softLimit(tR * masterGain));
+    outL[i] += static_cast<float>(safeAudioRail(tL * masterGain));
+    outR[i] += static_cast<float>(safeAudioRail(tR * masterGain));
   }
 }
 
@@ -2507,8 +2507,8 @@ void XpandaSynth::process(float* outL, float* outR, int numSamples, double sampl
       }
     }
 
-    outL[i] += static_cast<float>(softLimit(sumL * normGain));
-    outR[i] += static_cast<float>(softLimit(sumR * normGain));
+    outL[i] += static_cast<float>(safeAudioRail(sumL * normGain));
+    outR[i] += static_cast<float>(safeAudioRail(sumR * normGain));
   }
 }
 

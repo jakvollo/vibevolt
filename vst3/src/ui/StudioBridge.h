@@ -319,9 +319,13 @@ public:
   bool syncActivePatternSlotFromTelemetry(const std::string& instId, int liveSlot);
   void advancePatternChainFromStep(const std::string& instId, int liveStep);
 
-  // Per-preset Macro visibility helpers (only show macros belonging to the active instrument/preset)
+  // Per-instrument MOD visibility & exclusive slot allocation helpers (preventing cross-instrument collisions)
   bool isMacroRelevantToInstrument(int macroId, const std::string& instId) const;
+  bool isLfoRelevantToInstrument(int lfoId, const std::string& instId) const;
+  bool isEnvRelevantToInstrument(int envId, const std::string& instId) const;
   int addNextVisibleMacroForInstrument(const std::string& instId);
+  int addNextVisibleLfoForInstrument(const std::string& instId);
+  int addNextVisibleEnvForInstrument(const std::string& instId);
 
   struct VdsVPadUiInfo {
     std::string id;
@@ -353,10 +357,11 @@ public:
   const std::vector<Dsp::Mvs20PatchCable>& mvs20Cables() const noexcept { return mvs20Cables_; }
   void setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables);
 
-  // MOD Engine (Macros, Global LFO 1..16, Global ENV 1..16, Card Order & Mod Routes)
+  // MOD Engine (Macros 1..24, Global LFO 1..16, Global ENV 1..16, Card Order & Mod Routes)
+  static constexpr int MAX_MACROS = 24;
   static constexpr int MAX_MOD_LFOS = 16;
   static constexpr int MAX_MOD_ENVS = 16;
-  const std::array<MacroSlotUi, 8>& macros() const noexcept { return macros_; }
+  const std::array<MacroSlotUi, MAX_MACROS>& macros() const noexcept { return macros_; }
   const std::array<ModLfoUi, MAX_MOD_LFOS>& modLfos() const noexcept { return modLfos_; }
   const std::array<ModEnvUi, MAX_MOD_ENVS>& modEnvs() const noexcept { return modEnvs_; }
   const std::vector<ModRouteUi>& modRoutes() const noexcept { return modRoutes_; }
@@ -373,12 +378,12 @@ public:
   void renameMacro(int macroId, const std::string& name);
   void renameModSource(const std::string& sourceId, const std::string& name);
   int addNextVisibleMacro();
-  void removeMacroSlot(int macroId);
+  void removeMacroSlot(int macroId, bool globalDelete = false);
   int addNextVisibleLfo();
-  void removeModLfo(int lfoId);
+  void removeModLfo(int lfoId, bool globalDelete = false);
   void updateModLfo(const ModLfoUi& updated);
   int addNextVisibleEnv();
-  void removeModEnv(int envId);
+  void removeModEnv(int envId, bool globalDelete = false);
   void updateModEnv(const ModEnvUi& updated);
   void addModRoute(const std::string& source, const std::string& targetCanonicalId);
   void updateModRoute(const std::string& routeId, double minV, double maxV, double depth, bool bipolar);
@@ -467,13 +472,15 @@ private:
   double velocityVal_ = 0.88;
   bool velocityEnabled_ = true;
   int velocityCurve_ = 0;       // 0=LIN, 1=SOFT, 2=HARD, 3=S-CRV, 4=DEEP
-  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.45]
-  double velocityDeadMax_ = 1.0; // Top dead-zone [0.55..1.0]
-  std::array<MacroSlotUi, 8> macros_;
+  double velocityDeadMin_ = 0.0; // Bottom dead-zone [0.0..0.95]
+  double velocityDeadMax_ = 1.0; // Top dead-zone [0.05..1.0]
+  std::array<MacroSlotUi, MAX_MACROS> macros_;
   std::array<ModLfoUi, MAX_MOD_LFOS> modLfos_;
   std::array<ModEnvUi, MAX_MOD_ENVS> modEnvs_;
   std::vector<std::string> modCardOrder_;
-  std::unordered_map<std::string, uint8_t> userAddedMacrosByInst_;
+  std::unordered_map<std::string, uint32_t> userAddedMacrosByInst_;
+  std::unordered_map<std::string, uint32_t> userAddedLfosByInst_;
+  std::unordered_map<std::string, uint32_t> userAddedEnvsByInst_;
   std::vector<ModRouteUi> modRoutes_;
   uint64_t nextRouteSeq_ = 1;
 };

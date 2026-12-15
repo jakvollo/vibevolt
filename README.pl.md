@@ -10,7 +10,9 @@ Otwartoźródłowe, w pełni **natywne studio VST3 w C++20 + Blend2D** skupiają
 
 ---
 
-## Najważniejsze możliwości (v44.1)
+## Najważniejsze możliwości (v44.2)
+
+- **Audyt Headroomu, MVS20 MOD AMT, Centrum LeanDrum i Izolacja Globalnego MOD (`v44.2`):** Usunięto wewnętrzne progi `softLimit` (`-1.7 dBFS`) we wszystkich 16 instrumentach, BBD chorusie, FX kanałowych/Master i sumie miksera na rzecz liniowego headroomu `+18 dBFS` (DAC w `XD7` zachowuje liniowość powyżej 0 dBFS bez twardego obcinania); ograniczono `MVS20 MOD AMT` wyłącznie do kabli patchbaya (brak przesuwania cutoffu bez patchy); wycentrowano domyślne panoramowanie `LeanDrum LM-V` na `PAN 0`; oraz odizolowano makra `MOD` (rozszerzone do 24 slotów), `LFO` i `ENV` per instrument przy ładowaniu presetów, szybkim bindowaniu i w widoku `AKTYWNY INSTRUMENT`.
 
 - **Szyna Master, Rozdzielenie 808 CY/OH, Self-Cut Perkusji i MOD (`v44.1`):** Naprawiono przeciek nieaktywnych szyn Aux Multi-Out omijających Master FX i suwak Master, wyczyszczono kompresory z wymuszonej saturacji poniżej 0 dBFS, dodano osobny tor 2.65 kHz + `TONE` dla `808 CY` (wyraźnie odmienny od `OH`), dodano czysty sprzętowy retrigger (self-cut) w `808` i `VDS-V`, dopasowano łuki `MOD` `MIN/MAX` 1:1 z DSP, dodano zmianę nazw kart `LFO` i `ENV` oraz uproszczono synchronizację Stereo Delay do jednego przycisku `BPM`/`MS`.
 

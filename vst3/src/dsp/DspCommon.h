@@ -221,6 +221,26 @@ inline double softLimit(double x) noexcept {
   return x < 0.0 ? -limited : limited;
 }
 
+// Transparent floating-point safety rail for internal audio buses & outputs:
+// 100% linear (zero THD) across [-knee, +knee] (default ±8.0 = +18 dBFS),
+// only catching NaN/Inf/runaway self-oscillation above knee so internal stages
+// never clip before faders or DAW >0 dBFS output.
+inline double safeAudioRail(double x, double knee = 8.0, double ceiling = 12.0) noexcept {
+  const double ax = std::abs(x);
+  if (ax <= knee) return x;
+  if (!std::isfinite(ax)) return std::isinf(x) ? (x < 0.0 ? -ceiling : ceiling) : 0.0;
+  const double span = std::max(0.5, ceiling - knee);
+  const double over = ax - knee;
+  const double limited = knee + (span * over) / (span + over);
+  return x < 0.0 ? -limited : limited;
+}
+
+// Linear-headroom feedback loop limiter (100% linear up to ±knee, smooth cap at ±ceiling)
+// so clean delays/reverbs/chorus/phaser echoes stay 0.00% THD while runaway feedback cannot blow up.
+inline double safeFeedbackLimit(double x, double knee = 2.5, double ceiling = 3.5) noexcept {
+  return safeAudioRail(x, knee, ceiling);
+}
+
 inline double asymSat(double x, double drive = 1.0) noexcept {
   const double d = x * drive;
   if (d >= 0.0) {
@@ -273,18 +293,24 @@ inline double pcm6BitQuantize(double sample) noexcept {
 }
 
 inline double dx7DacQuantize(double sample, bool isMk2Clean) noexcept {
+  // Preserve bit-exact 12-bit floating-point / 16-bit DAC quantization for |sample| <= 1.0,
+  // while extending dynamic shift headroom above 1.0 so dense polyphonic chords never hard-clip before the mixer.
+  const double s = safeAudioRail(sample);
   if (isMk2Clean) {
     constexpr double levels = 32767.0;
-    return std::round(clamp(sample, -1.0, 1.0) * levels) / levels;
+    return std::round(s * levels) / levels;
   }
-  const double s = clamp(sample, -1.0, 1.0);
   const double absS = std::abs(s);
   if (absS < 1e-6) return 0.0;
   double shift = 1.0;
   if (absS < 0.125) shift = 8.0;
   else if (absS < 0.25) shift = 4.0;
   else if (absS < 0.5) shift = 2.0;
-  const double expanded = clamp(s * shift, -1.0, 1.0);
+  else if (absS > 1.0) {
+    shift = 0.5;
+    while (absS * shift > 1.0 && shift > 0.015625) shift *= 0.5;
+  }
+  const double expanded = s * shift;
   const double mantissa = std::round(expanded * 2047.0) / 2047.0;
   return mantissa / shift;
 }
@@ -872,7 +898,7 @@ public:
     const double delaySamplesR = ((minDelayMs + triInv * (maxDelayMs - minDelayMs)) * 0.001) * sampleRate;
 
     const double hiss = noiseEnabled ? prng_.nextFloat() * 0.00038 : 0.0;
-    const double driven = fastTanh((input + hiss) * 0.96);
+    const double driven = safeFeedbackLimit(input + hiss, 2.5, 3.5);
 
     bufL_[static_cast<size_t>(writePos_)] = static_cast<float>(driven);
     bufR_[static_cast<size_t>(writePos_)] = static_cast<float>(driven);
@@ -892,8 +918,8 @@ public:
     writePos_ = (writePos_ + 1) & bufMask_;
 
     // Complementary-phase BBD stereo output stage (dry + wetL on L, dry - wetR on R)
-    outL = clamp(input * 0.72 + lpL2_ * 0.62, -1.2, 1.2);
-    outR = clamp(input * 0.72 - lpR2_ * 0.62, -1.2, 1.2);
+    outL = safeAudioRail(input * 0.72 + lpL2_ * 0.62);
+    outR = safeAudioRail(input * 0.72 - lpR2_ * 0.62);
   }
 
 private:

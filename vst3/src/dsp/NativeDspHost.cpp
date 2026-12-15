@@ -125,7 +125,7 @@ NativeDspHost::NativeDspHost()
       chL_(4096, 0.0f),
       chR_(4096, 0.0f),
       telemetry_(std::make_shared<UiTelemetry>()) {
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < MAX_MACROS; ++i) {
     macroStates_[static_cast<size_t>(i)] = MacroSlotState{
         i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true};
     macroValues_[static_cast<size_t>(i)] = 0.0;
@@ -205,19 +205,19 @@ bool NativeDspHost::isClockInstrument(const std::string& id) noexcept {
 }
 
 int NativeDspHost::getSourceCacheIdx(const std::string& source) noexcept {
-  if (source == "modWheel") return 0;
-  if (source == "velocity") return 9;
-  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
-    const int m = source[5] - '0';
-    if (m >= 1 && m <= 8) return m;
+  if (source == "modWheel") return SRC_IDX_MW;
+  if (source == "velocity") return SRC_IDX_VEL;
+  if (source.size() >= 6 && source.compare(0, 5, "macro") == 0) {
+    const int m = std::atoi(source.c_str() + 5);
+    if (m >= 1 && m <= MAX_MACROS) return SRC_IDX_MACRO_BASE + (m - 1);
   }
   if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
     const int idx = std::atoi(source.c_str() + 3);
-    if (idx >= 1 && idx <= MAX_MOD_LFOS) return 10 + (idx - 1);
+    if (idx >= 1 && idx <= MAX_MOD_LFOS) return SRC_IDX_LFO_BASE + (idx - 1);
   }
   if (source.size() >= 4 && source.compare(0, 3, "env") == 0) {
     const int idx = std::atoi(source.c_str() + 3);
-    if (idx >= 1 && idx <= MAX_MOD_ENVS) return 26 + (idx - 1);
+    if (idx >= 1 && idx <= MAX_MOD_ENVS) return SRC_IDX_ENV_BASE + (idx - 1);
   }
   return -1;
 }
@@ -363,9 +363,9 @@ const NativeDspHost::ChannelSlot* NativeDspHost::findChannel(const std::string& 
 bool NativeDspHost::isModSourceEnabled(const std::string& source) const noexcept {
   if (source == "modWheel") return modWheelEnabled_;
   if (source == "velocity") return velocityEnabled_;
-  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
-    const int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) return macroStates_[static_cast<size_t>(idx)].enabled;
+  if (source.size() >= 6 && source.compare(0, 5, "macro") == 0) {
+    const int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) return macroStates_[static_cast<size_t>(idx)].enabled;
   }
   if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
     const int idx = std::atoi(source.c_str() + 3) - 1;
@@ -381,9 +381,9 @@ bool NativeDspHost::isModSourceEnabled(const std::string& source) const noexcept
 double NativeDspHost::getModSourceValue(const std::string& source) const noexcept {
   if (source == "modWheel") return modWheelVal_;
   if (source == "velocity") return velocityVal_;
-  if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
-    const int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) return macroValues_[static_cast<size_t>(idx)];
+  if (source.size() >= 6 && source.compare(0, 5, "macro") == 0) {
+    const int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) return macroValues_[static_cast<size_t>(idx)];
   }
   if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
     const int idx = std::atoi(source.c_str() + 3) - 1;
@@ -752,7 +752,7 @@ void NativeDspHost::applyVelocityForNoteOn(double velocity) {
   if (!velocityEnabled_) return;
   velocityRaw_ = clamp(velocity, 0.0, 1.0);
   velocityVal_ = SynthInstrument::shapeVelocity(velocityRaw_, velocityCurve_, velocityDeadMin_, velocityDeadMax_);
-  for (const auto& t : sourceTargetCache_[9]) {
+  for (const auto& t : sourceTargetCache_[SRC_IDX_VEL]) {
     applyEffectiveValueForTarget(t);
   }
 }
@@ -954,7 +954,7 @@ void NativeDspHost::modWheel(double norm, const std::string& targetId) {
     if (ch->synth) ch->synth->setModWheel(effMw);
   }
   if (!modWheelEnabled_) return;
-  for (const auto& t : sourceTargetCache_[0]) {
+  for (const auto& t : sourceTargetCache_[SRC_IDX_MW]) {
     applyEffectiveValueForTarget(t);
   }
 }
@@ -962,14 +962,14 @@ void NativeDspHost::modWheel(double norm, const std::string& targetId) {
 void NativeDspHost::setVelocity(double value) {
   velocityVal_ = clamp(value, 0.0, 1.0);
   if (!velocityEnabled_) return;
-  for (const auto& t : sourceTargetCache_[9]) {
+  for (const auto& t : sourceTargetCache_[SRC_IDX_VEL]) {
     applyEffectiveValueForTarget(t);
   }
 }
 
 void NativeDspHost::setMacro(int index, double value, const std::string* name,
                              const bool* visible, const bool* enabled) {
-  if (index < 1 || index > 8) return;
+  if (index < 1 || index > MAX_MACROS) return;
   const size_t slot = static_cast<size_t>(index - 1);
   const double v = clamp(value, 0.0, 1.0);
   macroValues_[slot] = v;
@@ -978,7 +978,7 @@ void NativeDspHost::setMacro(int index, double value, const std::string* name,
   if (name) st.name = *name;
   if (visible) st.visible = *visible;
   if (enabled) st.enabled = *enabled;
-  for (const auto& t : sourceTargetCache_[static_cast<size_t>(index)]) {
+  for (const auto& t : sourceTargetCache_[static_cast<size_t>(SRC_IDX_MACRO_BASE + slot)]) {
     applyEffectiveValueForTarget(t);
   }
 }
@@ -1044,7 +1044,7 @@ void NativeDspHost::processDynamicModulators(int numSamples, double sampleRate, 
   // Pass 1: Advance all visible or routed LFOs (modulator-modulates-modulator evaluated on rate/depth)
   for (int i = 0; i < MAX_MOD_LFOS; ++i) {
     auto& lfo = modLfos_[static_cast<size_t>(i)];
-    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(10 + i)].empty();
+    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(SRC_IDX_LFO_BASE + i)].empty();
     if (!lfo.visible && !hasRoutes) continue;
     if (!lfo.enabled) {
       lfo.outVal = lfo.bipolar ? 0.5 : 0.0;
@@ -1090,7 +1090,7 @@ void NativeDspHost::processDynamicModulators(int numSamples, double sampleRate, 
   const double relCoeffBase = 1.0 - std::exp(-dt / 0.140);
   for (int i = 0; i < MAX_MOD_ENVS; ++i) {
     auto& env = modEnvs_[static_cast<size_t>(i)];
-    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(26 + i)].empty();
+    const bool hasRoutes = !sourceTargetCache_[static_cast<size_t>(SRC_IDX_ENV_BASE + i)].empty();
     if (!env.visible && !hasRoutes) continue;
     if (!env.enabled) {
       env.outVal = 0.0;
@@ -1165,9 +1165,9 @@ void NativeDspHost::setModSourceEnabled(const std::string& source, bool enabled)
   } else if (source == "velocity") {
     velocityEnabled_ = enabled;
     syncVoiceAmpVelModAll();
-  } else if (source.size() == 6 && source.compare(0, 5, "macro") == 0) {
-    const int slot = source[5] - '1';
-    if (slot >= 0 && slot < 8) {
+  } else if (source.size() >= 6 && source.compare(0, 5, "macro") == 0) {
+    const int slot = std::atoi(source.c_str() + 5) - 1;
+    if (slot >= 0 && slot < MAX_MACROS) {
       macroStates_[static_cast<size_t>(slot)].enabled = enabled;
     }
   } else if (source.size() >= 4 && source.compare(0, 3, "lfo") == 0) {
@@ -1507,9 +1507,9 @@ bool NativeDspHost::setParamByVstId(uint32_t vstId, double normValue) {
       modWheel(raw.asNumber(0.0));
     } else if (def.key == "velocity") {
       setVelocity(raw.asNumber(0.88));
-    } else if (def.key.compare(0, 5, "macro") == 0 && def.key.size() == 6) {
-      const int mIdx = def.key[5] - '0';
-      if (mIdx >= 1 && mIdx <= 8) setMacro(mIdx, raw.asNumber(0.0));
+    } else if (def.key.size() >= 6 && def.key.compare(0, 5, "macro") == 0) {
+      const int mIdx = std::atoi(def.key.c_str() + 5);
+      if (mIdx >= 1 && mIdx <= MAX_MACROS) setMacro(mIdx, raw.asNumber(0.0));
     } else if (def.key == "enabled") {
       envImpact_.enabled = raw.asBool();
       if (auto* ch = findChannel(activeId_)) {
@@ -2133,13 +2133,13 @@ void NativeDspHost::handleMessageJson(const std::string& rawJson) {
         velocityCurve_ = std::clamp(msg["velocityCurve"].get<int>(), 0, 4);
       }
       if (msg.contains("velocityDeadMin") && msg["velocityDeadMin"].is_number()) {
-        velocityDeadMin_ = clamp(msg["velocityDeadMin"].get<double>(), 0.0, 0.45);
+        velocityDeadMin_ = clamp(msg["velocityDeadMin"].get<double>(), 0.0, 0.95);
       }
       if (msg.contains("velocityDeadMax") && msg["velocityDeadMax"].is_number()) {
         velocityDeadMax_ = clamp(msg["velocityDeadMax"].get<double>(), velocityDeadMin_ + 0.05, 1.0);
       }
       if (msg.contains("macroStates") && msg["macroStates"].is_array()) {
-        for (size_t i = 0; i < 8 && i < msg["macroStates"].size(); ++i) {
+        for (size_t i = 0; i < static_cast<size_t>(MAX_MACROS) && i < msg["macroStates"].size(); ++i) {
           const auto& st = msg["macroStates"][i];
           if (!st.is_object()) continue;
           macroStates_[i].id = st.value("id", static_cast<int>(i + 1));
@@ -2684,9 +2684,9 @@ uint32_t NativeDspHost::processMultiBus(
       const double rawR = static_cast<double>(chR_[i]);
       double sl = 0.0;
       double sr = 0.0;
-      if (std::isfinite(rawL)) sl = softLimit(rawL * gainL);
+      if (std::isfinite(rawL)) sl = safeAudioRail(rawL * gainL);
       else chNonFinite = true;
-      if (std::isfinite(rawR)) sr = softLimit(rawR * gainR);
+      if (std::isfinite(rawR)) sr = safeAudioRail(rawR * gainR);
       else chNonFinite = true;
 
       const double al = std::abs(sl);

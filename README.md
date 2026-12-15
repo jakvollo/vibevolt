@@ -10,7 +10,9 @@ An open-source, 100% **native C++20 + Blend2D VST3 studio** combining **16 vinta
 
 ---
 
-## Highlights (v44.1)
+## Highlights (v44.2)
+
+- **Internal Headroom Audit, MVS20 Patchbay Depth, LeanDrum Center & Global MOD Isolation (`v44.2`):** Replaced internal `-1.7 dBFS` `softLimit` bottlenecks across all 16 instruments, BBD chorus, Channel/Master FX, and mixer summing with linear `+18 dBFS` headroom (`XD7` DAC now stays linear above 0 dBFS instead of hard-clamping); scoped MVS20 `MOD AMT` strictly to patchbay cables so it no longer shifts unpatched filter cutoff; centered `LeanDrum LM-V` default voice panning at `PAN 0`; and isolated `MOD` Macros (expanded to 24 slots), LFOs, and ENVs per instrument across preset loads, quick-bind, and `CURRENT INSTRUMENT` scope.
 
 - **Master Bus Gating, 808 Cymbal Split, Drum Self-Cut & MOD Polish (`v44.1`):** Fixed inactive Aux Multi-Out stem buses leaking dry audio past Master FX & Master Fader, cleaned compressor saturation below 0 dBFS, separated `808 CY` with a dedicated 2.65 kHz mid-band + `TONE` crossfade distinct from `OH`, added clean hardware-faithful self-cut retrigger on `808` & `VDS-V`, matched `MOD` `MIN/MAX` knob arcs 1:1 with DSP, added inline renaming for `LFO` & `ENV` cards, and simplified Stereo Delay sync to a single `BPM`/`MS` button.
 

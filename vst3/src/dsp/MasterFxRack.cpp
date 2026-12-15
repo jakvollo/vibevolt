@@ -1391,8 +1391,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       driveAutoOutEnv_ += (outMag - driveAutoOutEnv_) * (outMag > driveAutoOutEnv_ ? envAtk : envRel);
       const double targetAutoGain = clamp((driveAutoInEnv_ + 0.025) / (driveAutoOutEnv_ + 0.025), 0.16, 1.15);
       driveAutoGain_ += (targetAutoGain - driveAutoGain_) * envAtk;
-      wL = softLimit(wL * driveAutoGain_);
-      wR = softLimit(wR * driveAutoGain_);
+      wL = safeFeedbackLimit(wL * driveAutoGain_, 2.0, 3.0);
+      wR = safeFeedbackLimit(wR * driveAutoGain_, 2.0, 3.0);
 
       l = dryL * (1.0 - driveMix) + wL * driveMix;
       r = dryR * (1.0 - driveMix) + wR * driveMix;
@@ -1453,16 +1453,16 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
           mWetL = 0.0;
           mWetR = 0.0;
         } else {
-          const double wetSatL = softLimit(sL);
-          const double wetSatR = softLimit(sR);
+          const double wetSatL = safeFeedbackLimit(sL);
+          const double wetSatR = safeFeedbackLimit(sR);
           modFbL_ = wetSatL;
           modFbR_ = wetSatR;
           mWetL = wetSatL;
           mWetR = wetSatR;
         }
       } else {
-        modBufL_[static_cast<size_t>(modWrite_)] = static_cast<float>(softLimit(l + modFbR_ * modFeedback * 0.52));
-        modBufR_[static_cast<size_t>(modWrite_)] = static_cast<float>(softLimit(r + modFbL_ * modFeedback * 0.52));
+        modBufL_[static_cast<size_t>(modWrite_)] = static_cast<float>(safeFeedbackLimit(l + modFbR_ * modFeedback * 0.52));
+        modBufR_[static_cast<size_t>(modWrite_)] = static_cast<float>(safeFeedbackLimit(r + modFbL_ * modFeedback * 0.52));
 
         switch (modMode) {
           case ModModelId::Ensemble: {
@@ -1499,8 +1499,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
             const double tapL = readModLinear(modBufL_, dSamps);
             const double tapR = readModLinear(modBufR_, clamp(dSamps * 1.07, 1.0, static_cast<double>(kModMask - 4)));
             const double sign = 1.0 - 2.0 * clamp((modDepth - 0.52) / 0.24, 0.0, 1.0);
-            mWetL = softLimit(tapL * sign);
-            mWetR = softLimit(tapR * sign);
+            mWetL = safeFeedbackLimit(tapL * sign);
+            mWetR = safeFeedbackLimit(tapR * sign);
             modFbL_ = mWetL;
             modFbR_ = mWetR;
             break;
@@ -1599,8 +1599,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       const double nextL = delayPingPong ? l * 0.75 + fR * fb : l + fL * fb;
       const double nextR = delayPingPong ? r * 0.25 + fL * fb : r + fR * fb;
 
-      dlyBufL_[static_cast<size_t>(dlyWrite_)] = static_cast<float>(fastTanh(nextL * 0.96) / 0.96);
-      dlyBufR_[static_cast<size_t>(dlyWrite_)] = static_cast<float>(fastTanh(nextR * 0.96) / 0.96);
+      // Linear-headroom feedback rail prevents clean echoes from distorting while bounding runaway fb
+      dlyBufL_[static_cast<size_t>(dlyWrite_)] = static_cast<float>(safeFeedbackLimit(nextL));
+      dlyBufR_[static_cast<size_t>(dlyWrite_)] = static_cast<float>(safeFeedbackLimit(nextR));
       dlyWrite_ = (dlyWrite_ + 1) & kDlyMask;
 
       double wetScale = delayMix * 0.85;
@@ -1668,7 +1669,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         for (size_t sp = 0; sp < 3; ++sp) {
           springLp_[sp] += (sRaw[sp] - springLp_[sp]) * sprLpCoeff;
           springHp_[sp] += (springLp_[sp] - springHp_[sp]) * sprHpCoeff;
-          const double springFiltered = softLimit((springLp_[sp] - springHp_[sp]) * sprFb + mixIn[sp]);
+          const double springFiltered = safeFeedbackLimit((springLp_[sp] - springHp_[sp]) * sprFb + mixIn[sp]);
           springBufs_[sp][static_cast<size_t>(springWrite_)] = static_cast<float>(springFiltered);
         }
         springWrite_ = (springWrite_ + 1) & 8191;
@@ -1692,7 +1693,7 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         double accR = 0.0;
         for (size_t ch = 0; ch < 8; ++ch) {
           const double t = fdnTaps_[ch];
-          const double fbVal = softLimit((t + hhScale) * fdnFbGain + revInMono);
+          const double fbVal = safeFeedbackLimit((t + hhScale) * fdnFbGain + revInMono);
           fdnBufs_[ch][static_cast<size_t>(fdnWrites_[ch])] = static_cast<float>(fbVal);
           fdnWrites_[ch] = (fdnWrites_[ch] + 1) & 8191;
           if ((ch & 1u) == 0u) accL += t;
@@ -1803,9 +1804,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
           shimFeedB = rawB + std::tanh(rawB * 1.8) * 0.22;
         }
 
-        const double tankInA = softLimit(
+        const double tankInA = safeFeedbackLimit(
             xL + (isShimmerVerb ? delB2Tap * 0.86 + shimFeedB * 0.66 : delB2Tap) * datDecay);
-        const double tankInB = softLimit(
+        const double tankInB = safeFeedbackLimit(
             xR + (isShimmerVerb ? delA2Tap * 0.86 + shimFeedA * 0.66 : delA2Tap) * datDecay);
 
         const int tapLenApA1 = clampInt(lenApA1Base + modEx, 16, 4050);
@@ -1864,8 +1865,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
 
         const double erMix = isPlate ? 0.16 : (isGated ? 0.88 : (isAmbient ? 0.44 : 0.48));
         const double wetScale = isShimmerVerb ? 0.98 : (isAmbient ? 0.88 : (isGated ? 0.92 : 0.62));
-        wetL = softLimit(outL * wetScale + erSumL * erMix);
-        wetR = softLimit(outR * wetScale + erSumR * erMix);
+        wetL = safeAudioRail(outL * wetScale + erSumL * erMix);
+        wetR = safeAudioRail(outR * wetScale + erSumR * erMix);
 
         if (isGated) {
           // Authentic 80s Gated Chamber envelope: snaps open on transient, holds for 65..400 ms, then slams shut
@@ -1915,8 +1916,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         eqVqp1aDipL_ += (l - eqVqp1aDipL_) * eqVqp1aDipCoeff;
         eqVqp1aDipR_ += (r - eqVqp1aDipR_) * eqVqp1aDipCoeff;
         const double vqp1aDip = eqLowDb > 0.1 ? -std::min(0.45, gLow * 0.36) : 0.0;
-        l = softLimit(l + eqLowL_ * gLow + eqVqp1aDipL_ * vqp1aDip + eqMidLpL_ * gMid + (l - eqHighL_) * gHigh);
-        r = softLimit(r + eqLowR_ * gLow + eqVqp1aDipR_ * vqp1aDip + eqMidLpR_ * gMid + (r - eqHighR_) * gHigh);
+        l = safeAudioRail(l + eqLowL_ * gLow + eqVqp1aDipL_ * vqp1aDip + eqMidLpL_ * gMid + (l - eqHighL_) * gHigh);
+        r = safeAudioRail(r + eqLowR_ * gLow + eqVqp1aDipR_ * vqp1aDip + eqMidLpR_ * gMid + (r - eqHighR_) * gHigh);
       } else {
         l += eqLowL_ * gLow + eqMidLpL_ * gMid + (l - eqHighL_) * gHigh;
         r += eqLowR_ * gLow + eqMidLpR_ * gMid + (r - eqHighR_) * gHigh;
@@ -1944,16 +1945,8 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
         gr = std::pow(over, -compSlope);
       }
       const double gain = gr * compMakeup;
-      if (compModel == CompModelId::V176Fet) {
-        l = softLimit(l * gain);
-        r = softLimit(r * gain);
-      } else if (compModel == CompModelId::LaVaOpto) {
-        l = softLimit(l * gain);
-        r = softLimit(r * gain);
-      } else {
-        l *= gain;
-        r *= gain;
-      }
+      l = safeAudioRail(l * gain);
+      r = safeAudioRail(r * gain);
     }
         } break;
       } // switch (chainOrder)
@@ -1969,8 +1962,9 @@ void MasterFxRack::process(float* bufL, float* bufR, int numSamples, double samp
       return;
     }
     const double effMasterGain = (masterGain <= 0.001) ? 0.0 : masterGain;
-    const double outL = softLimit(l * effMasterGain);
-    const double outR = softLimit(r * effMasterGain);
+    // Full floating-point headroom (zero <0 dBFS soft-clipping inside Channel or Master FX)
+    const double outL = safeAudioRail(l * effMasterGain);
+    const double outR = safeAudioRail(r * effMasterGain);
     if (!std::isfinite(outL) || !std::isfinite(outR)) {
       reset();
       std::fill(bufL, bufL + numSamples, 0.0f);

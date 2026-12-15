@@ -51,8 +51,8 @@ bool QolLinksView::renderIfOpen(UiApp& app, BLContext& ctx, const ResolvedTheme&
   }
 
   app.drawAndRegisterActionButton(
-      ctx, rt, {pop.right() - 34.0, pop.y + 8.0, 22.0, 22.0}, "set.qol.close",
-      "✕", false, rt.colors.dim, tr("Close", "Zamknij"), "",
+      ctx, rt, {pop.right() - 34.0, pop.y + 8.0, 26.0, 22.0}, "set.qol.close",
+      "[X]", false, rt.colors.dim, tr("Close", "Zamknij"), "",
       [&app]() {
         sQolViewOpen = false;
         app.setOverlay(OverlayKind::None);

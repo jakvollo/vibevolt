@@ -74,8 +74,7 @@ uint32_t StudioModel::defaultMacroColor(int macroId) noexcept {
       0xFF2DD4BFu, // M7: Studio Teal
       0xFFFB923Cu, // M8: Sunset Orange
   };
-  const int idx = std::clamp(macroId - 1, 0, 7);
-  return kDefaults[idx];
+  return kDefaults[static_cast<size_t>(std::max(0, macroId - 1) & 7)];
 }
 
 uint32_t StudioModel::defaultLfoColor(int lfoId) noexcept {
@@ -105,7 +104,7 @@ double StudioModel::faderPosToMixerGain(double pos) noexcept {
 }
 
 StudioModel::StudioModel(IHostBridge* bridge) : bridge_(bridge) {
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < MAX_MACROS; ++i) {
     macros_[static_cast<size_t>(i)] =
         MacroSlotUi{i + 1, "MACRO " + std::to_string(i + 1), 0.0, false, true, defaultMacroColor(i + 1)};
   }
@@ -138,7 +137,7 @@ StudioModel::StudioModel(IHostBridge* bridge) : bridge_(bridge) {
   modCardOrder_.clear();
   modCardOrder_.push_back("modWheel");
   modCardOrder_.push_back("velocity");
-  for (int i = 1; i <= 8; ++i) modCardOrder_.push_back("macro" + std::to_string(i));
+  for (int i = 1; i <= MAX_MACROS; ++i) modCardOrder_.push_back("macro" + std::to_string(i));
   for (int i = 1; i <= MAX_MOD_LFOS; ++i) modCardOrder_.push_back("lfo" + std::to_string(i));
   for (int i = 1; i <= MAX_MOD_ENVS; ++i) modCardOrder_.push_back("env" + std::to_string(i));
   modCardOrder_.push_back("realEnv");
@@ -593,6 +592,25 @@ void StudioModel::loadEmbeddedCatalog() {
       paramIdxByCanonical_[pi.canonicalId] = params_.size();
       params_.push_back(std::move(pi));
     };
+    for (int i = 9; i <= MAX_MACROS; ++i) {
+      const std::string s = std::to_string(i);
+      const std::string cid = "studio.macro" + s;
+      if (paramIdxByCanonical_.count(cid) > 0) continue;
+      ParamInfo pi;
+      pi.vstId = 0; // Internal studio macro beyond DAW-mapped 1..8 (preserves all existing VST3 vstIds)
+      pi.canonicalId = cid;
+      pi.scope = "studio";
+      pi.key = "macro" + s;
+      pi.label = "Macro " + s;
+      pi.kind = "float";
+      pi.min = 0.0;
+      pi.max = 1.0;
+      pi.step = 0.0;
+      pi.defaultValue = Dsp::ParamVal::fromNumber(0.0);
+      pi.defaultNormalized = 0.0;
+      paramIdxByCanonical_[pi.canonicalId] = params_.size();
+      params_.push_back(std::move(pi));
+    }
     for (int i = 1; i <= MAX_MOD_LFOS; ++i) {
       const std::string s = std::to_string(i);
       addModTarget("mod.lfo" + s + ".rate",  "rate",  "LFO " + s + " Rate",  0.28);
@@ -1077,37 +1095,108 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
                                     }),
                      modRoutes_.end());
     userAddedMacrosByInst_[instId] = 0u;
+    userAddedLfosByInst_[instId] = 0u;
+    userAddedEnvsByInst_[instId] = 0u;
 
-    auto isSlotUsedByOther = [&](int mid) -> bool {
+    auto isMacroUsedByOther = [&](int mid) -> bool {
+      if (mid < 1 || mid > MAX_MACROS) return true;
       const std::string src = "macro" + std::to_string(mid);
       for (const auto& r : modRoutes_) {
         if (r.source == src) return true;
       }
       for (const auto& kv : userAddedMacrosByInst_) {
-        if (kv.first != instId && (kv.second & static_cast<uint8_t>(1u << (mid - 1))) != 0u) return true;
+        if (kv.first != instId && (kv.second & (1u << (mid - 1))) != 0u) return true;
       }
       return false;
     };
-    std::array<int, 9> macroRemap = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    uint8_t claimedMask = 0u;
+    auto isLfoUsedByOther = [&](int lid) -> bool {
+      if (lid < 1 || lid > MAX_MOD_LFOS) return true;
+      const std::string src = "lfo" + std::to_string(lid);
+      for (const auto& r : modRoutes_) {
+        if (r.source == src) return true;
+      }
+      for (const auto& kv : userAddedLfosByInst_) {
+        if (kv.first != instId && (kv.second & (1u << (lid - 1))) != 0u) return true;
+      }
+      return false;
+    };
+    auto isEnvUsedByOther = [&](int eid) -> bool {
+      if (eid < 1 || eid > MAX_MOD_ENVS) return true;
+      const std::string src = "env" + std::to_string(eid);
+      for (const auto& r : modRoutes_) {
+        if (r.source == src) return true;
+      }
+      for (const auto& kv : userAddedEnvsByInst_) {
+        if (kv.first != instId && (kv.second & (1u << (eid - 1))) != 0u) return true;
+      }
+      return false;
+    };
+
+    // Zero-initialized remap tables (0 = unmapped) so mapping origId -> origId is remembered across
+    // multiple routes AND across the macros[]/modLfos[]/modEnvs[] metadata loops (fixes v43.8 split bug!).
+    std::array<int, MAX_MACROS + 1> macroRemap{};
+    uint32_t claimedMacroMask = 0u;
     auto mapIncomingMacro = [&](int origMid) -> int {
-      if (origMid < 1 || origMid > 8) return origMid;
-      if (macroRemap[static_cast<size_t>(origMid)] != origMid) return macroRemap[static_cast<size_t>(origMid)];
-      if (!isSlotUsedByOther(origMid) && (claimedMask & static_cast<uint8_t>(1u << (origMid - 1))) == 0u) {
-        claimedMask |= static_cast<uint8_t>(1u << (origMid - 1));
+      if (origMid < 1 || origMid > MAX_MACROS) return 0;
+      if (macroRemap[static_cast<size_t>(origMid)] != 0) return macroRemap[static_cast<size_t>(origMid)];
+      if (!isMacroUsedByOther(origMid) && (claimedMacroMask & (1u << (origMid - 1))) == 0u) {
+        claimedMacroMask |= (1u << (origMid - 1));
+        macroRemap[static_cast<size_t>(origMid)] = origMid;
         return origMid;
       }
-      for (int cand = 1; cand <= 8; ++cand) {
-        if (!isSlotUsedByOther(cand) && (claimedMask & static_cast<uint8_t>(1u << (cand - 1))) == 0u) {
-          claimedMask |= static_cast<uint8_t>(1u << (cand - 1));
+      for (int cand = 1; cand <= MAX_MACROS; ++cand) {
+        if (!isMacroUsedByOther(cand) && (claimedMacroMask & (1u << (cand - 1))) == 0u) {
+          claimedMacroMask |= (1u << (cand - 1));
           macroRemap[static_cast<size_t>(origMid)] = cand;
           return cand;
         }
       }
-      return origMid;
+      return 0; // All slots genuinely occupied by other instruments — never silently merge into another instrument's macro!
     };
 
-    uint8_t presetMacroMask = 0u;
+    std::array<int, MAX_MOD_LFOS + 1> lfoRemap{};
+    uint32_t claimedLfoMask = 0u;
+    auto mapIncomingLfo = [&](int origLid) -> int {
+      if (origLid < 1 || origLid > MAX_MOD_LFOS) return 0;
+      if (lfoRemap[static_cast<size_t>(origLid)] != 0) return lfoRemap[static_cast<size_t>(origLid)];
+      if (!isLfoUsedByOther(origLid) && (claimedLfoMask & (1u << (origLid - 1))) == 0u) {
+        claimedLfoMask |= (1u << (origLid - 1));
+        lfoRemap[static_cast<size_t>(origLid)] = origLid;
+        return origLid;
+      }
+      for (int cand = 1; cand <= MAX_MOD_LFOS; ++cand) {
+        if (!isLfoUsedByOther(cand) && (claimedLfoMask & (1u << (cand - 1))) == 0u) {
+          claimedLfoMask |= (1u << (cand - 1));
+          lfoRemap[static_cast<size_t>(origLid)] = cand;
+          return cand;
+        }
+      }
+      return 0;
+    };
+
+    std::array<int, MAX_MOD_ENVS + 1> envRemap{};
+    uint32_t claimedEnvMask = 0u;
+    auto mapIncomingEnv = [&](int origEid) -> int {
+      if (origEid < 1 || origEid > MAX_MOD_ENVS) return 0;
+      if (envRemap[static_cast<size_t>(origEid)] != 0) return envRemap[static_cast<size_t>(origEid)];
+      if (!isEnvUsedByOther(origEid) && (claimedEnvMask & (1u << (origEid - 1))) == 0u) {
+        claimedEnvMask |= (1u << (origEid - 1));
+        envRemap[static_cast<size_t>(origEid)] = origEid;
+        return origEid;
+      }
+      for (int cand = 1; cand <= MAX_MOD_ENVS; ++cand) {
+        if (!isEnvUsedByOther(cand) && (claimedEnvMask & (1u << (cand - 1))) == 0u) {
+          claimedEnvMask |= (1u << (cand - 1));
+          envRemap[static_cast<size_t>(origEid)] = cand;
+          return cand;
+        }
+      }
+      return 0;
+    };
+
+    uint32_t presetMacroMask = 0u;
+    uint32_t presetLfoMask = 0u;
+    uint32_t presetEnvMask = 0u;
     if (doc.contains("modRoutes") && doc["modRoutes"].is_array()) {
       int rIdx = 0;
       for (const auto& rt : doc["modRoutes"]) {
@@ -1122,18 +1211,67 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         mr.depth = rt.value("depth", 0.0);
         mr.bipolar = rt.value("bipolar", false);
         if (!mr.target.empty()) {
-          if (mr.source.rfind("macro", 0) == 0 && mr.source.size() == 6) {
-            const int origMid = mr.source[5] - '0';
+          bool dropRoute = false;
+          if (mr.source.size() >= 6 && mr.source.rfind("macro", 0) == 0) {
+            const int origMid = std::atoi(mr.source.c_str() + 5);
             const int mid = mapIncomingMacro(origMid);
-            if (mid >= 1 && mid <= 8) {
+            if (mid >= 1 && mid <= MAX_MACROS) {
               mr.source = "macro" + std::to_string(mid);
-              presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
+              presetMacroMask |= (1u << (mid - 1));
               auto& slot = macros_[static_cast<size_t>(mid - 1)];
               slot.visible = true;
               slot.enabled = true;
+            } else {
+              dropRoute = true;
+            }
+          } else if (mr.source.size() >= 4 && mr.source.rfind("lfo", 0) == 0) {
+            const int origLid = std::atoi(mr.source.c_str() + 3);
+            const int lid = mapIncomingLfo(origLid);
+            if (lid >= 1 && lid <= MAX_MOD_LFOS) {
+              mr.source = "lfo" + std::to_string(lid);
+              presetLfoMask |= (1u << (lid - 1));
+              auto& lfo = modLfos_[static_cast<size_t>(lid - 1)];
+              lfo.visible = true;
+              lfo.enabled = true;
+            } else {
+              dropRoute = true;
+            }
+          } else if (mr.source.size() >= 4 && mr.source.rfind("env", 0) == 0) {
+            const int origEid = std::atoi(mr.source.c_str() + 3);
+            const int eid = mapIncomingEnv(origEid);
+            if (eid >= 1 && eid <= MAX_MOD_ENVS) {
+              mr.source = "env" + std::to_string(eid);
+              presetEnvMask |= (1u << (eid - 1));
+              auto& env = modEnvs_[static_cast<size_t>(eid - 1)];
+              env.visible = true;
+              env.enabled = true;
+            } else {
+              dropRoute = true;
             }
           }
-          modRoutes_.push_back(std::move(mr));
+          // Also remap mod-mod-mod targets ("mod.lfo<k>.*", "mod.env<k>.*") to this preset's isolated slots
+          if (!dropRoute && mr.target.rfind("mod.lfo", 0) == 0) {
+            const size_t dot2 = mr.target.find('.', 7);
+            if (dot2 != std::string::npos) {
+              const int origT = std::atoi(mr.target.c_str() + 7);
+              const int mappedT = mapIncomingLfo(origT);
+              if (mappedT >= 1 && mappedT <= MAX_MOD_LFOS) {
+                mr.target = "mod.lfo" + std::to_string(mappedT) + mr.target.substr(dot2);
+                presetLfoMask |= (1u << (mappedT - 1));
+              }
+            }
+          } else if (!dropRoute && mr.target.rfind("mod.env", 0) == 0) {
+            const size_t dot2 = mr.target.find('.', 7);
+            if (dot2 != std::string::npos) {
+              const int origT = std::atoi(mr.target.c_str() + 7);
+              const int mappedT = mapIncomingEnv(origT);
+              if (mappedT >= 1 && mappedT <= MAX_MOD_ENVS) {
+                mr.target = "mod.env" + std::to_string(mappedT) + mr.target.substr(dot2);
+                presetEnvMask |= (1u << (mappedT - 1));
+              }
+            }
+          }
+          if (!dropRoute) modRoutes_.push_back(std::move(mr));
         }
       }
     }
@@ -1141,7 +1279,7 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       velocityCurve_ = std::clamp(doc["velocityCurve"].get<int>(), 0, 4);
     }
     if (doc.contains("velocityDeadMin") && doc["velocityDeadMin"].is_number()) {
-      velocityDeadMin_ = std::clamp(doc["velocityDeadMin"].get<double>(), 0.0, 0.45);
+      velocityDeadMin_ = std::clamp(doc["velocityDeadMin"].get<double>(), 0.0, 0.95);
     }
     if (doc.contains("velocityDeadMax") && doc["velocityDeadMax"].is_number()) {
       velocityDeadMax_ = std::clamp(doc["velocityDeadMax"].get<double>(), velocityDeadMin_ + 0.05, 1.0);
@@ -1150,8 +1288,8 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
       for (const auto& mc : doc["macros"]) {
         const int origMid = mc.value("id", 0);
         const int mid = mapIncomingMacro(origMid);
-        if (mid >= 1 && mid <= 8) {
-          presetMacroMask |= static_cast<uint8_t>(1u << (mid - 1));
+        if (mid >= 1 && mid <= MAX_MACROS) {
+          presetMacroMask |= (1u << (mid - 1));
           auto& slot = macros_[static_cast<size_t>(mid - 1)];
           if (mc.contains("name") && mc["name"].is_string()) slot.name = mc["name"].get<std::string>();
           if (mc.contains("value") && mc["value"].is_number()) slot.value = std::clamp(mc["value"].get<double>(), 0.0, 1.0);
@@ -1168,13 +1306,59 @@ bool StudioModel::loadPresetFromJson(const std::string& instId, const std::strin
         }
       }
     }
-    // Reset any macro slot not used by this preset AND not referenced by any remaining route
-    for (int mid = 1; mid <= 8; ++mid) {
-      if ((presetMacroMask & static_cast<uint8_t>(1u << (mid - 1))) != 0u) continue;
-      const std::string src = "macro" + std::to_string(mid);
-      const bool usedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
-                                             [&](const ModRouteUi& r) { return r.source == src; });
-      if (!usedElsewhere) {
+    if (doc.contains("modLfos") && doc["modLfos"].is_array()) {
+      for (const auto& lc : doc["modLfos"]) {
+        if (!lc.is_object()) continue;
+        const int origLid = lc.value("id", 0);
+        const int lid = mapIncomingLfo(origLid);
+        if (lid >= 1 && lid <= MAX_MOD_LFOS) {
+          presetLfoMask |= (1u << (lid - 1));
+          auto& lfo = modLfos_[static_cast<size_t>(lid - 1)];
+          if (lc.contains("name") && lc["name"].is_string()) lfo.name = lc["name"].get<std::string>();
+          lfo.visible = lc.value("visible", true);
+          lfo.enabled = lc.value("enabled", true);
+          if (lc.contains("rate") && lc["rate"].is_number()) lfo.rate = std::clamp(lc["rate"].get<double>(), 0.0, 1.0);
+          if (lc.contains("audioRate") && lc["audioRate"].is_boolean()) lfo.audioRate = lc["audioRate"].get<bool>();
+          if (lc.contains("sync") && lc["sync"].is_boolean()) lfo.sync = lc["sync"].get<bool>();
+          if (lc.contains("shape") && lc["shape"].is_string()) lfo.shape = lc["shape"].get<std::string>();
+          if (lc.contains("depth") && lc["depth"].is_number()) lfo.depth = std::clamp(lc["depth"].get<double>(), 0.0, 1.0);
+          if (lc.contains("phaseOffset") && lc["phaseOffset"].is_number()) lfo.phaseOffset = std::clamp(lc["phaseOffset"].get<double>(), 0.0, 1.0);
+          if (lc.contains("retrigger") && lc["retrigger"].is_boolean()) lfo.retrigger = lc["retrigger"].get<bool>();
+          if (lc.contains("bipolar") && lc["bipolar"].is_boolean()) lfo.bipolar = lc["bipolar"].get<bool>();
+          if (lc.contains("color") && lc["color"].is_number_unsigned()) lfo.color = lc["color"].get<uint32_t>() | 0xFF000000u;
+        }
+      }
+    }
+    if (doc.contains("modEnvs") && doc["modEnvs"].is_array()) {
+      for (const auto& ec : doc["modEnvs"]) {
+        if (!ec.is_object()) continue;
+        const int origEid = ec.value("id", 0);
+        const int eid = mapIncomingEnv(origEid);
+        if (eid >= 1 && eid <= MAX_MOD_ENVS) {
+          presetEnvMask |= (1u << (eid - 1));
+          auto& env = modEnvs_[static_cast<size_t>(eid - 1)];
+          if (ec.contains("name") && ec["name"].is_string()) env.name = ec["name"].get<std::string>();
+          env.visible = ec.value("visible", true);
+          env.enabled = ec.value("enabled", true);
+          if (ec.contains("trigger") && ec["trigger"].is_string()) env.trigger = ec["trigger"].get<std::string>();
+          if (ec.contains("attack") && ec["attack"].is_number()) env.attack = std::clamp(ec["attack"].get<double>(), 0.0, 1.0);
+          if (ec.contains("decay") && ec["decay"].is_number()) env.decay = std::clamp(ec["decay"].get<double>(), 0.0, 1.0);
+          if (ec.contains("sustain") && ec["sustain"].is_number()) env.sustain = std::clamp(ec["sustain"].get<double>(), 0.0, 1.0);
+          if (ec.contains("release") && ec["release"].is_number()) env.release = std::clamp(ec["release"].get<double>(), 0.0, 1.0);
+          if (ec.contains("depth") && ec["depth"].is_number()) env.depth = std::clamp(ec["depth"].get<double>(), 0.0, 1.0);
+          if (ec.contains("sensitivity") && ec["sensitivity"].is_number()) env.sensitivity = std::clamp(ec["sensitivity"].get<double>(), 0.0, 1.0);
+          if (ec.contains("color") && ec["color"].is_number_unsigned()) env.color = ec["color"].get<uint32_t>() | 0xFF000000u;
+        }
+      }
+    }
+    userAddedMacrosByInst_[instId] = presetMacroMask;
+    userAddedLfosByInst_[instId] = presetLfoMask;
+    userAddedEnvsByInst_[instId] = presetEnvMask;
+
+    // Reset any macro slot not used by this preset AND not referenced/owned by any other instrument
+    for (int mid = 1; mid <= MAX_MACROS; ++mid) {
+      if ((presetMacroMask & (1u << (mid - 1))) != 0u) continue;
+      if (!isMacroUsedByOther(mid)) {
         auto& slot = macros_[static_cast<size_t>(mid - 1)];
         slot.name = "MACRO " + std::to_string(mid);
         slot.value = 0.0;
@@ -1280,17 +1464,65 @@ std::string StudioModel::serializePresetJson(const std::string& instId,
   }
   json rArr = json::array();
   const std::string pfx = instId + ".";
+  const std::string fxPfx = "fx." + instId + ".";
+  uint32_t usedMacroMask = 0u;
+  uint32_t usedLfoMask = 0u;
+  uint32_t usedEnvMask = 0u;
   for (const auto& r : modRoutes_) {
-    if (r.target.rfind(pfx, 0) == 0) {
+    if (r.target.rfind(pfx, 0) == 0 || r.target.rfind(fxPfx, 0) == 0) {
       rArr.push_back({{"source", r.source},
                       {"target", r.target},
                       {"min", r.min},
                       {"max", r.max},
                       {"depth", r.depth},
                       {"bipolar", r.bipolar}});
+      if (r.source.size() >= 6 && r.source.rfind("macro", 0) == 0) {
+        const int mid = std::atoi(r.source.c_str() + 5);
+        if (mid >= 1 && mid <= MAX_MACROS) usedMacroMask |= (1u << (mid - 1));
+      } else if (r.source.size() >= 4 && r.source.rfind("lfo", 0) == 0) {
+        const int lid = std::atoi(r.source.c_str() + 3);
+        if (lid >= 1 && lid <= MAX_MOD_LFOS) usedLfoMask |= (1u << (lid - 1));
+      } else if (r.source.size() >= 4 && r.source.rfind("env", 0) == 0) {
+        const int eid = std::atoi(r.source.c_str() + 3);
+        if (eid >= 1 && eid <= MAX_MOD_ENVS) usedEnvMask |= (1u << (eid - 1));
+      }
     }
   }
-  if (!rArr.empty()) doc["modRoutes"] = rArr;
+  if (!rArr.empty()) doc["modRoutes"] = std::move(rArr);
+  if (usedMacroMask != 0u) {
+    json mArr = json::array();
+    for (int mid = 1; mid <= MAX_MACROS; ++mid) {
+      if ((usedMacroMask & (1u << (mid - 1))) == 0u) continue;
+      const auto& m = macros_[static_cast<size_t>(mid - 1)];
+      mArr.push_back({{"id", m.id}, {"name", m.name}, {"value", m.value},
+                      {"visible", m.visible}, {"enabled", m.enabled}, {"color", m.color}});
+    }
+    doc["macros"] = std::move(mArr);
+  }
+  if (usedLfoMask != 0u) {
+    json lArr = json::array();
+    for (int lid = 1; lid <= MAX_MOD_LFOS; ++lid) {
+      if ((usedLfoMask & (1u << (lid - 1))) == 0u) continue;
+      const auto& l = modLfos_[static_cast<size_t>(lid - 1)];
+      lArr.push_back({{"id", l.id}, {"name", l.name}, {"visible", l.visible}, {"enabled", l.enabled},
+                      {"rate", l.rate}, {"audioRate", l.audioRate}, {"sync", l.sync}, {"shape", l.shape},
+                      {"depth", l.depth}, {"phaseOffset", l.phaseOffset}, {"retrigger", l.retrigger},
+                      {"bipolar", l.bipolar}, {"color", l.color}});
+    }
+    doc["modLfos"] = std::move(lArr);
+  }
+  if (usedEnvMask != 0u) {
+    json eArr = json::array();
+    for (int eid = 1; eid <= MAX_MOD_ENVS; ++eid) {
+      if ((usedEnvMask & (1u << (eid - 1))) == 0u) continue;
+      const auto& e = modEnvs_[static_cast<size_t>(eid - 1)];
+      eArr.push_back({{"id", e.id}, {"name", e.name}, {"visible", e.visible}, {"enabled", e.enabled},
+                      {"trigger", e.trigger}, {"attack", e.attack}, {"decay", e.decay},
+                      {"sustain", e.sustain}, {"release", e.release}, {"depth", e.depth},
+                      {"sensitivity", e.sensitivity}, {"color", e.color}});
+    }
+    doc["modEnvs"] = std::move(eArr);
+  }
   return doc.dump(2);
 }
 
@@ -1512,11 +1744,11 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
     velocityVal_ = std::clamp(doc.value("velocityValue", velocityVal_), 0.0, 1.0);
     velocityEnabled_ = doc.value("velocityEnabled", velocityEnabled_);
     velocityCurve_ = std::clamp(doc.value("velocityCurve", velocityCurve_), 0, 4);
-    velocityDeadMin_ = std::clamp(doc.value("velocityDeadMin", velocityDeadMin_), 0.0, 0.45);
+    velocityDeadMin_ = std::clamp(doc.value("velocityDeadMin", velocityDeadMin_), 0.0, 0.95);
     velocityDeadMax_ = std::clamp(doc.value("velocityDeadMax", velocityDeadMax_), velocityDeadMin_ + 0.05, 1.0);
 
     if (doc.contains("macros") && doc["macros"].is_array()) {
-      for (size_t i = 0; i < 8 && i < doc["macros"].size(); ++i) {
+      for (size_t i = 0; i < static_cast<size_t>(MAX_MACROS) && i < doc["macros"].size(); ++i) {
         const auto& m = doc["macros"][i];
         macros_[i].id = m.value("id", static_cast<int>(i + 1));
         macros_[i].name = m.value("name", "MACRO " + std::to_string(i + 1));
@@ -1530,6 +1762,19 @@ bool StudioModel::importStateJson(const std::string& rawJson) {
         }
       }
     }
+    auto loadInstMaskMap = [&](const char* key, std::unordered_map<std::string, uint32_t>& dst) {
+      if (doc.contains(key) && doc[key].is_object()) {
+        dst.clear();
+        for (auto it = doc[key].begin(); it != doc[key].end(); ++it) {
+          if (it.value().is_number_unsigned() || it.value().is_number_integer()) {
+            dst[it.key()] = it.value().get<uint32_t>();
+          }
+        }
+      }
+    };
+    loadInstMaskMap("userAddedMacrosByInst", userAddedMacrosByInst_);
+    loadInstMaskMap("userAddedLfosByInst", userAddedLfosByInst_);
+    loadInstMaskMap("userAddedEnvsByInst", userAddedEnvsByInst_);
     if (doc.contains("modLfos") && doc["modLfos"].is_array()) {
       for (size_t i = 0; i < MAX_MOD_LFOS && i < doc["modLfos"].size(); ++i) {
         const auto& l = doc["modLfos"][i];
@@ -1868,6 +2113,9 @@ std::string StudioModel::exportStateJson() const {
     });
   }
   doc["modRoutes"] = std::move(rtArr);
+  if (!userAddedMacrosByInst_.empty()) doc["userAddedMacrosByInst"] = userAddedMacrosByInst_;
+  if (!userAddedLfosByInst_.empty()) doc["userAddedLfosByInst"] = userAddedLfosByInst_;
+  if (!userAddedEnvsByInst_.empty()) doc["userAddedEnvsByInst"] = userAddedEnvsByInst_;
 
   return doc.dump();
 }
@@ -1906,9 +2154,9 @@ void StudioModel::applyHostParamNormalized(uint32_t vstId, double normVal) {
       qolValues_[p->key] = clamped;
       QolLinks::handle(*this, p->key, prev, clamped);
     }
-    else if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
-      int mIdx = p->key[5] - '1';
-      if (mIdx >= 0 && mIdx < 8) macros_[static_cast<size_t>(mIdx)].value = clamped;
+    else if (p->key.size() >= 6 && p->key.rfind("macro", 0) == 0) {
+      int mIdx = std::atoi(p->key.c_str() + 5) - 1;
+      if (mIdx >= 0 && mIdx < MAX_MACROS) macros_[static_cast<size_t>(mIdx)].value = clamped;
     }
   }
   notifyChanged();
@@ -2471,9 +2719,9 @@ void StudioModel::setVelocityShape(int curve, double deadMin, double deadMax) {
 void StudioModel::setModSourceEnabled(const std::string& source, bool enabled) {
   if (source == "modWheel") modWheelEnabled_ = enabled;
   else if (source == "velocity") velocityEnabled_ = enabled;
-  else if (source.rfind("macro", 0) == 0 && source.size() == 6) {
-    int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) macros_[static_cast<size_t>(idx)].enabled = enabled;
+  else if (source.size() >= 6 && source.rfind("macro", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) macros_[static_cast<size_t>(idx)].enabled = enabled;
   } else if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
     int idx = std::atoi(source.c_str() + 3) - 1;
     if (idx >= 0 && idx < MAX_MOD_LFOS) modLfos_[static_cast<size_t>(idx)].enabled = enabled;
@@ -2492,9 +2740,9 @@ void StudioModel::setModSourceEnabled(const std::string& source, bool enabled) {
 bool StudioModel::isModSourceEnabled(const std::string& source) const {
   if (source == "modWheel") return modWheelEnabled_;
   if (source == "velocity") return velocityEnabled_;
-  if (source.rfind("macro", 0) == 0 && source.size() == 6) {
-    int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].enabled;
+  if (source.size() >= 6 && source.rfind("macro", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) return macros_[static_cast<size_t>(idx)].enabled;
   }
   if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
     int idx = std::atoi(source.c_str() + 3) - 1;
@@ -3387,7 +3635,7 @@ void StudioModel::setMvs20Cables(const std::vector<Dsp::Mvs20PatchCable>& cables
 }
 
 void StudioModel::setMacroValue(int macroId, double norm) {
-  if (macroId < 1 || macroId > 8) return;
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   auto& slot = macros_[static_cast<size_t>(macroId - 1)];
   slot.value = std::clamp(norm, 0.0, 1.0);
   if (bridge_) {
@@ -3399,7 +3647,7 @@ void StudioModel::setMacroValue(int macroId, double norm) {
 }
 
 void StudioModel::setMacroEnabled(int macroId, bool enabled) {
-  if (macroId < 1 || macroId > 8) return;
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   auto& slot = macros_[static_cast<size_t>(macroId - 1)];
   slot.enabled = enabled;
   if (bridge_) {
@@ -3410,14 +3658,14 @@ void StudioModel::setMacroEnabled(int macroId, bool enabled) {
 }
 
 void StudioModel::setMacroColor(int macroId, uint32_t argb) {
-  if (macroId < 1 || macroId > 8) return;
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   macros_[static_cast<size_t>(macroId - 1)].color = (argb | 0xFF000000u);
   syncStateToHostNow();
   notifyChanged();
 }
 
 void StudioModel::randomizeMacroColor(int macroId) {
-  if (macroId < 1 || macroId > 8) return;
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   static thread_local std::mt19937 rng{std::random_device{}()};
   std::uniform_real_distribution<double> hueDist(0.0, 360.0);
   std::uniform_real_distribution<double> satDist(0.75, 0.96);
@@ -3442,7 +3690,7 @@ void StudioModel::randomizeMacroColor(int macroId) {
 }
 
 void StudioModel::renameMacro(int macroId, const std::string& name) {
-  if (macroId < 1 || macroId > 8) return;
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   auto& slot = macros_[static_cast<size_t>(macroId - 1)];
   std::string trimmed = name;
   while (!trimmed.empty() && trimmed.front() == ' ') trimmed.erase(trimmed.begin());
@@ -3464,8 +3712,8 @@ void StudioModel::renameModSource(const std::string& sourceId, const std::string
   std::string trimmed = name;
   while (!trimmed.empty() && trimmed.front() == ' ') trimmed.erase(trimmed.begin());
   while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
-  if (sourceId.rfind("macro", 0) == 0 && sourceId.size() == 6) {
-    renameMacro(sourceId[5] - '0', trimmed);
+  if (sourceId.size() >= 6 && sourceId.rfind("macro", 0) == 0) {
+    renameMacro(std::atoi(sourceId.c_str() + 5), trimmed);
     return;
   }
   if (sourceId.rfind("lfo", 0) == 0 && sourceId.size() >= 4) {
@@ -3488,11 +3736,11 @@ void StudioModel::renameModSource(const std::string& sourceId, const std::string
 }
 
 bool StudioModel::isMacroRelevantToInstrument(int macroId, const std::string& instId) const {
-  if (macroId < 1 || macroId > 8) return false;
+  if (macroId < 1 || macroId > MAX_MACROS) return false;
   const auto& slot = macros_[static_cast<size_t>(macroId - 1)];
   if (!slot.visible) return false;
   if (auto it = userAddedMacrosByInst_.find(instId); it != userAddedMacrosByInst_.end()) {
-    if ((it->second & static_cast<uint8_t>(1u << (macroId - 1))) != 0u) return true;
+    if ((it->second & (1u << (macroId - 1))) != 0u) return true;
   }
   const std::string src = "macro" + std::to_string(macroId);
   const std::string pInst = instId + ".";
@@ -3508,29 +3756,96 @@ bool StudioModel::isMacroRelevantToInstrument(int macroId, const std::string& in
   return false;
 }
 
-int StudioModel::addNextVisibleMacroForInstrument(const std::string& instId) {
-  // Prefer a slot not yet relevant to this instrument (ideally completely unused first)
-  int chosen = -1;
-  for (int i = 0; i < 8; ++i) {
-    if (!macros_[static_cast<size_t>(i)].visible) {
-      chosen = i;
-      break;
+bool StudioModel::isLfoRelevantToInstrument(int lfoId, const std::string& instId) const {
+  if (lfoId < 1 || lfoId > MAX_MOD_LFOS) return false;
+  const auto& l = modLfos_[static_cast<size_t>(lfoId - 1)];
+  if (!l.visible) return false;
+  const uint32_t bit = (1u << (lfoId - 1));
+  if (auto it = userAddedLfosByInst_.find(instId); it != userAddedLfosByInst_.end()) {
+    if ((it->second & bit) != 0u) return true;
+  }
+  const std::string src = "lfo" + std::to_string(lfoId);
+  const std::string pInst = instId + ".";
+  const std::string pChFx = "fx." + instId + ".";
+  const std::string pMix = "mixer." + instId + ".";
+  bool hasAnyRoute = false;
+  for (const auto& r : modRoutes_) {
+    if (r.source != src) continue;
+    hasAnyRoute = true;
+    if (r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+        r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0 ||
+        r.target.rfind("mod.", 0) == 0) {
+      return true;
     }
   }
-  if (chosen < 0) {
-    for (int i = 0; i < 8; ++i) {
-      if (!isMacroRelevantToInstrument(i + 1, instId)) {
-        chosen = i;
-        break;
+  // If unclaimed by any other instrument (e.g. default LFO 1/2 before any routing), show as available
+  if (!hasAnyRoute) {
+    for (const auto& kv : userAddedLfosByInst_) {
+      if (kv.first != instId && (kv.second & bit) != 0u) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool StudioModel::isEnvRelevantToInstrument(int envId, const std::string& instId) const {
+  if (envId < 1 || envId > MAX_MOD_ENVS) return false;
+  const auto& e = modEnvs_[static_cast<size_t>(envId - 1)];
+  if (!e.visible) return false;
+  const uint32_t bit = (1u << (envId - 1));
+  if (auto it = userAddedEnvsByInst_.find(instId); it != userAddedEnvsByInst_.end()) {
+    if ((it->second & bit) != 0u) return true;
+  }
+  const std::string src = "env" + std::to_string(envId);
+  const std::string pInst = instId + ".";
+  const std::string pChFx = "fx." + instId + ".";
+  const std::string pMix = "mixer." + instId + ".";
+  bool hasAnyRoute = false;
+  for (const auto& r : modRoutes_) {
+    if (r.source != src) continue;
+    hasAnyRoute = true;
+    if (r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+        r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0 ||
+        r.target.rfind("mod.", 0) == 0) {
+      return true;
+    }
+  }
+  if (!hasAnyRoute) {
+    for (const auto& kv : userAddedEnvsByInst_) {
+      if (kv.first != instId && (kv.second & bit) != 0u) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+int StudioModel::addNextVisibleMacroForInstrument(const std::string& instId) {
+  // Strictly allocate an UNUSED slot — never steal or merge into another instrument's macro!
+  int chosen = -1;
+  for (int i = 0; i < MAX_MACROS; ++i) {
+    if (macros_[static_cast<size_t>(i)].visible) continue;
+    const std::string src = "macro" + std::to_string(i + 1);
+    bool used = false;
+    for (const auto& r : modRoutes_) {
+      if (r.source == src) { used = true; break; }
+    }
+    if (!used) {
+      const uint32_t bit = (1u << i);
+      for (const auto& kv : userAddedMacrosByInst_) {
+        if ((kv.second & bit) != 0u) { used = true; break; }
       }
     }
+    if (!used) { chosen = i; break; }
   }
   if (chosen < 0) return -1;
   const int macroId = chosen + 1;
   auto& slot = macros_[static_cast<size_t>(chosen)];
+  slot.name = "MACRO " + std::to_string(macroId);
+  slot.value = 0.0;
   slot.visible = true;
   slot.enabled = true;
-  userAddedMacrosByInst_[instId] |= static_cast<uint8_t>(1u << chosen);
+  slot.color = defaultMacroColor(macroId);
+  userAddedMacrosByInst_[instId] |= (1u << chosen);
   if (bridge_) {
     json msg = {{"type", "setMacro"},
                 {"index", macroId},
@@ -3540,6 +3855,7 @@ int StudioModel::addNextVisibleMacroForInstrument(const std::string& instId) {
                 {"enabled", true}};
     bridge_->sendDspMessage(msg.dump());
   }
+  syncStateToHostNow();
   notifyChanged();
   return macroId;
 }
@@ -3548,45 +3864,76 @@ int StudioModel::addNextVisibleMacro() {
   return addNextVisibleMacroForInstrument(activeId_);
 }
 
-void StudioModel::removeMacroSlot(int macroId) {
-  if (macroId < 1 || macroId > 8) return;
+void StudioModel::removeMacroSlot(int macroId, bool globalDelete) {
+  if (macroId < 1 || macroId > MAX_MACROS) return;
   const std::string src = "macro" + std::to_string(macroId);
-  const std::string pInst = activeId_ + ".";
-  const std::string pChFx = "fx." + activeId_ + ".";
-  const std::string pMix = "mixer." + activeId_ + ".";
-  userAddedMacrosByInst_[activeId_] &= static_cast<uint8_t>(~(1u << (macroId - 1)));
-  modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
-                                  [&](const ModRouteUi& r) {
-                                    if (r.source != src) return false;
-                                    return r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
-                                           r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0;
-                                  }),
-                   modRoutes_.end());
-  const bool stillUsedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
-                                              [&](const ModRouteUi& r) { return r.source == src; });
+  const uint32_t bit = (1u << (macroId - 1));
+  if (globalDelete) {
+    for (auto& kv : userAddedMacrosByInst_) kv.second &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) { return r.source == src; }),
+                     modRoutes_.end());
+  } else {
+    const std::string pInst = activeId_ + ".";
+    const std::string pChFx = "fx." + activeId_ + ".";
+    const std::string pMix = "mixer." + activeId_ + ".";
+    userAddedMacrosByInst_[activeId_] &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) {
+                                      if (r.source != src) return false;
+                                      return r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+                                             r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0;
+                                    }),
+                     modRoutes_.end());
+  }
+  bool stillUsedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
+                                        [&](const ModRouteUi& r) { return r.source == src; });
   if (!stillUsedElsewhere) {
-    macros_[static_cast<size_t>(macroId - 1)].visible = false;
-    macros_[static_cast<size_t>(macroId - 1)].name = "MACRO " + std::to_string(macroId);
-    macros_[static_cast<size_t>(macroId - 1)].value = 0.0;
+    for (const auto& kv : userAddedMacrosByInst_) {
+      if ((kv.second & bit) != 0u) { stillUsedElsewhere = true; break; }
+    }
+  }
+  if (!stillUsedElsewhere) {
+    auto& slot = macros_[static_cast<size_t>(macroId - 1)];
+    slot.visible = false;
+    slot.name = "MACRO " + std::to_string(macroId);
+    slot.value = 0.0;
     if (bridge_) {
       json msg = {{"type", "setMacro"},
                   {"index", macroId},
                   {"value", 0.0},
-                  {"name", macros_[static_cast<size_t>(macroId - 1)].name},
+                  {"name", slot.name},
                   {"visible", false}};
       bridge_->sendDspMessage(msg.dump());
     }
   }
   pushModRoutesToDsp();
+  syncStateToHostNow();
   notifyChanged();
 }
 
 void StudioModel::addModRoute(const std::string& source, const std::string& targetCanonicalId) {
   const auto* p = findParam(targetCanonicalId);
   if (!p || (p->kind != "float" && p->kind != "int")) return;
-  if (source.rfind("macro", 0) == 0 && source.size() == 6) {
-    int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) macros_[static_cast<size_t>(idx)].visible = true;
+  const std::string ownerInst = (!p->instrumentId.empty()) ? p->instrumentId : activeId_;
+  if (source.size() >= 6 && source.rfind("macro", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) {
+      macros_[static_cast<size_t>(idx)].visible = true;
+      userAddedMacrosByInst_[ownerInst] |= (1u << idx);
+    }
+  } else if (source.size() >= 4 && source.rfind("lfo", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_LFOS) {
+      modLfos_[static_cast<size_t>(idx)].visible = true;
+      userAddedLfosByInst_[ownerInst] |= (1u << idx);
+    }
+  } else if (source.size() >= 4 && source.rfind("env", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 3) - 1;
+    if (idx >= 0 && idx < MAX_MOD_ENVS) {
+      modEnvs_[static_cast<size_t>(idx)].visible = true;
+      userAddedEnvsByInst_[ownerInst] |= (1u << idx);
+    }
   }
   ModRouteUi r;
   r.id = "rt_" + std::to_string(nextRouteSeq_++);
@@ -3600,6 +3947,7 @@ void StudioModel::addModRoute(const std::string& source, const std::string& targ
   r.bipolar = false;
   modRoutes_.push_back(std::move(r));
   pushModRoutesToDsp();
+  syncStateToHostNow();
   notifyChanged();
 }
 
@@ -3640,9 +3988,9 @@ void StudioModel::removeModRoute(const std::string& routeId) {
 double StudioModel::liveModSourceValue(const std::string& source) const {
   if (source == "modWheel") return modWheelVal_;
   if (source == "velocity") return velocityVal_;
-  if (source.rfind("macro", 0) == 0 && source.size() == 6) {
-    int idx = source[5] - '1';
-    if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].value;
+  if (source.size() >= 6 && source.rfind("macro", 0) == 0) {
+    int idx = std::atoi(source.c_str() + 5) - 1;
+    if (idx >= 0 && idx < MAX_MACROS) return macros_[static_cast<size_t>(idx)].value;
   }
   auto tel = bridge_ ? bridge_->getTelemetry() : nullptr;
   if (source.rfind("lfo", 0) == 0 && source.size() >= 4) {
@@ -3670,11 +4018,13 @@ void StudioModel::reorderModCard(const std::string& srcId, const std::string& ds
   notifyChanged();
 }
 
-int StudioModel::addNextVisibleLfo() {
-  for (auto& l : modLfos_) {
+int StudioModel::addNextVisibleLfoForInstrument(const std::string& instId) {
+  for (int i = 0; i < MAX_MOD_LFOS; ++i) {
+    auto& l = modLfos_[static_cast<size_t>(i)];
     if (!l.visible) {
       l.visible = true;
       l.enabled = true;
+      userAddedLfosByInst_[instId] |= (1u << i);
       pushModRoutesToDsp();
       syncStateToHostNow();
       notifyChanged();
@@ -3684,18 +4034,50 @@ int StudioModel::addNextVisibleLfo() {
   return 0;
 }
 
-void StudioModel::removeModLfo(int lfoId) {
+int StudioModel::addNextVisibleLfo() {
+  return addNextVisibleLfoForInstrument(activeId_);
+}
+
+void StudioModel::removeModLfo(int lfoId, bool globalDelete) {
   if (lfoId < 1 || lfoId > MAX_MOD_LFOS) return;
-  auto& l = modLfos_[static_cast<size_t>(lfoId - 1)];
-  l.visible = false;
-  l.enabled = false;
   const std::string src = "lfo" + std::to_string(lfoId);
   const std::string tgtPfx = "mod.lfo" + std::to_string(lfoId) + ".";
-  modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
-                                  [&](const ModRouteUi& r) {
-                                    return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
-                                  }),
-                   modRoutes_.end());
+  const uint32_t bit = (1u << (lfoId - 1));
+  if (globalDelete) {
+    for (auto& kv : userAddedLfosByInst_) kv.second &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) {
+                                      return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
+                                    }),
+                     modRoutes_.end());
+  } else {
+    const std::string pInst = activeId_ + ".";
+    const std::string pChFx = "fx." + activeId_ + ".";
+    const std::string pMix = "mixer." + activeId_ + ".";
+    userAddedLfosByInst_[activeId_] &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) {
+                                      if (r.source != src) return false;
+                                      return r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+                                             r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0;
+                                    }),
+                     modRoutes_.end());
+  }
+  bool stillUsedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
+                                        [&](const ModRouteUi& r) { return r.source == src; });
+  if (!stillUsedElsewhere) {
+    for (const auto& kv : userAddedLfosByInst_) {
+      if ((kv.second & bit) != 0u) { stillUsedElsewhere = true; break; }
+    }
+  }
+  if (!stillUsedElsewhere) {
+    auto& l = modLfos_[static_cast<size_t>(lfoId - 1)];
+    l.visible = false;
+    l.enabled = false;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) { return r.target.rfind(tgtPfx, 0) == 0; }),
+                     modRoutes_.end());
+  }
   pushModRoutesToDsp();
   syncStateToHostNow();
   notifyChanged();
@@ -3719,11 +4101,13 @@ void StudioModel::updateModLfo(const ModLfoUi& updated) {
   notifyChanged();
 }
 
-int StudioModel::addNextVisibleEnv() {
-  for (auto& e : modEnvs_) {
+int StudioModel::addNextVisibleEnvForInstrument(const std::string& instId) {
+  for (int i = 0; i < MAX_MOD_ENVS; ++i) {
+    auto& e = modEnvs_[static_cast<size_t>(i)];
     if (!e.visible) {
       e.visible = true;
       e.enabled = true;
+      userAddedEnvsByInst_[instId] |= (1u << i);
       pushModRoutesToDsp();
       syncStateToHostNow();
       notifyChanged();
@@ -3733,18 +4117,50 @@ int StudioModel::addNextVisibleEnv() {
   return 0;
 }
 
-void StudioModel::removeModEnv(int envId) {
+int StudioModel::addNextVisibleEnv() {
+  return addNextVisibleEnvForInstrument(activeId_);
+}
+
+void StudioModel::removeModEnv(int envId, bool globalDelete) {
   if (envId < 1 || envId > MAX_MOD_ENVS) return;
-  auto& e = modEnvs_[static_cast<size_t>(envId - 1)];
-  e.visible = false;
-  e.enabled = false;
   const std::string src = "env" + std::to_string(envId);
   const std::string tgtPfx = "mod.env" + std::to_string(envId) + ".";
-  modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
-                                  [&](const ModRouteUi& r) {
-                                    return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
-                                  }),
-                   modRoutes_.end());
+  const uint32_t bit = (1u << (envId - 1));
+  if (globalDelete) {
+    for (auto& kv : userAddedEnvsByInst_) kv.second &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) {
+                                      return r.source == src || r.target.rfind(tgtPfx, 0) == 0;
+                                    }),
+                     modRoutes_.end());
+  } else {
+    const std::string pInst = activeId_ + ".";
+    const std::string pChFx = "fx." + activeId_ + ".";
+    const std::string pMix = "mixer." + activeId_ + ".";
+    userAddedEnvsByInst_[activeId_] &= ~bit;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) {
+                                      if (r.source != src) return false;
+                                      return r.target.rfind(pInst, 0) == 0 || r.target.rfind(pChFx, 0) == 0 ||
+                                             r.target.rfind(pMix, 0) == 0 || r.target.rfind("fx.global.", 0) == 0;
+                                    }),
+                     modRoutes_.end());
+  }
+  bool stillUsedElsewhere = std::any_of(modRoutes_.begin(), modRoutes_.end(),
+                                        [&](const ModRouteUi& r) { return r.source == src; });
+  if (!stillUsedElsewhere) {
+    for (const auto& kv : userAddedEnvsByInst_) {
+      if ((kv.second & bit) != 0u) { stillUsedElsewhere = true; break; }
+    }
+  }
+  if (!stillUsedElsewhere) {
+    auto& e = modEnvs_[static_cast<size_t>(envId - 1)];
+    e.visible = false;
+    e.enabled = false;
+    modRoutes_.erase(std::remove_if(modRoutes_.begin(), modRoutes_.end(),
+                                    [&](const ModRouteUi& r) { return r.target.rfind(tgtPfx, 0) == 0; }),
+                     modRoutes_.end());
+  }
   pushModRoutesToDsp();
   syncStateToHostNow();
   notifyChanged();
@@ -3847,9 +4263,9 @@ StudioModel::ModVisualRange StudioModel::getModVisualFor(const std::string& cano
       srcColor = 0xFF38BDF8u; // Ice cyan
     } else if (r.source == "velocity") {
       srcColor = 0xFF22D3EEu; // Bright aqua
-    } else if (r.source.rfind("macro", 0) == 0 && r.source.size() == 6) {
-      int idx = r.source[5] - '1';
-      if (idx >= 0 && idx < 8) srcColor = macros_[static_cast<size_t>(idx)].color;
+    } else if (r.source.size() >= 6 && r.source.rfind("macro", 0) == 0) {
+      int idx = std::atoi(r.source.c_str() + 5) - 1;
+      if (idx >= 0 && idx < MAX_MACROS) srcColor = macros_[static_cast<size_t>(idx)].color;
     } else if (r.source.rfind("lfo", 0) == 0 && r.source.size() >= 4) {
       int idx = std::atoi(r.source.c_str() + 3) - 1;
       if (idx >= 0 && idx < MAX_MOD_LFOS) srcColor = modLfos_[static_cast<size_t>(idx)].color;
@@ -3980,9 +4396,9 @@ double StudioModel::getCanonicalNormalized(const std::string& canonicalId) const
       auto it = qolValues_.find(p->key);
       return it != qolValues_.end() ? it->second : 0.0;
     }
-    if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
-      int idx = p->key[5] - '1';
-      if (idx >= 0 && idx < 8) return macros_[static_cast<size_t>(idx)].value;
+    if (p->key.size() >= 6 && p->key.rfind("macro", 0) == 0) {
+      int idx = std::atoi(p->key.c_str() + 5) - 1;
+      if (idx >= 0 && idx < MAX_MACROS) return macros_[static_cast<size_t>(idx)].value;
     }
   }
   return p->defaultNormalized;
@@ -4029,8 +4445,8 @@ void StudioModel::setCanonicalNormalized(const std::string& canonicalId, double 
       qolValues_[p->key] = clamped;
       emitVstParamEditIfMapped(canonicalId, Dsp::ParamVal::fromNumber(clamped));
       QolLinks::handle(*this, p->key, prev, clamped);
-    } else if (p->key.rfind("macro", 0) == 0 && p->key.size() == 6) {
-      setMacroValue(p->key[5] - '0', norm);
+    } else if (p->key.size() >= 6 && p->key.rfind("macro", 0) == 0) {
+      setMacroValue(std::atoi(p->key.c_str() + 5), norm);
     }
   }
 }
