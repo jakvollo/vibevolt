@@ -15,6 +15,8 @@ import d909Color from '../../themes/colorthemes/d909.json';
 import leandrumColor from '../../themes/colorthemes/leandrum.json';
 import xpandaColor from '../../themes/colorthemes/xpanda.json';
 import vdsvColor from '../../themes/colorthemes/vdsv.json';
+import strinaColor from '../../themes/colorthemes/strina.json';
+import wc259Color from '../../themes/colorthemes/wc259.json';
 
 export type InstrumentSelectorMode = 'top-retractable' | 'side-panel';
 export type UiZoomMode = 'auto' | '75' | '85' | '100' | '115';
@@ -164,6 +166,8 @@ const BUILTIN_COLORS: Record<string, ColorThemeSpec> = {
   d909: d909Color as ColorThemeSpec,
   leandrum: leandrumColor as ColorThemeSpec,
   vdsv: vdsvColor as ColorThemeSpec,
+  strina: strinaColor as ColorThemeSpec,
+  wc259: wc259Color as ColorThemeSpec,
 };
 
 const COLOR_KEYS: readonly (keyof UserThemePackColors)[] = [

@@ -1961,10 +1961,16 @@ void UiApp::render(BLImage& target) {
 
   const std::string& instId = model_.activeInstrumentId();
   const ResolvedTheme rt = themes_.resolve(instId);
+  ScopedHardpixelFontMode hpFontGuard(rt.useHardpixelBitmapFont);
 
   // Base background with subtle top-down studio gradient + cached brushed metal / micro-grain
   {
-    if (rt.panelStyle == PanelStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid) {
+    if (rt.panelStyle == PanelStyle::HardpixelPlate || rt.pbrFinish == PbrFinish::ForgebitHardpixel) {
+      // FORGEBIT HI-BIT HARDPIXEL CHASSIS: Seamless Bayer-dithered dark cast-iron structural frame
+      BLPattern ironPat(themes_.hardpixelSprites().castIronTile(), BL_EXTEND_MODE_REPEAT);
+      ctx.set_fill_style(ironPat);
+      ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
+    } else if (rt.panelStyle == PanelStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid) {
       // BIOS / Pixel-Grid: Pure flat classic BIOS blue background (ZERO gradient, ZERO glow!)
       ctx.set_fill_style(col(rt.colors.panel));
       ctx.fill_rect(0.0, 0.0, kDesignW, kDesignH);
@@ -2472,8 +2478,8 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
       registerCustomHit(cMut, "top.play.mute." + im->id,
                         im->fullBrandModel() + (ch.outputEnabled ? tr(" — Mute / Channel Vol", " — Wycisz / Głośność kanału")
                                                                  : tr(" — Unmute / Channel Vol", " — Odcisz / Głośność kanału")),
-                        tr("Click: Mute / Unmute · Hover or wheel: Channel Volume (same as Mixer 16)",
-                           "Kliknij: Wycisz / Odcisz · Najedź lub kółko: Głośność kanału (jak w Mikserze 16)"),
+                        tr("Click: Mute / Unmute · Hover or wheel: Channel Volume (same as Mixer)",
+                           "Kliknij: Wycisz / Odcisz · Najedź lub kółko: Głośność kanału (jak w Mikserze)"),
                         [this, id = im->id, en = ch.outputEnabled](double, double, int btn, Modifiers) {
                           if (btn == 0) model_.setChannelOutput(id, !en);
                         },
@@ -3213,6 +3219,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   const bool useGlow = (rt.keyPressStyle == KeyPressStyle::Glow);
   const uint32_t pressCol = rt.keyPressColor ? rt.keyPressColor : rt.colors.accent;
   const bool isBiosKbd = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+  const bool isForgebitKbd = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
   const bool isCryoKbd = (rt.pbrFinish == PbrFinish::CryoGlassLab);
   const bool isMatrixKbd = (rt.faderStyle == FaderStyle::SegmentedVu);
   auto snapK = [](double v) noexcept { return std::floor(v * 0.5) * 2.0; };
@@ -3235,7 +3242,7 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
     if (kIsBlackKey[midi % 12]) continue;
-    const RectF hitR = isBiosKbd
+    const RectF hitR = (isBiosKbd || isForgebitKbd)
                            ? RectF{biosStartX + wi * biosW, pianoR.y, biosW, pianoR.h}
                            : RectF{pianoR.x + wi * whiteW, pianoR.y, whiteW - 1.2, pianoR.h};
     whiteBoxes.push_back({hitR, midi});
@@ -3244,6 +3251,26 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const double dip = lit ? (useGlow ? 1.5 : 2.2) : 0.0;
     const double lipH = lit ? 3.0 : 6.0;
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
+
+    if (isForgebitKbd) {
+      // FORGEBIT HARDPIXEL KEYBED: Shaded ivory UP/DOWN sprites + instrument enamel press rail!
+      const double sx = snapPx(hitR.x);
+      const double sy = snapPx(hitR.y);
+      const double sw = std::max(6.0, snapPx(hitR.w));
+      const double sh = std::max(12.0, snapPx(hitR.h));
+      ctx.blit_image(BLRect(sx, sy, sw, sh), themes_.hardpixelSprites().whiteKeySprite(lit));
+      if (lit) {
+        const EnamelRamp enamel = makeIndustrialEnamelRamp(pressCol);
+        ctx.set_fill_style(col(enamel.led));
+        ctx.fill_rect(sx + 2.0, sy + sh - 8.0, std::max(2.0, sw - 4.0), 3.0);
+      }
+      if (midi % 12 == 0) {
+        drawHardpixelText(ctx, 8.0f, "C" + std::to_string((midi / 12) - 1),
+                          sx + sw * 0.5, sy + sh - 13.0, sw - 2.0, 0xFF282B30u, 1);
+      }
+      ++wi;
+      continue;
+    }
 
     if (isBiosKbd) {
       // PIXEL TERMINAL KEYBED: Uniform 2x2 pixel-grid keys (identical width across every octave!), sharp 2px dividers!
@@ -3382,9 +3409,9 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
   for (int i = 0; i < numSemis; ++i) {
     const int midi = startMidi + i;
     if (!kIsBlackKey[midi % 12]) { ++wi; continue; }
-    const double bw = isBiosKbd ? std::max(6.0, snapK(biosW * 0.62)) : (whiteW * 0.62);
+    const double bw = (isBiosKbd || isForgebitKbd) ? std::max(6.0, snapK(biosW * 0.62)) : (whiteW * 0.62);
     const double bh = pianoR.h * 0.61;
-    const RectF hitR = isBiosKbd
+    const RectF hitR = (isBiosKbd || isForgebitKbd)
                            ? RectF{biosStartX + wi * biosW - bw * 0.5, pianoR.y, bw, bh}
                            : RectF{pianoR.x + wi * whiteW - bw * 0.5, pianoR.y, bw, bh};
     blackBoxes.push_back({hitR, midi});
@@ -3392,6 +3419,24 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
     const bool lit = isNoteLit(midi);
     const double dip = lit ? (useGlow ? 1.5 : 2.2) : 0.0;
     const RectF kr{hitR.x, hitR.y + dip, hitR.w, hitR.h - dip};
+
+    if (isForgebitKbd) {
+      // FORGEBIT BLACK KEYS: SEPARATE cast shadow layer + dark steel UP/DOWN sprite + enamel press tip!
+      const double sx = snapPx(hitR.x);
+      const double sy = snapPx(hitR.y);
+      const double sw = std::max(6.0, snapPx(hitR.w));
+      const double sh = std::max(10.0, snapPx(hitR.h));
+      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 2.0, sh + 2.0),
+                     themes_.hardpixelSprites().blackKeyShadow());
+      ctx.blit_image(BLRect(sx, sy + (lit ? 1.0 : 0.0), sw, sh),
+                     themes_.hardpixelSprites().blackKeySprite(lit));
+      if (lit) {
+        const EnamelRamp enamel = makeIndustrialEnamelRamp(pressCol);
+        ctx.set_fill_style(col(enamel.led));
+        ctx.fill_rect(sx + 2.0, sy + sh - 6.0, std::max(2.0, sw - 4.0), 3.0);
+      }
+      continue;
+    }
 
     if (isBiosKbd) {
       // PIXEL TERMINAL BLACK KEYS: Sharp 2x2 pixel block with uniform octave alignment
@@ -5929,6 +5974,7 @@ void UiApp::renderSettingsOverlay(BLContext& ctx, const ResolvedTheme& rt) {
         const char* badge = nullptr;
         if (pk.panelStyle && *pk.panelStyle == PanelStyle::RecessedPbr3D) badge = "PBR";
         else if (pk.panelStyle && *pk.panelStyle == PanelStyle::PixelBios) badge = "PIX";
+        else if (pk.panelStyle && *pk.panelStyle == PanelStyle::HardpixelPlate) badge = "HPIX";
         builtInCards.push_back({pk.id, pk.name, pk.author,
                                 pk.bg.value_or(0xFF0E1117u),
                                 pk.panel.value_or(0xFF1B202Au),

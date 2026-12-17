@@ -255,7 +255,8 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.sidebarMode = (lowerStr(v) == "side-panel") ? SidebarMode::SidePanel : SidebarMode::TopRetractable;
     } else if (k == "knobstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.knobStyle = KnobStyle::PixelBios;
+      if (lv.find("hardpixel") != std::string::npos || lv.find("forgebit") != std::string::npos || lv.find("layered") != std::string::npos) out.knobStyle = KnobStyle::HardpixelLayered;
+      else if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.knobStyle = KnobStyle::PixelBios;
       else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("machined") != std::string::npos) out.knobStyle = KnobStyle::MachinedPbr3D;
       else if (lv.find("flut") != std::string::npos || lv.find("bakelite") != std::string::npos) out.knobStyle = KnobStyle::VintageFluted;
       else if (lv.find("chicken") != std::string::npos || lv.find("pointer") != std::string::npos) out.knobStyle = KnobStyle::ChickenHead;
@@ -264,7 +265,8 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       else out.knobStyle = KnobStyle::TonalMatte;
     } else if (k == "faderstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.faderStyle = FaderStyle::PixelBios;
+      if (lv.find("hardpixel") != std::string::npos || lv.find("forgebit") != std::string::npos || lv.find("industrial") != std::string::npos) out.faderStyle = FaderStyle::HardpixelIndustrial;
+      else if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.faderStyle = FaderStyle::PixelBios;
       else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.faderStyle = FaderStyle::RecessedPbr3D;
       else if (lv.find("console") != std::string::npos || lv.find("vintage") != std::string::npos) out.faderStyle = FaderStyle::VintageConsole;
       else if (lv.find("seg") != std::string::npos || lv.find("vu") != std::string::npos || lv.find("ladder") != std::string::npos) out.faderStyle = FaderStyle::SegmentedVu;
@@ -272,12 +274,15 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       else out.faderStyle = FaderStyle::MatteBlock;
     } else if (k == "panelstyle") {
       const std::string lv = lowerStr(v);
-      if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.panelStyle = PanelStyle::PixelBios;
+      if (lv.find("hardpixel") != std::string::npos || lv.find("forgebit") != std::string::npos || lv.find("plate") != std::string::npos) out.panelStyle = PanelStyle::HardpixelPlate;
+      else if (lv.find("pixel") != std::string::npos || lv.find("bios") != std::string::npos) out.panelStyle = PanelStyle::PixelBios;
       else if (lv.find("pbr") != std::string::npos || lv.find("3d") != std::string::npos || lv.find("recess") != std::string::npos) out.panelStyle = PanelStyle::RecessedPbr3D;
       else out.panelStyle = PanelStyle::FlatVector;
     } else if (k == "pbrfinish") {
       const std::string lv = lowerStr(v);
-      if (lv.find("cryo") != std::string::npos || lv.find("frost") != std::string::npos || lv.find("ice") != std::string::npos) {
+      if (lv.find("forgebit") != std::string::npos || lv.find("hardpixel") != std::string::npos || lv.find("iron") != std::string::npos) {
+        out.pbrFinish = PbrFinish::ForgebitHardpixel;
+      } else if (lv.find("cryo") != std::string::npos || lv.find("frost") != std::string::npos || lv.find("ice") != std::string::npos) {
         out.pbrFinish = PbrFinish::CryoGlassLab;
       } else if (lv.find("bios") != std::string::npos || lv.find("pixel") != std::string::npos) {
         out.pbrFinish = PbrFinish::BiosPixelGrid;
@@ -294,6 +299,11 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       } else {
         out.pbrFinish = PbrFinish::None;
       }
+    } else if (k == "colorpolicy") {
+      const std::string lv = lowerStr(v);
+      if (lv.find("enamel") != std::string::npos || lv.find("industrial") != std::string::npos) out.colorPolicy = ColorPolicy::IndustrialEnamel;
+      else if (lv.find("force") != std::string::npos || lv.find("theme") != std::string::npos) out.colorPolicy = ColorPolicy::ForceTheme;
+      else out.colorPolicy = ColorPolicy::Inherit;
     } else if (k == "modindicatorstyle") {
       const std::string lv = lowerStr(v);
       if (lv.find("dual") != std::string::npos || lv.find("edge") != std::string::npos) {
@@ -334,6 +344,10 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.faderLedStrip = parseBoolStr(v, false);
     } else if (k == "usemonouifont") {
       out.useMonoUiFont = parseBoolStr(v, false);
+    } else if (k == "usehardpixelbitmapfont" || k == "pixelfont") {
+      out.useHardpixelBitmapFont = parseBoolStr(v, false);
+    } else if (k == "pixelnearestfilter" || k == "nearestfilter") {
+      out.pixelNearestFilter = parseBoolStr(v, false);
     } else if (k == "macrorangeimage") {
       out.macroRangeImagePath = folder / v;
     } else if (k == "jackimage") {
@@ -342,6 +356,14 @@ bool ThemeEngine::parsePackConfig(const fs::path& folder, const fs::path& config
       out.padImagePath = folder / v;
     } else if (k == "knobimage") {
       out.knobImagePath = folder / v;
+    } else if (k == "knobbaseimage") {
+      out.knobBaseImagePath = folder / v;
+    } else if (k == "knobbodyimage") {
+      out.knobBodyImagePath = folder / v;
+    } else if (k == "knoblightoverlayimage" || k == "knoblightimage") {
+      out.knobLightOverlayImagePath = folder / v;
+    } else if (k == "knobpointerimage") {
+      out.knobPointerImagePath = folder / v;
     } else if (k == "fadercapimage") {
       out.faderCapImagePath = folder / v;
     } else if (k == "fadertrackimage") {
@@ -672,7 +694,7 @@ void ThemeEngine::loadBuiltInPacks() {
   {
     UserThemePack p;
     p.id = "builtin-bios-pixel";
-    p.name = "Pixel Term";
+    p.name = "VibeVOS";
     p.author = "2px Pixel Grid · Per-Synth Colors";
     p.bg = 0xFF090C12u;        // Deep dark-slate BIOS chassis
     p.panel = 0xFF0E131Du;     // Crisp dark terminal faceplate
@@ -696,6 +718,42 @@ void ThemeEngine::loadBuiltInPacks() {
     p.keyPressStyle = KeyPressStyle::Glow;
     p.useMonoUiFont = true;
     p.preferredFontMode = FontMode::Terminal3270;
+    userPacks_.push_back(std::move(p));
+  }
+
+  // 6. Forgebit — Hi-Bit Hardpixel Industrial flagship: forged dark steel armor plates with 45-deg
+  // chamfers & corner hex bolts, Bayer 4x4 ordered dithering, zero-aliasing bitmap pixel font,
+  // 5-layer light-locked rotating gear knobs & per-instrument weathered enamel color zones!
+  {
+    UserThemePack p;
+    p.id = "builtin-forgebit";
+    p.name = "Forgebit";
+    p.author = "Hardpixel Steel · Layered Knobs";
+    p.bg = 0xFF13161Au;        // Deep cast-iron structural chassis
+    p.panel = 0xFF1E2228u;     // Forged gunmetal main faceplate
+    p.sectionBg = 0xFF191D23u; // Weathered dark steel module bay
+    p.header = 0xFF121519u;    // Heavy riveted top deck
+    p.border = 0xFF424B57u;    // Machined steel bevel frame
+    p.cheek = 0xFF15181Cu;
+    // Intentionally leave accent, accent2 & keyPressColor unset so every instrument pulls its
+    // own default colorscheme and harmonizes it into weathered industrial enamel!
+    p.text = 0xFFEAE5D8u;      // High-contrast off-white technical silkscreen ink
+    p.dim = 0xFF9098A4u;       // Crisp cool-steel secondary ink
+    p.lcdBg = 0xFF0A0D10u;     // Recessed matte CRT display substrate (zero white gloss!)
+    p.lcdText = 0xFFF2AE38u;   // Warm industrial amber phosphor readout
+    p.panelStyle = PanelStyle::HardpixelPlate;
+    p.pbrFinish = PbrFinish::ForgebitHardpixel;
+    p.knobStyle = KnobStyle::HardpixelLayered;
+    p.faderStyle = FaderStyle::HardpixelIndustrial;
+    p.colorPolicy = ColorPolicy::IndustrialEnamel;
+    p.modIndicatorStyle = ModIndicatorStyle::MicroTicks;
+    p.oledGlassGloss = false;
+    p.borderRadius = 0.0f;
+    p.panelGap = 6.0f;
+    p.showSideCheeks = false;
+    p.keyPressStyle = KeyPressStyle::Glow;
+    p.useHardpixelBitmapFont = true;
+    p.pixelNearestFilter = true;
     userPacks_.push_back(std::move(p));
   }
 }
@@ -755,6 +813,10 @@ void ThemeEngine::loadActivePackResources() {
   hasPackJack_ = false;
   hasPackPad_ = false;
   hasPackKnob_ = false;
+  hasPackKnobBase_ = false;
+  hasPackKnobBody_ = false;
+  hasPackKnobLightOverlay_ = false;
+  hasPackKnobPointer_ = false;
   hasPackFaderCap_ = false;
   hasPackFaderTrack_ = false;
   hasPackSwitchOn_ = false;
@@ -780,6 +842,10 @@ void ThemeEngine::loadActivePackResources() {
     tryLoad(p.jackImagePath, packJackImg_, hasPackJack_);
     tryLoad(p.padImagePath, packPadImg_, hasPackPad_);
     tryLoad(p.knobImagePath, packKnobImg_, hasPackKnob_);
+    tryLoad(p.knobBaseImagePath, packKnobBaseImg_, hasPackKnobBase_);
+    tryLoad(p.knobBodyImagePath, packKnobBodyImg_, hasPackKnobBody_);
+    tryLoad(p.knobLightOverlayImagePath, packKnobLightOverlayImg_, hasPackKnobLightOverlay_);
+    tryLoad(p.knobPointerImagePath, packKnobPointerImg_, hasPackKnobPointer_);
     tryLoad(p.faderCapImagePath, packFaderCapImg_, hasPackFaderCap_);
     tryLoad(p.faderTrackImagePath, packFaderTrackImg_, hasPackFaderTrack_);
     tryLoad(p.switchOnImagePath, packSwitchOnImg_, hasPackSwitchOn_);
@@ -884,6 +950,7 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.faderStyle) out.faderStyle = *p.faderStyle;
       if (p.panelStyle) out.panelStyle = *p.panelStyle;
       if (p.pbrFinish) out.pbrFinish = *p.pbrFinish;
+      if (p.colorPolicy) out.colorPolicy = *p.colorPolicy;
       if (p.modIndicatorStyle) out.modIndicatorStyle = *p.modIndicatorStyle;
       if (p.oledGlassGloss) out.oledGlassGloss = *p.oledGlassGloss;
       if (p.faderRimWidth) out.faderRimWidth = *p.faderRimWidth;
@@ -897,6 +964,8 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (p.macroRangeColor) out.macroRangeColor = *p.macroRangeColor;
       if (p.faderLedStrip) out.faderLedStrip = *p.faderLedStrip;
       if (p.useMonoUiFont) out.useMonoUiFont = *p.useMonoUiFont;
+      if (p.useHardpixelBitmapFont) out.useHardpixelBitmapFont = *p.useHardpixelBitmapFont;
+      if (p.pixelNearestFilter) out.pixelNearestFilter = *p.pixelNearestFilter;
       out.panelOpacity = p.panelOpacity;
       if (hasPackBg_) out.bgImage = &packBgImg_;
       if (hasPackPanel_) out.panelImage = &packPanelImg_;
@@ -905,6 +974,10 @@ ResolvedTheme ThemeEngine::resolve(const std::string& instrumentId) const {
       if (hasPackJack_) out.jackImage = &packJackImg_;
       if (hasPackPad_) out.padImage = &packPadImg_;
       if (hasPackKnob_) out.knobImage = &packKnobImg_;
+      if (hasPackKnobBase_) out.knobBaseImage = &packKnobBaseImg_;
+      if (hasPackKnobBody_) out.knobBodyImage = &packKnobBodyImg_;
+      if (hasPackKnobLightOverlay_) out.knobLightOverlayImage = &packKnobLightOverlayImg_;
+      if (hasPackKnobPointer_) out.knobPointerImage = &packKnobPointerImg_;
       if (hasPackFaderCap_) out.faderCapImage = &packFaderCapImg_;
       if (hasPackFaderTrack_) out.faderTrackImage = &packFaderTrackImg_;
       if (hasPackSwitchOn_) out.switchOnImage = &packSwitchOnImg_;

@@ -233,7 +233,11 @@ void drawModSourceDots(BLContext& ctx, double cx, double y, const StudioModel::M
 } // namespace
 
 double measureTextWidth(const BLFont& font, const std::string& text) {
-  if (text.empty() || !font.is_valid()) return 0.0;
+  if (text.empty()) return 0.0;
+  if (isHardpixelFontModeActive()) {
+    return measureHardpixelText(font.is_valid() ? font.metrics().size : 9.0f, text);
+  }
+  if (!font.is_valid()) return 0.0;
   BLGlyphBuffer gb;
   gb.set_utf8_text(text.data(), text.size());
   font.shape(gb);
@@ -279,7 +283,13 @@ void drawText(BLContext& ctx,
               double maxW,
               uint32_t argb,
               TextAlign align) {
-  if (text.empty() || !font.is_valid()) return;
+  if (text.empty()) return;
+  if (isHardpixelFontModeActive()) {
+    const int alignInt = (align == TextAlign::Center) ? 1 : ((align == TextAlign::Right) ? 2 : 0);
+    drawHardpixelText(ctx, font.is_valid() ? font.metrics().size : 9.0f, text, x, y, maxW, argb, alignInt);
+    return;
+  }
+  if (!font.is_valid()) return;
   const std::string clipped = (maxW > 0.0) ? truncateText(font, text, maxW) : text;
   if (clipped.empty()) return;
 
@@ -605,12 +615,87 @@ void drawSectionCard(BLContext& ctx,
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
   const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
   const bool isBios = (rt.panelStyle == PanelStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid);
+  const bool isForgebit = (rt.panelStyle == PanelStyle::HardpixelPlate || rt.pbrFinish == PbrFinish::ForgebitHardpixel);
   const uint32_t accent = isMinimal
                               ? rt.colors.accent
                               : (isTitanium
                                      ? (accentOverride ? ThemeEngine::blendColor(accentOverride, rt.colors.accent, 0.32f) : rt.colors.accent)
                                      : (accentOverride ? accentOverride : rt.colors.accent));
   const double rad = std::clamp(static_cast<double>(rt.borderRadius), 2.0, 7.0);
+
+  if (isForgebit) {
+    // FORGEBIT HI-BIT HARDPIXEL PLATE: Forged steel armor plate with 45-deg chamfers,
+    // Bayer-dithered metal texture, corner hex bolts & weathered enamel instrument-color header!
+    const double sx = snapPx(r.x);
+    const double sy = snapPx(r.y);
+    const double sw = std::max(12.0, snapPx(r.x + r.w) - sx);
+    const double sh = std::max(12.0, snapPx(r.y + r.h) - sy);
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+
+    // Separate hard 2px bottom-right module cast shadow onto chassis iron
+    ctx.set_fill_style(col(0xCC06080Au));
+    ctx.fill_rect(sx + 2.0, sy + 2.0, sw, sh);
+
+    // Chamfered forged gunmetal armor plate frame
+    drawHardpixelRectBevel(ctx, sx, sy, sw, sh, 0xFF21262Cu, 0xFF47505Cu, 0xFF0E1115u, 0xFF090B0Eu, true);
+
+    // Seamless Bayer-dithered forged steel texture inside plate
+    ctx.save();
+    ctx.clip_to_rect(BLRect(sx + 2.0, sy + 2.0, std::max(0.0, sw - 4.0), std::max(0.0, sh - 4.0)));
+    BLPattern platePat(themes.hardpixelSprites().forgedSteelTile(), BL_EXTEND_MODE_REPEAT);
+    ctx.set_fill_style(platePat);
+    ctx.fill_rect(sx + 2.0, sy + 2.0, sw - 4.0, sh - 4.0);
+
+    // Subtle dark inner recessed bay below header so controls pop with high contrast
+    const double hdrH = title.empty() ? 0.0 : 21.0;
+    if (!title.empty()) {
+      // Riveted painted industrial enamel header plate tinted by instrument/zone color!
+      drawHardpixelRectBevel(ctx, sx + 2.0, sy + 2.0, sw - 4.0, hdrH - 1.0,
+                             enamel.base, enamel.hi, enamel.dark, 0xFF0A0C0Fu, false);
+      // Subtle lower shaded enamel strip (2-step hardpixel shading, zero smooth gradient!)
+      ctx.set_fill_style(col(enamel.mid));
+      ctx.fill_rect(sx + 3.0, sy + 2.0 + std::floor(hdrH * 0.55), sw - 6.0, std::max(1.0, hdrH - 3.0 - std::floor(hdrH * 0.55)));
+      // Bottom milled groove under header
+      ctx.set_fill_style(col(0xFF090B0Eu));
+      ctx.fill_rect(sx + 2.0, sy + hdrH + 1.0, sw - 4.0, 1.0);
+      ctx.set_fill_style(col(0xFF363D46u));
+      ctx.fill_rect(sx + 2.0, sy + hdrH + 2.0, sw - 4.0, 1.0);
+
+      // Subtle restrained hazard micro-accent ONLY on Output / Master plates (bottom-right 28x5 strip)
+      const bool isOutputCard = (title.find("OUT") != std::string::npos || title.find("MASTER") != std::string::npos);
+      if (isOutputCard && sw >= 84.0 && sh >= 48.0) {
+        BLPattern hazPat(themes.hardpixelSprites().hazardStripeTile(), BL_EXTEND_MODE_REPEAT);
+        ctx.set_fill_style(hazPat);
+        ctx.fill_rect(sx + sw - 34.0, sy + sh - 7.0, 26.0, 4.0);
+        ctx.set_fill_style(col(0xFF0A0C0Fu));
+        ctx.fill_rect(sx + sw - 35.0, sy + sh - 8.0, 28.0, 1.0);
+      }
+
+      // Header rivets (left & right of title plate)
+      ctx.set_fill_style(col(0xFF0A0C0Fu));
+      ctx.fill_rect(sx + 5.0, sy + 9.0, 3.0, 3.0);
+      ctx.fill_rect(sx + sw - 8.0, sy + 9.0, 3.0, 3.0);
+      ctx.set_fill_style(col(0xFF8B95A3u));
+      ctx.fill_rect(sx + 5.0, sy + 9.0, 2.0, 2.0);
+      ctx.fill_rect(sx + sw - 8.0, sy + 9.0, 2.0, 2.0);
+
+      drawHardpixelText(ctx, 10.0f, title, sx + sw * 0.5, sy + 2.0 + (hdrH - 1.0) * 0.5,
+                        std::max(24.0, sw - 26.0), enamel.inkOnBase, 1);
+    }
+
+    // Countersunk hardpixel hex bolts in bottom corners (and top corners when no header)
+    const BLImage& bolt = themes.hardpixelSprites().hexBolt();
+    if (sw >= 56.0 && sh >= 44.0) {
+      ctx.blit_image(BLRect(sx + 3.0, sy + sh - 13.0, 10.0, 10.0), bolt);
+      ctx.blit_image(BLRect(sx + sw - 13.0, sy + sh - 13.0, 10.0, 10.0), bolt);
+      if (title.empty()) {
+        ctx.blit_image(BLRect(sx + 3.0, sy + 3.0, 10.0, 10.0), bolt);
+        ctx.blit_image(BLRect(sx + sw - 13.0, sy + 3.0, 10.0, 10.0), bolt);
+      }
+    }
+    ctx.restore();
+    return;
+  }
 
   if (isBios) {
     // BIOS / PIXEL-GRID: Zero glow, zero gradients, strict 2x2 pixel-grid aligned frame with per-instrument accents!
@@ -1109,6 +1194,23 @@ void drawOledWindow(BLContext& ctx,
                     double radius,
                     bool active) {
   const uint32_t ac = accent ? accent : rt.colors.accent;
+  if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
+    // FORGEBIT DISPLAY: Recessed matte bolted industrial CRT/phosphor window — ZERO OLED glass gloss!
+    const double sx = snapPx(r.x);
+    const double sy = snapPx(r.y);
+    const double sw = std::max(8.0, snapPx(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapPx(r.y + r.h) - sy);
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(ac);
+    // Inverted bevel (recessed cavity: dark top-left, lit bottom-right steel lip)
+    drawHardpixelRectBevel(ctx, sx, sy, sw, sh, rt.colors.lcdBg,
+                           0xFF06080Au, 0xFF3A424Du, active ? enamel.base : 0xFF0A0C0Fu, false);
+    // Subtle 2px horizontal phosphor scanline grid inside matte substrate (zero glossy sheen)
+    ctx.set_fill_style(col(0x16FFFFFFu));
+    for (double yLine = sy + 3.0; yLine < sy + sh - 2.0; yLine += 3.0) {
+      ctx.fill_rect(sx + 2.0, yLine, std::max(0.0, sw - 4.0), 1.0);
+    }
+    return;
+  }
   if (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios) {
     // BIOS / Pixel-Grid: Pure flat CRT terminal window — ZERO OLED glass, ZERO gloss, ZERO glow!
     const double sx = snapBios(r.x);
@@ -1363,6 +1465,107 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
   const double sweepA = 1.50 * kPi;
   const double valA = startA + norm * sweepA;
   const double zeroA = s.bipolar ? (startA + 0.5 * sweepA) : startA;
+
+  if (rt.knobStyle == KnobStyle::HardpixelLayered || rt.pbrFinish == PbrFinish::ForgebitHardpixel) {
+    // FORGEBIT 5-LAYER LIGHT-LOCKED HARDPIXEL KNOB:
+    //  Shadow Layer -> L0 Stationary Bolted Housing -> L1 Pixel Tick/Arc Scale ->
+    //  L2 10-Frame Pixel-Grid Rotating 12-Tooth Gear (ZERO ctx.rotate AA!) ->
+    //  L3 Stationary Top-Left Bayer Light Overlay -> L4 Bresenham Pixel-Grid Pointer!
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+    const double scx = snapPx(cx);
+    const double scy = snapPx(cy);
+    const double dialR = std::max(10.0, std::floor(r));
+    const double houseD = std::floor(dialR * 2.36);
+    const double gearD = std::floor(dialR * 1.94);
+
+    if (s.multiSelected) {
+      drawHardpixelRectBevel(ctx, s.rect.x + 1.0, s.rect.y + 1.0, s.rect.w - 2.0, s.rect.h - 2.0,
+                             0x00000000u, 0xFF38BDF8u, 0xFF38BDF8u, 0xFF38BDF8u, false);
+    }
+
+    // 1. Separate directional bottom-right cast shadow sprite (stationary!)
+    ctx.blit_image(BLRect(snapPx(scx - houseD * 0.5), snapPx(scy - houseD * 0.48), houseD, houseD),
+                   themes.hardpixelSprites().knobShadow());
+
+    // 2. L0: Stationary bolted cast-iron housing & recessed well
+    ctx.blit_image(BLRect(snapPx(scx - houseD * 0.5), snapPx(scy - houseD * 0.48), houseD, houseD),
+                   themes.hardpixelSprites().knobHousing());
+
+    // 3. L1: Crisp pixel-grid scale ticks + active enamel value arc + modulation range
+    const double qNorm = std::round(norm * 27.0) / 27.0;
+    const double qValA = startA + qNorm * sweepA;
+    const double arcR = dialR + 3.2;
+    const double tickR = dialR + 5.2;
+
+    // 13 discrete crisp pixel scale ticks around outer perimeter
+    for (int t = 0; t <= 12; ++t) {
+      const double tn = static_cast<double>(t) / 12.0;
+      const double ta = startA + tn * sweepA;
+      const bool maj = (t == 0 || t == 6 || t == 12);
+      const double tx = snapPx(scx + std::cos(ta) * tickR);
+      const double ty = snapPx(scy + std::sin(ta) * tickR);
+      bool lit = s.bipolar ? (tn >= std::min(0.5, qNorm) - 0.04 && tn <= std::max(0.5, qNorm) + 0.04)
+                           : (tn <= qNorm + 0.03 && qNorm > 0.01);
+      uint32_t tCol = lit ? (active ? 0xFFF8F4ECu : enamel.led) : (maj ? 0xFF7B8594u : 0xFF3A424Du);
+      if (s.mod.active && tn >= s.mod.minNorm - 0.04 && tn <= s.mod.maxNorm + 0.04) {
+        tCol = rt.colors.accent2;
+      }
+      ctx.set_fill_style(col(tCol));
+      ctx.fill_rect(tx - (maj ? 1.0 : 0.0), ty - (maj ? 1.0 : 0.0), maj ? 2.0 : 1.0, maj ? 2.0 : 1.0);
+    }
+
+    // Stepped pixel value arc inside collar
+    if (s.bipolar) {
+      if (std::abs(qValA - zeroA) > 0.03) {
+        drawHardpixelArc(ctx, scx, scy, arcR, std::min(zeroA, qValA), std::abs(qValA - zeroA),
+                         active ? 0xFFF8F4ECu : enamel.led, 2);
+      }
+    } else if (qNorm > 0.01) {
+      drawHardpixelArc(ctx, scx, scy, arcR, startA, qValA - startA,
+                       active ? 0xFFF8F4ECu : enamel.led, 2);
+    }
+
+    // 4. L2: Rotating 12-tooth knurled gear frame (pre-rasterized on pixel grid with FIXED top-left lamp!)
+    const int gearPhase = static_cast<int>(std::llround(qNorm * 27.0)) % HardpixelSpriteBank::kKnobGearFrames;
+    const BLRect gearRect(snapPx(scx - gearD * 0.5), snapPx(scy - gearD * 0.5), gearD, gearD);
+    ctx.blit_image(gearRect, themes.hardpixelSprites().knobGearFrame(gearPhase));
+
+    // 5. L3: Stationary Bayer-dithered top-left highlight & bottom-right shadow overlay
+    ctx.blit_image(gearRect, themes.hardpixelSprites().knobLightOverlay());
+
+    // 6. L4: Quantized integer Bresenham pixel-grid pointer needle (zero diagonal AA!)
+    const double p0x = scx + std::cos(qValA) * (dialR * 0.16);
+    const double p0y = scy + std::sin(qValA) * (dialR * 0.16);
+    const double p1x = scx + std::cos(qValA) * (dialR * 0.74);
+    const double p1y = scy + std::sin(qValA) * (dialR * 0.74);
+    drawHardpixelLine(ctx, p0x, p0y, p1x, p1y, 0xFF0A0C0Fu, 3);
+    drawHardpixelLine(ctx, p0x, p0y, p1x, p1y, active ? 0xFFFFFFFFu : enamel.led, 1);
+    // Crisp 2x2 pixel pilot LED tip
+    ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.hi));
+    ctx.fill_rect(snapPx(p1x) - 1.0, snapPx(p1y) - 1.0, 2.0, 2.0);
+
+    // 7. Recessed matte industrial value readout & crisp hardpixel label below
+    double curY = snapPx(scy + dialR + 4.0);
+    if (!s.valueText.empty()) {
+      const double vw = std::min(s.rect.w - 4.0, std::max(40.0, measureHardpixelText(8.0f, s.valueText) + 8.0));
+      const double vx = snapPx(scx - vw * 0.5);
+      drawHardpixelRectBevel(ctx, vx, curY, vw, 13.0,
+                             active ? enamel.dark : 0xFF0A0D10u,
+                             0xFF050709u, 0xFF353D47u,
+                             active ? enamel.led : 0xFF0A0C0Fu, false);
+      drawHardpixelText(ctx, 8.0f, s.valueText, scx, curY + 6.5, vw - 4.0,
+                        active ? 0xFFFFFFFFu : rt.colors.lcdText, 1);
+      curY += 14.0;
+    }
+    if (!s.label.empty()) {
+      drawHardpixelText(ctx, 8.0f, s.label, scx, curY + 6.0, s.rect.w - 2.0,
+                        active ? enamel.led : rt.colors.text, 1);
+    }
+    if (s.mod.active) {
+      drawModSourceDots(ctx, scx, std::min(s.rect.bottom() - 2.0, curY + 12.5), s.mod);
+    }
+    return;
+  }
 
   if (rt.knobStyle == KnobStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid) {
     // BIOS / PIXEL-GRID KNOB: Strict 2x2 shared pixel grid, 21 discrete pointer angles,
@@ -1651,7 +1854,32 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       ctx.fill_circle(bx, by, 1.65);
     }
 
-    if (rt.knobImage != nullptr) {
+    if (rt.knobBaseImage != nullptr || rt.knobBodyImage != nullptr ||
+        rt.knobLightOverlayImage != nullptr || rt.knobPointerImage != nullptr) {
+      // Multi-layer custom theme-pack knob: static base/shadow -> rotating body ->
+      // STATIC lighting overlay (never rotates!) -> rotating pointer
+      const BLRect kBox(cx - r * 1.15, cy - r * 1.15, r * 2.3, r * 2.3);
+      if (rt.knobBaseImage != nullptr) {
+        ctx.blit_image(kBox, *rt.knobBaseImage);
+      }
+      if (rt.knobBodyImage != nullptr) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(valA + kPi * 0.5);
+        ctx.blit_image(BLRect(-r * 1.15, -r * 1.15, r * 2.3, r * 2.3), *rt.knobBodyImage);
+        ctx.restore();
+      }
+      if (rt.knobLightOverlayImage != nullptr) {
+        ctx.blit_image(kBox, *rt.knobLightOverlayImage);
+      }
+      if (rt.knobPointerImage != nullptr) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(valA + kPi * 0.5);
+        ctx.blit_image(BLRect(-r * 1.15, -r * 1.15, r * 2.3, r * 2.3), *rt.knobPointerImage);
+        ctx.restore();
+      }
+    } else if (rt.knobImage != nullptr) {
       // Custom theme-pack knob image sprite rotated to current value angle
       ctx.save();
       ctx.translate(cx, cy);
@@ -1966,11 +2194,129 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
   const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
   const bool isBios = (rt.faderStyle == FaderStyle::PixelBios || rt.pbrFinish == PbrFinish::BiosPixelGrid);
+  const bool isForgebit = (rt.faderStyle == FaderStyle::HardpixelIndustrial || rt.pbrFinish == PbrFinish::ForgebitHardpixel);
   const ModIndicatorStyle modStyle = resolveEffectiveModStyle(rt);
   const uint32_t accent = isMinimal ? rt.colors.accent : (s.accent ? s.accent : rt.colors.accent);
   const uint32_t modGlowCol = chooseModGlowColor(accent);
   const double norm = std::clamp(s.norm, 0.0, 1.0);
   const bool active = s.dragging || s.hovered;
+
+  if (isForgebit) {
+    // FORGEBIT HARDPIXEL INDUSTRIAL FADER: Milled recessed track, etched side scale ruler,
+    // glowing enamel gauge bar, SEPARATE cast shadow layer & corrugated brushed-steel cap!
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+    if (s.multiSelected) {
+      drawHardpixelRectBevel(ctx, s.rect.x + 1.0, s.rect.y + 1.0, s.rect.w - 2.0, s.rect.h - 2.0,
+                             0x00000000u, 0xFF38BDF8u, 0xFF38BDF8u, 0xFF38BDF8u, false);
+    }
+    if (s.vertical) {
+      const double valZoneH = s.showValueAbove ? 15.0 : 0.0;
+      const double lblZoneH = (s.showLabelBelow && !s.label.empty()) ? 15.0 : 0.0;
+      const double capW = std::min(s.rect.w - 3.0, 24.0);
+      const double capH = 14.0;
+      const double trackTop = snapPx(s.rect.y + valZoneH + 3.0 + capH * 0.5);
+      const double trackBot = snapPx(s.rect.bottom() - lblZoneH - 3.0 - capH * 0.5);
+      const double trackH = std::max(12.0, trackBot - trackTop);
+      const double cx = snapPx(s.rect.cx());
+      const double thumbY = snapPx(trackBot - norm * trackH);
+
+      if (s.showValueAbove && !s.valueText.empty()) {
+        drawHardpixelText(ctx, 8.0f, s.valueText, cx, snapPx(s.rect.y + 7.0), s.rect.w - 2.0,
+                          active ? 0xFFFFFFFFu : rt.colors.lcdText, 1);
+      }
+
+      // Crisp etched side ruler ticks
+      for (int t = 0; t <= 10; ++t) {
+        const double ty = snapPx(trackTop + (trackH * static_cast<double>(t)) / 10.0);
+        const bool maj = (t == 0 || t == 5 || t == 10);
+        const double len = maj ? 5.0 : 3.0;
+        ctx.set_fill_style(col(maj ? 0xFF8B95A3u : 0xFF47505Cu));
+        ctx.fill_rect(cx - 7.0 - len, ty, len, 1.0);
+        ctx.fill_rect(cx + 8.0, ty, len, 1.0);
+      }
+
+      // Recessed milled steel trough
+      drawHardpixelRectBevel(ctx, cx - 4.0, trackTop - 3.0, 9.0, trackH + 6.0,
+                             0xFF0A0C0Fu, 0xFF050608u, 0xFF3E4652u, 0xFF090B0Eu, false);
+
+      // Stepped instrument-enamel active level bar inside trough
+      const double fillH = std::max(0.0, trackBot - thumbY);
+      if (fillH >= 2.0) {
+        ctx.set_fill_style(col(enamel.mid));
+        ctx.fill_rect(cx - 2.0, thumbY, 5.0, fillH);
+        ctx.set_fill_style(col(enamel.led));
+        ctx.fill_rect(cx - 1.0, thumbY, 3.0, fillH);
+        // Subtle 3px horizontal segment notches
+        ctx.set_fill_style(col(0x66080A0Du));
+        for (double sy = trackBot - 3.0; sy > thumbY; sy -= 3.0) {
+          ctx.fill_rect(cx - 2.0, sy, 5.0, 1.0);
+        }
+      }
+
+      // Crisp pixel-grid [MIN, MAX] modulation rail
+      if (s.mod.active) {
+        const double yLo = snapPx(trackBot - std::clamp(s.mod.minNorm, 0.0, 1.0) * trackH);
+        const double yHi = snapPx(trackBot - std::clamp(s.mod.maxNorm, 0.0, 1.0) * trackH);
+        const double topY = std::min(yLo, yHi);
+        const double rngH = std::max(2.0, std::abs(yHi - yLo));
+        ctx.set_fill_style(col(rt.colors.accent2));
+        ctx.fill_rect(cx + 6.0, topY, 2.0, rngH);
+        const double liveY = snapPx(trackBot - std::clamp(s.mod.currentNorm, 0.0, 1.0) * trackH);
+        ctx.set_fill_style(col(0xFFFFFFFFu));
+        ctx.fill_rect(cx + 5.0, liveY - 1.0, 4.0, 2.0);
+      }
+
+      // SEPARATE cast shadow layer + corrugated steel vertical fader cap!
+      const double capX = snapPx(cx - capW * 0.5);
+      const double capY = snapPx(thumbY - capH * 0.5);
+      ctx.blit_image(BLRect(capX + 1.0, capY + 2.0, capW + 2.0, capH + 2.0),
+                     themes.hardpixelSprites().faderCapVertShadow());
+      ctx.blit_image(BLRect(capX, capY, capW, capH),
+                     themes.hardpixelSprites().faderCapVert(active));
+      // Glowing enamel center hairline inside corrugated cap slot
+      ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
+      ctx.fill_rect(capX + 3.0, capY + std::floor(capH * 0.5) - 1.0, std::max(4.0, capW - 6.0), 2.0);
+
+      if (s.showLabelBelow && !s.label.empty()) {
+        drawHardpixelText(ctx, 8.0f, s.label, cx, snapPx(s.rect.bottom() - 7.0), s.rect.w - 2.0,
+                          active ? enamel.led : rt.colors.text, 1);
+      }
+    } else {
+      const double capW = 14.0;
+      const double capH = std::min(s.rect.h - 2.0, 22.0);
+      const double trackL = snapPx(s.rect.x + 2.0 + capW * 0.5);
+      const double trackR = snapPx(s.rect.right() - 2.0 - capW * 0.5);
+      const double trackW = std::max(12.0, trackR - trackL);
+      const double cy = snapPx(s.rect.cy());
+      const double thumbX = snapPx(trackL + norm * trackW);
+
+      drawHardpixelRectBevel(ctx, trackL - 3.0, cy - 4.0, trackW + 6.0, 8.0,
+                             0xFF0A0C0Fu, 0xFF050608u, 0xFF3E4652u, 0xFF090B0Eu, false);
+      const double fillW = std::max(0.0, thumbX - trackL);
+      if (fillW >= 2.0) {
+        ctx.set_fill_style(col(enamel.mid));
+        ctx.fill_rect(trackL, cy - 2.0, fillW, 4.0);
+        ctx.set_fill_style(col(enamel.led));
+        ctx.fill_rect(trackL, cy - 1.0, fillW, 2.0);
+      }
+      if (s.mod.active) {
+        const double xLo = snapPx(trackL + std::clamp(s.mod.minNorm, 0.0, 1.0) * trackW);
+        const double xHi = snapPx(trackL + std::clamp(s.mod.maxNorm, 0.0, 1.0) * trackW);
+        ctx.set_fill_style(col(rt.colors.accent2));
+        ctx.fill_rect(std::min(xLo, xHi), cy - 7.0, std::max(2.0, std::abs(xHi - xLo)), 2.0);
+      }
+
+      const double capX = snapPx(thumbX - capW * 0.5);
+      const double capY = snapPx(cy - capH * 0.5);
+      ctx.blit_image(BLRect(capX + 2.0, capY + 1.0, capW + 2.0, capH + 2.0),
+                     themes.hardpixelSprites().faderCapHorizShadow());
+      ctx.blit_image(BLRect(capX, capY, capW, capH),
+                     themes.hardpixelSprites().faderCapHoriz(active));
+      ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
+      ctx.fill_rect(capX + std::floor(capW * 0.5) - 1.0, capY + 3.0, 2.0, std::max(4.0, capH - 6.0));
+    }
+    return;
+  }
 
   if (isBios) {
     // BIOS / PIXEL-GRID FADER: Strict 2x2 pixel grid, quantized block slider, ZERO glow/gradient!
@@ -2683,11 +3029,54 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
   const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
   const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+  const bool isForgebit = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
   if (s.on && rt.switchOnImage != nullptr) {
     ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOnImage);
   } else if (!s.on && rt.switchOffImage != nullptr) {
     ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOffImage);
+  } else if (isForgebit) {
+    // FORGEBIT MECHANICAL SWITCH: Separate cast shadow layer + OFF/HOVER/ON steel sprite + pixel pilot LED!
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(activeCol);
+    const double sx = snapPx(b.x);
+    const double sy = snapPx(b.y);
+    const double sw = std::max(10.0, snapPx(b.x + b.w) - sx);
+    const double sh = std::max(10.0, snapPx(b.y + b.h) - sy);
+    if (!s.on) {
+      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 1.0, sh + 1.0),
+                     themes.hardpixelSprites().switchShadow());
+    }
+    const double dy = s.on ? 1.0 : 0.0;
+    ctx.blit_image(BLRect(sx, sy + dy, sw, sh),
+                   themes.hardpixelSprites().switchSprite(s.on, s.hovered));
+    if (s.on) {
+      // Crisp enamel top/bottom indicator rail
+      ctx.set_fill_style(col(enamel.base));
+      ctx.fill_rect(sx + 2.0, sy + dy + sh - 3.0, std::max(2.0, sw - 4.0), 2.0);
+    }
+    double textCenterX = sx + sw * 0.5;
+    double textMaxW = sw - 8.0;
+    if (s.ledStyle && sw >= 38.0) {
+      const double lx = sx + 6.0;
+      const double ly = snapPx(sy + dy + sh * 0.5 - 2.0);
+      ctx.set_fill_style(col(0xFF07090Cu));
+      ctx.fill_rect(lx - 1.0, ly - 1.0, 6.0, 6.0);
+      ctx.set_fill_style(col(s.on ? enamel.led : 0xFF282E36u));
+      ctx.fill_rect(lx, ly, 4.0, 4.0);
+      if (s.on) {
+        ctx.set_fill_style(col(0xFFFFFFFFu));
+        ctx.fill_rect(lx, ly, 2.0, 2.0);
+      }
+      textCenterX = sx + 13.0 + (sw - 16.0) * 0.5;
+      textMaxW = sw - 18.0;
+    }
+    drawHardpixelText(ctx, 8.0f, s.on ? s.onText : s.offText, textCenterX, sy + dy + sh * 0.5, textMaxW,
+                      s.on ? enamel.hi : (s.hovered ? rt.colors.text : rt.colors.dim), 1);
+    if (!s.label.empty()) {
+      drawHardpixelText(ctx, 8.0f, s.label, snapPx(s.rect.cx()), snapPx(b.bottom() + 7.5), s.rect.w - 2.0,
+                        s.hovered ? enamel.led : rt.colors.dim, 1);
+    }
+    return;
   } else if (isBios) {
     const double sx = snapBios(b.x);
     const double sy = snapBios(b.y);
@@ -2865,12 +3254,61 @@ void drawSelector(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme
 
   const bool isPbr = (rt.panelStyle == PanelStyle::RecessedPbr3D);
   const bool isGunmetal = (rt.pbrFinish == PbrFinish::SatinGunmetal);
+  const bool isForgebit = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
   const double lblH = s.label.empty() ? 0.0 : 13.5;
   RectF box{s.rect.x + 1.0, s.rect.y + lblH, s.rect.w - 2.0, std::max(16.0, s.rect.h - lblH)};
 
   if (!s.label.empty()) {
     const BLFont lf = themes.makeSansFont(9.3f, true);
     drawText(ctx, lf, s.label, s.rect.cx(), s.rect.y + 6.5, s.rect.w - 2.0, rt.colors.dim, TextAlign::Center);
+  }
+
+  if (isForgebit) {
+    // FORGEBIT SELECTOR BANK: Deep recessed cast-iron bay + riveted enamel active cell!
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+    const double bx = snapPx(box.x);
+    const double by = snapPx(box.y);
+    const double bw = std::max(10.0, snapPx(box.x + box.w) - bx);
+    const double bh = std::max(12.0, snapPx(box.y + box.h) - by);
+    drawHardpixelRectBevel(ctx, bx, by, bw, bh, 0xFF0A0C0Fu, 0xFF050709u, 0xFF3E4652u, 0xFF090B0Eu, false);
+
+    const int cols = std::max(1, s.columns);
+    const int rows = (cols > 1) ? ((n + cols - 1) / cols) : (s.vertical ? n : 1);
+    for (int i = 0; i < n; ++i) {
+      RectF cell;
+      if (cols > 1) {
+        const int colI = i % cols;
+        const int rowI = i / cols;
+        const double cw = (bw - 4.0) / cols;
+        const double ch = (bh - 4.0) / std::max(1, rows);
+        cell = {bx + 2.0 + colI * cw, by + 2.0 + rowI * ch, cw, ch};
+      } else if (s.vertical) {
+        const double ch = (bh - 4.0) / n;
+        cell = {bx + 2.0, by + 2.0 + i * ch, bw - 4.0, ch};
+      } else {
+        const double cw = (bw - 4.0) / n;
+        cell = {bx + 2.0 + i * cw, by + 2.0, cw, bh - 4.0};
+      }
+      const bool sel = (i == s.selectedIndex);
+      const bool hov = (i == s.hoveredIndex);
+      const double cx0 = snapPx(cell.x);
+      const double cy0 = snapPx(cell.y);
+      const double cw0 = std::max(4.0, snapPx(cell.x + cell.w) - cx0);
+      const double ch0 = std::max(4.0, snapPx(cell.y + cell.h) - cy0);
+      if (sel) {
+        drawHardpixelRectBevel(ctx, cx0, cy0, cw0, ch0, enamel.base, enamel.hi, enamel.dark, 0xFF080A0Du, false);
+        ctx.set_fill_style(col(enamel.mid));
+        ctx.fill_rect(cx0 + 1.0, cy0 + std::floor(ch0 * 0.55), std::max(0.0, cw0 - 2.0), std::max(1.0, ch0 - 2.0 - std::floor(ch0 * 0.55)));
+      } else {
+        drawHardpixelRectBevel(ctx, cx0, cy0, cw0, ch0,
+                               hov ? 0xFF2E343Du : 0xFF1C2026u,
+                               hov ? 0xFF56606Cu : 0xFF343B44u,
+                               0xFF0E1115u, 0xFF080A0Du, false);
+      }
+      drawHardpixelText(ctx, 8.0f, s.options[static_cast<size_t>(i)], cx0 + cw0 * 0.5, cy0 + ch0 * 0.5, cw0 - 3.0,
+                        sel ? enamel.inkOnBase : (hov ? rt.colors.text : rt.colors.dim), 1);
+    }
+    return;
   }
 
   // Deep recessed selector well
@@ -3040,6 +3478,7 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   const bool isChroma = (rt.pbrFinish == PbrFinish::ChromaStudio);
   const bool isCryo = (rt.pbrFinish == PbrFinish::CryoGlassLab);
   const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+  const bool isForgebit = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
   const bool isMatrixLed = (rt.faderStyle == FaderStyle::SegmentedVu);
 
   if (rt.buttonImage != nullptr) {
@@ -3052,6 +3491,35 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
     const BLFont f = s.mono ? themes.makeMonoFont(s.fontSize, true) : themes.makeSansFont(s.fontSize, true);
     drawText(ctx, f, s.text, r.cx(), r.cy(), r.w - 8.0,
              s.active ? 0xFFFFFFFFu : (s.hovered ? 0xFFFFFFFFu : rt.colors.text), TextAlign::Center);
+    return;
+  }
+
+  if (isForgebit) {
+    // FORGEBIT MECHANICAL PUSH-BUTTON: Separate cast shadow layer + OFF/HOVER/ON steel cap + enamel latch!
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+    const double sx = snapPx(r.x);
+    const double sy = snapPx(r.y);
+    const double sw = std::max(8.0, snapPx(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapPx(r.y + r.h) - sy);
+    if (!s.active) {
+      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 1.0, sh + 1.0),
+                     themes.hardpixelSprites().buttonShadow());
+    }
+    const double dy = s.active ? 1.0 : 0.0;
+    if (s.active && !s.subtle) {
+      drawHardpixelRectBevel(ctx, sx, sy + dy, sw, sh, enamel.base, enamel.hi, enamel.dark, 0xFF080A0Du, false);
+      ctx.set_fill_style(col(enamel.mid));
+      ctx.fill_rect(sx + 1.0, sy + dy + std::floor(sh * 0.55), std::max(0.0, sw - 2.0), std::max(1.0, sh - 2.0 - std::floor(sh * 0.55)));
+    } else {
+      ctx.blit_image(BLRect(sx, sy + dy, sw, sh),
+                     themes.hardpixelSprites().buttonSprite(s.active, s.hovered));
+      if (s.active) {
+        ctx.set_fill_style(col(enamel.led));
+        ctx.fill_rect(sx + 2.0, sy + dy + sh - 3.0, std::max(2.0, sw - 4.0), 2.0);
+      }
+    }
+    drawHardpixelText(ctx, s.fontSize, s.text, sx + sw * 0.5, sy + dy + sh * 0.5, std::max(4.0, sw - 6.0),
+                      (s.active && !s.subtle) ? enamel.inkOnBase : (s.active ? enamel.hi : (s.hovered ? 0xFFFFFFFFu : rt.colors.text)), 1);
     return;
   }
 
@@ -3200,6 +3668,29 @@ void drawIconButton(BLContext& ctx,
                     uint32_t activeBg,
                     uint32_t iconColor,
                     float radius) {
+  if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
+    const double sx = snapPx(r.x);
+    const double sy = snapPx(r.y);
+    const double sw = std::max(8.0, snapPx(r.x + r.w) - sx);
+    const double sh = std::max(8.0, snapPx(r.y + r.h) - sy);
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(activeBg);
+    if (!active) {
+      ctx.set_fill_style(col(0xAA050709u));
+      ctx.fill_rect(sx + 1.0, sy + 2.0, sw, sh);
+    }
+    const double dy = active ? 1.0 : 0.0;
+    if (active) {
+      drawHardpixelRectBevel(ctx, sx, sy + dy, sw, sh, enamel.base, enamel.hi, enamel.dark, 0xFF080A0Du, false);
+    } else {
+      drawHardpixelRectBevel(ctx, sx, sy, sw, sh,
+                             hovered ? 0xFF343B46u : 0xFF232830u,
+                             hovered ? 0xFF6A7484u : 0xFF4B5360u,
+                             0xFF101318u, 0xFF080A0Du, false);
+    }
+    drawIcon(ctx, icon, sx + sw * 0.5, sy + dy + sh * 0.5, std::min(sw, sh) * 0.52,
+             active ? enamel.inkOnBase : iconColor);
+    return;
+  }
   const double rad = std::min(static_cast<double>(radius), 3.5);
   if (active) {
     BLGradient g(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
@@ -3236,6 +3727,28 @@ void drawDropdownTrigger(BLContext& ctx,
                          uint32_t accent,
                          bool mono) {
   const uint32_t ac = accent ? accent : rt.colors.accent;
+  if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
+    // FORGEBIT RECESSED MATTE DROPDOWN SLOT (ZERO OLED glass!)
+    const double sx = snapPx(r.x);
+    const double sy = snapPx(r.y);
+    const double sw = std::max(10.0, snapPx(r.x + r.w) - sx);
+    const double sh = std::max(10.0, snapPx(r.y + r.h) - sy);
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(ac);
+    drawHardpixelRectBevel(ctx, sx, sy, sw, sh,
+                           open ? 0xFF14181Eu : (hovered ? 0xFF101318u : 0xFF0A0D10u),
+                           0xFF050709u, 0xFF3E4652u,
+                           (open || hovered) ? enamel.led : 0xFF090B0Eu, false);
+    drawHardpixelText(ctx, 9.0f, text, sx + 8.0, sy + sh * 0.5, std::max(8.0, sw - 24.0),
+                      open ? enamel.hi : rt.colors.lcdText, 0);
+    // Crisp right selector button well
+    drawHardpixelRectBevel(ctx, sx + sw - 16.0, sy + 2.0, 14.0, std::max(6.0, sh - 4.0),
+                           open ? enamel.base : 0xFF252B33u,
+                           open ? enamel.hi : 0xFF4D5663u,
+                           0xFF101318u, 0xFF090B0Eu, false);
+    drawHardpixelText(ctx, 8.0f, "v", sx + sw - 9.0, sy + sh * 0.5, 10.0,
+                      open ? enamel.inkOnBase : rt.colors.text, 1);
+    return;
+  }
   if (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios) {
     const double sx = snapBios(r.x);
     const double sy = snapBios(r.y);
@@ -3309,6 +3822,24 @@ void drawTooltip(BLContext& ctx,
   if (by < 6.0) by = anchorY + 18.0;
   bx = std::clamp(bx, 6.0, kDesignW - boxW - 6.0);
   by = std::clamp(by, 6.0, kDesignH - boxH - 6.0);
+
+  if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
+    const EnamelRamp enamel = makeIndustrialEnamelRamp(rt.colors.accent);
+    const double sx = snapPx(bx);
+    const double sy = snapPx(by);
+    ctx.set_fill_style(col(0xCC050709u));
+    ctx.fill_rect(sx + 2.0, sy + 2.0, snapPx(boxW), snapPx(boxH));
+    drawHardpixelRectBevel(ctx, sx, sy, snapPx(boxW), snapPx(boxH),
+                           0xFF14181Eu, enamel.base, 0xFF0A0C0Fu, 0xFF07090Cu, true);
+    if (hasBoth) {
+      drawHardpixelText(ctx, 10.0f, title, sx + 10.0, sy + 13.0, boxW - 20.0, enamel.hi, 0);
+      drawHardpixelText(ctx, 9.0f, detail, sx + 10.0, sy + 29.0, boxW - 20.0, rt.colors.text, 0);
+    } else {
+      const std::string& single = title.empty() ? detail : title;
+      drawHardpixelText(ctx, 10.0f, single, sx + 10.0, sy + boxH * 0.5, boxW - 20.0, enamel.hi, 0);
+    }
+    return;
+  }
 
   // Drop shadow
   ctx.set_fill_style(col(0x99000000u));

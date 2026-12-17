@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HardpixelSprites.h"
 #include "PbrSpriteBank.h"
 
 #include <blend2d/blend2d.h>
@@ -17,10 +18,11 @@ class PresetManager;
 
 namespace VibeVolt::Ui {
 
-enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D, PixelBios };
-enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D, PixelBios };
-enum class PanelStyle { FlatVector, RecessedPbr3D, PixelBios };
-enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled, ChromaStudio, CryoGlassLab, BiosPixelGrid };
+enum class KnobStyle { TonalMatte, DualDeckRing, VintageFluted, ChickenHead, BrushedSilver, MachinedPbr3D, PixelBios, HardpixelLayered };
+enum class FaderStyle { MatteBlock, LedBar, VintageConsole, SegmentedVu, RecessedPbr3D, PixelBios, HardpixelIndustrial };
+enum class PanelStyle { FlatVector, RecessedPbr3D, PixelBios, HardpixelPlate };
+enum class PbrFinish { None, ObsidianZones, SatinGunmetal, MonolithMinimal, TitaniumOled, ChromaStudio, CryoGlassLab, BiosPixelGrid, ForgebitHardpixel };
+enum class ColorPolicy { Inherit, IndustrialEnamel, ForceTheme };
 enum class ModIndicatorStyle { Adaptive, DeadFrontOptical, SideRail, MicroTicks, VintageFilament, DualEdgeGlow };
 enum class SidebarMode { TopRetractable, SidePanel };
 enum class FontMode { Default, SystemUi, Dosis, Terminal3270 };
@@ -72,6 +74,7 @@ struct UserThemePack {
   std::optional<FaderStyle> faderStyle;
   std::optional<PanelStyle> panelStyle;
   std::optional<PbrFinish> pbrFinish;
+  std::optional<ColorPolicy> colorPolicy;
   std::optional<ModIndicatorStyle> modIndicatorStyle;
   std::optional<bool> oledGlassGloss;
   std::optional<float> faderRimWidth;
@@ -84,6 +87,8 @@ struct UserThemePack {
   std::optional<uint32_t> macroRangeColor;
   std::optional<bool> faderLedStrip;
   std::optional<bool> useMonoUiFont;
+  std::optional<bool> useHardpixelBitmapFont;
+  std::optional<bool> pixelNearestFilter;
   std::optional<FontMode> preferredFontMode;
 
   float panelOpacity = 0.22f;
@@ -96,6 +101,10 @@ struct UserThemePack {
   std::filesystem::path jackImagePath;
   std::filesystem::path padImagePath;
   std::filesystem::path knobImagePath;
+  std::filesystem::path knobBaseImagePath;
+  std::filesystem::path knobBodyImagePath;
+  std::filesystem::path knobLightOverlayImagePath;
+  std::filesystem::path knobPointerImagePath;
   std::filesystem::path faderCapImagePath;
   std::filesystem::path faderTrackImagePath;
   std::filesystem::path switchOnImagePath;
@@ -115,6 +124,7 @@ struct ResolvedTheme {
   FaderStyle faderStyle = FaderStyle::MatteBlock;
   PanelStyle panelStyle = PanelStyle::FlatVector;
   PbrFinish pbrFinish = PbrFinish::None;
+  ColorPolicy colorPolicy = ColorPolicy::Inherit;
   ModIndicatorStyle modIndicatorStyle = ModIndicatorStyle::Adaptive;
   bool oledGlassGloss = false;
   bool showTopVisualizers = false;
@@ -129,6 +139,8 @@ struct ResolvedTheme {
   uint32_t macroRangeColor = 0; // 0 -> default macro/accent color
   bool faderLedStrip = false;
   bool useMonoUiFont = false;
+  bool useHardpixelBitmapFont = false;
+  bool pixelNearestFilter = false;
   const BLImage* bgImage = nullptr;
   const BLImage* panelImage = nullptr;
   const BLImage* logoImage = nullptr;
@@ -136,6 +148,10 @@ struct ResolvedTheme {
   const BLImage* jackImage = nullptr;
   const BLImage* padImage = nullptr;
   const BLImage* knobImage = nullptr;
+  const BLImage* knobBaseImage = nullptr;
+  const BLImage* knobBodyImage = nullptr;
+  const BLImage* knobLightOverlayImage = nullptr;
+  const BLImage* knobPointerImage = nullptr;
   const BLImage* faderCapImage = nullptr;
   const BLImage* faderTrackImage = nullptr;
   const BLImage* switchOnImage = nullptr;
@@ -179,6 +195,7 @@ public:
   const BLImage& microGrainTile() const;
   const BLImage& brushedMetalTile() const;
   const PbrSpriteBank& pbrSprites() const noexcept { return pbrSprites_; }
+  const HardpixelSpriteBank& hardpixelSprites() const noexcept { return hardpixelSprites_; }
 
   static uint32_t parseColor(const std::string& raw, uint32_t fallback);
   static uint32_t withAlpha(uint32_t argb, uint8_t alpha);
@@ -237,6 +254,10 @@ private:
   BLImage packJackImg_;
   BLImage packPadImg_;
   BLImage packKnobImg_;
+  BLImage packKnobBaseImg_;
+  BLImage packKnobBodyImg_;
+  BLImage packKnobLightOverlayImg_;
+  BLImage packKnobPointerImg_;
   BLImage packFaderCapImg_;
   BLImage packFaderTrackImg_;
   BLImage packSwitchOnImg_;
@@ -252,6 +273,10 @@ private:
   bool hasPackJack_ = false;
   bool hasPackPad_ = false;
   bool hasPackKnob_ = false;
+  bool hasPackKnobBase_ = false;
+  bool hasPackKnobBody_ = false;
+  bool hasPackKnobLightOverlay_ = false;
+  bool hasPackKnobPointer_ = false;
   bool hasPackFaderCap_ = false;
   bool hasPackFaderTrack_ = false;
   bool hasPackSwitchOn_ = false;
@@ -259,12 +284,13 @@ private:
   bool hasPackButton_ = false;
   bool hasPackOledFrame_ = false;
 
-  // Instance-owned procedural surface tiles & baked 3D PBR sprites (never static BLImage!)
+  // Instance-owned procedural surface tiles & baked 3D PBR / Hardpixel sprites (never static BLImage!)
   mutable BLImage microGrainTile_;
   mutable bool hasMicroGrain_ = false;
   mutable BLImage brushedMetalTile_;
   mutable bool hasBrushedMetal_ = false;
   PbrSpriteBank pbrSprites_;
+  HardpixelSpriteBank hardpixelSprites_;
 };
 
 } // namespace VibeVolt::Ui

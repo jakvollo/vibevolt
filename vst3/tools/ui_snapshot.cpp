@@ -211,6 +211,18 @@ int main(int argc, char** argv) {
   app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
   if (renderPng(app, W, H, outDir / "view_theme_bios_fx.png")) ++saved;
   app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
+
+  // Forgebit (Hardpixel Industrial) showcase across distinct per-instrument colorschemes
+  app.themes().setActivePack("builtin-forgebit");
+  app.model().setActiveInstrument("xpanda");
+  if (renderPng(app, W, H, outDir / "view_theme_forgebit_xpanda.png")) ++saved;
+  app.model().setActiveInstrument("vuno106");
+  if (renderPng(app, W, H, outDir / "view_theme_forgebit_vuno106.png")) ++saved;
+  app.model().setActiveInstrument("vdsv");
+  if (renderPng(app, W, H, outDir / "view_theme_forgebit_vdsv.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::FxRack);
+  if (renderPng(app, W, H, outDir / "view_theme_forgebit_fx.png")) ++saved;
+  app.setTab(VibeVolt::Ui::WorkspaceTab::Synth);
   app.themes().setActivePack("");
 
   // Scale verification: 75% (900x538) and 150% (1800x1077)

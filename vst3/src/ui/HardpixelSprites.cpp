@@ -1,0 +1,1334 @@
+#include "HardpixelSprites.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace VibeVolt::Ui {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+thread_local bool g_hardpixelFontMode = false;
+
+inline BLRgba32 col(uint32_t argb) noexcept {
+  return BLRgba32(argb);
+}
+
+inline double clamp01(double v) noexcept {
+  return std::clamp(v, 0.0, 1.0);
+}
+
+inline uint32_t hashU32(uint32_t x) noexcept {
+  x ^= x >> 16;
+  x *= 0x7feb352du;
+  x ^= x >> 15;
+  x *= 0x846ca68bu;
+  x ^= x >> 16;
+  return x;
+}
+
+inline double hash01(int x, int y, uint32_t seed = 0u) noexcept {
+  const uint32_t h = hashU32(static_cast<uint32_t>(x) * 374761393u +
+                             static_cast<uint32_t>(y) * 668265263u + seed * 1442695041u);
+  return static_cast<double>(h & 0xFFFFu) / 65535.0;
+}
+
+// 4x4 ordered Bayer dithering matrix normalized to [0..1)
+constexpr double kBayer4x4[4][4] = {
+    { 0.0 / 16.0,  8.0 / 16.0,  2.0 / 16.0, 10.0 / 16.0},
+    {12.0 / 16.0,  4.0 / 16.0, 14.0 / 16.0,  6.0 / 16.0},
+    { 3.0 / 16.0, 11.0 / 16.0,  1.0 / 16.0,  9.0 / 16.0},
+    {15.0 / 16.0,  7.0 / 16.0, 13.0 / 16.0,  5.0 / 16.0},
+};
+
+inline double bayerAt(int x, int y) noexcept {
+  return kBayer4x4[y & 3][x & 3];
+}
+
+// Pack straight RGB + alpha into premultiplied BL_FORMAT_PRGB32 (0xAARRGGBB).
+inline uint32_t packPrgb(uint32_t rgb, double a) noexcept {
+  const double ca = clamp01(a);
+  const uint32_t ua = static_cast<uint32_t>(std::lround(ca * 255.0));
+  const uint32_t ur = static_cast<uint32_t>(std::lround(((rgb >> 16) & 0xFFu) * ca));
+  const uint32_t ug = static_cast<uint32_t>(std::lround(((rgb >> 8) & 0xFFu) * ca));
+  const uint32_t ub = static_cast<uint32_t>(std::lround((rgb & 0xFFu) * ca));
+  return (ua << 24) | (ur << 16) | (ug << 8) | ub;
+}
+
+inline uint32_t packRgb(double r, double g, double b, uint8_t a = 255) noexcept {
+  const uint32_t ur = static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(r * 255.0)), 0, 255));
+  const uint32_t ug = static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(g * 255.0)), 0, 255));
+  const uint32_t ub = static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(b * 255.0)), 0, 255));
+  return (static_cast<uint32_t>(a) << 24) | (ur << 16) | (ug << 8) | ub;
+}
+
+// 7-stop oiled machined steel palette for hardpixel quantization (zero smooth gradients!)
+constexpr uint32_t kSteelRamp[7] = {
+    0x0C0E11u, // 0: deep oil crevice
+    0x171B20u, // 1: dark cast iron
+    0x242A31u, // 2: gunmetal shadow
+    0x373F48u, // 3: mid brushed steel
+    0x56606Cu, // 4: lit chamfer steel
+    0x85909Eu, // 5: bright machined highlight
+    0xCBD3DCu, // 6: sharp specular glint
+};
+
+inline uint32_t quantizeSteel(double shade01, int x, int y) noexcept {
+  const double s = clamp01(shade01) * 6.0;
+  const int lo = std::clamp(static_cast<int>(std::floor(s)), 0, 6);
+  const int hi = std::min(6, lo + 1);
+  const double frac = s - static_cast<double>(lo);
+  return (frac > bayerAt(x, y)) ? kSteelRamp[hi] : kSteelRamp[lo];
+}
+
+struct Vec3 {
+  double x, y, z;
+};
+
+inline Vec3 normalize3(Vec3 v) noexcept {
+  const double len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  if (len <= 1e-12) return {0.0, 0.0, 1.0};
+  const double inv = 1.0 / len;
+  return {v.x * inv, v.y * inv, v.z * inv};
+}
+
+inline double dot3(Vec3 a, Vec3 b) noexcept {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// ============================================================================
+// Crisp Zero-Aliasing 5x7 Industrial Pixel Font (ASCII 32..126 + Polish UTF-8)
+// Each glyph has 7 rows, bit 4 (0x10) = leftmost pixel, bit 0 (0x01) = rightmost.
+// ============================================================================
+using Glyph5x7 = std::array<uint8_t, 7>;
+
+static constexpr Glyph5x7 kAscii5x7[95] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' '
+    {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, // '!'
+    {0x0A,0x0A,0x0A,0x00,0x00,0x00,0x00}, // '"'
+    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00}, // '#'
+    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, // '$'
+    {0x18,0x19,0x02,0x04,0x08,0x13,0x03}, // '%'
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, // '&'
+    {0x04,0x04,0x08,0x00,0x00,0x00,0x00}, // '''
+    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, // '('
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, // ')'
+    {0x00,0x04,0x15,0x0E,0x15,0x04,0x00}, // '*'
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, // '+'
+    {0x00,0x00,0x00,0x00,0x04,0x04,0x08}, // ','
+    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, // '-'
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C}, // '.'
+    {0x01,0x02,0x02,0x04,0x08,0x08,0x10}, // '/'
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, // '0'
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, // '1'
+    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, // '2'
+    {0x1E,0x01,0x01,0x0E,0x01,0x01,0x1E}, // '3'
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, // '4'
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, // '5'
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, // '6'
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, // '7'
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, // '8'
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, // '9'
+    {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00}, // ':'
+    {0x00,0x04,0x04,0x00,0x04,0x04,0x08}, // ';'
+    {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, // '<'
+    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, // '='
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, // '>'
+    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // '?'
+    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // '@'
+    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 'A'
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 'B'
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 'C'
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, // 'D'
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // 'E'
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // 'F'
+    {0x0E,0x11,0x10,0x13,0x11,0x11,0x0F}, // 'G'
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, // 'H'
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, // 'I'
+    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C}, // 'J'
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, // 'K'
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, // 'L'
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, // 'M'
+    {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, // 'N'
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, // 'O'
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, // 'P'
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, // 'Q'
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, // 'R'
+    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, // 'S'
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, // 'T'
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, // 'U'
+    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, // 'V'
+    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, // 'W'
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, // 'X'
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, // 'Y'
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, // 'Z'
+    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, // '['
+    {0x10,0x08,0x08,0x04,0x02,0x02,0x01}, // '\'
+    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, // ']'
+    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, // '^'
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}, // '_'
+    {0x08,0x04,0x02,0x00,0x00,0x00,0x00}, // '`'
+    {0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F}, // 'a'
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x1E}, // 'b'
+    {0x00,0x00,0x0E,0x10,0x10,0x10,0x0E}, // 'c'
+    {0x01,0x01,0x0F,0x11,0x11,0x11,0x0F}, // 'd'
+    {0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E}, // 'e'
+    {0x06,0x08,0x1C,0x08,0x08,0x08,0x08}, // 'f'
+    {0x00,0x00,0x0F,0x11,0x0F,0x01,0x0E}, // 'g'
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x11}, // 'h'
+    {0x04,0x00,0x0C,0x04,0x04,0x04,0x0E}, // 'i'
+    {0x02,0x00,0x06,0x02,0x02,0x12,0x0C}, // 'j'
+    {0x10,0x10,0x12,0x14,0x18,0x14,0x12}, // 'k'
+    {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E}, // 'l'
+    {0x00,0x00,0x1A,0x15,0x15,0x11,0x11}, // 'm'
+    {0x00,0x00,0x1E,0x11,0x11,0x11,0x11}, // 'n'
+    {0x00,0x00,0x0E,0x11,0x11,0x11,0x0E}, // 'o'
+    {0x00,0x00,0x1E,0x11,0x1E,0x10,0x10}, // 'p'
+    {0x00,0x00,0x0F,0x11,0x0F,0x01,0x01}, // 'q'
+    {0x00,0x00,0x16,0x19,0x10,0x10,0x10}, // 'r'
+    {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E}, // 's'
+    {0x08,0x08,0x1C,0x08,0x08,0x09,0x06}, // 't'
+    {0x00,0x00,0x11,0x11,0x11,0x13,0x0D}, // 'u'
+    {0x00,0x00,0x11,0x11,0x11,0x0A,0x04}, // 'v'
+    {0x00,0x00,0x11,0x11,0x15,0x15,0x0A}, // 'w'
+    {0x00,0x00,0x11,0x0A,0x04,0x0A,0x11}, // 'x'
+    {0x00,0x00,0x11,0x11,0x0F,0x01,0x0E}, // 'y'
+    {0x00,0x00,0x1F,0x02,0x04,0x08,0x1F}, // 'z'
+    {0x06,0x04,0x04,0x08,0x04,0x04,0x06}, // '{'
+    {0x04,0x04,0x04,0x04,0x04,0x04,0x04}, // '|'
+    {0x0C,0x04,0x04,0x02,0x04,0x04,0x0C}, // '}'
+    {0x00,0x08,0x15,0x02,0x00,0x00,0x00}, // '~'
+};
+
+// Decode one UTF-8 codepoint and advance index.
+uint32_t nextUtf8(const std::string& s, size_t& i) noexcept {
+  const unsigned char c0 = static_cast<unsigned char>(s[i]);
+  if (c0 < 0x80u) {
+    ++i;
+    return c0;
+  }
+  if ((c0 & 0xE0u) == 0xC0u && i + 1 < s.size()) {
+    uint32_t cp = ((c0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+    i += 2;
+    return cp;
+  }
+  if ((c0 & 0xF0u) == 0xE0u && i + 2 < s.size()) {
+    uint32_t cp = ((c0 & 0x0Fu) << 12) |
+                  ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 6) |
+                  (static_cast<unsigned char>(s[i + 2]) & 0x3Fu);
+    i += 3;
+    return cp;
+  }
+  if ((c0 & 0xF8u) == 0xF0u && i + 3 < s.size()) {
+    uint32_t cp = ((c0 & 0x07u) << 18) |
+                  ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 12) |
+                  ((static_cast<unsigned char>(s[i + 2]) & 0x3Fu) << 6) |
+                  (static_cast<unsigned char>(s[i + 3]) & 0x3Fu);
+    i += 4;
+    return cp;
+  }
+  ++i;
+  return '?';
+}
+
+struct ResolvedGlyph {
+  Glyph5x7 rows{};
+  uint8_t topMark = 0; // 1 = acute (´), 2 = dot (˙)
+  uint8_t botMark = 0; // 1 = ogonek (˛)
+  bool slashL = false; // Polish Ł/ł stroke
+};
+
+ResolvedGlyph resolvePixelGlyph(uint32_t cp) noexcept {
+  ResolvedGlyph out{};
+  if (cp >= 32u && cp <= 126u) {
+    out.rows = kAscii5x7[cp - 32u];
+    return out;
+  }
+  // Polish diacritics & common audio/UI Unicode symbols
+  switch (cp) {
+    case 0x0104u: out.rows = kAscii5x7['A' - 32]; out.botMark = 1; return out; // Ą
+    case 0x0105u: out.rows = kAscii5x7['a' - 32]; out.botMark = 1; return out; // ą
+    case 0x0106u: out.rows = kAscii5x7['C' - 32]; out.topMark = 1; return out; // Ć
+    case 0x0107u: out.rows = kAscii5x7['c' - 32]; out.topMark = 1; return out; // ć
+    case 0x0118u: out.rows = kAscii5x7['E' - 32]; out.botMark = 1; return out; // Ę
+    case 0x0119u: out.rows = kAscii5x7['e' - 32]; out.botMark = 1; return out; // ę
+    case 0x0141u: out.rows = kAscii5x7['L' - 32]; out.slashL = true; return out; // Ł
+    case 0x0142u: out.rows = kAscii5x7['l' - 32]; out.slashL = true; return out; // ł
+    case 0x0143u: out.rows = kAscii5x7['N' - 32]; out.topMark = 1; return out; // Ń
+    case 0x0144u: out.rows = kAscii5x7['n' - 32]; out.topMark = 1; return out; // ń
+    case 0x00D3u: out.rows = kAscii5x7['O' - 32]; out.topMark = 1; return out; // Ó
+    case 0x00F3u: out.rows = kAscii5x7['o' - 32]; out.topMark = 1; return out; // ó
+    case 0x015Au: out.rows = kAscii5x7['S' - 32]; out.topMark = 1; return out; // Ś
+    case 0x015Bu: out.rows = kAscii5x7['s' - 32]; out.topMark = 1; return out; // ś
+    case 0x0179u: out.rows = kAscii5x7['Z' - 32]; out.topMark = 1; return out; // Ź
+    case 0x017Au: out.rows = kAscii5x7['z' - 32]; out.topMark = 1; return out; // ź
+    case 0x017Bu: out.rows = kAscii5x7['Z' - 32]; out.topMark = 2; return out; // Ż
+    case 0x017Cu: out.rows = kAscii5x7['z' - 32]; out.topMark = 2; return out; // ż
+    case 0x00B7u: out.rows = {0x00,0x00,0x00,0x04,0x00,0x00,0x00}; return out; // ·
+    case 0x2026u: out.rows = {0x00,0x00,0x00,0x00,0x00,0x15,0x00}; return out; // …
+    case 0x00B1u: out.rows = {0x04,0x04,0x1F,0x04,0x04,0x00,0x1F}; return out; // ±
+    case 0x00D7u: out.rows = {0x00,0x11,0x0A,0x04,0x0A,0x11,0x00}; return out; // ×
+    case 0x00B5u: // µ
+    case 0x03BCu: out.rows = {0x00,0x00,0x11,0x11,0x1E,0x10,0x10}; return out; // μ
+    case 0x00B0u: out.rows = {0x06,0x09,0x06,0x00,0x00,0x00,0x00}; return out; // °
+    case 0x2013u: // –
+    case 0x2014u: out.rows = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}; return out; // —
+    case 0x2192u: out.rows = {0x00,0x04,0x02,0x1F,0x02,0x04,0x00}; return out; // →
+    case 0x2190u: out.rows = {0x00,0x04,0x08,0x1F,0x08,0x04,0x00}; return out; // ←
+    case 0x2194u: out.rows = {0x00,0x0A,0x1F,0x0A,0x00,0x00,0x00}; return out; // ↔
+    case 0x221Eu: out.rows = {0x00,0x0A,0x15,0x15,0x0A,0x00,0x00}; return out; // ∞
+    case 0x223Fu: out.rows = {0x00,0x0C,0x12,0x04,0x09,0x06,0x00}; return out; // ∿
+    case 0x25B3u: out.rows = {0x04,0x0A,0x0A,0x11,0x11,0x1F,0x00}; return out; // △
+    case 0x266Fu: out.rows = kAscii5x7['#' - 32]; return out;                  // ♯
+    case 0x266Du: out.rows = kAscii5x7['b' - 32]; return out;                  // ♭
+    default: out.rows = kAscii5x7['?' - 32]; return out;
+  }
+}
+
+void drawSingleGlyph(BLContext& ctx, const ResolvedGlyph& g, double ox, double oy, int s) {
+  const double sd = static_cast<double>(s);
+  for (int row = 0; row < 7; ++row) {
+    const uint8_t bits = g.rows[static_cast<size_t>(row)];
+    if (bits == 0) continue;
+    for (int colI = 0; colI < 5; ++colI) {
+      if (bits & (0x10u >> colI)) {
+        ctx.fill_rect(ox + colI * sd, oy + row * sd, sd, sd);
+      }
+    }
+  }
+  if (g.topMark == 1) {
+    ctx.fill_rect(ox + 3.0 * sd, oy - 2.0 * sd, sd, sd);
+    ctx.fill_rect(ox + 2.0 * sd, oy - 1.0 * sd, sd, sd);
+  } else if (g.topMark == 2) {
+    ctx.fill_rect(ox + 2.0 * sd, oy - 2.0 * sd, sd, sd);
+  }
+  if (g.botMark == 1) {
+    ctx.fill_rect(ox + 3.0 * sd, oy + 7.0 * sd, sd, sd);
+    ctx.fill_rect(ox + 4.0 * sd, oy + 7.0 * sd, sd, sd);
+  }
+  if (g.slashL) {
+    ctx.fill_rect(ox + 0.0 * sd, oy + 4.0 * sd, sd, sd);
+    ctx.fill_rect(ox + 1.0 * sd, oy + 3.0 * sd, sd, sd);
+    ctx.fill_rect(ox + 2.0 * sd, oy + 2.0 * sd, sd, sd);
+  }
+}
+
+} // namespace
+
+// ============================================================================
+// Industrial Enamel Color Ramp Generator
+// ============================================================================
+
+EnamelRamp makeIndustrialEnamelRamp(uint32_t sourceArgb) noexcept {
+  const double sr = static_cast<double>((sourceArgb >> 16) & 0xFFu) / 255.0;
+  const double sg = static_cast<double>((sourceArgb >> 8) & 0xFFu) / 255.0;
+  const double sb = static_cast<double>(sourceArgb & 0xFFu) / 255.0;
+  const double lum = 0.299 * sr + 0.587 * sg + 0.114 * sb;
+
+  // Gently harmonize neon saturation toward painted factory enamel while keeping unmistakable instrument hue!
+  const double desat = 0.18;
+  const double er = clamp01(sr * (1.0 - desat) + lum * desat * 0.92 + 0.02);
+  const double eg = clamp01(sg * (1.0 - desat) + lum * desat * 0.90 + 0.015);
+  const double eb = clamp01(sb * (1.0 - desat) + lum * desat * 0.86 + 0.01);
+
+  EnamelRamp ramp{};
+  ramp.hi = packRgb(clamp01(er * 1.24 + 0.10), clamp01(eg * 1.22 + 0.09), clamp01(eb * 1.18 + 0.07));
+  ramp.base = packRgb(clamp01(er * 0.86), clamp01(eg * 0.85), clamp01(eb * 0.84));
+  ramp.mid = packRgb(clamp01(er * 0.58), clamp01(eg * 0.56), clamp01(eb * 0.55));
+  ramp.dark = packRgb(clamp01(er * 0.28 + 0.03), clamp01(eg * 0.27 + 0.03), clamp01(eb * 0.26 + 0.03));
+  ramp.led = packRgb(clamp01(sr * 0.82 + 0.26), clamp01(sg * 0.82 + 0.24), clamp01(sb * 0.78 + 0.20));
+
+  const double baseLum = 0.299 * (er * 0.86) + 0.587 * (eg * 0.85) + 0.114 * (eb * 0.84);
+  ramp.inkOnBase = (baseLum > 0.44) ? 0xFF0E1013u : 0xFFF2EFE6u;
+  return ramp;
+}
+
+// ============================================================================
+// Scoped Hardpixel Bitmap Font Mode
+// ============================================================================
+
+ScopedHardpixelFontMode::ScopedHardpixelFontMode(bool enabled) noexcept
+    : prev_(g_hardpixelFontMode) {
+  g_hardpixelFontMode = enabled;
+}
+
+ScopedHardpixelFontMode::~ScopedHardpixelFontMode() noexcept {
+  g_hardpixelFontMode = prev_;
+}
+
+bool isHardpixelFontModeActive() noexcept {
+  return g_hardpixelFontMode;
+}
+
+int hardpixelFontScaleForSize(float logicalSize) noexcept {
+  return (logicalSize >= 13.5f) ? 2 : 1;
+}
+
+double measureHardpixelText(float logicalSize, const std::string& text) noexcept {
+  if (text.empty()) return 0.0;
+  const int s = hardpixelFontScaleForSize(logicalSize);
+  size_t count = 0;
+  for (size_t i = 0; i < text.size();) {
+    (void)nextUtf8(text, i);
+    ++count;
+  }
+  if (count == 0) return 0.0;
+  return static_cast<double>(count * 6u - 1u) * static_cast<double>(s);
+}
+
+void drawHardpixelText(BLContext& ctx,
+                       float logicalSize,
+                       const std::string& text,
+                       double x,
+                       double y,
+                       double maxW,
+                       uint32_t argb,
+                       int alignMode) {
+  if (text.empty()) return;
+  const int s = hardpixelFontScaleForSize(logicalSize);
+  const int stepX = 6 * s;
+
+  // Truncate cleanly on codepoint boundaries if maxW is constrained
+  std::vector<uint32_t> cps;
+  cps.reserve(text.size());
+  for (size_t i = 0; i < text.size();) {
+    cps.push_back(nextUtf8(text, i));
+  }
+  if (maxW > 4.0) {
+    const int maxChars = std::max(1, static_cast<int>(std::floor((maxW + s) / static_cast<double>(stepX))));
+    if (static_cast<int>(cps.size()) > maxChars) {
+      if (maxChars >= 2) {
+        cps.resize(static_cast<size_t>(maxChars - 1));
+        cps.push_back(0x2026u); // …
+      } else {
+        cps.resize(1);
+      }
+    }
+  }
+  if (cps.empty()) return;
+
+  const double totalW = static_cast<double>(cps.size() * 6u - 1u) * static_cast<double>(s);
+  const double totalH = 7.0 * static_cast<double>(s);
+
+  double ox = x;
+  if (alignMode == 1) ox = x - totalW * 0.5;
+  else if (alignMode == 2) ox = x - totalW;
+  double oy = y - totalH * 0.5;
+
+  // Snap strictly to integer pixel coordinates -> ZERO anti-aliasing blur!
+  ox = std::floor(ox + 0.5);
+  oy = std::floor(oy + 0.5);
+
+  const uint32_t r = (argb >> 16) & 0xFFu;
+  const uint32_t g = (argb >> 8) & 0xFFu;
+  const uint32_t b = argb & 0xFFu;
+  const double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+
+  // Crisp 1px hardware pixel drop shadow for bright inks on dark forged metal
+  if (lum > 0.36 && ((argb >> 24) & 0xFFu) > 120u) {
+    ctx.set_fill_style(col(0xCC07090Cu));
+    double cx = ox + s;
+    for (uint32_t cp : cps) {
+      drawSingleGlyph(ctx, resolvePixelGlyph(cp), cx, oy + s, s);
+      cx += stepX;
+    }
+  }
+
+  ctx.set_fill_style(col(argb));
+  double cx = ox;
+  for (uint32_t cp : cps) {
+    drawSingleGlyph(ctx, resolvePixelGlyph(cp), cx, oy, s);
+    cx += stepX;
+  }
+}
+
+// ============================================================================
+// Integer-Snapped Hardpixel Geometric Primitives
+// ============================================================================
+
+void drawHardpixelRectBevel(BLContext& ctx,
+                            double x,
+                            double y,
+                            double w,
+                            double h,
+                            uint32_t fillCol,
+                            uint32_t topLeftBevel,
+                            uint32_t botRightBevel,
+                            uint32_t outerBorder,
+                            bool chamferCorners) {
+  const double sx = snapPx(x);
+  const double sy = snapPx(y);
+  const double sw = std::max(4.0, snapPx(x + w) - sx);
+  const double sh = std::max(4.0, snapPx(y + h) - sy);
+
+  // Fill body (with optional 2px stepped 45-deg industrial armor corner chamfers)
+  ctx.set_fill_style(col(fillCol));
+  if (chamferCorners && sw >= 10.0 && sh >= 10.0) {
+    ctx.fill_rect(sx + 2.0, sy + 1.0, sw - 4.0, sh - 2.0);
+    ctx.fill_rect(sx + 1.0, sy + 2.0, sw - 2.0, sh - 4.0);
+  } else {
+    ctx.fill_rect(sx + 1.0, sy + 1.0, sw - 2.0, sh - 2.0);
+  }
+
+  // Inner 1px crisp top-left highlight bevel (fixed upper-left industrial lamp)
+  ctx.set_fill_style(col(topLeftBevel));
+  if (chamferCorners && sw >= 10.0 && sh >= 10.0) {
+    ctx.fill_rect(sx + 2.0, sy + 1.0, sw - 4.0, 1.0);
+    ctx.fill_rect(sx + 1.0, sy + 2.0, 1.0, sh - 4.0);
+  } else {
+    ctx.fill_rect(sx + 1.0, sy + 1.0, sw - 2.0, 1.0);
+    ctx.fill_rect(sx + 1.0, sy + 1.0, 1.0, sh - 2.0);
+  }
+
+  // Inner 1px deep bottom-right shadow bevel
+  ctx.set_fill_style(col(botRightBevel));
+  if (chamferCorners && sw >= 10.0 && sh >= 10.0) {
+    ctx.fill_rect(sx + 2.0, sy + sh - 2.0, sw - 4.0, 1.0);
+    ctx.fill_rect(sx + sw - 2.0, sy + 2.0, 1.0, sh - 4.0);
+  } else {
+    ctx.fill_rect(sx + 1.0, sy + sh - 2.0, sw - 2.0, 1.0);
+    ctx.fill_rect(sx + sw - 2.0, sy + 1.0, 1.0, sh - 2.0);
+  }
+
+  // Outer 1px hard dark outline
+  ctx.set_fill_style(col(outerBorder));
+  if (chamferCorners && sw >= 10.0 && sh >= 10.0) {
+    ctx.fill_rect(sx + 2.0, sy, sw - 4.0, 1.0);
+    ctx.fill_rect(sx + 2.0, sy + sh - 1.0, sw - 4.0, 1.0);
+    ctx.fill_rect(sx, sy + 2.0, 1.0, sh - 4.0);
+    ctx.fill_rect(sx + sw - 1.0, sy + 2.0, 1.0, sh - 4.0);
+    // 45-degree corner chamfer pixels
+    ctx.fill_rect(sx + 1.0, sy + 1.0, 1.0, 1.0);
+    ctx.fill_rect(sx + sw - 2.0, sy + 1.0, 1.0, 1.0);
+    ctx.fill_rect(sx + 1.0, sy + sh - 2.0, 1.0, 1.0);
+    ctx.fill_rect(sx + sw - 2.0, sy + sh - 2.0, 1.0, 1.0);
+  } else {
+    ctx.fill_rect(sx, sy, sw, 1.0);
+    ctx.fill_rect(sx, sy + sh - 1.0, sw, 1.0);
+    ctx.fill_rect(sx, sy, 1.0, sh);
+    ctx.fill_rect(sx + sw - 1.0, sy, 1.0, sh);
+  }
+}
+
+void drawHardpixelLine(BLContext& ctx,
+                       double x0,
+                       double y0,
+                       double x1,
+                       double y1,
+                       uint32_t argb,
+                       int thickness) {
+  int ix0 = static_cast<int>(std::lround(x0));
+  int iy0 = static_cast<int>(std::lround(y0));
+  const int ix1 = static_cast<int>(std::lround(x1));
+  const int iy1 = static_cast<int>(std::lround(y1));
+  const int dx = std::abs(ix1 - ix0);
+  const int sx = (ix0 < ix1) ? 1 : -1;
+  const int dy = -std::abs(iy1 - iy0);
+  const int sy = (iy0 < iy1) ? 1 : -1;
+  int err = dx + dy;
+  const double t = static_cast<double>(std::max(1, thickness));
+  const double off = (thickness > 1) ? -std::floor(t * 0.5) : 0.0;
+  ctx.set_fill_style(col(argb));
+  while (true) {
+    ctx.fill_rect(static_cast<double>(ix0) + off, static_cast<double>(iy0) + off, t, t);
+    if (ix0 == ix1 && iy0 == iy1) break;
+    const int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; ix0 += sx; }
+    if (e2 <= dx) { err += dx; iy0 += sy; }
+  }
+}
+
+void drawHardpixelArc(BLContext& ctx,
+                      double cx,
+                      double cy,
+                      double r,
+                      double startA,
+                      double sweepA,
+                      uint32_t argb,
+                      int pixelSize) {
+  if (std::abs(sweepA) < 0.01) return;
+  const int ps = std::max(1, pixelSize);
+  const double psd = static_cast<double>(ps);
+  const int steps = std::max(8, static_cast<int>(std::ceil(std::abs(sweepA) * r * 1.4)));
+  ctx.set_fill_style(col(argb));
+  int prevX = -999999;
+  int prevY = -999999;
+  for (int i = 0; i <= steps; ++i) {
+    const double a = startA + (sweepA * static_cast<double>(i)) / static_cast<double>(steps);
+    const int gx = static_cast<int>(std::floor((cx + std::cos(a) * r) / psd)) * ps;
+    const int gy = static_cast<int>(std::floor((cy + std::sin(a) * r) / psd)) * ps;
+    if (gx != prevX || gy != prevY) {
+      ctx.fill_rect(static_cast<double>(gx), static_cast<double>(gy), psd, psd);
+      prevX = gx;
+      prevY = gy;
+    }
+  }
+}
+
+// ============================================================================
+// HardpixelSpriteBank Lazy Accessors
+// ============================================================================
+
+const BLImage& HardpixelSpriteBank::forgedSteelTile() const {
+  if (!hasForgedSteel_) { bakeForgedSteelTile(forgedSteel_); hasForgedSteel_ = true; }
+  return forgedSteel_;
+}
+
+const BLImage& HardpixelSpriteBank::castIronTile() const {
+  if (!hasCastIron_) { bakeCastIronTile(castIron_); hasCastIron_ = true; }
+  return castIron_;
+}
+
+const BLImage& HardpixelSpriteBank::hazardStripeTile() const {
+  if (!hasHazardStripe_) { bakeHazardStripeTile(hazardStripe_); hasHazardStripe_ = true; }
+  return hazardStripe_;
+}
+
+const BLImage& HardpixelSpriteBank::hexBolt() const {
+  if (!hasHexBolt_) { bakeHexBolt(hexBolt_); hasHexBolt_ = true; }
+  return hexBolt_;
+}
+
+const BLImage& HardpixelSpriteBank::knobShadow() const {
+  if (!hasKnobShadow_) { bakeKnobShadow(knobShadow_); hasKnobShadow_ = true; }
+  return knobShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::knobHousing() const {
+  if (!hasKnobHousing_) { bakeKnobHousing(knobHousing_); hasKnobHousing_ = true; }
+  return knobHousing_;
+}
+
+const BLImage& HardpixelSpriteBank::knobGearFrame(int phaseIndex) const {
+  const int idx = ((phaseIndex % kKnobGearFrames) + kKnobGearFrames) % kKnobGearFrames;
+  if (!hasKnobGearFrame_[static_cast<size_t>(idx)]) {
+    bakeKnobGearFrame(knobGearFrames_[static_cast<size_t>(idx)], idx);
+    hasKnobGearFrame_[static_cast<size_t>(idx)] = true;
+  }
+  return knobGearFrames_[static_cast<size_t>(idx)];
+}
+
+const BLImage& HardpixelSpriteBank::knobLightOverlay() const {
+  if (!hasKnobLightOverlay_) { bakeKnobLightOverlay(knobLightOverlay_); hasKnobLightOverlay_ = true; }
+  return knobLightOverlay_;
+}
+
+const BLImage& HardpixelSpriteBank::faderCapVertShadow() const {
+  if (!hasFaderCapVertShadow_) { bakeFaderCapVertShadow(faderCapVertShadow_); hasFaderCapVertShadow_ = true; }
+  return faderCapVertShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::faderCapVert(bool active) const {
+  if (active) {
+    if (!hasFaderCapVertAct_) { bakeFaderCapVert(faderCapVertAct_, true); hasFaderCapVertAct_ = true; }
+    return faderCapVertAct_;
+  }
+  if (!hasFaderCapVertNorm_) { bakeFaderCapVert(faderCapVertNorm_, false); hasFaderCapVertNorm_ = true; }
+  return faderCapVertNorm_;
+}
+
+const BLImage& HardpixelSpriteBank::faderCapHorizShadow() const {
+  if (!hasFaderCapHorizShadow_) { bakeFaderCapHorizShadow(faderCapHorizShadow_); hasFaderCapHorizShadow_ = true; }
+  return faderCapHorizShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::faderCapHoriz(bool active) const {
+  if (active) {
+    if (!hasFaderCapHorizAct_) { bakeFaderCapHoriz(faderCapHorizAct_, true); hasFaderCapHorizAct_ = true; }
+    return faderCapHorizAct_;
+  }
+  if (!hasFaderCapHorizNorm_) { bakeFaderCapHoriz(faderCapHorizNorm_, false); hasFaderCapHorizNorm_ = true; }
+  return faderCapHorizNorm_;
+}
+
+const BLImage& HardpixelSpriteBank::switchShadow() const {
+  if (!hasSwitchShadow_) { bakeBoxShadow(switchShadow_, 64, 24); hasSwitchShadow_ = true; }
+  return switchShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::switchSprite(bool on, bool hovered) const {
+  if (on) {
+    if (!hasSwitchOn_) { bakeSwitchSprite(switchOn_, true, false); hasSwitchOn_ = true; }
+    return switchOn_;
+  }
+  if (hovered) {
+    if (!hasSwitchHover_) { bakeSwitchSprite(switchHover_, false, true); hasSwitchHover_ = true; }
+    return switchHover_;
+  }
+  if (!hasSwitchOff_) { bakeSwitchSprite(switchOff_, false, false); hasSwitchOff_ = true; }
+  return switchOff_;
+}
+
+const BLImage& HardpixelSpriteBank::buttonShadow() const {
+  if (!hasButtonShadow_) { bakeBoxShadow(buttonShadow_, 64, 24); hasButtonShadow_ = true; }
+  return buttonShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::buttonSprite(bool active, bool hovered) const {
+  if (active) {
+    if (!hasButtonOn_) { bakeButtonSprite(buttonOn_, true, false); hasButtonOn_ = true; }
+    return buttonOn_;
+  }
+  if (hovered) {
+    if (!hasButtonHover_) { bakeButtonSprite(buttonHover_, false, true); hasButtonHover_ = true; }
+    return buttonHover_;
+  }
+  if (!hasButtonOff_) { bakeButtonSprite(buttonOff_, false, false); hasButtonOff_ = true; }
+  return buttonOff_;
+}
+
+const BLImage& HardpixelSpriteBank::whiteKeySprite(bool pressed) const {
+  if (pressed) {
+    if (!hasWhiteKeyDown_) { bakeWhiteKey(whiteKeyDown_, true); hasWhiteKeyDown_ = true; }
+    return whiteKeyDown_;
+  }
+  if (!hasWhiteKeyUp_) { bakeWhiteKey(whiteKeyUp_, false); hasWhiteKeyUp_ = true; }
+  return whiteKeyUp_;
+}
+
+const BLImage& HardpixelSpriteBank::blackKeyShadow() const {
+  if (!hasBlackKeyShadow_) { bakeBlackKeyShadow(blackKeyShadow_); hasBlackKeyShadow_ = true; }
+  return blackKeyShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::blackKeySprite(bool pressed) const {
+  if (pressed) {
+    if (!hasBlackKeyDown_) { bakeBlackKey(blackKeyDown_, true); hasBlackKeyDown_ = true; }
+    return blackKeyDown_;
+  }
+  if (!hasBlackKeyUp_) { bakeBlackKey(blackKeyUp_, false); hasBlackKeyUp_ = true; }
+  return blackKeyUp_;
+}
+
+const BLImage& HardpixelSpriteBank::padShadow() const {
+  if (!hasPadShadow_) { bakeBoxShadow(padShadow_, 56, 48); hasPadShadow_ = true; }
+  return padShadow_;
+}
+
+const BLImage& HardpixelSpriteBank::padSprite(bool active, bool hovered) const {
+  if (active) {
+    if (!hasPadOn_) { bakePadSprite(padOn_, true, false); hasPadOn_ = true; }
+    return padOn_;
+  }
+  if (hovered) {
+    if (!hasPadHover_) { bakePadSprite(padHover_, false, true); hasPadHover_ = true; }
+    return padHover_;
+  }
+  if (!hasPadOff_) { bakePadSprite(padOff_, false, false); hasPadOff_ = true; }
+  return padOff_;
+}
+
+const BLImage& HardpixelSpriteBank::jackSocket() const {
+  if (!hasJackSocket_) { bakeJackSocket(jackSocket_); hasJackSocket_ = true; }
+  return jackSocket_;
+}
+
+// ============================================================================
+// Hardpixel Procedural Bakers (Bayer 4x4 Ordered Dithering + Fixed Top-Left L)
+// ============================================================================
+
+void HardpixelSpriteBank::bakeForgedSteelTile(BLImage& out) const {
+  constexpr int kS = 128;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  constexpr uint32_t kPlatePalette[4] = {
+      0xFF1C2025u,
+      0xFF21262Cu,
+      0xFF262B32u,
+      0xFF2C323Au,
+  };
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    const double rowBias = (hash01(0, y, 71u) - 0.5) * 0.22;
+    for (int x = 0; x < kS; ++x) {
+      const double fx = static_cast<double>(x) * (2.0 * kPi / kS);
+      const double fy = static_cast<double>(y) * (2.0 * kPi / kS);
+      const double wave = 0.50 + 0.14 * std::sin(fx + 0.5 * fy) + 0.10 * std::cos(2.0 * fy - fx);
+      const double streak = (hash01(x >> 2, y, 91u) - 0.5) * 0.18 + rowBias;
+      const double speck = (hash01(x, y, 131u) > 0.992) ? 0.28 : 0.0;
+      const double v = clamp01(wave + streak + speck) * 3.0;
+      const int lo = std::clamp(static_cast<int>(std::floor(v)), 0, 3);
+      const int hi = std::min(3, lo + 1);
+      const double frac = v - static_cast<double>(lo);
+      row[x] = (frac > bayerAt(x, y)) ? kPlatePalette[hi] : kPlatePalette[lo];
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeCastIronTile(BLImage& out) const {
+  constexpr int kS = 64;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  constexpr uint32_t kIron[3] = {0xFF111417u, 0xFF15191Du, 0xFF1A1E23u};
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double n = 0.45 + (hash01(x >> 1, y >> 1, 17u) - 0.5) * 0.35;
+      const double v = clamp01(n) * 2.0;
+      const int lo = std::clamp(static_cast<int>(std::floor(v)), 0, 2);
+      const int hi = std::min(2, lo + 1);
+      row[x] = ((v - lo) > bayerAt(x, y)) ? kIron[hi] : kIron[lo];
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeHazardStripeTile(BLImage& out) const {
+  constexpr int kS = 32;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const int band = (x + y) & 7;
+      const bool yellow = (band < 4);
+      const bool wear = (hash01(x, y, 55u) > 0.88);
+      if (yellow) {
+        row[x] = wear ? 0xFFB07B1Cu : ((band == 0) ? 0xFFE5AF3Au : 0xFFD09424u);
+      } else {
+        row[x] = wear ? 0xFF24282Du : 0xFF15181Bu;
+      }
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeHexBolt(BLImage& out) const {
+  constexpr int kS = 12;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double cx = 5.5, cy = 5.5;
+  const Vec3 L = normalize3({-0.52, -0.68, 0.52});
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double d = std::sqrt(dx * dx + dy * dy);
+      if (d > 4.9) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      if (d > 4.0) {
+        row[x] = (dx + dy > 0.0) ? 0xFF3E4650u : 0xFF0A0C0Fu;
+        continue;
+      }
+      if (std::abs(dx * 0.72 + dy * 0.69) < 0.75 && d < 2.6) {
+        row[x] = 0xFF0C0E11u;
+        continue;
+      }
+      const Vec3 N = normalize3({dx * 0.22, dy * 0.22, 1.0});
+      const double ndl = clamp01(dot3(N, L));
+      const uint32_t rgb = quantizeSteel(0.28 + 0.62 * ndl, x, y);
+      row[x] = 0xFF000000u | rgb;
+    }
+  }
+}
+
+// Separate Layer: Stationary Bayer-dithered directional cast shadow for knobs (bottom-right)
+void HardpixelSpriteBank::bakeKnobShadow(BLImage& out) const {
+  constexpr int kS = 64;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double scx = 33.8;
+  const double scy = 33.4;
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - scx;
+      const double dy = y - scy;
+      const double sr = std::sqrt(dx * dx + dy * dy);
+      if (sr <= 26.2) {
+        row[x] = packPrgb(0x050709u, 0.78);
+      } else if (sr <= 29.8) {
+        const double falloff = clamp01((29.8 - sr) / 3.6);
+        row[x] = (falloff > bayerAt(x, y)) ? packPrgb(0x050709u, 0.62) : 0x00000000u;
+      } else {
+        row[x] = 0x00000000u;
+      }
+    }
+  }
+}
+
+// L0: Stationary bolted cast-iron collar + recessed well (cast shadow is separate in knobShadow()!)
+void HardpixelSpriteBank::bakeKnobHousing(BLImage& out) const {
+  constexpr int kS = 64;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double cx = 31.5;
+  const double cy = 30.5;
+  const Vec3 L = normalize3({-0.52, -0.68, 0.52});
+
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double r = std::sqrt(dx * dx + dy * dy);
+
+      if (r > 27.5) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      if (r >= 26.5) {
+        row[x] = 0xFF090B0Eu;
+        continue;
+      }
+      if (r >= 20.5) {
+        const double ringT = (r - 20.5) / 6.0;
+        const double ang = std::atan2(dy, dx);
+        double slope = 0.0;
+        if (ringT > 0.78) slope = 0.65;
+        else if (ringT < 0.22) slope = -0.65;
+        const Vec3 N = normalize3({std::cos(ang) * slope, std::sin(ang) * slope, 1.0});
+        const double ndl = clamp01(dot3(N, L));
+        double shade = 0.22 + 0.52 * ndl + (hash01(x, y, 404u) - 0.5) * 0.06;
+
+        for (int bi = 0; bi < 4; ++bi) {
+          const double ba = (0.25 + 0.5 * bi) * kPi;
+          const double bx = cx + std::cos(ba) * 23.5;
+          const double by = cy + std::sin(ba) * 23.5;
+          const double bd = std::sqrt((x - bx) * (x - bx) + (y - by) * (y - by));
+          if (bd < 1.9) {
+            shade = (bd < 0.95) ? 0.06 : ((x - bx + y - by < 0.0) ? 0.78 : 0.14);
+          }
+        }
+        row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+        continue;
+      }
+      const double bdx = x - (cx + 1.8);
+      const double bdy = y - (cy + 2.2);
+      const double br = std::sqrt(bdx * bdx + bdy * bdy);
+      if (r >= 19.3) {
+        row[x] = (dx + dy > 0.0) ? 0xFF282E36u : 0xFF06070Au;
+      } else if (br < 19.8) {
+        row[x] = 0xFF080A0Du;
+      } else {
+        row[x] = 0xFF101318u;
+      }
+    }
+  }
+}
+
+// L2: Rotating 12-tooth knurled gear dial body shaded with FIXED top-left lamp!
+// Pre-rasterized directly on the integer pixel grid -> ZERO rotated-pixel anti-aliasing!
+void HardpixelSpriteBank::bakeKnobGearFrame(BLImage& out, int phaseIndex) const {
+  constexpr int kS = 52;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double cx = 25.5;
+  const double cy = 25.5;
+  const double phaseRad = (static_cast<double>(phaseIndex) / static_cast<double>(kKnobGearFrames)) * (2.0 * kPi / 12.0);
+  const Vec3 L1 = normalize3({-0.52, -0.68, 0.52});
+  const Vec3 L2 = normalize3({0.35, 0.65, 0.58});
+  const Vec3 V{0.0, 0.0, 1.0};
+  const Vec3 H1 = normalize3({L1.x + V.x, L1.y + V.y, L1.z + V.z});
+
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double r = std::sqrt(dx * dx + dy * dy);
+      const double ang = std::atan2(dy, dx);
+
+      const double toothWave = std::cos(12.0 * (ang - phaseRad));
+      const double toothProfile = std::clamp(toothWave * 1.85, -1.0, 1.0);
+      const double outerR = 20.8 + 2.1 * toothProfile;
+
+      if (r > outerR + 0.7) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      if (r > outerR - 0.5) {
+        row[x] = 0xFF0A0C0Fu;
+        continue;
+      }
+
+      Vec3 N{0.0, 0.0, 1.0};
+      double baseBias = 0.0;
+      if (r >= 16.5) {
+        const double toothDeriv = -std::sin(12.0 * (ang - phaseRad));
+        const double radSlope = (r > outerR - 2.2) ? 0.78 : 0.35;
+        const double tangSlope = toothDeriv * 0.55;
+        const double nx = std::cos(ang) * radSlope - std::sin(ang) * tangSlope;
+        const double ny = std::sin(ang) * radSlope + std::cos(ang) * tangSlope;
+        N = normalize3({nx, ny, 0.85});
+        baseBias = (toothProfile > 0.0) ? 0.08 : -0.10;
+      } else if (r >= 13.6) {
+        const double t = (r - 13.6) / 2.9;
+        const double slope = (t > 0.55) ? 0.58 : -0.45;
+        N = normalize3({std::cos(ang) * slope, std::sin(ang) * slope, 0.90});
+        baseBias = 0.05;
+      } else {
+        const double slope = -(r / 13.6) * 0.16;
+        N = normalize3({std::cos(ang) * slope, std::sin(ang) * slope, 1.0});
+        const double aniso = std::pow(std::abs(std::sin(ang + 0.68)), 3.0) * 0.22;
+        baseBias = 0.04 + aniso;
+      }
+
+      const double ndl1 = std::max(0.0, dot3(N, L1));
+      const double ndl2 = std::max(0.0, dot3(N, L2));
+      const double ndh1 = std::max(0.0, dot3(N, H1));
+      const double spec = std::pow(ndh1, 18.0) * 0.58;
+      const double shade = clamp01(0.14 + 0.56 * ndl1 + 0.14 * ndl2 + spec + baseBias);
+
+      row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+    }
+  }
+}
+
+// L3: Stationary Bayer-dithered specular highlight (top-left) & crescent shadow (bottom-right)
+void HardpixelSpriteBank::bakeKnobLightOverlay(BLImage& out) const {
+  constexpr int kS = 52;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double cx = 25.5;
+  const double cy = 25.5;
+  const Vec3 L = normalize3({-0.58, -0.74, 0.34});
+
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double r = std::sqrt(dx * dx + dy * dy);
+      if (r < 12.2 || r > 20.5) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      const double ang = std::atan2(dy, dx);
+      const double align = std::cos(ang) * L.x + std::sin(ang) * L.y;
+      const double radialBand = 1.0 - std::abs(r - 16.0) / 4.2;
+      if (radialBand <= 0.0) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      if (align > 0.32) {
+        const double strength = clamp01((align - 0.32) * 1.45) * radialBand;
+        row[x] = (strength > bayerAt(x, y)) ? packPrgb(0xE8F0FAu, strength > 0.65 ? 0.52 : 0.28) : 0x00000000u;
+      } else if (align < -0.25) {
+        const double strength = clamp01((-align - 0.25) * 1.35) * radialBand;
+        row[x] = (strength > bayerAt(x, y)) ? packPrgb(0x05070Au, strength > 0.60 ? 0.52 : 0.30) : 0x00000000u;
+      } else {
+        row[x] = 0x00000000u;
+      }
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeBoxShadow(BLImage& out, int w, int h) const {
+  out.create(w, h, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < h; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < w; ++x) {
+      const bool core = (x >= 2 && x <= w - 3 && y >= 2 && y <= h - 3);
+      const bool fringe = (x >= 1 && x <= w - 2 && y >= 1 && y <= h - 2);
+      if (core) {
+        row[x] = packPrgb(0x050709u, 0.78);
+      } else if (fringe) {
+        row[x] = (0.55 > bayerAt(x, y)) ? packPrgb(0x050709u, 0.58) : 0x00000000u;
+      } else {
+        row[x] = 0x00000000u;
+      }
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeFaderCapVertShadow(BLImage& out) const {
+  bakeBoxShadow(out, 26, 16);
+}
+
+void HardpixelSpriteBank::bakeFaderCapVert(BLImage& out, bool active) const {
+  constexpr int kW = 24;
+  constexpr int kH = 14;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double boost = active ? 0.14 : 0.0;
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF0A0C0Fu;
+      } else if (y == 1 || x == 1) {
+        row[x] = active ? 0xFFD4DCE6u : 0xFF9EA8B5u;
+      } else if (y == kH - 2 || x == kW - 2) {
+        row[x] = 0xFF1A1E24u;
+      } else if (y == 6 || y == 7) {
+        row[x] = 0xFF0E1116u; // Center recessed slot
+      } else if (y == 3 || y == 9) {
+        row[x] = 0xFF282E36u;
+      } else if (y == 4 || y == 10) {
+        row[x] = active ? 0xFF8C97A6u : 0xFF6B7582u;
+      } else {
+        const double shade = 0.54 + boost - (static_cast<double>(y) / kH) * 0.26 + ((x < 9) ? 0.08 : -0.05);
+        row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+      }
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeFaderCapHorizShadow(BLImage& out) const {
+  bakeBoxShadow(out, 16, 26);
+}
+
+void HardpixelSpriteBank::bakeFaderCapHoriz(BLImage& out, bool active) const {
+  constexpr int kW = 14;
+  constexpr int kH = 24;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double boost = active ? 0.14 : 0.0;
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF0A0C0Fu;
+      } else if (y == 1 || x == 1) {
+        row[x] = active ? 0xFFD4DCE6u : 0xFF9EA8B5u;
+      } else if (y == kH - 2 || x == kW - 2) {
+        row[x] = 0xFF1A1E24u;
+      } else if (x == 6 || x == 7) {
+        row[x] = 0xFF0E1116u;
+      } else if (x == 3 || x == 9) {
+        row[x] = 0xFF282E36u;
+      } else if (x == 4 || x == 10) {
+        row[x] = active ? 0xFF8C97A6u : 0xFF6B7582u;
+      } else {
+        const double shade = 0.54 + boost - (static_cast<double>(x) / kW) * 0.26 + ((y < 9) ? 0.08 : -0.05);
+        row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+      }
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeSwitchSprite(BLImage& out, bool on, bool hovered) const {
+  constexpr int kW = 64;
+  constexpr int kH = 24;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      const bool cornerCut = ((x == 0 || x == kW - 1) && (y == 0 || y == kH - 1));
+      if (cornerCut) { row[x] = 0x00000000u; continue; }
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF090B0Eu;
+        continue;
+      }
+      if (y == 1 || x == 1) {
+        row[x] = on ? 0xFF707B8Au : (hovered ? 0xFF646E7Cu : 0xFF474F5Au);
+        continue;
+      }
+      if (y == kH - 2 || x == kW - 2) {
+        row[x] = 0xFF101318u;
+        continue;
+      }
+      // Subtle vertical steel gradient quantized with Bayer 4x4 (depressed when ON)
+      const double baseS = on ? 0.38 : (hovered ? 0.34 : 0.25);
+      const double grad = on ? ((static_cast<double>(y) / kH) * 0.14) : ((1.0 - static_cast<double>(y) / kH) * 0.18);
+      const double grip = ((x == 3 || x == kW - 4) && (y >= 4 && y <= kH - 5)) ? -0.09 : 0.0;
+      row[x] = 0xFF000000u | quantizeSteel(baseS + grad + grip, x, y);
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeButtonSprite(BLImage& out, bool active, bool hovered) const {
+  constexpr int kW = 64;
+  constexpr int kH = 24;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      const bool cornerCut = ((x == 0 || x == kW - 1) && (y == 0 || y == kH - 1));
+      if (cornerCut) { row[x] = 0x00000000u; continue; }
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF090B0Eu;
+        continue;
+      }
+      if (y == 1 || x == 1) {
+        // Pressed button inverts bevel (dark top-left recess, subtle bottom-right lip)
+        row[x] = active ? 0xFF14181Eu : (hovered ? 0xFF747F8Eu : 0xFF555E6Bu);
+        continue;
+      }
+      if (y == kH - 2 || x == kW - 2) {
+        row[x] = active ? 0xFF525B68u : 0xFF12151Au;
+        continue;
+      }
+      const double baseS = active ? 0.34 : (hovered ? 0.37 : 0.28);
+      const double grad = active ? ((static_cast<double>(y) / kH) * 0.12) : ((1.0 - static_cast<double>(y) / kH) * 0.16);
+      row[x] = 0xFF000000u | quantizeSteel(baseS + grad, x, y);
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeWhiteKey(BLImage& out, bool pressed) const {
+  constexpr int kW = 24;
+  constexpr int kH = 72;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  constexpr uint32_t kIvoryRamp[5] = {
+      0xFF8C8678u, // 0: deep lip shadow
+      0xFFB2ABA0u, // 1: shaded ivory
+      0xFFCFC8B8u, // 2: mid industrial ivory
+      0xFFE3DDD0u, // 3: lit ivory face
+      0xFFF4EFE4u, // 4: top-left highlight edge
+  };
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF0D0F13u;
+        continue;
+      }
+      if (y >= kH - 5) {
+        // Bottom beveled front lip
+        row[x] = (y == kH - 5) ? 0xFF6B6559u : kIvoryRamp[pressed ? 0 : 1];
+        continue;
+      }
+      if (x == 1 && !pressed) {
+        row[x] = kIvoryRamp[4];
+        continue;
+      }
+      if (x == kW - 2) {
+        row[x] = kIvoryRamp[1];
+        continue;
+      }
+      double shade = pressed ? 0.44 : 0.72;
+      if (y < (pressed ? 14 : 7)) shade -= (1.0 - static_cast<double>(y) / (pressed ? 14.0 : 7.0)) * (pressed ? 0.36 : 0.24);
+      shade += (static_cast<double>(kW - x) / kW) * 0.08;
+      const double s = clamp01(shade) * 4.0;
+      const int lo = std::clamp(static_cast<int>(std::floor(s)), 0, 4);
+      const int hi = std::min(4, lo + 1);
+      row[x] = ((s - lo) > bayerAt(x, y)) ? kIvoryRamp[hi] : kIvoryRamp[lo];
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeBlackKeyShadow(BLImage& out) const {
+  bakeBoxShadow(out, 18, 46);
+}
+
+void HardpixelSpriteBank::bakeBlackKey(BLImage& out, bool pressed) const {
+  constexpr int kW = 16;
+  constexpr int kH = 44;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      if (x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF07080Au;
+        continue;
+      }
+      if (y >= kH - 5) {
+        row[x] = (y == kH - 5) ? 0xFF47505Cu : 0xFF14181Du;
+        continue;
+      }
+      if (x == 2 && y >= 2 && y <= kH - 6 && !pressed) {
+        row[x] = 0xFF4E5764u; // Machined top-left ridge
+        continue;
+      }
+      if (x >= kW - 3) {
+        row[x] = 0xFF0E1115u;
+        continue;
+      }
+      const double shade = (pressed ? 0.14 : 0.24) + (1.0 - static_cast<double>(y) / kH) * 0.12;
+      row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakePadSprite(BLImage& out, bool active, bool hovered) const {
+  constexpr int kW = 56;
+  constexpr int kH = 48;
+  out.create(kW, kH, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  for (int y = 0; y < kH; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kW; ++x) {
+      const int cx = std::min(x, kW - 1 - x);
+      const int cy = std::min(y, kH - 1 - y);
+      if (cx + cy < 4) { row[x] = 0x00000000u; continue; }
+      if (cx + cy == 4 || x == 0 || x == kW - 1 || y == 0 || y == kH - 1) {
+        row[x] = 0xFF090B0Eu;
+        continue;
+      }
+      if (y == 1 || x == 1) {
+        row[x] = active ? 0xFF20262Eu : (hovered ? 0xFF707B8Au : 0xFF525B67u);
+        continue;
+      }
+      if (y == kH - 2 || x == kW - 2) {
+        row[x] = active ? 0xFF56606Eu : 0xFF12161Bu;
+        continue;
+      }
+      const double shade = (active ? 0.36 : (hovered ? 0.35 : 0.25)) + (1.0 - static_cast<double>(y) / kH) * 0.14;
+      row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
+    }
+  }
+}
+
+void HardpixelSpriteBank::bakeJackSocket(BLImage& out) const {
+  constexpr int kS = 24;
+  out.create(kS, kS, BL_FORMAT_PRGB32);
+  BLImageData data{};
+  if (out.make_mutable(&data) != BL_SUCCESS) return;
+
+  const double cx = 11.5, cy = 11.5;
+  const Vec3 L = normalize3({-0.52, -0.68, 0.52});
+  for (int y = 0; y < kS; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
+    for (int x = 0; x < kS; ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double r = std::sqrt(dx * dx + dy * dy);
+      const double ax = std::abs(dx), ay = std::abs(dy);
+      const double hexR = std::max(ay, ax * 0.866025 + ay * 0.5);
+      if (hexR > 10.6) { row[x] = 0x00000000u; continue; }
+      if (hexR > 9.6) { row[x] = 0xFF080A0Du; continue; }
+      if (r < 4.5) { row[x] = 0xFF050709u; continue; }
+      if (r < 6.0) { row[x] = (dx + dy > 0.0) ? 0xFF5D6775u : 0xFF14181Eu; continue; }
+      const Vec3 N = normalize3({dx * 0.08, dy * 0.08, 1.0});
+      const double ndl = clamp01(dot3(N, L));
+      row[x] = 0xFF000000u | quantizeSteel(0.28 + 0.58 * ndl, x, y);
+    }
+  }
+}
+
+} // namespace VibeVolt::Ui
+

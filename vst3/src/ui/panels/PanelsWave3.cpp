@@ -963,6 +963,7 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
                                                                      : (sel ? ThemeEngine::withAlpha(pad.color, 65)
                                                                             : (hov ? 0xFF222836u : 0xFF141822u))));
       const bool isBiosPad = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+      const bool isForgebitPad = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
       const bool isCryoPad = (rt.pbrFinish == PbrFinish::CryoGlassLab);
 
       if (rt.padImage) {
@@ -975,6 +976,23 @@ void UiApp::renderVdsVPanel(BLContext& ctx, const ResolvedTheme& rt, const RectF
         ctx.set_stroke_style(col(strokeCol));
         ctx.set_stroke_width((sel || learning || isDropTarget) ? 2.4 : 1.3);
         ctx.stroke_path(shape);
+      } else if (isForgebitPad) {
+        // FORGEBIT HARDPIXEL PAD: Separate cast shadow layer + riveted steel pad sprite + enamel bar!
+        const EnamelRamp enamel = makeIndustrialEnamelRamp(strokeCol);
+        const double pw = std::floor(radX * 1.88);
+        const double ph = std::floor(radY * 1.76);
+        const double px0 = snapPx(cx - pw * 0.5);
+        const double py0 = snapPx(cy - ph * 0.5);
+        if (!sel) {
+          ctx.blit_image(BLRect(px0 + 2.0, py0 + 2.0, pw + 2.0, ph + 2.0),
+                         themes_.hardpixelSprites().padShadow());
+        }
+        const double dy = sel ? 1.0 : 0.0;
+        ctx.blit_image(BLRect(px0, py0 + dy, pw, ph),
+                       themes_.hardpixelSprites().padSprite(sel, hov));
+        // Enamel color band along top rim of pad
+        ctx.set_fill_style(col(sel ? enamel.led : enamel.base));
+        ctx.fill_rect(px0 + 4.0, py0 + dy + 3.0, std::max(4.0, pw - 8.0), 3.0);
       } else if (isBiosPad) {
         // BIOS / PIXEL-GRID: 100% stepped 2x2 pixel-art hexagon / octagon pad (ZERO vector smoothing!)
         constexpr double px = 2.0;

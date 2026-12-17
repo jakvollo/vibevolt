@@ -504,6 +504,7 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const std::string hitId = "fx.hdr." + enabledParamKey;
     const bool hov = (hoveredId_ == hitId);
     const bool isBios = (rt.pbrFinish == PbrFinish::BiosPixelGrid || rt.panelStyle == PanelStyle::PixelBios);
+    const bool isForgebit = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
 
     const uint32_t cardAcc = isOn ? accent : ThemeEngine::blendColor(accent, rt.colors.dim, 0.62f);
     drawSectionCard(ctx, themes_, rt, cr, title, cardAcc);
@@ -519,7 +520,15 @@ void UiApp::renderFxRackView(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double badgeW = 46.0;
     const double badgeH = 14.0;
     const RectF badge{cr.right() - badgeW - 6.0, cr.y + (hdrH - badgeH) * 0.5 + 0.5, badgeW, badgeH};
-    if (isBios) {
+    if (isForgebit) {
+      const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
+      drawHardpixelRectBevel(ctx, snapPx(badge.x), snapPx(badge.y), 46.0, 14.0,
+                             isOn ? 0xFF0A0D10u : 0xFF1A1E24u,
+                             0xFF050709u, 0xFF3E4652u,
+                             isOn ? enamel.led : 0xFF0A0C0Fu, false);
+      drawHardpixelText(ctx, 8.0f, isOn ? "ON" : "OFF", snapPx(badge.cx()), snapPx(badge.cy()), 40.0,
+                        isOn ? enamel.led : rt.colors.dim, 1);
+    } else if (isBios) {
       ctx.set_fill_style(col(isOn ? accent : 0xFF111824u));
       ctx.fill_rect(std::floor(badge.x / 2.0) * 2.0, std::floor(badge.y / 2.0) * 2.0, 46.0, 14.0);
       ctx.set_stroke_style(col(isOn ? 0xFFFFFFFFu : rt.colors.border));

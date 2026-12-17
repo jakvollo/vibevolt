@@ -653,6 +653,13 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
         }
         return;
       }
+      if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
+        const EnamelRamp enamel = makeIndustrialEnamelRamp(ringCol);
+        ctx.blit_image(BLRect(snapPx(jx - 12.0), snapPx(cy - 12.0), 24.0, 24.0), themes_.hardpixelSprites().jackSocket());
+        ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
+        ctx.fill_rect(snapPx(jx - 2.0), snapPx(cy - 12.0), 4.0, 2.0);
+        return;
+      }
       if (rt.pbrFinish == PbrFinish::TitaniumOled || rt.pbrFinish == PbrFinish::ChromaStudio) {
         ctx.blit_image(BLRect(jx - 12.5, cy - 12.5, 25.0, 25.0), themes_.pbrSprites().jackSocketPbr());
         ctx.set_stroke_style(col(active ? 0xFFFFFFFFu : ThemeEngine::withAlpha(ringCol, 195)));
