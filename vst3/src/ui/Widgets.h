@@ -63,6 +63,7 @@ enum class IconKind {
   Power,
   Undo,
   Redo,
+  Help,
 };
 
 struct KnobDrawSpec {

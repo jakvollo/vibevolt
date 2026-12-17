@@ -218,6 +218,22 @@ ModSegmentColors resolveModSegments(const StudioModel::ModVisualRange& mod,
 void drawModSourceDots(BLContext& ctx, double cx, double y, const StudioModel::ModVisualRange& mod) {
   if (!mod.active || mod.sourceCount <= 0) return;
   const int n = std::min(mod.sourceCount, 6);
+  if (isHardpixelFontModeActive()) {
+    const double spacing = 7.0;
+    const double startX = snapPx(cx - (static_cast<double>(n - 1) * spacing) * 0.5);
+    const double sy = snapPx(y);
+    for (int i = 0; i < n; ++i) {
+      const double dx = startX + static_cast<double>(i) * spacing;
+      const EnamelRamp r = makeIndustrialEnamelRamp(mod.sourceColors[static_cast<size_t>(i)]);
+      ctx.set_fill_style(col(0xFF07090Cu));
+      ctx.fill_rect(dx - 3.0, sy - 3.0, 6.0, 6.0);
+      ctx.set_fill_style(col(r.led));
+      ctx.fill_rect(dx - 2.0, sy - 2.0, 4.0, 4.0);
+      ctx.set_fill_style(col(0xEEFFFFFFu));
+      ctx.fill_rect(dx - 2.0, sy - 2.0, 1.0, 1.0);
+    }
+    return;
+  }
   const double spacing = 5.8;
   const double startX = cx - (static_cast<double>(n - 1) * spacing) * 0.5;
   for (int i = 0; i < n; ++i) {
@@ -538,6 +554,24 @@ void drawIcon(BLContext& ctx, IconKind kind, double cx, double cy, double s, uin
       ctx.stroke_path(arrow);
       break;
     }
+    case IconKind::Help: {
+      if (isHardpixelFontModeActive()) {
+        drawHardpixelText(ctx, 10.0f, "?", cx, cy, 16.0, argb, 1);
+      } else {
+        const double w = std::max(1.35, s * 0.145);
+        BLPath q;
+        q.move_to(cx - h * 0.42, cy - h * 0.36);
+        q.cubic_to(cx - h * 0.42, cy - h * 0.88, cx + h * 0.46, cy - h * 0.88, cx + h * 0.46, cy - h * 0.34);
+        q.cubic_to(cx + h * 0.46, cy + h * 0.02, cx, cy - h * 0.02, cx, cy + h * 0.28);
+        ctx.set_stroke_style(col(argb));
+        ctx.set_stroke_width(w);
+        ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+        ctx.stroke_path(q);
+        ctx.set_fill_style(col(argb));
+        ctx.fill_circle(cx, cy + h * 0.66, std::max(1.0, w * 0.62));
+      }
+      break;
+    }
   }
 }
 
@@ -661,37 +695,8 @@ void drawSectionCard(BLContext& ctx,
       ctx.set_fill_style(col(0xFF363D46u));
       ctx.fill_rect(sx + 2.0, sy + hdrH + 2.0, sw - 4.0, 1.0);
 
-      // Subtle restrained hazard micro-accent ONLY on Output / Master plates (bottom-right 28x5 strip)
-      const bool isOutputCard = (title.find("OUT") != std::string::npos || title.find("MASTER") != std::string::npos);
-      if (isOutputCard && sw >= 84.0 && sh >= 48.0) {
-        BLPattern hazPat(themes.hardpixelSprites().hazardStripeTile(), BL_EXTEND_MODE_REPEAT);
-        ctx.set_fill_style(hazPat);
-        ctx.fill_rect(sx + sw - 34.0, sy + sh - 7.0, 26.0, 4.0);
-        ctx.set_fill_style(col(0xFF0A0C0Fu));
-        ctx.fill_rect(sx + sw - 35.0, sy + sh - 8.0, 28.0, 1.0);
-      }
-
-      // Header rivets (left & right of title plate)
-      ctx.set_fill_style(col(0xFF0A0C0Fu));
-      ctx.fill_rect(sx + 5.0, sy + 9.0, 3.0, 3.0);
-      ctx.fill_rect(sx + sw - 8.0, sy + 9.0, 3.0, 3.0);
-      ctx.set_fill_style(col(0xFF8B95A3u));
-      ctx.fill_rect(sx + 5.0, sy + 9.0, 2.0, 2.0);
-      ctx.fill_rect(sx + sw - 8.0, sy + 9.0, 2.0, 2.0);
-
       drawHardpixelText(ctx, 10.0f, title, sx + sw * 0.5, sy + 2.0 + (hdrH - 1.0) * 0.5,
                         std::max(24.0, sw - 26.0), enamel.inkOnBase, 1);
-    }
-
-    // Countersunk hardpixel hex bolts in bottom corners (and top corners when no header)
-    const BLImage& bolt = themes.hardpixelSprites().hexBolt();
-    if (sw >= 56.0 && sh >= 44.0) {
-      ctx.blit_image(BLRect(sx + 3.0, sy + sh - 13.0, 10.0, 10.0), bolt);
-      ctx.blit_image(BLRect(sx + sw - 13.0, sy + sh - 13.0, 10.0, 10.0), bolt);
-      if (title.empty()) {
-        ctx.blit_image(BLRect(sx + 3.0, sy + 3.0, 10.0, 10.0), bolt);
-        ctx.blit_image(BLRect(sx + sw - 13.0, sy + 3.0, 10.0, 10.0), bolt);
-      }
     }
     ctx.restore();
     return;
@@ -1468,9 +1473,9 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
 
   if (rt.knobStyle == KnobStyle::HardpixelLayered || rt.pbrFinish == PbrFinish::ForgebitHardpixel) {
     // FORGEBIT 5-LAYER LIGHT-LOCKED HARDPIXEL KNOB:
-    //  Shadow Layer -> L0 Stationary Bolted Housing -> L1 Pixel Tick/Arc Scale ->
-    //  L2 10-Frame Pixel-Grid Rotating 12-Tooth Gear (ZERO ctx.rotate AA!) ->
-    //  L3 Stationary Top-Left Bayer Light Overlay -> L4 Bresenham Pixel-Grid Pointer!
+    //  Shadow Layer -> L0 Stationary Bolted Housing -> L1 Continuous 2.5px Pixel Ring Arc ->
+    //  L2 30-Frame Pixel-Grid Rotating 12-Tooth Gear (exact 1:1 angular sync with pointer!) ->
+    //  L3 Stationary Top-Left Bayer Light Overlay -> L4 Machined Milled-Slot Pointer + Axle Rivet!
     const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
     const double scx = snapPx(cx);
     const double scy = snapPx(cy);
@@ -1483,69 +1488,107 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
                              0x00000000u, 0xFF38BDF8u, 0xFF38BDF8u, 0xFF38BDF8u, false);
     }
 
-    // 1. Separate directional bottom-right cast shadow sprite (stationary!)
-    ctx.blit_image(BLRect(snapPx(scx - houseD * 0.5), snapPx(scy - houseD * 0.48), houseD, houseD),
-                   themes.hardpixelSprites().knobShadow());
+    const double houseX = snapPx(scx - houseD * 0.5);
+    const double houseY = snapPx(scy - houseD * 0.48);
+
+    // 1. Separate directional bottom-right cast shadow sprite (nearest-neighbor crisp!)
+    themes.hardpixelSprites().blitNearest(ctx, houseX, houseY, houseD, houseD,
+                                          themes.hardpixelSprites().knobShadow(), 1u);
 
     // 2. L0: Stationary bolted cast-iron housing & recessed well
-    ctx.blit_image(BLRect(snapPx(scx - houseD * 0.5), snapPx(scy - houseD * 0.48), houseD, houseD),
-                   themes.hardpixelSprites().knobHousing());
+    themes.hardpixelSprites().blitNearest(ctx, houseX, houseY, houseD, houseD,
+                                          themes.hardpixelSprites().knobHousing(), 2u);
 
-    // 3. L1: Crisp pixel-grid scale ticks + active enamel value arc + modulation range
+    // 3. L1: Clean continuous 2.5px circular pixel-grid ring arc (zero broken/jagged segments!)
     const double qNorm = std::round(norm * 27.0) / 27.0;
     const double qValA = startA + qNorm * sweepA;
-    const double arcR = dialR + 3.2;
-    const double tickR = dialR + 5.2;
+    const double rRingIn = dialR + 1.6;
+    const double rRingOut = dialR + 4.2;
 
-    // 13 discrete crisp pixel scale ticks around outer perimeter
-    for (int t = 0; t <= 12; ++t) {
-      const double tn = static_cast<double>(t) / 12.0;
-      const double ta = startA + tn * sweepA;
-      const bool maj = (t == 0 || t == 6 || t == 12);
-      const double tx = snapPx(scx + std::cos(ta) * tickR);
-      const double ty = snapPx(scy + std::sin(ta) * tickR);
-      bool lit = s.bipolar ? (tn >= std::min(0.5, qNorm) - 0.04 && tn <= std::max(0.5, qNorm) + 0.04)
-                           : (tn <= qNorm + 0.03 && qNorm > 0.01);
-      uint32_t tCol = lit ? (active ? 0xFFF8F4ECu : enamel.led) : (maj ? 0xFF7B8594u : 0xFF3A424Du);
-      if (s.mod.active && tn >= s.mod.minNorm - 0.04 && tn <= s.mod.maxNorm + 0.04) {
-        tCol = rt.colors.accent2;
-      }
-      ctx.set_fill_style(col(tCol));
-      ctx.fill_rect(tx - (maj ? 1.0 : 0.0), ty - (maj ? 1.0 : 0.0), maj ? 2.0 : 1.0, maj ? 2.0 : 1.0);
-    }
+    // Dark recessed ring channel + subtle steel inactive track
+    drawHardpixelRingArc(ctx, scx, scy, rRingIn - 0.6, rRingOut + 0.6, startA, sweepA, 0xFF090B0Eu);
+    drawHardpixelRingArc(ctx, scx, scy, rRingIn, rRingOut, startA, sweepA, 0xFF28303Au);
 
-    // Stepped pixel value arc inside collar
+    // Crisp continuous active value ring
     if (s.bipolar) {
-      if (std::abs(qValA - zeroA) > 0.03) {
-        drawHardpixelArc(ctx, scx, scy, arcR, std::min(zeroA, qValA), std::abs(qValA - zeroA),
-                         active ? 0xFFF8F4ECu : enamel.led, 2);
+      if (std::abs(qValA - zeroA) > 0.02) {
+        drawHardpixelRingArc(ctx, scx, scy, rRingIn, rRingOut,
+                             std::min(zeroA, qValA), std::abs(qValA - zeroA),
+                             active ? 0xFFF8F4ECu : enamel.led);
       }
-    } else if (qNorm > 0.01) {
-      drawHardpixelArc(ctx, scx, scy, arcR, startA, qValA - startA,
-                       active ? 0xFFF8F4ECu : enamel.led, 2);
+    } else if (qNorm > 0.008) {
+      drawHardpixelRingArc(ctx, scx, scy, rRingIn, rRingOut,
+                           startA, qValA - startA,
+                           active ? 0xFFF8F4ECu : enamel.led);
     }
 
-    // 4. L2: Rotating 12-tooth knurled gear frame (pre-rasterized on pixel grid with FIXED top-left lamp!)
-    const int gearPhase = static_cast<int>(std::llround(qNorm * 27.0)) % HardpixelSpriteBank::kKnobGearFrames;
-    const BLRect gearRect(snapPx(scx - gearD * 0.5), snapPx(scy - gearD * 0.5), gearD, gearD);
-    ctx.blit_image(gearRect, themes.hardpixelSprites().knobGearFrame(gearPhase));
+    // Crisp outer modulation range ring when modulated
+    if (s.mod.active) {
+      const double mA0 = startA + std::clamp(s.mod.minNorm, 0.0, 1.0) * sweepA;
+      const double mA1 = startA + std::clamp(s.mod.maxNorm, 0.0, 1.0) * sweepA;
+      if (std::abs(mA1 - mA0) > 0.02) {
+        drawHardpixelRingArc(ctx, scx, scy, rRingOut + 0.5, rRingOut + 2.0,
+                             std::min(mA0, mA1), std::abs(mA1 - mA0), rt.colors.accent2);
+      }
+    }
+
+    // Minimal machined cardinal calibration pips (min / center / max)
+    const double pipR = rRingOut + 2.4;
+    for (int ci = 0; ci < 3; ++ci) {
+      const double ca = startA + (static_cast<double>(ci) * 0.5) * sweepA;
+      const double px = snapPx(scx + std::cos(ca) * pipR);
+      const double py = snapPx(scy + std::sin(ca) * pipR);
+      ctx.set_fill_style(col(0xFF7B8594u));
+      ctx.fill_rect(px - 1.0, py - 1.0, 2.0, 2.0);
+    }
+
+    // 4. L2: Rotating 12-tooth knurled gear frame — EXACT 1:1 angular sync with qValA!
+    const double toothPeriod = (2.0 * kPi) / 12.0;
+    double toothAngle = std::fmod(qValA, toothPeriod);
+    if (toothAngle < 0.0) toothAngle += toothPeriod;
+    const int gearPhase = static_cast<int>(std::lround((toothAngle / toothPeriod) *
+                                                       static_cast<double>(HardpixelSpriteBank::kKnobGearFrames))) %
+                          HardpixelSpriteBank::kKnobGearFrames;
+    const double gearX = snapPx(scx - gearD * 0.5);
+    const double gearY = snapPx(scy - gearD * 0.5);
+    themes.hardpixelSprites().blitNearest(ctx, gearX, gearY, gearD, gearD,
+                                          themes.hardpixelSprites().knobGearFrame(gearPhase),
+                                          100u + static_cast<uint32_t>(gearPhase));
 
     // 5. L3: Stationary Bayer-dithered top-left highlight & bottom-right shadow overlay
-    ctx.blit_image(gearRect, themes.hardpixelSprites().knobLightOverlay());
+    themes.hardpixelSprites().blitNearest(ctx, gearX, gearY, gearD, gearD,
+                                          themes.hardpixelSprites().knobLightOverlay(), 3u);
 
-    // 6. L4: Quantized integer Bresenham pixel-grid pointer needle (zero diagonal AA!)
-    const double p0x = scx + std::cos(qValA) * (dialR * 0.16);
-    const double p0y = scy + std::sin(qValA) * (dialR * 0.16);
-    const double p1x = scx + std::cos(qValA) * (dialR * 0.74);
-    const double p1y = scy + std::sin(qValA) * (dialR * 0.74);
+    // 6. L4: Cohesive machined milled-slot pointer recessed into the steel cap + center pivot hub
+    const double cosA = std::cos(qValA);
+    const double sinA = std::sin(qValA);
+    const double p0x = scx + cosA * (dialR * 0.14);
+    const double p0y = scy + sinA * (dialR * 0.14);
+    const double p1x = scx + cosA * (dialR * 0.72);
+    const double p1y = scy + sinA * (dialR * 0.72);
+    // Subtle steel rim bevel along the bottom-right edge of the milled groove
+    drawHardpixelLine(ctx, p0x + 1.0, p0y + 1.0, p1x + 1.0, p1y + 1.0, 0xFF6B7685u, 1);
+    // Deep recessed milled dark channel carved into the knob face
     drawHardpixelLine(ctx, p0x, p0y, p1x, p1y, 0xFF0A0C0Fu, 3);
-    drawHardpixelLine(ctx, p0x, p0y, p1x, p1y, active ? 0xFFFFFFFFu : enamel.led, 1);
-    // Crisp 2x2 pixel pilot LED tip
-    ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.hi));
-    ctx.fill_rect(snapPx(p1x) - 1.0, snapPx(p1y) - 1.0, 2.0, 2.0);
+    // Painted enamel inlay core inside the milled channel
+    const double i0x = scx + cosA * (dialR * 0.24);
+    const double i0y = scy + sinA * (dialR * 0.24);
+    const double i1x = scx + cosA * (dialR * 0.68);
+    const double i1y = scy + sinA * (dialR * 0.68);
+    drawHardpixelLine(ctx, i0x, i0y, i1x, i1y, active ? 0xFFFFFFFFu : enamel.base, (dialR >= 15.0) ? 2 : 1);
+    // Bright tip pixel + machined steel center axle rivet boss
+    ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
+    ctx.fill_rect(snapPx(i1x) - 1.0, snapPx(i1y) - 1.0, 2.0, 2.0);
+    // Center steel axle cap (integrates pointer naturally into knob geometry)
+    ctx.set_fill_style(col(0xFF0A0C0Fu));
+    ctx.fill_rect(scx - 2.0, scy - 2.0, 5.0, 5.0);
+    ctx.set_fill_style(col(0xFF56606Cu));
+    ctx.fill_rect(scx - 1.0, scy - 1.0, 2.0, 2.0);
+    ctx.set_fill_style(col(0xFF28303Au));
+    ctx.fill_rect(scx, scy, 2.0, 2.0);
 
     // 7. Recessed matte industrial value readout & crisp hardpixel label below
-    double curY = snapPx(scy + dialR + 4.0);
+    double curY = snapPx(scy + dialR + 3.0);
     if (!s.valueText.empty()) {
       const double vw = std::min(s.rect.w - 4.0, std::max(40.0, measureHardpixelText(8.0f, s.valueText) + 8.0));
       const double vx = snapPx(scx - vw * 0.5);
@@ -1558,11 +1601,11 @@ void drawKnob(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& rt
       curY += 14.0;
     }
     if (!s.label.empty()) {
-      drawHardpixelText(ctx, 8.0f, s.label, scx, curY + 6.0, s.rect.w - 2.0,
+      drawHardpixelText(ctx, 8.0f, s.label, scx, curY + 5.5, s.rect.w - 2.0,
                         active ? enamel.led : rt.colors.text, 1);
     }
     if (s.mod.active) {
-      drawModSourceDots(ctx, scx, std::min(s.rect.bottom() - 2.0, curY + 12.5), s.mod);
+      drawModSourceDots(ctx, scx, std::min(s.rect.bottom() - 1.0, curY + 14.5), s.mod);
     }
     return;
   }
@@ -2266,20 +2309,23 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
         ctx.fill_rect(cx + 5.0, liveY - 1.0, 4.0, 2.0);
       }
 
-      // SEPARATE cast shadow layer + corrugated steel vertical fader cap!
+      // SEPARATE cast shadow layer + corrugated steel vertical fader cap (nearest-neighbor crisp!)
       const double capX = snapPx(cx - capW * 0.5);
       const double capY = snapPx(thumbY - capH * 0.5);
-      ctx.blit_image(BLRect(capX + 1.0, capY + 2.0, capW + 2.0, capH + 2.0),
-                     themes.hardpixelSprites().faderCapVertShadow());
-      ctx.blit_image(BLRect(capX, capY, capW, capH),
-                     themes.hardpixelSprites().faderCapVert(active));
+      themes.hardpixelSprites().blitNearest(ctx, capX + 1.0, capY + 2.0, capW + 2.0, capH + 2.0,
+                                            themes.hardpixelSprites().faderCapVertShadow(), 20u);
+      themes.hardpixelSprites().blitNearest(ctx, capX, capY, capW, capH,
+                                            themes.hardpixelSprites().faderCapVert(active), active ? 21u : 22u);
       // Glowing enamel center hairline inside corrugated cap slot
       ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
       ctx.fill_rect(capX + 3.0, capY + std::floor(capH * 0.5) - 1.0, std::max(4.0, capW - 6.0), 2.0);
 
       if (s.showLabelBelow && !s.label.empty()) {
-        drawHardpixelText(ctx, 8.0f, s.label, cx, snapPx(s.rect.bottom() - 7.0), s.rect.w - 2.0,
+        drawHardpixelText(ctx, 8.0f, s.label, cx, snapPx(s.rect.bottom() - 8.5), s.rect.w - 2.0,
                           active ? enamel.led : rt.colors.text, 1);
+      }
+      if (s.mod.active) {
+        drawModSourceDots(ctx, cx, snapPx(s.rect.bottom() - 1.5), s.mod);
       }
     } else {
       const double capW = 14.0;
@@ -2308,10 +2354,10 @@ void drawFader(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& r
 
       const double capX = snapPx(thumbX - capW * 0.5);
       const double capY = snapPx(cy - capH * 0.5);
-      ctx.blit_image(BLRect(capX + 2.0, capY + 1.0, capW + 2.0, capH + 2.0),
-                     themes.hardpixelSprites().faderCapHorizShadow());
-      ctx.blit_image(BLRect(capX, capY, capW, capH),
-                     themes.hardpixelSprites().faderCapHoriz(active));
+      themes.hardpixelSprites().blitNearest(ctx, capX + 2.0, capY + 1.0, capW + 2.0, capH + 2.0,
+                                            themes.hardpixelSprites().faderCapHorizShadow(), 23u);
+      themes.hardpixelSprites().blitNearest(ctx, capX, capY, capW, capH,
+                                            themes.hardpixelSprites().faderCapHoriz(active), active ? 24u : 25u);
       ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
       ctx.fill_rect(capX + std::floor(capW * 0.5) - 1.0, capY + 3.0, 2.0, std::max(4.0, capH - 6.0));
     }
@@ -3036,21 +3082,38 @@ void drawSwitch(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   } else if (!s.on && rt.switchOffImage != nullptr) {
     ctx.blit_image(BLRect(b.x, b.y, b.w, b.h), *rt.switchOffImage);
   } else if (isForgebit) {
-    // FORGEBIT MECHANICAL SWITCH: Separate cast shadow layer + OFF/HOVER/ON steel sprite + pixel pilot LED!
+    // FORGEBIT MECHANICAL SWITCH: 1:1 native-pixel forged steel housing (ZERO sprite stretching/blur at any width!)
     const EnamelRamp enamel = makeIndustrialEnamelRamp(activeCol);
     const double sx = snapPx(b.x);
     const double sy = snapPx(b.y);
     const double sw = std::max(10.0, snapPx(b.x + b.w) - sx);
     const double sh = std::max(10.0, snapPx(b.y + b.h) - sy);
-    if (!s.on) {
-      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 1.0, sh + 1.0),
-                     themes.hardpixelSprites().switchShadow());
+    if (!s.on && sh > 18.0) {
+      ctx.set_fill_style(col(0xAA050709u));
+      ctx.fill_rect(sx + 1.0, sy + 2.0, sw, sh);
     }
     const double dy = s.on ? 1.0 : 0.0;
-    ctx.blit_image(BLRect(sx, sy + dy, sw, sh),
-                   themes.hardpixelSprites().switchSprite(s.on, s.hovered));
+    const uint32_t bodyCol = s.on ? 0xFF282F38u : (s.hovered ? 0xFF333B46u : 0xFF232830u);
+    const uint32_t tlCol = s.on ? 0xFF14181Eu : (s.hovered ? 0xFF6B7686u : 0xFF4C5562u);
+    const uint32_t brCol = s.on ? 0xFF56606Eu : 0xFF101318u;
+    drawHardpixelRectBevel(ctx, sx, sy + dy, sw, sh, bodyCol, tlCol, brCol, 0xFF090B0Eu, false);
+    // 1:1 forged steel micro-texture overlay inside button face (never stretched!)
+    if (sw >= 16.0 && sh >= 12.0) {
+      ctx.save();
+      ctx.clip_to_rect(BLRect(sx + 2.0, sy + dy + 2.0, sw - 4.0, sh - 4.0));
+      ctx.set_global_alpha(0.32);
+      BLPattern steelPat(themes.hardpixelSprites().forgedSteelTile(), BL_EXTEND_MODE_REPEAT);
+      ctx.set_fill_style(steelPat);
+      ctx.fill_rect(sx + 2.0, sy + dy + 2.0, sw - 4.0, sh - 4.0);
+      ctx.restore();
+      // Subtle 1px dark grip notch lines at left & right edges
+      if (sw >= 34.0 && sh >= 14.0) {
+        ctx.set_fill_style(col(0x88090B0Eu));
+        ctx.fill_rect(sx + 3.0, sy + dy + 3.0, 1.0, sh - 6.0);
+        ctx.fill_rect(sx + sw - 4.0, sy + dy + 3.0, 1.0, sh - 6.0);
+      }
+    }
     if (s.on) {
-      // Crisp enamel top/bottom indicator rail
       ctx.set_fill_style(col(enamel.base));
       ctx.fill_rect(sx + 2.0, sy + dy + sh - 3.0, std::max(2.0, sw - 4.0), 2.0);
     }
@@ -3495,15 +3558,15 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
   }
 
   if (isForgebit) {
-    // FORGEBIT MECHANICAL PUSH-BUTTON: Separate cast shadow layer + OFF/HOVER/ON steel cap + enamel latch!
+    // FORGEBIT MECHANICAL PUSH-BUTTON: 1:1 native-pixel forged steel cap (ZERO sprite stretching/blur at any width!)
     const EnamelRamp enamel = makeIndustrialEnamelRamp(accent);
     const double sx = snapPx(r.x);
     const double sy = snapPx(r.y);
     const double sw = std::max(8.0, snapPx(r.x + r.w) - sx);
     const double sh = std::max(8.0, snapPx(r.y + r.h) - sy);
-    if (!s.active) {
-      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 1.0, sh + 1.0),
-                     themes.hardpixelSprites().buttonShadow());
+    if (!s.active && sh > 18.0) {
+      ctx.set_fill_style(col(0xAA050709u));
+      ctx.fill_rect(sx + 1.0, sy + 2.0, sw, sh);
     }
     const double dy = s.active ? 1.0 : 0.0;
     if (s.active && !s.subtle) {
@@ -3511,8 +3574,24 @@ void drawButton(BLContext& ctx, const ThemeEngine& themes, const ResolvedTheme& 
       ctx.set_fill_style(col(enamel.mid));
       ctx.fill_rect(sx + 1.0, sy + dy + std::floor(sh * 0.55), std::max(0.0, sw - 2.0), std::max(1.0, sh - 2.0 - std::floor(sh * 0.55)));
     } else {
-      ctx.blit_image(BLRect(sx, sy + dy, sw, sh),
-                     themes.hardpixelSprites().buttonSprite(s.active, s.hovered));
+      const uint32_t bodyCol = s.active ? 0xFF282F38u : (s.hovered ? 0xFF343C47u : (s.subtle ? 0xFF1C2026u : 0xFF242A32u));
+      const uint32_t tlCol = s.active ? 0xFF14181Eu : (s.hovered ? 0xFF727E8Eu : 0xFF535C69u);
+      const uint32_t brCol = s.active ? 0xFF525B68u : 0xFF11151Au;
+      drawHardpixelRectBevel(ctx, sx, sy + dy, sw, sh, bodyCol, tlCol, brCol, 0xFF090B0Eu, false);
+      // 1:1 forged steel micro-texture + two-tone lower step (never stretched!)
+      if (sw >= 12.0 && sh >= 10.0) {
+        ctx.save();
+        ctx.clip_to_rect(BLRect(sx + 2.0, sy + dy + 2.0, sw - 4.0, sh - 4.0));
+        ctx.set_global_alpha(0.32);
+        BLPattern steelPat(themes.hardpixelSprites().forgedSteelTile(), BL_EXTEND_MODE_REPEAT);
+        ctx.set_fill_style(steelPat);
+        ctx.fill_rect(sx + 2.0, sy + dy + 2.0, sw - 4.0, sh - 4.0);
+        ctx.restore();
+        if (!s.active) {
+          ctx.set_fill_style(col(0x28050709u));
+          ctx.fill_rect(sx + 2.0, sy + dy + std::floor(sh * 0.55), sw - 4.0, std::max(1.0, sh - 3.0 - std::floor(sh * 0.55)));
+        }
+      }
       if (s.active) {
         ctx.set_fill_style(col(enamel.led));
         ctx.fill_rect(sx + 2.0, sy + dy + sh - 3.0, std::max(2.0, sw - 4.0), 2.0);
@@ -3674,11 +3753,12 @@ void drawIconButton(BLContext& ctx,
     const double sw = std::max(8.0, snapPx(r.x + r.w) - sx);
     const double sh = std::max(8.0, snapPx(r.y + r.h) - sy);
     const EnamelRamp enamel = makeIndustrialEnamelRamp(activeBg);
-    if (!active) {
+    // Compact inline icon buttons (e.g. inside TopBar active instrument pills) skip outer shadow so parent borders stay crisp!
+    if (!active && sh > 22.0) {
       ctx.set_fill_style(col(0xAA050709u));
       ctx.fill_rect(sx + 1.0, sy + 2.0, sw, sh);
     }
-    const double dy = active ? 1.0 : 0.0;
+    const double dy = (active && sh > 22.0) ? 1.0 : 0.0;
     if (active) {
       drawHardpixelRectBevel(ctx, sx, sy + dy, sw, sh, enamel.base, enamel.hi, enamel.dark, 0xFF080A0Du, false);
     } else {

@@ -126,6 +126,9 @@ bool UserConfig::loadFrom(const fs::path& filePath) {
     if (doc.contains("rndSmart") && doc["rndSmart"].is_boolean()) {
       data_.rndSmart = doc["rndSmart"].get<bool>();
     }
+    if (doc.contains("tooltipsEnabled") && doc["tooltipsEnabled"].is_boolean()) {
+      data_.tooltipsEnabled = doc["tooltipsEnabled"].get<bool>();
+    }
     if (doc.contains("presetTags") && doc["presetTags"].is_object()) {
       data_.presetTagsJson = doc["presetTags"].dump();
     }
@@ -167,6 +170,7 @@ bool UserConfig::saveTo(const fs::path& filePath) const {
         {"masterTuningHz", std::round(std::clamp(data_.masterTuningHz, 415.0, 465.0) * 10.0) / 10.0},
         {"pitchBendRange", std::round(std::clamp(data_.pitchBendRange, 1.0, 48.0))},
         {"rndSmart", data_.rndSmart},
+        {"tooltipsEnabled", data_.tooltipsEnabled},
         {"presetTags", tagsObj},
     };
     const std::string payload = doc.dump(2) + "\n";

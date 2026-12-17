@@ -362,6 +362,8 @@ private:
   double hoverTimeSec_ = 0.0;
   double totalTimeSec_ = 0.0;
   bool forceTooltipVisible_ = false;
+  bool tooltipsEnabled_ = true;
+  BLImage pixelBackbuf_; // Instance-owned 1200x718 offscreen buffer for zero-blur nearest-neighbor viewport scaling
 
   // Active drag state (supports relative knobs AND direct 1:1 click-to-jump faders!)
   std::string activeDragId_;

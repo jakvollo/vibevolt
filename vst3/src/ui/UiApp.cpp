@@ -75,7 +75,8 @@ UiApp::UiApp(IHostBridge* bridge) : model_(bridge), bridge_(bridge) {
     else themes_.setFontMode(FontMode::Default);
     themes_.setSidebarMode(cfg.sidebarMode == "side" ? SidebarMode::SidePanel : SidebarMode::TopRetractable);
     themes_.setUiScale(cfg.uiScale);
-  model_.setRndSmart(cfg.rndSmart);
+    model_.setRndSmart(cfg.rndSmart);
+    tooltipsEnabled_ = cfg.tooltipsEnabled;
   }
   model_.setHostStopPanic(userConfig_.data().hostStopPanic);
   model_.setMasterTuningHz(userConfig_.data().masterTuningHz);
@@ -118,6 +119,7 @@ void UiApp::persistUserConfig() {
   else cfg.fontMode = "default";
   cfg.sidebarMode = (themes_.sidebarMode() == SidebarMode::SidePanel) ? "side" : "top";
   cfg.uiScale = themes_.uiScale();
+  cfg.tooltipsEnabled = tooltipsEnabled_;
   userConfig_.save();
 }
 
@@ -713,11 +715,11 @@ bool UiApp::tick(double dtSec) {
   totalTimeSec_ += std::max(0.0, dtSec);
   bool needRepaint = dirty_;
 
-  // Hover tooltip dwell timer (calm 220ms delay so UI isn't twitchy/overstimulating)
-  if (!hoveredId_.empty() && (!hoveredTipTitle_.empty() || !hoveredTipDetail_.empty()) && activeDragId_.empty()) {
+  // Hover tooltip dwell timer (deliberate 750ms pause so tooltips never obscure controls while browsing)
+  if (tooltipsEnabled_ && !hoveredId_.empty() && (!hoveredTipTitle_.empty() || !hoveredTipDetail_.empty()) && activeDragId_.empty()) {
     const double prev = hoverTimeSec_;
-    hoverTimeSec_ = std::min(1.0, hoverTimeSec_ + dtSec);
-    if (prev < 0.22 && hoverTimeSec_ >= 0.22) {
+    hoverTimeSec_ = std::min(1.5, hoverTimeSec_ + dtSec);
+    if (prev < 0.75 && hoverTimeSec_ >= 0.75) {
       dirty_ = true;
       needRepaint = true;
     }
@@ -1949,18 +1951,34 @@ void UiApp::render(BLImage& target) {
   viewportW_ = std::max(1, target.width());
   viewportH_ = std::max(1, target.height());
 
-  BLContext ctx(target);
+  const std::string& instId = model_.activeInstrumentId();
+  const ResolvedTheme rt = themes_.resolve(instId);
+
+  // When a crisp pixel theme is active at non-100% scale (75%/85%/125%/150%), render at exact 1:1
+  // (1200x718) into our instance-owned offscreen buffer, then copy with pure nearest-neighbor so
+  // pixels stretch cleanly with ZERO bilinear blur!
+  const int designW = static_cast<int>(kDesignW);
+  const int designH = static_cast<int>(kDesignH);
+  const bool usePixelNearestScale =
+      rt.pixelNearestFilter && (viewportW_ != designW || viewportH_ != designH);
+  if (usePixelNearestScale) {
+    if (pixelBackbuf_.width() != designW || pixelBackbuf_.height() != designH) {
+      pixelBackbuf_.create(designW, designH, BL_FORMAT_PRGB32);
+    }
+  }
+
+  BLContext ctx(usePixelNearestScale ? pixelBackbuf_ : target);
   ctx.set_comp_op(BL_COMP_OP_SRC_OVER);
 
-  const double sx = static_cast<double>(viewportW_) / kDesignW;
-  const double sy = static_cast<double>(viewportH_) / kDesignH;
-  ctx.scale(sx, sy);
+  if (!usePixelNearestScale) {
+    const double sx = static_cast<double>(viewportW_) / kDesignW;
+    const double sy = static_cast<double>(viewportH_) / kDesignH;
+    ctx.scale(sx, sy);
+  }
 
   hits_.clear();
   registeringOverlay_ = false;
 
-  const std::string& instId = model_.activeInstrumentId();
-  const ResolvedTheme rt = themes_.resolve(instId);
   ScopedHardpixelFontMode hpFontGuard(rt.useHardpixelBitmapFont);
 
   // Base background with subtle top-down studio gradient + cached brushed metal / micro-grain
@@ -2107,7 +2125,7 @@ void UiApp::render(BLImage& target) {
   renderOverlays(ctx, rt);
 
   // Hover tooltip ("dymek") rendered on top of everything — verified against current frame's hits
-  if ((hoverTimeSec_ >= 0.22 || forceTooltipVisible_) && activeDragId_.empty() && !hoveredId_.empty()) {
+  if (tooltipsEnabled_ && (hoverTimeSec_ >= 0.75 || forceTooltipVisible_) && activeDragId_.empty() && !hoveredId_.empty()) {
     const auto* curHit = hitTest(mouseX_, mouseY_);
     if (curHit && curHit->id == hoveredId_ && (!curHit->tipTitle.empty() || !curHit->tipDetail.empty())) {
       drawTooltip(ctx, themes_, rt, mouseX_, mouseY_, curHit->tipTitle, curHit->tipDetail);
@@ -2119,6 +2137,9 @@ void UiApp::render(BLImage& target) {
   }
 
   ctx.end();
+  if (usePixelNearestScale) {
+    blitImageNearestCopy(pixelBackbuf_, target);
+  }
 }
 
 // ============================================================================
@@ -2133,12 +2154,26 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   ctx.fill_rect(r.x, r.y, r.w, r.h);
   drawMilledGroove(ctx, r.x, r.bottom() - 1.5, r.right());
 
+  const bool isForgebitBar = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
   double x = 10.0;
 
   // Brand logo (or user pack custom logoImage)
   if (rt.logoImage && !rt.logoImage->is_empty()) {
     ctx.blit_image(BLRect(x, 6.0, 96.0, 24.0), *rt.logoImage);
     x += 104.0;
+  } else if (isForgebitBar) {
+    // Crisp engraved hardpixel nameplate fitting cleanly before `<` with zero overlap!
+    const EnamelRamp brandEnamel = makeIndustrialEnamelRamp(rt.colors.accent);
+    drawHardpixelRectBevel(ctx, x - 2.0, 7.0, 82.0, 22.0, 0xFF13171Cu, 0xFF07090Cu, 0xFF3E4652u, 0xFF090B0Eu, false);
+    drawHardpixelText(ctx, 10.0f, "VIBEVOLT", x + 5.0, r.cy(), 58.0, brandEnamel.led, 0);
+    // Crisp 4x4 square green power LED inside dark bezel
+    ctx.set_fill_style(col(0xFF07090Cu));
+    ctx.fill_rect(x + 67.0, snapPx(r.cy() - 3.0), 6.0, 6.0);
+    ctx.set_fill_style(col(0xFF22C55Eu));
+    ctx.fill_rect(x + 68.0, snapPx(r.cy() - 2.0), 4.0, 4.0);
+    ctx.set_fill_style(col(0xFFFFFFFFu));
+    ctx.fill_rect(x + 68.0, snapPx(r.cy() - 2.0), 1.0, 1.0);
+    x += 88.0;
   } else {
     const BLFont brandF = themes_.makeSansFont(13.5f, true);
     drawText(ctx, brandF, "VIBEVOLT", x, r.cy(), 96.0, rt.colors.accent, TextAlign::Left);
@@ -2178,14 +2213,26 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     const RectF pickR{x, 5.0, 172.0, 26.0};
     const bool open = (overlay_ == OverlayKind::InstrumentPicker);
     const bool hov = (hoveredId_ == "top.picker");
-    ctx.set_fill_style(col(open ? 0xFF212736u : (hov ? 0xFF1B202Du : 0xFF131720u)));
-    ctx.fill_round_rect(pickR.x, pickR.y, pickR.w, pickR.h, 4.5);
-    ctx.set_stroke_style(col(!actCh.dspEnabled ? 0xAAEF4444u : (open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180))));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(pickR.x + 0.5, pickR.y + 0.5, pickR.w - 1.0, pickR.h - 1.0, 4.5);
+    if (isForgebitBar) {
+      const EnamelRamp pe = makeIndustrialEnamelRamp(actCh.dspEnabled ? meta->accentColor : 0xFF64748Bu);
+      drawHardpixelRectBevel(ctx, pickR.x, pickR.y, pickR.w, pickR.h,
+                             open ? 0xFF272E38u : (hov ? 0xFF222830u : 0xFF15191Fu),
+                             open || hov ? pe.hi : 0xFF47505Cu, 0xFF0C0E12u,
+                             !actCh.dspEnabled ? 0xFFEF4444u : (open || hov ? pe.base : 0xFF090B0Eu), false);
+      ctx.set_fill_style(col(0xFF07090Cu));
+      ctx.fill_rect(snapPx(pickR.x + 8.0), snapPx(pickR.cy() - 3.0), 6.0, 6.0);
+      ctx.set_fill_style(col(actCh.dspEnabled ? pe.led : 0xFF525B67u));
+      ctx.fill_rect(snapPx(pickR.x + 9.0), snapPx(pickR.cy() - 2.0), 4.0, 4.0);
+    } else {
+      ctx.set_fill_style(col(open ? 0xFF212736u : (hov ? 0xFF1B202Du : 0xFF131720u)));
+      ctx.fill_round_rect(pickR.x, pickR.y, pickR.w, pickR.h, 4.5);
+      ctx.set_stroke_style(col(!actCh.dspEnabled ? 0xAAEF4444u : (open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180))));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(pickR.x + 0.5, pickR.y + 0.5, pickR.w - 1.0, pickR.h - 1.0, 4.5);
 
-    ctx.set_fill_style(col(actCh.dspEnabled ? meta->accentColor : 0xFF64748Bu));
-    ctx.fill_circle(pickR.x + 11.0, pickR.cy(), 3.6);
+      ctx.set_fill_style(col(actCh.dspEnabled ? meta->accentColor : 0xFF64748Bu));
+      ctx.fill_circle(pickR.x + 11.0, pickR.cy(), 3.6);
+    }
     drawText(ctx, themes_.makeSansFont(10.6f, true), meta->name, pickR.x + 21.0, pickR.cy(), pickR.w - 38.0,
              actCh.dspEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
     drawIcon(ctx, IconKind::ChevDown, pickR.right() - 11.0, pickR.cy(), 8.5, open ? rt.colors.accent : rt.colors.dim);
@@ -2206,7 +2253,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     x += 28.0;
   }
 
-  // Workspace Tabs: SYNTH | FX RACK | MIXER 16
+  // Workspace Tabs: SYNTH | FX RACK | MIXER
   struct TabSpec { WorkspaceTab t; const char* lbl; const char* tip; double w; };
   const TabSpec tabs[3] = {
       {WorkspaceTab::Synth, "SYNTH", tr("Active instrument front panel", "Widok panelu wybranego instrumentu"), 56.0},
@@ -2221,7 +2268,7 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     x += tabs[i].w + 4.0;
   }
 
-  // RIGHT CLUSTER (Settings, REAL ENV, BPM pill w/ mouse wheel, Sync-All, PLAY ALL)
+  // RIGHT CLUSTER (Settings, Hover Info [?], BPM pill w/ mouse wheel, Sync-All)
   double rx = r.right() - 10.0;
 
   // 1. Settings button [⚙ A/B]
@@ -2229,15 +2276,30 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     const RectF sr{rx - 48.0, 6.0, 48.0, 24.0};
     const bool open = (overlay_ == OverlayKind::Settings);
     const bool hov = (hoveredId_ == "top.settings");
-    ctx.set_fill_style(col(open ? rt.colors.accent : (hov ? 0xFF252B3Bu : 0xFF171C26u)));
-    ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
-    ctx.set_stroke_style(col(open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180)));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
-    drawIcon(ctx, IconKind::Gear, sr.x + 15.0, sr.cy(), 12.0, open ? 0xFF090C11u : rt.colors.text);
     const std::string code = (themes_.activeLayoutId().find("dualdeck") != std::string::npos) ? "B" : "A";
-    drawText(ctx, themes_.makeMonoFont(9.5f, true), code, sr.x + 34.0, sr.cy(), 16.0,
-             open ? 0xFF090C11u : rt.colors.accent, TextAlign::Center);
+    if (isForgebitBar) {
+      const EnamelRamp se = makeIndustrialEnamelRamp(rt.colors.accent);
+      if (open) {
+        drawHardpixelRectBevel(ctx, sr.x, sr.y + 1.0, sr.w, sr.h, se.base, se.hi, se.dark, 0xFF080A0Du, false);
+      } else {
+        drawHardpixelRectBevel(ctx, sr.x, sr.y, sr.w, sr.h,
+                               hov ? 0xFF343B46u : 0xFF232830u,
+                               hov ? 0xFF6A7484u : 0xFF4B5360u,
+                               0xFF101318u, 0xFF080A0Du, false);
+      }
+      drawIcon(ctx, IconKind::Gear, sr.x + 15.0, sr.cy() + (open ? 1.0 : 0.0), 12.0, open ? se.inkOnBase : rt.colors.text);
+      drawText(ctx, themes_.makeMonoFont(9.5f, true), code, sr.x + 34.0, sr.cy() + (open ? 1.0 : 0.0), 16.0,
+               open ? se.inkOnBase : se.led, TextAlign::Center);
+    } else {
+      ctx.set_fill_style(col(open ? rt.colors.accent : (hov ? 0xFF252B3Bu : 0xFF171C26u)));
+      ctx.fill_round_rect(sr.x, sr.y, sr.w, sr.h, 4.0);
+      ctx.set_stroke_style(col(open || hov ? rt.colors.accent : ThemeEngine::withAlpha(rt.colors.border, 180)));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(sr.x + 0.5, sr.y + 0.5, sr.w - 1.0, sr.h - 1.0, 4.0);
+      drawIcon(ctx, IconKind::Gear, sr.x + 15.0, sr.cy(), 12.0, open ? 0xFF090C11u : rt.colors.text);
+      drawText(ctx, themes_.makeMonoFont(9.5f, true), code, sr.x + 34.0, sr.cy(), 16.0,
+               open ? 0xFF090C11u : rt.colors.accent, TextAlign::Center);
+    }
     registerCustomHit(sr, "top.settings", std::string(tr("Settings (Theme ", "Ustawienia (Motyw ")) + code + ")",
                       tr("Language ENG/PL, Themes A/B, theme packs, fonts, 1:1 scale, Host Stop Panic", "Język ENG/PL, Motywy A/B, palety, czcionka, skala 1:1, Host Stop Panic"),
                       [this](double, double, int btn, Modifiers) {
@@ -2246,36 +2308,25 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     rx -= 54.0;
   }
 
-  // 2. Per-synth REAL ENV quick indicator (full controls live in MOD -> ANALOG)
+  // 2. Standardized Hover Info Blocks toggle [?] (applies to ALL themes; Forgebit styles via drawIconButton)
   {
-    const RectF er{rx - 26.0, 6.0, 26.0, 24.0};
-    const std::string& aid = model_.activeInstrumentId();
-    const auto* aMeta = model_.findInstrument(aid);
-    const bool supportsEnv = aMeta ? aMeta->supportsEnvImpact : false;
-    const auto env = model_.instEnvImpact(aid);
-    char tip[160]{};
-    if (supportsEnv) {
-      std::snprintf(tip, sizeof(tip),
-                    tr("Per-synth analog drift (%s): %.0f°C · %.0f%% RH · Click: %s (more in MOD -> ANALOG)",
-                       "Dryf analogowy (%s): %.0f°C · %.0f%% RH · Klik: %s (więcej w MOD -> ANALOG)"),
-                    shortInstrumentLabel(aid).c_str(), env.tempC, env.humidityPct,
-                    env.enabled ? tr("OFF", "WYŁ") : tr("ON", "WŁ"));
-    } else {
-      std::snprintf(tip, sizeof(tip),
-                    tr("Digital instrument (%s): analog drift N/A · Open MOD -> ANALOG",
-                       "Instrument cyfrowy (%s): dryf analogowy nie dotyczy · Otwórz MOD -> ANALOG"),
-                    shortInstrumentLabel(aid).c_str());
-    }
-    drawIconButton(ctx, rt, er, IconKind::Env, supportsEnv && env.enabled, hoveredId_ == "top.env",
-                   0xFF1E3A2Fu, (supportsEnv && env.enabled) ? 0xFF4ADE80u : rt.colors.dim);
-    registerCustomHit(er, "top.env",
-                      (supportsEnv && env.enabled) ? tr("REAL ENV: ACTIVE (Per-Synth)", "REAL ENV: AKTYWNE (Dla Syntha)")
-                                                   : tr("REAL ENV: OFF (MOD -> ANALOG)", "REAL ENV: WYŁĄCZONE (MOD -> ANALOG)"),
-                      tip,
-                      [this, aid, supportsEnv, env](double, double, int btn, Modifiers) {
+    const RectF hr{rx - 26.0, 6.0, 26.0, 24.0};
+    drawIconButton(ctx, rt, hr, IconKind::Help, tooltipsEnabled_, hoveredId_ == "top.tooltips",
+                   rt.colors.accent, tooltipsEnabled_ ? 0xFF090C11u : rt.colors.dim);
+    registerCustomHit(hr, "top.tooltips",
+                      tooltipsEnabled_ ? tr("Hover Info Blocks: ON", "Podpowiedzi na najechaniu: WŁ")
+                                       : tr("Hover Info Blocks: OFF", "Podpowiedzi na najechaniu: WYŁ"),
+                      tr("Toggle hover info popups (shown after resting cursor on a control)",
+                         "Włącza/wyłącza bloki informacji po dłuższym najechaniu kursorem na element"),
+                      [this](double, double, int btn, Modifiers) {
                         if (btn != 0) return;
-                        if (supportsEnv) model_.setInstEnvImpact(aid, !env.enabled, env.tempC, env.humidityPct);
-                        else { setMacroDrawerOpen(true); setModSectionTab(ModSectionTab::Analog); }
+                        tooltipsEnabled_ = !tooltipsEnabled_;
+                        if (!tooltipsEnabled_) {
+                          hoverTimeSec_ = 0.0;
+                          forceTooltipVisible_ = false;
+                        }
+                        persistUserConfig();
+                        dirty_ = true;
                       });
     rx -= 32.0;
   }
@@ -2287,13 +2338,25 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     std::snprintf(bpmBuf, sizeof(bpmBuf), "%.0f", model_.hostBpm());
     const RectF br{rx - 58.0, 6.0, 58.0, 24.0};
     const bool hov = (hoveredId_ == "top.dawbpm");
-    ctx.set_fill_style(col(hov ? 0xFF222836u : 0xFF12161Eu));
-    ctx.fill_round_rect(br.x, br.y, br.w, br.h, 4.0);
-    ctx.set_stroke_style(col(synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : ThemeEngine::withAlpha(rt.colors.border, 150))));
-    ctx.set_stroke_width(0.95);
-    ctx.stroke_round_rect(br.x + 0.5, br.y + 0.5, br.w - 1.0, br.h - 1.0, 4.0);
-    ctx.set_fill_style(col(synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : 0xFF475569u)));
-    ctx.fill_circle(br.x + 11.0, br.cy(), 3.2);
+    const uint32_t syncLed = (synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : 0xFF475569u));
+    if (isForgebitBar) {
+      drawHardpixelRectBevel(ctx, br.x, br.y, br.w, br.h,
+                             hov ? 0xFF262D37u : 0xFF15191Fu,
+                             0xFF47505Cu, 0xFF0C0E12u,
+                             synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : 0xFF090B0Eu), false);
+      ctx.set_fill_style(col(0xFF07090Cu));
+      ctx.fill_rect(snapPx(br.x + 8.0), snapPx(br.cy() - 3.0), 6.0, 6.0);
+      ctx.set_fill_style(col(syncLed));
+      ctx.fill_rect(snapPx(br.x + 9.0), snapPx(br.cy() - 2.0), 4.0, 4.0);
+    } else {
+      ctx.set_fill_style(col(hov ? 0xFF222836u : 0xFF12161Eu));
+      ctx.fill_round_rect(br.x, br.y, br.w, br.h, 4.0);
+      ctx.set_stroke_style(col(synced == 5 ? 0xFF22C55Eu : (synced > 0 ? 0xFFF59E0Bu : ThemeEngine::withAlpha(rt.colors.border, 150))));
+      ctx.set_stroke_width(0.95);
+      ctx.stroke_round_rect(br.x + 0.5, br.y + 0.5, br.w - 1.0, br.h - 1.0, 4.0);
+      ctx.set_fill_style(col(syncLed));
+      ctx.fill_circle(br.x + 11.0, br.cy(), 3.2);
+    }
     drawText(ctx, themes_.makeMonoFont(10.0f, true), bpmBuf, br.x + 18.0 + (br.w - 22.0) * 0.5, br.cy(), br.w - 22.0,
              rt.colors.text, TextAlign::Center);
     const std::string bpmTip = model_.hasHostClock()
@@ -2338,11 +2401,17 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
   if (dspOffCount > 0 && midEnd - midStart >= 82.0) {
     const RectF offBadge{midEnd - 76.0, 7.0, 76.0, 22.0};
     const bool hov = (hoveredId_ == "top.dspoff");
-    ctx.set_fill_style(col(hov ? 0xFF1F2430u : 0xFF141820u));
-    ctx.fill_round_rect(offBadge.x, offBadge.y, offBadge.w, offBadge.h, 3.5);
-    ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 165)));
-    ctx.set_stroke_width(0.9);
-    ctx.stroke_round_rect(offBadge.x + 0.5, offBadge.y + 0.5, offBadge.w - 1.0, offBadge.h - 1.0, 3.5);
+    if (isForgebitBar) {
+      drawHardpixelRectBevel(ctx, offBadge.x, offBadge.y, offBadge.w, offBadge.h,
+                             hov ? 0xFF262D37u : 0xFF161A20u,
+                             0xFF47505Cu, 0xFF0C0E12u, 0xFF090B0Eu, false);
+    } else {
+      ctx.set_fill_style(col(hov ? 0xFF1F2430u : 0xFF141820u));
+      ctx.fill_round_rect(offBadge.x, offBadge.y, offBadge.w, offBadge.h, 3.5);
+      ctx.set_stroke_style(col(ThemeEngine::withAlpha(rt.colors.border, 165)));
+      ctx.set_stroke_width(0.9);
+      ctx.stroke_round_rect(offBadge.x + 0.5, offBadge.y + 0.5, offBadge.w - 1.0, offBadge.h - 1.0, 3.5);
+    }
     drawText(ctx, themes_.makeMonoFont(8.2f, true), std::to_string(dspOffCount) + " IDLE",
              offBadge.cx(), offBadge.cy(), offBadge.w - 8.0, rt.colors.dim, TextAlign::Center);
     registerCustomHit(offBadge, "top.dspoff", std::string(tr("Unloaded DSP modules (", "Wyładowane moduły DSP (")) + std::to_string(dspOffCount) + ")",
@@ -2413,11 +2482,22 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     const auto& ch = model_.channel(im->id);
     const bool isCur = (im->id == model_.activeInstrumentId() && tab_ == WorkspaceTab::Synth);
 
-    ctx.set_fill_style(col(isCur ? ThemeEngine::withAlpha(im->accentColor, 48) : 0xFF151B27u));
-    ctx.fill_round_rect(pr.x, pr.y, pr.w, pr.h, 4.5);
-    ctx.set_stroke_style(col(ch.outputEnabled ? ThemeEngine::withAlpha(im->accentColor, 185) : 0x6664748Bu));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
+    if (isForgebitBar) {
+      const EnamelRamp pe = makeIndustrialEnamelRamp(im->accentColor);
+      const uint32_t pillFill = isCur ? pe.dark : 0xFF1A1F26u;
+      const uint32_t pillBorder = ch.outputEnabled ? pe.base : 0xFF3E4652u;
+      drawHardpixelRectBevel(ctx, pr.x, pr.y, pr.w, pr.h,
+                             pillFill,
+                             ch.outputEnabled ? pe.hi : 0xFF4B5360u,
+                             0xFF0C0E12u,
+                             pillBorder, false);
+    } else {
+      ctx.set_fill_style(col(isCur ? ThemeEngine::withAlpha(im->accentColor, 48) : 0xFF151B27u));
+      ctx.fill_round_rect(pr.x, pr.y, pr.w, pr.h, 4.5);
+      ctx.set_stroke_style(col(ch.outputEnabled ? ThemeEngine::withAlpha(im->accentColor, 185) : 0x6664748Bu));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(pr.x + 0.5, pr.y + 0.5, pr.w - 1.0, pr.h - 1.0, 4.5);
+    }
 
     auto clipHit = [&](const RectF& hr) -> RectF {
       const double x0 = std::max(hr.x, midStart);
@@ -2428,8 +2508,15 @@ void UiApp::renderTopBar(BLContext& ctx, const ResolvedTheme& rt, const RectF& r
     // Live activity pulse dot + short model label (hover reveals Brand · Model!)
     const double btnZoneW = hasSeq ? 60.0 : 40.0;
     const RectF lblR{pr.x, pr.y, pr.w - btnZoneW, pr.h};
-    ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF64748Bu));
-    ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
+    if (isForgebitBar) {
+      ctx.set_fill_style(col(0xFF07090Cu));
+      ctx.fill_rect(snapPx(pr.x + 6.0), snapPx(pr.cy() - 3.0), 6.0, 6.0);
+      ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF525B67u));
+      ctx.fill_rect(snapPx(pr.x + 7.0), snapPx(pr.cy() - 2.0), 4.0, 4.0);
+    } else {
+      ctx.set_fill_style(col(ch.outputEnabled ? 0xFF4ADE80u : 0xFF64748Bu));
+      ctx.fill_circle(pr.x + 9.0, pr.cy(), 3.0);
+    }
     drawText(ctx, themes_.makeMonoFont(8.2f, true), shortInstrumentLabel(im->id), pr.x + 16.0, pr.cy(),
              lblR.w - 18.0, ch.outputEnabled ? 0xFFF8FAFCu : 0xFF94A3B8u, TextAlign::Left);
     if (const RectF cLbl = clipHit(lblR); cLbl.w > 2.0) {
@@ -3258,7 +3345,8 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
       const double sy = snapPx(hitR.y);
       const double sw = std::max(6.0, snapPx(hitR.w));
       const double sh = std::max(12.0, snapPx(hitR.h));
-      ctx.blit_image(BLRect(sx, sy, sw, sh), themes_.hardpixelSprites().whiteKeySprite(lit));
+      themes_.hardpixelSprites().blitNearest(ctx, sx, sy, sw, sh,
+                                             themes_.hardpixelSprites().whiteKeySprite(lit), lit ? 40u : 41u);
       if (lit) {
         const EnamelRamp enamel = makeIndustrialEnamelRamp(pressCol);
         ctx.set_fill_style(col(enamel.led));
@@ -3426,10 +3514,10 @@ void UiApp::renderKeyboardDock(BLContext& ctx, const ResolvedTheme& rt, const Re
       const double sy = snapPx(hitR.y);
       const double sw = std::max(6.0, snapPx(hitR.w));
       const double sh = std::max(10.0, snapPx(hitR.h));
-      ctx.blit_image(BLRect(sx + 1.0, sy + 2.0, sw + 2.0, sh + 2.0),
-                     themes_.hardpixelSprites().blackKeyShadow());
-      ctx.blit_image(BLRect(sx, sy + (lit ? 1.0 : 0.0), sw, sh),
-                     themes_.hardpixelSprites().blackKeySprite(lit));
+      themes_.hardpixelSprites().blitNearest(ctx, sx + 1.0, sy + 2.0, sw + 2.0, sh + 2.0,
+                                             themes_.hardpixelSprites().blackKeyShadow(), 42u);
+      themes_.hardpixelSprites().blitNearest(ctx, sx, sy + (lit ? 1.0 : 0.0), sw, sh,
+                                             themes_.hardpixelSprites().blackKeySprite(lit), lit ? 43u : 44u);
       if (lit) {
         const EnamelRamp enamel = makeIndustrialEnamelRamp(pressCol);
         ctx.set_fill_style(col(enamel.led));

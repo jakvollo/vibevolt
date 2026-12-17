@@ -20,6 +20,7 @@ struct UserConfigData {
   double masterTuningHz = 440.0;
   double pitchBendRange = 2.0;
   bool rndSmart = true;               // RND 2.0 (smart musical ranges) vs full random
+  bool tooltipsEnabled = true;        // Standardized hover info blocks ON/OFF toggle
   std::string presetTagsJson = "{}";  // preset color-tag overrides: { "<instId>|<presetName>": [0..7] }
 };
 

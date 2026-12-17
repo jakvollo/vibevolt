@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 
 namespace VibeVolt::Ui {
 
@@ -14,10 +15,11 @@ namespace VibeVolt::Ui {
 //  1. Zero-aliasing integer-aligned 5x7 / 10x14 bitmap pixel font (UTF-8 + PL)
 //  2. 4-step weathered industrial enamel color ramp derived from any instrument
 //     accent color (preserves per-instrument identity inside dark steel chassis)
-//  3. Instance-owned Hi-Bit Hardpixel sprite baker (NEVER static BLImage!):
+//  3. Pure nearest-neighbor integer scaling (ZERO bilinear blur at 75%-150%!)
+//  4. Instance-owned Hi-Bit Hardpixel sprite baker (NEVER static BLImage!):
 //     - Separate cast shadow layer (*Shadow) for EVERY hardware sprite!
-//     - 5-layer light-locked rotating knurled gear knob (10 pixel-grid frames
-//       with fixed top-left directional lamp, ZERO affine rotation blur!)
+//     - 5-layer light-locked rotating knurled gear knob (30 pixel-grid frames
+//       over 30 deg period = 1 deg/frame exact 1:1 angular sync with pointer!)
 //     - Dedicated OFF / HOVER / ON sprite variants for buttons, switches,
 //       vertical & horizontal faders, keybed (white/black up/down), pads & jacks
 //     - Seamless Bayer-dithered forged steel, cast-iron & hazard stripe tiles
@@ -62,6 +64,9 @@ void drawHardpixelText(BLContext& ctx,
                        uint32_t argb,
                        int alignMode); // 0=Left, 1=Center, 2=Right
 
+// Pure nearest-neighbor integer image blit (for crisp 75%/85%/125%/150% viewport scaling).
+void blitImageNearestCopy(const BLImage& src, BLImage& dst) noexcept;
+
 // Crisp integer-aligned drawing helpers (zero anti-aliasing blur)
 inline double snapPx(double v) noexcept {
   return std::floor(v + 0.5);
@@ -86,21 +91,27 @@ void drawHardpixelLine(BLContext& ctx,
                        uint32_t argb,
                        int thickness = 1);
 
-void drawHardpixelArc(BLContext& ctx,
-                      double cx,
-                      double cy,
-                      double r,
-                      double startA,
-                      double sweepA,
-                      uint32_t argb,
-                      int pixelSize = 2);
+// Crisp continuous integer-pixel concentric ring arc (2px-3px thick annulus, zero jagged breaks!)
+void drawHardpixelRingArc(BLContext& ctx,
+                          double cx,
+                          double cy,
+                          double rInner,
+                          double rOuter,
+                          double startA,
+                          double sweepA,
+                          uint32_t argb);
 
 // Instance-owned procedural Hi-Bit Hardpixel sprite bank (lives inside ThemeEngine).
 class HardpixelSpriteBank {
 public:
-  static constexpr int kKnobGearFrames = 10; // 12 teeth -> 30 deg period -> 3 deg/frame
+  // 12 gear teeth -> 30 deg symmetry period -> 30 frames = exact 1 deg/frame angular sync!
+  static constexpr int kKnobGearFrames = 30;
 
   HardpixelSpriteBank() = default;
+
+  // Blit any baked sprite at exact integer size using cached nearest-neighbor resampling (ZERO bilinear blur!)
+  void blitNearest(BLContext& ctx, double x, double y, double w, double h,
+                   const BLImage& src, uint32_t spriteTag) const;
 
   // Seamless dark forged gunmetal plate & cast-iron chassis tiles
   const BLImage& forgedSteelTile() const;
@@ -108,7 +119,7 @@ public:
   const BLImage& hazardStripeTile() const;
   const BLImage& hexBolt() const;
 
-  // Knobs: SEPARATE cast shadow layer + stationary housing + 10-frame rotating gear + static lighting overlay
+  // Knobs: SEPARATE cast shadow layer + stationary housing + 30-frame 1:1 rotating gear + static lighting overlay
   const BLImage& knobShadow() const;
   const BLImage& knobHousing() const;
   const BLImage& knobGearFrame(int phaseIndex) const;
@@ -133,7 +144,7 @@ public:
   const BLImage& blackKeyShadow() const;
   const BLImage& blackKeySprite(bool pressed) const;
 
-  // Drum Pads & Patch Jacks: SEPARATE cast shadow + OFF / HOVER / ON variants + hex jack
+  // Drum Pads & Patch Jacks: SEPARATE cast shadow + OFF / HOVER / ON variants + intricate bolted hex jack
   const BLImage& padShadow() const;
   const BLImage& padSprite(bool active, bool hovered) const;
   const BLImage& jackSocket() const;
@@ -230,6 +241,9 @@ private:
   mutable bool hasPadOn_ = false;
   mutable BLImage jackSocket_;
   mutable bool hasJackSocket_ = false;
+
+  // Instance-owned nearest-neighbor scaled sprite cache (keyed by tag + dstW + dstH, NEVER static!)
+  mutable std::unordered_map<uint64_t, BLImage> nearestCache_;
 };
 
 } // namespace VibeVolt::Ui

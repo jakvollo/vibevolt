@@ -268,21 +268,37 @@ ResolvedGlyph resolvePixelGlyph(uint32_t cp) noexcept {
     case 0x017Au: out.rows = kAscii5x7['z' - 32]; out.topMark = 1; return out; // ź
     case 0x017Bu: out.rows = kAscii5x7['Z' - 32]; out.topMark = 2; return out; // Ż
     case 0x017Cu: out.rows = kAscii5x7['z' - 32]; out.topMark = 2; return out; // ż
+    case 0x00A0u: out.rows = kAscii5x7[0]; return out;                            // NBSP
     case 0x00B7u: out.rows = {0x00,0x00,0x00,0x04,0x00,0x00,0x00}; return out; // ·
+    case 0x2022u: out.rows = {0x00,0x00,0x0E,0x0E,0x0E,0x00,0x00}; return out; // •
     case 0x2026u: out.rows = {0x00,0x00,0x00,0x00,0x00,0x15,0x00}; return out; // …
     case 0x00B1u: out.rows = {0x04,0x04,0x1F,0x04,0x04,0x00,0x1F}; return out; // ±
-    case 0x00D7u: out.rows = {0x00,0x11,0x0A,0x04,0x0A,0x11,0x00}; return out; // ×
+    case 0x00D7u:
+    case 0x2715u: out.rows = {0x00,0x11,0x0A,0x04,0x0A,0x11,0x00}; return out; // × / ✕
     case 0x00B5u: // µ
     case 0x03BCu: out.rows = {0x00,0x00,0x11,0x11,0x1E,0x10,0x10}; return out; // μ
+    case 0x0394u: out.rows = {0x04,0x0A,0x0A,0x11,0x11,0x1F,0x00}; return out; // Δ
     case 0x00B0u: out.rows = {0x06,0x09,0x06,0x00,0x00,0x00,0x00}; return out; // °
+    case 0x2010u:
+    case 0x2011u:
     case 0x2013u: // –
-    case 0x2014u: out.rows = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}; return out; // —
+    case 0x2014u: // —
+    case 0x2212u: out.rows = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}; return out; // − (mathematical minus)
+    case 0x2018u:
+    case 0x2019u: out.rows = kAscii5x7['\'' - 32]; return out;                  // ‘ ’
+    case 0x201Cu:
+    case 0x201Du: out.rows = kAscii5x7['"' - 32]; return out;                   // “ ”
     case 0x2192u: out.rows = {0x00,0x04,0x02,0x1F,0x02,0x04,0x00}; return out; // →
     case 0x2190u: out.rows = {0x00,0x04,0x08,0x1F,0x08,0x04,0x00}; return out; // ←
-    case 0x2194u: out.rows = {0x00,0x0A,0x1F,0x0A,0x00,0x00,0x00}; return out; // ↔
+    case 0x2191u: out.rows = {0x04,0x0E,0x15,0x04,0x04,0x04,0x00}; return out; // ↑
+    case 0x2193u: out.rows = {0x04,0x04,0x04,0x15,0x0E,0x04,0x00}; return out; // ↓
+    case 0x2194u:
+    case 0x21C4u: out.rows = {0x00,0x0A,0x1F,0x0A,0x00,0x00,0x00}; return out; // ↔ / ⇄
     case 0x221Eu: out.rows = {0x00,0x0A,0x15,0x15,0x0A,0x00,0x00}; return out; // ∞
     case 0x223Fu: out.rows = {0x00,0x0C,0x12,0x04,0x09,0x06,0x00}; return out; // ∿
+    case 0x25A0u: out.rows = {0x00,0x1F,0x1F,0x1F,0x1F,0x1F,0x00}; return out; // ■
     case 0x25B3u: out.rows = {0x04,0x0A,0x0A,0x11,0x11,0x1F,0x00}; return out; // △
+    case 0x25CFu: out.rows = {0x00,0x0E,0x1F,0x1F,0x1F,0x0E,0x00}; return out; // ●
     case 0x266Fu: out.rows = kAscii5x7['#' - 32]; return out;                  // ♯
     case 0x266Du: out.rows = kAscii5x7['b' - 32]; return out;                  // ♭
     default: out.rows = kAscii5x7['?' - 32]; return out;
@@ -389,15 +405,25 @@ void drawHardpixelText(BLContext& ctx,
                        uint32_t argb,
                        int alignMode) {
   if (text.empty()) return;
-  const int s = hardpixelFontScaleForSize(logicalSize);
-  const int stepX = 6 * s;
+  int s = hardpixelFontScaleForSize(logicalSize);
 
-  // Truncate cleanly on codepoint boundaries if maxW is constrained
   std::vector<uint32_t> cps;
   cps.reserve(text.size());
   for (size_t i = 0; i < text.size();) {
     cps.push_back(nextUtf8(text, i));
   }
+  if (cps.empty()) return;
+
+  // If 2x pixel font would overflow a tight maxW box (e.g. VIBEVOLT top-bar logo),
+  // step cleanly down to crisp 1x pixel font instead of clipping/overlapping!
+  if (s == 2 && maxW > 4.0) {
+    const double w2x = static_cast<double>(cps.size() * 6u - 1u) * 2.0;
+    if (w2x > maxW) {
+      s = 1;
+    }
+  }
+  const int stepX = 6 * s;
+
   if (maxW > 4.0) {
     const int maxChars = std::max(1, static_cast<int>(std::floor((maxW + s) / static_cast<double>(stepX))));
     if (static_cast<int>(cps.size()) > maxChars) {
@@ -444,6 +470,80 @@ void drawHardpixelText(BLContext& ctx,
     drawSingleGlyph(ctx, resolvePixelGlyph(cp), cx, oy, s);
     cx += stepX;
   }
+}
+
+void blitImageNearestCopy(const BLImage& src, BLImage& dst) noexcept {
+  BLImageData sd{};
+  BLImageData dd{};
+  if (src.get_data(&sd) != BL_SUCCESS) return;
+  if (dst.make_mutable(&dd) != BL_SUCCESS) return;
+  const int sw = sd.size.w;
+  const int sh = sd.size.h;
+  const int dw = dd.size.w;
+  const int dh = dd.size.h;
+  if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+
+  const auto* srcBase = static_cast<const uint8_t*>(sd.pixel_data);
+  auto* dstBase = static_cast<uint8_t*>(dd.pixel_data);
+
+  if (sw == dw && sh == dh) {
+    for (int y = 0; y < dh; ++y) {
+      const auto* srow = reinterpret_cast<const uint32_t*>(srcBase + static_cast<intptr_t>(y) * sd.stride);
+      auto* drow = reinterpret_cast<uint32_t*>(dstBase + static_cast<intptr_t>(y) * dd.stride);
+      std::copy(srow, srow + dw, drow);
+    }
+    return;
+  }
+
+  const uint64_t stepX = (static_cast<uint64_t>(sw) << 16) / static_cast<uint64_t>(dw);
+  const uint64_t stepY = (static_cast<uint64_t>(sh) << 16) / static_cast<uint64_t>(dh);
+  uint64_t accY = 0;
+  for (int dy = 0; dy < dh; ++dy) {
+    const int sy = std::min(sh - 1, static_cast<int>(accY >> 16));
+    accY += stepY;
+    const auto* srow = reinterpret_cast<const uint32_t*>(srcBase + static_cast<intptr_t>(sy) * sd.stride);
+    auto* drow = reinterpret_cast<uint32_t*>(dstBase + static_cast<intptr_t>(dy) * dd.stride);
+    uint64_t accX = 0;
+    for (int dx = 0; dx < dw; ++dx) {
+      const int sx = std::min(sw - 1, static_cast<int>(accX >> 16));
+      accX += stepX;
+      drow[dx] = srow[sx];
+    }
+  }
+}
+
+void HardpixelSpriteBank::blitNearest(BLContext& ctx,
+                                      double x,
+                                      double y,
+                                      double w,
+                                      double h,
+                                      const BLImage& src,
+                                      uint32_t spriteTag) const {
+  if (src.is_empty() || w < 1.0 || h < 1.0) return;
+  const int ix = static_cast<int>(std::floor(x + 0.5));
+  const int iy = static_cast<int>(std::floor(y + 0.5));
+  const int iw = std::max(1, static_cast<int>(std::floor(x + w + 0.5)) - ix);
+  const int ih = std::max(1, static_cast<int>(std::floor(y + h + 0.5)) - iy);
+
+  if (src.width() == iw && src.height() == ih) {
+    ctx.blit_image(BLPointI(ix, iy), src);
+    return;
+  }
+
+  const uint64_t key = (static_cast<uint64_t>(spriteTag) << 32) |
+                       (static_cast<uint64_t>(iw & 0xFFFF) << 16) |
+                       static_cast<uint64_t>(ih & 0xFFFF);
+  auto it = nearestCache_.find(key);
+  if (it == nearestCache_.end()) {
+    if (nearestCache_.size() >= 256u) {
+      nearestCache_.clear();
+    }
+    BLImage scaled;
+    scaled.create(iw, ih, BL_FORMAT_PRGB32);
+    blitImageNearestCopy(src, scaled);
+    it = nearestCache_.emplace(key, std::move(scaled)).first;
+  }
+  ctx.blit_image(BLPointI(ix, iy), it->second);
 }
 
 // ============================================================================
@@ -542,29 +642,64 @@ void drawHardpixelLine(BLContext& ctx,
   }
 }
 
-void drawHardpixelArc(BLContext& ctx,
-                      double cx,
-                      double cy,
-                      double r,
-                      double startA,
-                      double sweepA,
-                      uint32_t argb,
-                      int pixelSize) {
-  if (std::abs(sweepA) < 0.01) return;
-  const int ps = std::max(1, pixelSize);
-  const double psd = static_cast<double>(ps);
-  const int steps = std::max(8, static_cast<int>(std::ceil(std::abs(sweepA) * r * 1.4)));
+void drawHardpixelRingArc(BLContext& ctx,
+                          double cx,
+                          double cy,
+                          double rInner,
+                          double rOuter,
+                          double startA,
+                          double sweepA,
+                          uint32_t argb) {
+  if (std::abs(sweepA) < 0.005 || rOuter <= rInner) return;
+  const double twoPi = 2.0 * kPi;
+  const double aSpan = std::min(twoPi, std::abs(sweepA));
+  double aMin = (sweepA >= 0.0) ? startA : (startA + sweepA);
+  aMin = std::fmod(aMin, twoPi);
+  if (aMin < 0.0) aMin += twoPi;
+
+  const double rIn2 = rInner * rInner;
+  const double rOut2 = rOuter * rOuter;
+  const int minX = static_cast<int>(std::floor(cx - rOuter)) - 1;
+  const int maxX = static_cast<int>(std::ceil(cx + rOuter)) + 1;
+  const int minY = static_cast<int>(std::floor(cy - rOuter)) - 1;
+  const int maxY = static_cast<int>(std::ceil(cy + rOuter)) + 1;
+
   ctx.set_fill_style(col(argb));
-  int prevX = -999999;
-  int prevY = -999999;
-  for (int i = 0; i <= steps; ++i) {
-    const double a = startA + (sweepA * static_cast<double>(i)) / static_cast<double>(steps);
-    const int gx = static_cast<int>(std::floor((cx + std::cos(a) * r) / psd)) * ps;
-    const int gy = static_cast<int>(std::floor((cy + std::sin(a) * r) / psd)) * ps;
-    if (gx != prevX || gy != prevY) {
-      ctx.fill_rect(static_cast<double>(gx), static_cast<double>(gy), psd, psd);
-      prevX = gx;
-      prevY = gy;
+  for (int py = minY; py <= maxY; ++py) {
+    const double dy = (static_cast<double>(py) + 0.5) - cy;
+    const double dy2 = dy * dy;
+    if (dy2 > rOut2) continue;
+    int runStart = -999999;
+    int runLen = 0;
+    for (int px = minX; px <= maxX; ++px) {
+      const double dx = (static_cast<double>(px) + 0.5) - cx;
+      const double d2 = dx * dx + dy2;
+      bool hit = false;
+      if (d2 >= rIn2 && d2 <= rOut2) {
+        if (aSpan >= twoPi - 0.001) {
+          hit = true;
+        } else {
+          double ang = std::atan2(dy, dx);
+          if (ang < 0.0) ang += twoPi;
+          double rel = ang - aMin;
+          if (rel < 0.0) rel += twoPi;
+          if (rel <= aSpan + 0.001) {
+            hit = true;
+          }
+        }
+      }
+      if (hit) {
+        if (runLen == 0) runStart = px;
+        ++runLen;
+      } else if (runLen > 0) {
+        ctx.fill_rect(static_cast<double>(runStart), static_cast<double>(py),
+                      static_cast<double>(runLen), 1.0);
+        runLen = 0;
+      }
+    }
+    if (runLen > 0) {
+      ctx.fill_rect(static_cast<double>(runStart), static_cast<double>(py),
+                    static_cast<double>(runLen), 1.0);
     }
   }
 }
@@ -1273,8 +1408,8 @@ void HardpixelSpriteBank::bakeBlackKey(BLImage& out, bool pressed) const {
 }
 
 void HardpixelSpriteBank::bakePadSprite(BLImage& out, bool active, bool hovered) const {
-  constexpr int kW = 56;
-  constexpr int kH = 48;
+  constexpr int kW = 112;
+  constexpr int kH = 96;
   out.create(kW, kH, BL_FORMAT_PRGB32);
   BLImageData data{};
   if (out.make_mutable(&data) != BL_SUCCESS) return;
@@ -1290,26 +1425,43 @@ void HardpixelSpriteBank::bakePadSprite(BLImage& out, bool active, bool hovered)
         continue;
       }
       if (y == 1 || x == 1) {
-        row[x] = active ? 0xFF20262Eu : (hovered ? 0xFF707B8Au : 0xFF525B67u);
+        row[x] = active ? 0xFF20262Eu : (hovered ? 0xFF7A8696u : 0xFF56606Du);
         continue;
       }
       if (y == kH - 2 || x == kW - 2) {
-        row[x] = active ? 0xFF56606Eu : 0xFF12161Bu;
+        row[x] = active ? 0xFF56606Eu : 0xFF101318u;
         continue;
       }
-      const double shade = (active ? 0.36 : (hovered ? 0.35 : 0.25)) + (1.0 - static_cast<double>(y) / kH) * 0.14;
+      // Recessed inner grip groove frame
+      if (x == 4 || x == kW - 5 || y == 4 || y == kH - 5) {
+        if (x >= 4 && x <= kW - 5 && y >= 4 && y <= kH - 5) {
+          row[x] = (y == 4 || x == 4) ? 0xFF14181Eu : 0xFF3E4652u;
+          continue;
+        }
+      }
+      // Crisp 1:1 industrial rubberized steel micro-tread (no blurry scaling!)
+      double shade = (active ? 0.34 : (hovered ? 0.33 : 0.24)) + (1.0 - static_cast<double>(y) / kH) * 0.10;
+      if (x > 6 && x < kW - 7 && y > 6 && y < kH - 7) {
+        const int gx = x & 3;
+        const int gy = y & 3;
+        if (gx == 1 && gy == 1) shade += 0.06;
+        else if (gx == 2 && gy == 2) shade -= 0.07;
+      }
       row[x] = 0xFF000000u | quantizeSteel(shade, x, y);
     }
   }
 }
 
 void HardpixelSpriteBank::bakeJackSocket(BLImage& out) const {
-  constexpr int kS = 24;
+  // Intricate 28x28 industrial modular bulkhead 3.5mm jack:
+  // bolted chamfered steel flange + 4 micro-rivets + washer ring + shaded machined hex nut +
+  // stepped threaded collar + bronze contact ring + deep bore with inner highlight.
+  constexpr int kS = 28;
   out.create(kS, kS, BL_FORMAT_PRGB32);
   BLImageData data{};
   if (out.make_mutable(&data) != BL_SUCCESS) return;
 
-  const double cx = 11.5, cy = 11.5;
+  const double cx = 13.5, cy = 13.5;
   const Vec3 L = normalize3({-0.52, -0.68, 0.52});
   for (int y = 0; y < kS; ++y) {
     auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(data.pixel_data) + y * data.stride);
@@ -1319,13 +1471,105 @@ void HardpixelSpriteBank::bakeJackSocket(BLImage& out) const {
       const double r = std::sqrt(dx * dx + dy * dy);
       const double ax = std::abs(dx), ay = std::abs(dy);
       const double hexR = std::max(ay, ax * 0.866025 + ay * 0.5);
-      if (hexR > 10.6) { row[x] = 0x00000000u; continue; }
-      if (hexR > 9.6) { row[x] = 0xFF080A0Du; continue; }
-      if (r < 4.5) { row[x] = 0xFF050709u; continue; }
-      if (r < 6.0) { row[x] = (dx + dy > 0.0) ? 0xFF5D6775u : 0xFF14181Eu; continue; }
-      const Vec3 N = normalize3({dx * 0.08, dy * 0.08, 1.0});
-      const double ndl = clamp01(dot3(N, L));
-      row[x] = 0xFF000000u | quantizeSteel(0.28 + 0.58 * ndl, x, y);
+
+      // 1. Deep dark socket bore (inner hole)
+      if (r < 4.3) {
+        if (r < 3.4) {
+          row[x] = 0xFF040507u;
+        } else {
+          // Subtle inner metallic sleeve reflection on bottom-right inside bore
+          row[x] = (dx + dy > 0.6) ? 0xFF282E36u : 0xFF07090Cu;
+        }
+        continue;
+      }
+
+      // 2. Warm brass/copper internal contact sleeve ring
+      if (r < 5.6) {
+        const bool lit = (dx + dy < 0.0);
+        row[x] = lit ? 0xFF9C7638u : 0xFF4D3718u;
+        continue;
+      }
+
+      // 3. Stepped threaded inner steel bushing collar
+      if (r < 7.2) {
+        const double ang = std::atan2(dy, dx);
+        const Vec3 N = normalize3({std::cos(ang) * 0.45, std::sin(ang) * 0.45, 0.90});
+        const double ndl = clamp01(dot3(N, L));
+        row[x] = 0xFF000000u | quantizeSteel(0.32 + 0.58 * ndl, x, y);
+        continue;
+      }
+
+      // 4. Recessed dark crevice between bushing and hex nut
+      if (r < 7.9) {
+        row[x] = 0xFF0C0E12u;
+        continue;
+      }
+
+      // 5. Machined 6-sided hex nut with flat directional bevels
+      if (hexR <= 10.2) {
+        if (hexR > 9.4) {
+          row[x] = 0xFF090B0Eu; // Crisp outer hex nut outline
+        } else {
+          // Compute discrete hex facet normal for crisp metallic faces
+          double nx = 0.0, ny = 0.0;
+          if (hexR > 8.1) {
+            if (ay >= ax * 0.866025 + ay * 0.5 - 0.15) {
+              ny = (dy > 0.0) ? 0.65 : -0.65;
+            } else {
+              nx = (dx > 0.0) ? 0.58 : -0.58;
+              ny = (dy > 0.0) ? 0.34 : -0.34;
+            }
+          } else {
+            nx = dx * 0.04;
+            ny = dy * 0.04;
+          }
+          const Vec3 N = normalize3({nx, ny, 0.92});
+          const double ndl = clamp01(dot3(N, L));
+          row[x] = 0xFF000000u | quantizeSteel(0.24 + 0.64 * ndl, x, y);
+        }
+        continue;
+      }
+
+      // 6. Knurled round washer ring underneath the hex nut
+      if (r <= 11.7) {
+        const double ang = std::atan2(dy, dx);
+        const bool notch = (std::cos(ang * 16.0) > 0.25);
+        row[x] = notch ? ((dx + dy < 0.0) ? 0xFF47505Cu : 0xFF1F242Bu) : 0xFF0F1216u;
+        continue;
+      }
+
+      // 7. Bolted chamfered square steel bulkhead backplate with 4 corner micro-rivets
+      const int ex = std::min(x, kS - 1 - x);
+      const int ey = std::min(y, kS - 1 - y);
+      if (ex + ey < 3) {
+        row[x] = 0x00000000u;
+        continue;
+      }
+      if (ex + ey == 3 || x == 0 || x == kS - 1 || y == 0 || y == kS - 1) {
+        row[x] = 0xFF080A0Du;
+        continue;
+      }
+      // 4 corner micro-rivets at (3,3), (kS-4,3), (3,kS-4), (kS-4,kS-4)
+      const bool rivetCore = ((x == 3 || x == kS - 4) && (y == 3 || y == kS - 4));
+      const bool rivetRing = ((std::abs(x - 3) <= 1 || std::abs(x - (kS - 4)) <= 1) &&
+                              (std::abs(y - 3) <= 1 || std::abs(y - (kS - 4)) <= 1));
+      if (rivetCore) {
+        row[x] = 0xFF8C97A6u;
+        continue;
+      }
+      if (rivetRing) {
+        row[x] = 0xFF101318u;
+        continue;
+      }
+      if (x == 1 || y == 1) {
+        row[x] = 0xFF4A5360u; // Top-left chamfer highlight
+        continue;
+      }
+      if (x == kS - 2 || y == kS - 2) {
+        row[x] = 0xFF11151Au; // Bottom-right bevel shadow
+        continue;
+      }
+      row[x] = 0xFF000000u | quantizeSteel(0.18 + ((dx + dy < 0.0) ? 0.08 : -0.04), x, y);
     }
   }
 }

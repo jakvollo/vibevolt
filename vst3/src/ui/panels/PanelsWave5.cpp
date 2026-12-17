@@ -230,17 +230,30 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   // Sun/Moon toggle in the panel corner switches between light brushed-aluminum and dark/themed faceplate.
   const bool themeOverride = !themes_.activePackId().empty();
   const bool lightPlate = themeOverride ? wc259DarkMode_ : !wc259DarkMode_;
+  const bool isForgebit259 = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
 
   ResolvedTheme alRt = rt;
   if (lightPlate) {
-    alRt.colors.panel     = 0xFFC5CCD6u;
-    alRt.colors.sectionBg = 0xFFD2D8E0u;
-    alRt.colors.border    = 0xFF7A8596u;
-    alRt.colors.text      = 0xFF141B26u;
-    alRt.colors.dim       = 0xFF334155u;
-    alRt.colors.lcdBg     = 0xFF0C121Cu;
-    alRt.colors.lcdText   = 0xFFF59E0Bu;
-    alRt.knobStyle        = KnobStyle::BrushedSilver;
+    if (isForgebit259) {
+      // Muted weathered light-steel industrial plate for Forgebit (calm contrast, zero eye-burn!)
+      alRt.colors.panel     = 0xFF6E7782u;
+      alRt.colors.sectionBg = 0xFF7A838Fu;
+      alRt.colors.border    = 0xFF282F38u;
+      alRt.colors.text      = 0xFF0E1115u;
+      alRt.colors.dim       = 0xFF1E242Cu;
+      alRt.colors.lcdBg     = 0xFF0C1014u;
+      alRt.colors.lcdText   = 0xFFF59E0Bu;
+      // Preserve Forgebit's hardpixel gear knobs & industrial enamel!
+    } else {
+      alRt.colors.panel     = 0xFFC5CCD6u;
+      alRt.colors.sectionBg = 0xFFD2D8E0u;
+      alRt.colors.border    = 0xFF7A8596u;
+      alRt.colors.text      = 0xFF141B26u;
+      alRt.colors.dim       = 0xFF334155u;
+      alRt.colors.lcdBg     = 0xFF0C121Cu;
+      alRt.colors.lcdText   = 0xFFF59E0Bu;
+      alRt.knobStyle        = KnobStyle::BrushedSilver;
+    }
   } else if (!themeOverride) {
     alRt.colors.panel     = 0xFF1A202Cu;
     alRt.colors.sectionBg = 0xFF141923u;
@@ -256,7 +269,8 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     darkCtlRt.colors.text = 0xFFF8FAFCu;
     darkCtlRt.colors.dim  = 0xFFCBD5E1u;
   }
-  const uint32_t lblCol = lightPlate ? 0xFF334155u : alRt.colors.dim;
+  const uint32_t lblCol = lightPlate ? (isForgebit259 ? 0xFF14181Eu : 0xFF334155u) : alRt.colors.dim;
+  const uint32_t headingCol = lightPlate ? (isForgebit259 ? 0xFF0E1115u : 0xFF141B26u) : alRt.colors.text;
 
   auto draw200Selector = [&](const RectF& sr, const std::string& paramId, const char* title,
                              const std::vector<DropdownOption>& opts,
@@ -271,16 +285,22 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   };
 
   if (lightPlate) {
-    BLGradient plateGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
-    plateGrad.add_stop(0.0, BLRgba32(0xFFD5DCE4u));
-    plateGrad.add_stop(0.5, BLRgba32(0xFFC5CDD7u));
-    plateGrad.add_stop(1.0, BLRgba32(0xFFB5BECAu));
-    ctx.set_fill_style(plateGrad);
-    ctx.fill_round_rect(r.x, r.y, r.w, r.h, 5.0);
-    drawMicroGrain(ctx, themes_, r, 0.032f);
-    ctx.set_stroke_style(BLRgba32(0xFF5D6778u));
-    ctx.set_stroke_width(1.2);
-    ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, 5.0);
+    if (isForgebit259) {
+      drawHardpixelRectBevel(ctx, r.x, r.y, r.w, r.h, 0xFF66707Cu, 0xFF8C97A6u, 0xFF3A424Du, 0xFF090B0Eu, false);
+    } else {
+      BLGradient plateGrad(BLLinearGradientValues(r.x, r.y, r.x, r.bottom()));
+      plateGrad.add_stop(0.0, BLRgba32(0xFFD5DCE4u));
+      plateGrad.add_stop(0.5, BLRgba32(0xFFC5CDD7u));
+      plateGrad.add_stop(1.0, BLRgba32(0xFFB5BECAu));
+      ctx.set_fill_style(plateGrad);
+      ctx.fill_round_rect(r.x, r.y, r.w, r.h, 5.0);
+      drawMicroGrain(ctx, themes_, r, 0.032f);
+      ctx.set_stroke_style(BLRgba32(0xFF5D6778u));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_round_rect(r.x + 0.6, r.y + 0.6, r.w - 1.2, r.h - 1.2, 5.0);
+    }
+  } else if (isForgebit259) {
+    drawHardpixelRectBevel(ctx, r.x, r.y, r.w, r.h, 0xFF15191Eu, 0xFF3A424Du, 0xFF0A0C0Fu, 0xFF080A0Du, false);
   } else {
     ctx.set_fill_style(BLRgba32(ThemeEngine::withAlpha(alRt.colors.panel, 225)));
     ctx.fill_round_rect(r.x, r.y, r.w, r.h, 5.0);
@@ -290,6 +310,32 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   }
 
   auto draw200Module = [&](const RectF& mr, const char* modCode, const char* title, const char* tip, uint32_t stripeCol) {
+    if (isForgebit259) {
+      const EnamelRamp se = makeIndustrialEnamelRamp(stripeCol);
+      if (lightPlate) {
+        drawHardpixelRectBevel(ctx, mr.x, mr.y, mr.w, mr.h, 0xFF7B8490u, 0xFFA2ACB8u, 0xFF47505Cu, 0xFF090B0Eu, true);
+        ctx.save();
+        ctx.clip_to_rect(BLRect(snapPx(mr.x) + 2.0, snapPx(mr.y) + 2.0, std::max(0.0, snapPx(mr.w) - 4.0), std::max(0.0, snapPx(mr.h) - 4.0)));
+        ctx.set_global_alpha(0.18);
+        BLPattern platePat(themes_.hardpixelSprites().forgedSteelTile(), BL_EXTEND_MODE_REPEAT);
+        ctx.set_fill_style(platePat);
+        ctx.fill_rect(mr.x, mr.y, mr.w, mr.h);
+        ctx.restore();
+      } else {
+        drawSectionCard(ctx, themes_, alRt, mr, "", stripeCol);
+      }
+      const double hdrH = 22.0;
+      const double sx = snapPx(mr.x), sy = snapPx(mr.y), sw = snapPx(mr.w);
+      drawHardpixelRectBevel(ctx, sx + 2.0, sy + 2.0, sw - 4.0, hdrH - 1.0, 0xFF1A2027u, 0xFF3E4652u, 0xFF0B0E12u, 0xFF080A0Du, false);
+      ctx.set_fill_style(BLRgba32(se.base));
+      ctx.fill_rect(sx + 3.0, sy + hdrH - 1.0, sw - 6.0, 2.0);
+      drawHardpixelText(ctx, 9.0f, modCode, sx + 10.0, sy + 11.5, 34.0, se.led, 0);
+      drawHardpixelText(ctx, 9.0f, title, sx + 38.0, sy + 11.5, sw - 48.0, 0xFFF1F5F9u, 0);
+      registerCustomHit({mr.x, mr.y, mr.w, hdrH + 2.0}, std::string("wc.hdr.") + modCode + "." + title,
+                        std::string(modCode) + " · " + title, tip, [](double, double, int, Modifiers) {});
+      return;
+    }
+
     if (lightPlate) {
       BLGradient mg(BLLinearGradientValues(mr.x, mr.y, mr.x, mr.bottom()));
       mg.add_stop(0.0, BLRgba32(0xFFDCE2E9u));
@@ -371,12 +417,12 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, alRt, {in.x + hw, yPitch, hw, 94.0}, id + ".modFine", "FINE",
                         tr("Modulator fine tune / detune", "Precyzyjne strojenie modulatora"), true, capBlue, fmtFineW5);
 
-    // Hairline silkscreen divider: MODULATION INDEX BUS
+    // Hairline silkscreen divider: MODULATION INDEX BUS (high contrast on BOTH light and dark plates!)
     const double divY = yPitch + 104.0;
-    ctx.set_stroke_style(BLRgba32(0xFF7D8899u));
+    ctx.set_stroke_style(BLRgba32(lightPlate ? (isForgebit259 ? 0xFF3E4652u : 0xFF7D8899u) : 0xFF475569u));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(in.x + 4.0, divY, in.right() - 4.0, divY);
-    drawText(ctx, themes_.makeMonoFont(8.2f, true), "MODULATION INDEX", in.cx(), divY + 11.0, in.w, 0xFF334155u, TextAlign::Center);
+    drawText(ctx, themes_.makeMonoFont(8.2f, true), "MODULATION INDEX", in.cx(), divY + 11.0, in.w, headingCol, TextAlign::Center);
 
     // Red Modulation Depth knobs (TZ FM, AM/RING, MOD→FOLD)
     const double yMod = divY + 20.0;
@@ -407,11 +453,15 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
 
     // Recessed oscilloscope transfer preview directly beneath Timbre & Symmetry
     const RectF viz{in.x + 4.0, in.y + 108.0, in.w - 8.0, 56.0};
-    ctx.set_fill_style(BLRgba32(0xFF0B111Bu));
-    ctx.fill_round_rect(viz.x, viz.y, viz.w, viz.h, 4.0);
-    ctx.set_stroke_style(BLRgba32(0xFF475569u));
-    ctx.set_stroke_width(1.2);
-    ctx.stroke_round_rect(viz.x + 0.5, viz.y + 0.5, viz.w - 1.0, viz.h - 1.0, 4.0);
+    if (isForgebit259) {
+      drawOledWindow(ctx, alRt, viz, 0xFFF59E0Bu, 0.0, false);
+    } else {
+      ctx.set_fill_style(BLRgba32(0xFF0B111Bu));
+      ctx.fill_round_rect(viz.x, viz.y, viz.w, viz.h, 4.0);
+      ctx.set_stroke_style(BLRgba32(0xFF475569u));
+      ctx.set_stroke_width(1.2);
+      ctx.stroke_round_rect(viz.x + 0.5, viz.y + 0.5, viz.w - 1.0, viz.h - 1.0, 4.0);
+    }
     const double traceCy = viz.y + 33.0;
     ctx.set_stroke_style(BLRgba32(0x2894A3B8u));
     ctx.set_stroke_width(0.8);
@@ -421,20 +471,35 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     const double foldAmt = model_.getNum(id, "foldTimbre", 0.42);
     const double sym = (model_.getNum(id, "foldSymmetry", 0.5) - 0.5) * 0.9;
     const double gain = 1.0 + foldAmt * 4.5;
-    BLPath wp;
-    const int pts = 84;
-    for (int i = 0; i <= pts; ++i) {
-      const double t = static_cast<double>(i) / pts;
-      double s = std::sin(t * 6.28318530718 * 2.0);
-      double v = std::sin((s * gain + sym) * 1.57079632679) * 0.85;
-      const double px = viz.x + 6.0 + t * (viz.w - 12.0);
-      const double py = traceCy - v * 17.5;
-      if (i == 0) wp.move_to(px, py);
-      else wp.line_to(px, py);
+    if (isForgebit259) {
+      const int pts = 48;
+      double prevX = 0.0, prevY = 0.0;
+      for (int i = 0; i <= pts; ++i) {
+        const double t = static_cast<double>(i) / pts;
+        double s = std::sin(t * 6.28318530718 * 2.0);
+        double v = std::sin((s * gain + sym) * 1.57079632679) * 0.85;
+        const double px = snapPx(viz.x + 6.0 + t * (viz.w - 12.0));
+        const double py = snapPx(traceCy - v * 17.5);
+        if (i > 0) drawHardpixelLine(ctx, prevX, prevY, px, py, 0xFFF59E0Bu, 2);
+        prevX = px;
+        prevY = py;
+      }
+    } else {
+      BLPath wp;
+      const int pts = 84;
+      for (int i = 0; i <= pts; ++i) {
+        const double t = static_cast<double>(i) / pts;
+        double s = std::sin(t * 6.28318530718 * 2.0);
+        double v = std::sin((s * gain + sym) * 1.57079632679) * 0.85;
+        const double px = viz.x + 6.0 + t * (viz.w - 12.0);
+        const double py = traceCy - v * 17.5;
+        if (i == 0) wp.move_to(px, py);
+        else wp.line_to(px, py);
+      }
+      ctx.set_stroke_style(BLRgba32(0xFFF59E0Bu));
+      ctx.set_stroke_width(1.7);
+      ctx.stroke_path(wp);
     }
-    ctx.set_stroke_style(BLRgba32(0xFFF59E0Bu));
-    ctx.set_stroke_width(1.7);
-    ctx.stroke_path(wp);
     drawText(ctx, themes_.makeMonoFont(7.2f, true), "2x OS WAVEFOLDER", viz.x + 7.0, viz.y + 8.5, 130.0, 0xCCF59E0Bu, TextAlign::Left);
 
     // Lower Principal Oscillator Core (Blue Morph, Sub Sine, Glide + Poly Mode)
@@ -481,13 +546,13 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
     drawAndRegisterKnob(ctx, alRt, {in.x + hw, yK2, hw, 88.0}, id + ".strikeAmt", "STRIKE",
                         tr("Percussive bongo/mallet strike transient", "Perkusyjny impuls ataku (Strike / Bongo)"), false, capRed);
 
-    // Calibrated -dB Master Volume horizontal fader with crisp dark silkscreen readout at bottom of 292
+    // Calibrated -dB Master Volume horizontal fader with crisp legible readout in BOTH light & dark modes!
     const double yOut = in.bottom() - 40.0;
-    ctx.set_stroke_style(BLRgba32(0xFF7D8899u));
+    ctx.set_stroke_style(BLRgba32(lightPlate ? (isForgebit259 ? 0xFF3E4652u : 0xFF7D8899u) : 0xFF475569u));
     ctx.set_stroke_width(1.0);
     ctx.stroke_line(in.x + 4.0, yOut - 6.0, in.right() - 4.0, yOut - 6.0);
     const std::string volTxt = model_.formatParamValue(id + ".masterVol", model_.getNum(id, "masterVol", 0.65));
-    drawText(ctx, themes_.makeMonoFont(8.4f, true), "OUTPUT · " + volTxt, in.cx(), yOut + 4.0, in.w, 0xFF141B26u, TextAlign::Center);
+    drawText(ctx, themes_.makeMonoFont(8.4f, true), "OUTPUT · " + volTxt, in.cx(), yOut + 4.0, in.w, headingCol, TextAlign::Center);
     drawAndRegisterFader(ctx, alRt, {in.x + 2.0, yOut + 14.0, in.w - 4.0, 24.0}, id + ".masterVol", "",
                          tr("Instrument master output level", "Poziom wyjściowy instrumentu"), false, capDark);
   }
@@ -559,31 +624,63 @@ void UiApp::renderWc259Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
   {
     const RectF dmR{r.right() - 25.0, r.y + 4.0, 20.0, 20.0};
     const bool hov = (hoveredId_ == "wc259.darkmode");
-    const uint32_t bgCol = lightPlate ? (hov ? 0xFF334155u : 0xFF1E293Bu) : (hov ? 0xFF283548u : 0xFF0F172Au);
-    ctx.set_fill_style(BLRgba32(bgCol));
-    ctx.fill_round_rect(dmR.x, dmR.y, dmR.w, dmR.h, 5.0);
-    ctx.set_stroke_style(BLRgba32(hov ? 0xFFFBBF24u : (lightPlate ? 0xFF475569u : 0xFF64748Bu)));
-    ctx.set_stroke_width(1.0);
-    ctx.stroke_round_rect(dmR.x + 0.5, dmR.y + 0.5, dmR.w - 1.0, dmR.h - 1.0, 5.0);
-    const double cx = dmR.cx(), cy = dmR.cy();
-    if (!lightPlate) {
-      // Vector Sun icon (switch to Light aluminum faceplate)
-      ctx.set_fill_style(BLRgba32(0xFFFBBF24u));
-      ctx.fill_circle(cx, cy, 3.6);
-      ctx.set_stroke_style(BLRgba32(0xFFFDE68Au));
-      ctx.set_stroke_width(1.25);
-      for (int k = 0; k < 8; ++k) {
-        const double a = k * 0.7853981633974483;
-        ctx.stroke_line(cx + std::cos(a) * 5.2, cy + std::sin(a) * 5.2, cx + std::cos(a) * 7.2, cy + std::sin(a) * 7.2);
+    if (isForgebit259) {
+      const double sx = snapPx(dmR.x), sy = snapPx(dmR.y);
+      drawHardpixelRectBevel(ctx, sx, sy, 20.0, 20.0,
+                             hov ? 0xFF343C47u : 0xFF21262Eu,
+                             hov ? 0xFFFBBF24u : 0xFF56606Du,
+                             0xFF0E1115u, 0xFF080A0Du, false);
+      const double cx = sx + 10.0, cy = sy + 10.0;
+      if (!lightPlate) {
+        // Crisp 1:1 hardpixel Sun icon
+        ctx.set_fill_style(BLRgba32(0xFFFBBF24u));
+        ctx.fill_rect(cx - 2.0, cy - 2.0, 4.0, 4.0);
+        ctx.set_fill_style(BLRgba32(0xFFFDE68Au));
+        ctx.fill_rect(cx - 1.0, cy - 6.0, 2.0, 2.0);
+        ctx.fill_rect(cx - 1.0, cy + 4.0, 2.0, 2.0);
+        ctx.fill_rect(cx - 6.0, cy - 1.0, 2.0, 2.0);
+        ctx.fill_rect(cx + 4.0, cy - 1.0, 2.0, 2.0);
+        ctx.fill_rect(cx - 4.0, cy - 4.0, 1.0, 1.0);
+        ctx.fill_rect(cx + 3.0, cy - 4.0, 1.0, 1.0);
+        ctx.fill_rect(cx - 4.0, cy + 3.0, 1.0, 1.0);
+        ctx.fill_rect(cx + 3.0, cy + 3.0, 1.0, 1.0);
+      } else {
+        // Crisp 1:1 hardpixel Crescent Moon + pixel star
+        ctx.set_fill_style(BLRgba32(0xFFF4EFE4u));
+        ctx.fill_rect(cx - 4.0, cy - 4.0, 5.0, 2.0);
+        ctx.fill_rect(cx - 5.0, cy - 2.0, 3.0, 4.0);
+        ctx.fill_rect(cx - 4.0, cy + 2.0, 5.0, 2.0);
+        ctx.fill_rect(cx + 1.0, cy + 1.0, 2.0, 2.0);
+        ctx.set_fill_style(BLRgba32(0xFFFDE68Au));
+        ctx.fill_rect(cx + 3.0, cy - 4.0, 2.0, 2.0);
       }
     } else {
-      // Vector Crescent Moon + star icon (switch to Dark / Theme faceplate)
-      ctx.set_fill_style(BLRgba32(0xFFF8FAFCu));
-      ctx.fill_circle(cx - 0.8, cy + 0.2, 5.0);
+      const uint32_t bgCol = lightPlate ? (hov ? 0xFF334155u : 0xFF1E293Bu) : (hov ? 0xFF283548u : 0xFF0F172Au);
       ctx.set_fill_style(BLRgba32(bgCol));
-      ctx.fill_circle(cx + 2.0, cy - 1.4, 4.3);
-      ctx.set_fill_style(BLRgba32(0xFFFDE68Au));
-      ctx.fill_circle(cx + 4.4, cy - 4.0, 1.1);
+      ctx.fill_round_rect(dmR.x, dmR.y, dmR.w, dmR.h, 5.0);
+      ctx.set_stroke_style(BLRgba32(hov ? 0xFFFBBF24u : (lightPlate ? 0xFF475569u : 0xFF64748Bu)));
+      ctx.set_stroke_width(1.0);
+      ctx.stroke_round_rect(dmR.x + 0.5, dmR.y + 0.5, dmR.w - 1.0, dmR.h - 1.0, 5.0);
+      const double cx = dmR.cx(), cy = dmR.cy();
+      if (!lightPlate) {
+        // Vector Sun icon (switch to Light aluminum faceplate)
+        ctx.set_fill_style(BLRgba32(0xFFFBBF24u));
+        ctx.fill_circle(cx, cy, 3.6);
+        ctx.set_stroke_style(BLRgba32(0xFFFDE68Au));
+        ctx.set_stroke_width(1.25);
+        for (int k = 0; k < 8; ++k) {
+          const double a = k * 0.7853981633974483;
+          ctx.stroke_line(cx + std::cos(a) * 5.2, cy + std::sin(a) * 5.2, cx + std::cos(a) * 7.2, cy + std::sin(a) * 7.2);
+        }
+      } else {
+        // Vector Crescent Moon + star icon (switch to Dark / Theme faceplate)
+        ctx.set_fill_style(BLRgba32(0xFFF8FAFCu));
+        ctx.fill_circle(cx - 0.8, cy + 0.2, 5.0);
+        ctx.set_fill_style(BLRgba32(bgCol));
+        ctx.fill_circle(cx + 2.0, cy - 1.4, 4.3);
+        ctx.set_fill_style(BLRgba32(0xFFFDE68Au));
+        ctx.fill_circle(cx + 4.4, cy - 4.0, 1.1);
+      }
     }
     registerCustomHit(dmR, "wc259.darkmode",
                       lightPlate ? tr("Switch West 259 to Dark / Theme Mode", "Przełącz West 259 na tryb ciemny / motyw")

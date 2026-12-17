@@ -94,6 +94,84 @@ void drawXd7Topology(BLContext& ctx, const ThemeEngine& themes, int algNum, cons
     return {cx0 + c * xStep, cy0 + rw * yStep};
   };
 
+  const bool isForgebitAlg = isHardpixelFontModeActive();
+  if (isForgebitAlg) {
+    const double sbh = std::max(9.0, std::floor(bh));
+    const double sbw = std::max(12.0, std::floor(bw));
+    auto ptPix = [&](int op) -> std::pair<double, double> {
+      const auto [c, rw] = alg.pos[static_cast<size_t>(op)];
+      return {snapPx(cx0 + c * xStep), snapPx(cy0 + rw * yStep)};
+    };
+    const double busY = snapPx(r.bottom() - (isMini ? 3.0 : 4.0));
+    const EnamelRamp carEnamel = makeIndustrialEnamelRamp(0xFF10B981u);
+    const EnamelRamp modEdgeEnamel = makeIndustrialEnamelRamp(0xFF5EEAD4u);
+    const EnamelRamp fbEnamel = makeIndustrialEnamelRamp(0xFFF59E0Bu);
+    const double lineT = isMini ? 1.0 : 2.0;
+    const double halfT = std::floor(lineT * 0.5);
+
+    // Carrier bus lines (crisp orthogonal integer rectangles)
+    double minCx = 1e9, maxCx = -1e9;
+    ctx.set_fill_style(col(carEnamel.base));
+    for (int c : alg.carriers) {
+      auto [px, py] = ptPix(c);
+      minCx = std::min(minCx, px);
+      maxCx = std::max(maxCx, px);
+      const double y0 = snapPx(py + sbh * 0.5);
+      ctx.fill_rect(px - halfT, y0, lineT, std::max(1.0, busY - y0 + lineT));
+    }
+    if (alg.carriers.size() > 1) {
+      ctx.fill_rect(minCx - halfT, busY, std::max(lineT, maxCx - minCx + lineT), lineT);
+    }
+
+    // Modulation edges (orthogonal pixel routing buses)
+    ctx.set_fill_style(col(modEdgeEnamel.led));
+    for (const auto& [src, dst] : alg.edges) {
+      auto [x1, y1] = ptPix(src);
+      auto [x2, y2] = ptPix(dst);
+      const double sy = snapPx(y1 + sbh * 0.5);
+      const double dy = snapPx(y2 - sbh * 0.5);
+      if (std::abs(x1 - x2) <= 1.0) {
+        ctx.fill_rect(x1 - halfT, std::min(sy, dy), lineT, std::max(1.0, std::abs(dy - sy)));
+      } else {
+        const double my = snapPx((sy + dy) * 0.5);
+        ctx.fill_rect(x1 - halfT, std::min(sy, my), lineT, std::max(1.0, std::abs(my - sy) + lineT));
+        ctx.fill_rect(std::min(x1, x2) - halfT, my - halfT, std::max(lineT, std::abs(x2 - x1) + lineT), lineT);
+        ctx.fill_rect(x2 - halfT, std::min(my, dy), lineT, std::max(1.0, std::abs(dy - my) + lineT));
+      }
+    }
+
+    // Feedback loop (amber pixel bus)
+    if (alg.fbSrc > 0) {
+      auto [x1, y1] = ptPix(alg.fbSrc);
+      auto [x2, y2] = ptPix(alg.fbDst);
+      const double sx = snapPx(x1 + sbw * 0.5);
+      const double rx = snapPx(std::max(x1, x2) + sbw * 0.5 + (isMini ? 4.0 : 6.0));
+      const double ty = snapPx(y2 - sbh * 0.5 - (isMini ? 3.0 : 4.0));
+      const double topDst = snapPx(y2 - sbh * 0.5);
+      ctx.set_fill_style(col(fbEnamel.led));
+      ctx.fill_rect(std::min(sx, rx), y1 - halfT, std::max(lineT, std::abs(rx - sx) + lineT), lineT);
+      ctx.fill_rect(rx - halfT, std::min(ty, y1), lineT, std::max(1.0, std::abs(y1 - ty) + lineT));
+      ctx.fill_rect(std::min(x2, rx) - halfT, ty - halfT, std::max(lineT, std::abs(rx - x2) + lineT), lineT);
+      ctx.fill_rect(x2 - halfT, std::min(ty, topDst), lineT, std::max(1.0, std::abs(topDst - ty)));
+    }
+
+    // 6 Hardpixel Beveled Steel/Enamel Operator Boxes
+    for (int op = 1; op <= 6; ++op) {
+      auto [px, py] = ptPix(op);
+      const bool isC = std::find(alg.carriers.begin(), alg.carriers.end(), op) != alg.carriers.end();
+      const double rx = snapPx(px - sbw * 0.5);
+      const double ry = snapPx(py - sbh * 0.5);
+      if (isC) {
+        drawHardpixelRectBevel(ctx, rx, ry, sbw, sbh, carEnamel.base, carEnamel.hi, carEnamel.dark, 0xFF07090Cu, false);
+      } else {
+        drawHardpixelRectBevel(ctx, rx, ry, sbw, sbh, 0xFF172622u, 0xFF3E6A5Cu, 0xFF0B1412u, 0xFF07090Cu, false);
+      }
+      drawHardpixelText(ctx, 8.0f, std::to_string(op), rx + sbw * 0.5, ry + sbh * 0.5, sbw - 2.0,
+                        isC ? carEnamel.inkOnBase : 0xFFEAF6F2u, 1);
+    }
+    return;
+  }
+
   // Carrier bus line (emerald)
   const double busY = r.bottom() - (isMini ? 3.0 : 4.0);
   double minCx = 1e9, maxCx = -1e9;
@@ -655,9 +733,16 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       }
       if (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate) {
         const EnamelRamp enamel = makeIndustrialEnamelRamp(ringCol);
-        ctx.blit_image(BLRect(snapPx(jx - 12.0), snapPx(cy - 12.0), 24.0, 24.0), themes_.hardpixelSprites().jackSocket());
+        // Hard 2px bottom-right bulkhead shadow + intricate 28x28 bolted steel/hex/brass jack (1:1 nearest!)
+        ctx.set_fill_style(col(0x99050709u));
+        ctx.fill_rect(snapPx(jx - 12.0), snapPx(cy - 12.0), 26.0, 26.0);
+        themes_.hardpixelSprites().blitNearest(ctx, snapPx(jx - 14.0), snapPx(cy - 14.0), 28.0, 28.0,
+                                               themes_.hardpixelSprites().jackSocket(), 60u);
+        // Active / role enamel indicator pip along top rim of flange
+        ctx.set_fill_style(col(0xFF07090Cu));
+        ctx.fill_rect(snapPx(jx - 4.0), snapPx(cy - 14.0), 8.0, 3.0);
         ctx.set_fill_style(col(active ? 0xFFFFFFFFu : enamel.led));
-        ctx.fill_rect(snapPx(jx - 2.0), snapPx(cy - 12.0), 4.0, 2.0);
+        ctx.fill_rect(snapPx(jx - 3.0), snapPx(cy - 13.0), 6.0, 2.0);
         return;
       }
       if (rt.pbrFinish == PbrFinish::TitaniumOled || rt.pbrFinish == PbrFinish::ChromaStudio) {
@@ -741,6 +826,55 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
                         });
     }
 
+    const bool isForgebitPatch = (rt.pbrFinish == PbrFinish::ForgebitHardpixel || rt.panelStyle == PanelStyle::HardpixelPlate);
+    auto drawHardpixelPatchCable = [&](double x1, double y1, double cx, double cy, double x2, double y2, uint32_t cCol, bool liveTip) {
+      constexpr int kSegs = 26;
+      std::array<double, kSegs + 1> px{};
+      std::array<double, kSegs + 1> py{};
+      for (int k = 0; k <= kSegs; ++k) {
+        const double t = static_cast<double>(k) / static_cast<double>(kSegs);
+        const double mt = 1.0 - t;
+        px[static_cast<size_t>(k)] = snapPx(mt * mt * x1 + 2.0 * mt * t * cx + t * t * x2);
+        py[static_cast<size_t>(k)] = snapPx(mt * mt * y1 + 2.0 * mt * t * cy + t * t * y2);
+      }
+      const EnamelRamp enamel = makeIndustrialEnamelRamp(cCol);
+      // 1. Hardpixel cast shadow (+2, +2)
+      for (int k = 0; k < kSegs; ++k) {
+        drawHardpixelLine(ctx, px[static_cast<size_t>(k)] + 2.0, py[static_cast<size_t>(k)] + 2.0,
+                          px[static_cast<size_t>(k + 1)] + 2.0, py[static_cast<size_t>(k + 1)] + 2.0, 0x99050709u, 4);
+      }
+      // 2. Dark rubberized cable jacket outline
+      for (int k = 0; k < kSegs; ++k) {
+        drawHardpixelLine(ctx, px[static_cast<size_t>(k)], py[static_cast<size_t>(k)],
+                          px[static_cast<size_t>(k + 1)], py[static_cast<size_t>(k + 1)], 0xFF0A0C0Fu, 5);
+      }
+      // 3. Industrial enamel cable core
+      for (int k = 0; k < kSegs; ++k) {
+        drawHardpixelLine(ctx, px[static_cast<size_t>(k)], py[static_cast<size_t>(k)],
+                          px[static_cast<size_t>(k + 1)], py[static_cast<size_t>(k + 1)], enamel.base, 3);
+      }
+      // 4. Crisp 1px upper-left pixel sheen highlight
+      for (int k = 0; k < kSegs; ++k) {
+        drawHardpixelLine(ctx, px[static_cast<size_t>(k)] - 1.0, py[static_cast<size_t>(k)] - 1.0,
+                          px[static_cast<size_t>(k + 1)] - 1.0, py[static_cast<size_t>(k + 1)] - 1.0, enamel.hi, 1);
+      }
+      // 5. Chunky beveled hardpixel 3.5mm plug barrels at connectors
+      auto drawPlug = [&](double bx, double by, bool tip) {
+        const double sz = tip ? 12.0 : 10.0;
+        const double sx = snapPx(bx - sz * 0.5);
+        const double sy = snapPx(by - sz * 0.5);
+        drawHardpixelRectBevel(ctx, sx, sy, sz, sz, enamel.base, enamel.hi, enamel.dark, 0xFF080A0Du, true);
+        ctx.set_fill_style(col(tip ? 0xFFE2E8F0u : 0xFF14181Eu));
+        ctx.fill_rect(snapPx(bx - 2.0), snapPx(by - 2.0), 4.0, 4.0);
+        if (!tip) {
+          ctx.set_fill_style(col(enamel.led));
+          ctx.fill_rect(snapPx(bx - 1.0), snapPx(by - 1.0), 2.0, 2.0);
+        }
+      };
+      drawPlug(x1, y1, false);
+      drawPlug(x2, y2, liveTip);
+    };
+
     // Hanging colored quadratic Bezier patch cables with subtle wire sway physics & specular highlight
     const auto& cables = model_.mvs20Cables();
     for (size_t idx = 0; idx < cables.size(); ++idx) {
@@ -754,6 +888,11 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
       const double cx = (x1 + x2) * 0.5 + swayX;
       const double cy = std::max(y1, y2) + 34.0 + (idx % 3) * 18.0 + swayY;
       const uint32_t cCol = kCableCols[idx % 6];
+
+      if (isForgebitPatch) {
+        drawHardpixelPatchCable(x1, y1, cx, cy, x2, y2, cCol, false);
+        continue;
+      }
 
       BLPath p;
       p.move_to(x1, y1);
@@ -794,34 +933,38 @@ void UiApp::renderMvs20Panel(BLContext& ctx, const ResolvedTheme& rt, const Rect
         const double cy = std::max(y1, y2) + sag;
         const uint32_t liveCol = kCableCols[cables.size() % 6];
 
-        BLPath liveP;
-        liveP.move_to(x1, y1);
-        liveP.quad_to(cx, cy, x2, y2);
-        ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
-        // Drop shadow
-        ctx.set_stroke_style(col(0x66000000u));
-        ctx.set_stroke_width(6.4);
-        ctx.stroke_path(liveP);
-        // Main rubber jacket
-        ctx.set_stroke_style(col(liveCol));
-        ctx.set_stroke_width(3.8);
-        ctx.stroke_path(liveP);
-        // Specular highlight
-        ctx.set_stroke_style(col(0x78FFFFFFu));
-        ctx.set_stroke_width(1.2);
-        ctx.stroke_path(liveP);
-        // Anchored source/dest plug barrel
-        ctx.set_fill_style(col(0xFF101319u));
-        ctx.fill_circle(x1, y1, 5.6);
-        ctx.set_fill_style(col(liveCol));
-        ctx.fill_circle(x1, y1, 4.0);
-        // Floating 3.5mm plug tip following cursor
-        ctx.set_fill_style(col(0xFF101319u));
-        ctx.fill_circle(x2, y2, 6.2);
-        ctx.set_fill_style(col(liveCol));
-        ctx.fill_circle(x2, y2, 4.4);
-        ctx.set_fill_style(col(0xFFE2E8F0u));
-        ctx.fill_circle(x2, y2, 2.0);
+        if (isForgebitPatch) {
+          drawHardpixelPatchCable(x1, y1, cx, cy, x2, y2, liveCol, true);
+        } else {
+          BLPath liveP;
+          liveP.move_to(x1, y1);
+          liveP.quad_to(cx, cy, x2, y2);
+          ctx.set_stroke_caps(BL_STROKE_CAP_ROUND);
+          // Drop shadow
+          ctx.set_stroke_style(col(0x66000000u));
+          ctx.set_stroke_width(6.4);
+          ctx.stroke_path(liveP);
+          // Main rubber jacket
+          ctx.set_stroke_style(col(liveCol));
+          ctx.set_stroke_width(3.8);
+          ctx.stroke_path(liveP);
+          // Specular highlight
+          ctx.set_stroke_style(col(0x78FFFFFFu));
+          ctx.set_stroke_width(1.2);
+          ctx.stroke_path(liveP);
+          // Anchored source/dest plug barrel
+          ctx.set_fill_style(col(0xFF101319u));
+          ctx.fill_circle(x1, y1, 5.6);
+          ctx.set_fill_style(col(liveCol));
+          ctx.fill_circle(x1, y1, 4.0);
+          // Floating 3.5mm plug tip following cursor
+          ctx.set_fill_style(col(0xFF101319u));
+          ctx.fill_circle(x2, y2, 6.2);
+          ctx.set_fill_style(col(liveCol));
+          ctx.fill_circle(x2, y2, 4.4);
+          ctx.set_fill_style(col(0xFFE2E8F0u));
+          ctx.fill_circle(x2, y2, 2.0);
+        }
       }
     }
 
