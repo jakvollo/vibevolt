@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "BBD Chorus Funk Organ",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "vuno106_07_bbd_chorus_funk_organ.vgpreset",
+  "params": {
+    "revision": "vuno106",
+    "range": "8",
+    "sawOn": false,
+    "pulseOn": true,
+    "subLevel": 0.75,
+    "pwmMode": "man",
+    "pwmAmt": 0.48,
+    "hpfMode": 1,
+    "cutoff": 0.48,
+    "resonance": 0.22,
+    "envAmt": 0.22,
+    "attack": 0.005,
+    "decay": 0.35,
+    "sustain": 0.78,
+    "release": 0.22,
+    "chorusMode": 2
+  }
+}

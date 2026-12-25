@@ -1,0 +1,17 @@
+{
+  "id": "shlol",
+  "name": "SH-LOL Graphite",
+  "instrumentId": "shlol",
+  "bg": "#414346",
+  "panel": "#65686a",
+  "sectionBg": "#4c4e50",
+  "header": "#171819",
+  "border": "#939597",
+  "cheek": "#343638",
+  "accent": "#f34d38",
+  "accent2": "#d6d6cb",
+  "text": "#f1f5f9",
+  "dim": "#d9dbdd",
+  "lcdBg": "#0a0c10",
+  "lcdText": "#f34d38"
+}

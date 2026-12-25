@@ -1,0 +1,35 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Silver Steps",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "v303_01_silver_steps.vgpreset",
+  "params": {
+    "wave": "saw",
+    "cutoff": 0.34,
+    "resonance": 0.72,
+    "envMod": 0.62,
+    "decay": 0.35,
+    "accent": 0.7
+  },
+  "v303Steps": [
+    76,
+    140,
+    24,
+    268,
+    12,
+    15,
+    211,
+    12,
+    76,
+    268,
+    22,
+    19,
+    143,
+    12,
+    10,
+    268
+  ]
+}

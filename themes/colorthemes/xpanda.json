@@ -1,0 +1,17 @@
+{
+  "id": "xpanda",
+  "name": "X-Panda Green Display",
+  "instrumentId": "xpanda",
+  "bg": "#0b1117",
+  "panel": "#232425",
+  "sectionBg": "#0e161d",
+  "header": "#090d12",
+  "border": "#264653",
+  "cheek": "#1c252c",
+  "accent": "#58daa4",
+  "accent2": "#ed493d",
+  "text": "#ecf6f5",
+  "dim": "#8aa3a0",
+  "lcdBg": "#061918",
+  "lcdText": "#58daa4"
+}

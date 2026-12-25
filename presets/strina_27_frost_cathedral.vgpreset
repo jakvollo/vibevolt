@@ -1,0 +1,32 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "strina",
+  "name": "Frost Cathedral",
+  "category": "Pad",
+  "author": "Factory",
+  "filename": "strina_27_frost_cathedral.vgpreset",
+  "params": {
+    "contraLevel": 0.1,
+    "celloLevel": 0.41,
+    "violaLevel": 0.48,
+    "violinLevel": 0.22,
+    "choirLevel": 0.69,
+    "choirVowel": 0.35,
+    "crescendo": 0.46,
+    "sustain": 0.61,
+    "brilliance": 0.43,
+    "ensembleMode": "classic",
+    "ensDepth": 0.54,
+    "ensRate": 0.24,
+    "stereoWidth": 0.91,
+    "masterVol": 0.656
+  },
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.83,
+    "reverbDecay": 0.65,
+    "reverbMix": 0.29
+  }
+}

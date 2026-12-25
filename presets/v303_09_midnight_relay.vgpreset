@@ -1,0 +1,137 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Midnight Relay",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "v303_09_midnight_relay.vgpreset",
+  "params": {
+    "wave": "square",
+    "bpm": 120,
+    "shuffle": 0,
+    "cutoff": 0.31,
+    "resonance": 0.57,
+    "envMod": 0.51,
+    "decay": 0.43,
+    "accent": 0.65,
+    "overdrive": 0.09,
+    "glideMs": 84,
+    "masterVol": 0.672
+  },
+  "patternSlots": [
+    {
+      "label": "A",
+      "populated": true,
+      "v303Steps": [
+        73,
+        268,
+        21,
+        137,
+        12,
+        268,
+        16,
+        268,
+        73,
+        9,
+        268,
+        19,
+        149,
+        16,
+        268,
+        12
+      ]
+    },
+    {
+      "label": "B",
+      "populated": true,
+      "v303Steps": [
+        69,
+        268,
+        17,
+        133,
+        9,
+        268,
+        12,
+        268,
+        69,
+        5,
+        268,
+        16,
+        145,
+        12,
+        268,
+        9
+      ]
+    },
+    {
+      "label": "C",
+      "populated": true,
+      "v303Steps": [
+        71,
+        268,
+        19,
+        135,
+        11,
+        268,
+        14,
+        268,
+        71,
+        268,
+        14,
+        17,
+        147,
+        14,
+        268,
+        11
+      ]
+    },
+    {
+      "label": "D",
+      "populated": true,
+      "v303Steps": [
+        68,
+        268,
+        16,
+        132,
+        8,
+        268,
+        11,
+        268,
+        80,
+        14,
+        11,
+        268,
+        72,
+        268,
+        11,
+        136
+      ]
+    }
+  ],
+  "patternChainEnabled": true,
+  "patternRepeatCounts": [
+    2,
+    2,
+    3,
+    1
+  ],
+  "v303Steps": [
+    73,
+    268,
+    21,
+    137,
+    12,
+    268,
+    16,
+    268,
+    73,
+    9,
+    268,
+    19,
+    149,
+    16,
+    268,
+    12
+  ]
+}

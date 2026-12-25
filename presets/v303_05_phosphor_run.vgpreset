@@ -1,0 +1,48 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Phosphor Run",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "v303_05_phosphor_run.vgpreset",
+  "params": {
+    "wave": "saw",
+    "bpm": 147,
+    "masterVol": 0.653,
+    "shuffle": 0.02,
+    "cutoff": 0.43,
+    "resonance": 0.89,
+    "envMod": 0.8,
+    "decay": 0.21,
+    "accent": 0.92,
+    "overdrive": 0.21,
+    "glideMs": 32
+  },
+  "v303Steps": [
+    73,
+    9,
+    144,
+    21,
+    9,
+    74,
+    9,
+    268,
+    201,
+    28,
+    21,
+    16,
+    83,
+    10,
+    140,
+    9
+  ],
+  "channelFx": {
+    "chainOrder": "eq,drive,comp,mod,delay,reverb",
+    "reverbEnabled": true,
+    "reverbModel": "spring_tank_3",
+    "reverbSize": 0.26,
+    "reverbDecay": 0.19,
+    "reverbMix": 0.1
+  }
+}

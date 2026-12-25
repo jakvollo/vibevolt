@@ -1,0 +1,93 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Bamboo Strike",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "wc259_27_bamboo_strike.vgpreset",
+  "params": {
+    "revision": "wc259_1975",
+    "waveMorph": 0.14,
+    "foldTimbre": 0.16,
+    "foldSymmetry": 0.5,
+    "subLevel": 0,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 19,
+    "modFine": 0.37,
+    "fmIndex": 0.07,
+    "amAmt": 0,
+    "modToFold": 0,
+    "lpgMode": "both",
+    "lpgSpeed": "fast",
+    "lpgOffset": 0,
+    "lpgRes": 0.62,
+    "lpgDecay": 0.24,
+    "strikeAmt": 1,
+    "f1Attack": 0,
+    "f1Decay": 0.2,
+    "f1Curve": 0.5,
+    "f1Loop": false,
+    "f2Attack": 0,
+    "f2Decay": 0.05,
+    "f2Loop": false,
+    "f2ToFold": 0.12,
+    "f2ToFm": 0.55,
+    "f2ToPitch": 0.14,
+    "rndRate": 0.5,
+    "rndSmooth": 0.4,
+    "rndToFold": 0.08,
+    "rndToPitch": 0,
+    "polyMode": "poly",
+    "glide": 0,
+    "masterVol": 0.733
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "channelFx": {
+    "reverbEnabled": true,
+    "reverbModel": "hall_224",
+    "reverbMix": 0.18,
+    "reverbDecay": 0.4
+  },
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "wc259.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "macro1",
+      "target": "wc259.foldTimbre",
+      "min": 0,
+      "max": 0.66,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "wc259.fmIndex",
+      "min": 0,
+      "max": 0.42,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "wc259.foldTimbre",
+      "min": 0.16,
+      "max": 0.51,
+      "depth": 1
+    }
+  ]
+}

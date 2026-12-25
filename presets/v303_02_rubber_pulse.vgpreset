@@ -1,0 +1,36 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Rubber Pulse",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "v303_02_rubber_pulse.vgpreset",
+  "params": {
+    "wave": "square",
+    "cutoff": 0.21,
+    "resonance": 0.53,
+    "envMod": 0.49,
+    "decay": 0.22,
+    "accent": 0.86,
+    "shuffle": 0.13
+  },
+  "v303Steps": [
+    76,
+    268,
+    12,
+    143,
+    19,
+    268,
+    88,
+    268,
+    12,
+    134,
+    12,
+    268,
+    79,
+    22,
+    268,
+    19
+  ]
+}

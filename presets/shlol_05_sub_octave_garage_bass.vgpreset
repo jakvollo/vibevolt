@@ -1,0 +1,24 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Sub-Octave Garage Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "shlol_05_sub_octave_garage_bass.vgpreset",
+  "params": {
+    "revision": "stock_gray",
+    "range": "16",
+    "sawLevel": 0.2,
+    "pulseLevel": 0.7,
+    "subLevel": 0.95,
+    "subMode": "1oct",
+    "cutoff": 0.2,
+    "resonance": 0.28,
+    "envAmt": 0.55,
+    "attack": 0,
+    "decay": 0.26,
+    "sustain": 0.22,
+    "release": 0.16
+  }
+}

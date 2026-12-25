@@ -1,0 +1,28 @@
+{
+  "id": "theme-a-hardware",
+  "code": "A",
+  "name": "Theme A: Tonal Matte Studio",
+  "description": "Matte studio interface with crisp sans-serif typography, smooth anodized 270 deg knobs, and calm panel depth.",
+  "layout": {
+    "showTopVisualizers": false,
+    "showSideCheeks": true,
+    "pixelArtFrame": false
+  },
+  "knob": {
+    "geometry": "skirted-cap-3d",
+    "tickStyle": "dots-11",
+    "valueDisplay": "tucked-pill",
+    "capFinish": "metallic-silver"
+  },
+  "controls": {
+    "switchStyle": "rocker-3d",
+    "faderStyle": "sculpted-cap"
+  },
+  "typography": {
+    "style": "crisp-studio-sans",
+    "pixelGrid": false,
+    "scaleX": 1.0,
+    "scaleY": 1.0,
+    "spacingPx": 0.5
+  }
+}

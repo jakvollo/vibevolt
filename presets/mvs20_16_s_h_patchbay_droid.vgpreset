@@ -1,0 +1,41 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "S&H Patchbay Droid",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "mvs20_16_s_h_patchbay_droid.vgpreset",
+  "params": {
+    "revision": "rev1_v35",
+    "vco1Wave": 1,
+    "vco1Scale": "8",
+    "vco2Wave": 3,
+    "vco2Scale": "4",
+    "vco2Pitch": 7,
+    "vco1Level": 0.8,
+    "vco2Level": 0.65,
+    "hpfCutoff": 0.32,
+    "hpfPeak": 0.62,
+    "lpfCutoff": 0.46,
+    "lpfPeak": 0.82,
+    "mgRate": 0.72,
+    "mgFilterAmt": 0.42,
+    "eg2FilterAmt": 0.55,
+    "modAmt": 1,
+    "eg2Attack": 0.01,
+    "eg2Decay": 0.36,
+    "eg2Sustain": 0.25,
+    "eg2Release": 0.32
+  },
+  "mvs20Cables": [
+    {
+      "from": "mg_sq",
+      "to": "vco2_freq"
+    },
+    {
+      "from": "noise",
+      "to": "hpf_cut"
+    }
+  ]
+}

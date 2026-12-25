@@ -1,0 +1,121 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "shlol",
+  "name": "Cyber Bassline 4-Bar",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "shlol_30_cyber_bassline_4_bar.vgpreset",
+  "params": {
+    "revision": "nova_mod",
+    "bpm": 130,
+    "portamento": 0.14,
+    "sawLevel": 0.85,
+    "pulseLevel": 0,
+    "subLevel": 0.52,
+    "cutoff": 0.38,
+    "resonance": 0.62,
+    "envAmt": 0.58,
+    "decay": 0.26,
+    "sustain": 0.08,
+    "release": 0.14,
+    "masterVol": 0.675
+  },
+  "patternSlots": [
+    {
+      "label": "A",
+      "populated": true,
+      "shlolNotes": [
+        36,
+        -1,
+        0,
+        48,
+        0,
+        36,
+        43,
+        0,
+        0,
+        36,
+        0,
+        39,
+        -1,
+        0,
+        43,
+        0
+      ]
+    },
+    {
+      "label": "B",
+      "populated": true,
+      "shlolNotes": [
+        36,
+        -1,
+        0,
+        48,
+        0,
+        36,
+        43,
+        0,
+        0,
+        36,
+        0,
+        39,
+        0,
+        46,
+        43,
+        0
+      ]
+    },
+    {
+      "label": "C",
+      "populated": true,
+      "shlolNotes": [
+        41,
+        -1,
+        0,
+        53,
+        0,
+        41,
+        48,
+        0,
+        0,
+        41,
+        0,
+        44,
+        -1,
+        0,
+        48,
+        0
+      ]
+    },
+    {
+      "label": "D",
+      "populated": true,
+      "shlolNotes": [
+        43,
+        -1,
+        0,
+        55,
+        0,
+        43,
+        50,
+        0,
+        0,
+        43,
+        0,
+        46,
+        -1,
+        0,
+        0,
+        35
+      ]
+    }
+  ],
+  "patternChainEnabled": true,
+  "patternRepeatCounts": [
+    1,
+    1,
+    1,
+    1
+  ]
+}

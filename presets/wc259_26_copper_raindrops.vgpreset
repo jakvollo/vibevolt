@@ -1,0 +1,31 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Copper Raindrops",
+  "category": "SFX & Perc",
+  "author": "Factory",
+  "filename": "wc259_26_copper_raindrops.vgpreset",
+  "params": {
+    "waveMorph": 0.21,
+    "foldTimbre": 0.25,
+    "foldSymmetry": 0.46,
+    "modMode": "track",
+    "modWave": "sine",
+    "fmIndex": 0.13,
+    "lpgMode": "both",
+    "lpgSpeed": "med",
+    "lpgDecay": 0.28,
+    "strikeAmt": 0.81,
+    "f1Attack": 0.002,
+    "f1Decay": 0.31,
+    "f2Attack": 0.003,
+    "f2Decay": 0.14,
+    "f2ToFold": 0.61,
+    "f2ToFm": 0.27,
+    "rndToFold": 0.08,
+    "rndToPitch": 0,
+    "polyMode": "poly",
+    "masterVol": 0.651
+  }
+}

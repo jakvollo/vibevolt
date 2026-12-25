@@ -1,0 +1,86 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Hollow Solo",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "carp2600_31_hollow_solo.vgpreset",
+  "params": {
+    "revision": "rev1_4012",
+    "vco1Coarse": 0,
+    "vco1Fine": 0,
+    "vco1Wave": 0,
+    "vco1LfMode": false,
+    "vco2Coarse": 0,
+    "vco2Fine": 0.08,
+    "vco2Pw": 0.3,
+    "vco2FmAmt": 0,
+    "vco2Wave": 2,
+    "vco2Sync": false,
+    "vco3Coarse": -12,
+    "vco3Fine": -0.05,
+    "vco3Wave": 0,
+    "vco3LfMode": false,
+    "shRate": 0.4,
+    "shVcoMod": 0,
+    "shFilterMod": 0,
+    "noiseColor": "white",
+    "vco1Level": 0.4,
+    "vco2Level": 0.7,
+    "vco3Level": 0.4,
+    "ringModLevel": 0,
+    "noiseLevel": 0,
+    "cutoff": 0.52,
+    "resonance": 0.3,
+    "vcfAdsrAmt": 0.45,
+    "vcfVco2Fm": 0,
+    "kbdTrack": 0.5,
+    "adsrAttack": 0.05,
+    "adsrDecay": 0.4,
+    "adsrSustain": 0.75,
+    "adsrRelease": 0.3,
+    "arAttack": 0.01,
+    "arRelease": 0.3,
+    "vcaSource": "adsr",
+    "portamento": 0.14,
+    "springMix": 0.18,
+    "masterVol": 0.667,
+    "vcfDirect": 0,
+    "shSync": false
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "carp2600.cutoff",
+      "min": 0.22000000000000003,
+      "max": 0.97,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "carp2600.resonance",
+      "min": 0.05,
+      "max": 0.85,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "carp2600.cutoff",
+      "min": 0.52,
+      "max": 0.87,
+      "depth": 1
+    }
+  ]
+}

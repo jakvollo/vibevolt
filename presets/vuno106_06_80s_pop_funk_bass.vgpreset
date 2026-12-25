@@ -1,0 +1,27 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "80s Pop Funk Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "vuno106_06_80s_pop_funk_bass.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "16",
+    "sawOn": true,
+    "pulseOn": true,
+    "subLevel": 0.82,
+    "pwmMode": "man",
+    "pwmAmt": 0.35,
+    "hpfMode": 0,
+    "cutoff": 0.28,
+    "resonance": 0.48,
+    "envAmt": 0.78,
+    "attack": 0,
+    "decay": 0.22,
+    "sustain": 0.1,
+    "release": 0.14,
+    "chorusMode": 1
+  }
+}

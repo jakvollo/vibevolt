@@ -1,0 +1,17 @@
+{
+  "id": "wc259",
+  "name": "West 259 Aluminum",
+  "instrumentId": "wc259",
+  "bg": "#414346",
+  "panel": "#737986",
+  "sectionBg": "#484b50",
+  "header": "#171819",
+  "border": "#939597",
+  "cheek": "#343638",
+  "accent": "#5baaff",
+  "accent2": "#f33639",
+  "text": "#F1F5F9",
+  "dim": "#d9dbdd",
+  "lcdBg": "#0C1119",
+  "lcdText": "#5baaff"
+}

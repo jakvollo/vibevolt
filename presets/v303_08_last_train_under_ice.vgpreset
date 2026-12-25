@@ -1,0 +1,82 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Last Train Under Ice",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "v303_08_last_train_under_ice.vgpreset",
+  "params": {
+    "wave": "saw",
+    "bpm": 84,
+    "masterVol": 0.747,
+    "shuffle": 0.06,
+    "cutoff": 0.27,
+    "resonance": 0.82,
+    "envMod": 0.54,
+    "decay": 0.93,
+    "accent": 0.63,
+    "overdrive": 0.08,
+    "glideMs": 180
+  },
+  "patternSlots": [
+    {
+      "populated": true,
+      "label": "A",
+      "v303Steps": [
+        208,
+        151,
+        156,
+        26,
+        268,
+        268,
+        19,
+        268,
+        204,
+        147,
+        23,
+        268,
+        18,
+        268,
+        203,
+        142
+      ]
+    }
+  ],
+  "patternChainEnabled": false,
+  "v303Steps": [
+    208,
+    151,
+    156,
+    26,
+    268,
+    268,
+    19,
+    268,
+    204,
+    147,
+    23,
+    268,
+    18,
+    268,
+    203,
+    142
+  ],
+  "channelFx": {
+    "chainOrder": "drive,eq,delay,mod,reverb,comp",
+    "delayEnabled": true,
+    "delayModel": "space_vibe_201",
+    "delayLink": true,
+    "delayTimeLSync": false,
+    "delayTimeRSync": false,
+    "delayTimeL": 0.535714,
+    "delayTimeR": 0.535714,
+    "delayFeedback": 0.35,
+    "delayMix": 0.18,
+    "reverbEnabled": true,
+    "reverbModel": "ambient_space",
+    "reverbSize": 0.79,
+    "reverbDecay": 0.61,
+    "reverbMix": 0.27
+  }
+}

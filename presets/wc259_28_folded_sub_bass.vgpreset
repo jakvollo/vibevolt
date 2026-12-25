@@ -1,0 +1,80 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Folded Sub Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "wc259_28_folded_sub_bass.vgpreset",
+  "params": {
+    "revision": "wc259_1975",
+    "waveMorph": 0.3,
+    "foldTimbre": 0.28,
+    "foldSymmetry": 0.5,
+    "subLevel": 0.7,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 0,
+    "modFine": 0,
+    "fmIndex": 0.1,
+    "amAmt": 0,
+    "modToFold": 0,
+    "lpgMode": "both",
+    "lpgSpeed": "med",
+    "lpgOffset": 0.05,
+    "lpgRes": 0.2,
+    "lpgDecay": 0.4,
+    "strikeAmt": 0.6,
+    "f1Attack": 0.01,
+    "f1Decay": 0.45,
+    "f1Curve": 0.5,
+    "f1Loop": false,
+    "f2Attack": 0.05,
+    "f2Decay": 0.5,
+    "f2Loop": false,
+    "f2ToFold": 0.2,
+    "f2ToFm": 0,
+    "f2ToPitch": 0,
+    "rndRate": 0.3,
+    "rndSmooth": 0.4,
+    "rndToFold": 0,
+    "rndToPitch": 0,
+    "polyMode": "mono",
+    "glide": 0.08,
+    "masterVol": 0.683
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "wc259.foldTimbre",
+      "min": 0.030000000000000027,
+      "max": 0.78,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "wc259.fmIndex",
+      "min": 0,
+      "max": 0.44999999999999996,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "wc259.foldTimbre",
+      "min": 0.28,
+      "max": 0.63,
+      "depth": 1
+    }
+  ]
+}

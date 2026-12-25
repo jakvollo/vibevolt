@@ -1,0 +1,36 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Live Wire",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "v303_03_live_wire.vgpreset",
+  "params": {
+    "wave": "saw",
+    "cutoff": 0.4,
+    "resonance": 0.94,
+    "envMod": 0.76,
+    "decay": 0.55,
+    "accent": 0.93,
+    "overdrive": 0.63
+  },
+  "v303Steps": [
+    204,
+    24,
+    268,
+    19,
+    12,
+    76,
+    150,
+    24,
+    268,
+    12,
+    143,
+    22,
+    19,
+    268,
+    88,
+    140
+  ]
+}

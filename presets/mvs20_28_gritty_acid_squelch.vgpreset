@@ -1,0 +1,26 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "mvs20",
+  "name": "Gritty Acid Squelch",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "mvs20_28_gritty_acid_squelch.vgpreset",
+  "params": {
+    "vco1Wave": "saw",
+    "vco2Wave": "square",
+    "vco2Pitch": 0,
+    "vco1Level": 0.9,
+    "vco2Level": 0.65,
+    "hpfCutoff": 0.18,
+    "hpfPeak": 0.22,
+    "lpfCutoff": 0.34,
+    "lpfPeak": 0.62,
+    "eg2Rev": 0.68,
+    "attack": 0.002,
+    "decay": 0.26,
+    "sustain": 0.16,
+    "release": 0.14,
+    "masterVol": 0.675
+  }
+}

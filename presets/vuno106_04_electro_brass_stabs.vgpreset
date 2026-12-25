@@ -1,0 +1,25 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vuno106",
+  "name": "Electro Brass Stabs",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "vuno106_04_electro_brass_stabs.vgpreset",
+  "params": {
+    "revision": "vuno60",
+    "range": "8",
+    "sawOn": true,
+    "pulseOn": false,
+    "subLevel": 0.55,
+    "hpfMode": 1,
+    "cutoff": 0.32,
+    "resonance": 0.42,
+    "envAmt": 0.68,
+    "attack": 0.02,
+    "decay": 0.32,
+    "sustain": 0.45,
+    "release": 0.25,
+    "chorusMode": 1
+  }
+}

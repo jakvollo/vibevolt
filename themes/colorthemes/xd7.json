@@ -1,0 +1,17 @@
+{
+  "id": "xd7",
+  "name": "Yahaha XD7 Brown Umber & Teal",
+  "instrumentId": "xd7",
+  "bg": "#141210",
+  "panel": "#1e1a17",
+  "sectionBg": "#171412",
+  "header": "#0f0d0b",
+  "border": "#3b342d",
+  "cheek": "#2a231e",
+  "accent": "#2ec4b6",
+  "accent2": "#84cc16",
+  "text": "#f1ede8",
+  "dim": "#9b9186",
+  "lcdBg": "#061510",
+  "lcdText": "#4ade80"
+}

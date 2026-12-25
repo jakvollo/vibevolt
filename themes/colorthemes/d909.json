@@ -1,0 +1,17 @@
+{
+  "id": "d909",
+  "name": "9009 Silver and Orange",
+  "instrumentId": "d909",
+  "bg": "#414346",
+  "panel": "#777776",
+  "sectionBg": "#484b50",
+  "header": "#171819",
+  "border": "#939597",
+  "cheek": "#343638",
+  "accent": "#ff6826",
+  "accent2": "#ebe7dd",
+  "text": "#f1f5f9",
+  "dim": "#d9dbdd",
+  "lcdBg": "#0c0908",
+  "lcdText": "#ff6826"
+}

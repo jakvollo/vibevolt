@@ -1,0 +1,17 @@
+{
+  "id": "v303",
+  "name": "3003 Satin Silver",
+  "instrumentId": "v303",
+  "bg": "#717574",
+  "panel": "#bcbdb9",
+  "sectionBg": "#c9cbc8",
+  "header": "#171819",
+  "border": "#939597",
+  "cheek": "#343638",
+  "accent": "#e04426",
+  "accent2": "#eee8de",
+  "text": "#f1f5f9",
+  "dim": "#d9dbdd",
+  "lcdBg": "#0a0c10",
+  "lcdText": "#e04426"
+}

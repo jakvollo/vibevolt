@@ -1,0 +1,85 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "wc259",
+  "name": "Molten Fold Lead",
+  "category": "Lead",
+  "author": "Factory",
+  "filename": "wc259_31_molten_fold_lead.vgpreset",
+  "params": {
+    "revision": "wc259_hot",
+    "waveMorph": 0.3,
+    "foldTimbre": 0.62,
+    "foldSymmetry": 0.62,
+    "subLevel": 0,
+    "modMode": "track",
+    "modWave": "sine",
+    "modCoarse": 12,
+    "modFine": 0,
+    "fmIndex": 0.1,
+    "amAmt": 0,
+    "modToFold": 0.25,
+    "lpgMode": "vca",
+    "lpgSpeed": "med",
+    "lpgOffset": 0.05,
+    "lpgRes": 0.2,
+    "lpgDecay": 0.45,
+    "strikeAmt": 0.6,
+    "f1Attack": 0.04,
+    "f1Decay": 0.8,
+    "f1Curve": 0.5,
+    "f1Loop": false,
+    "f2Attack": 0.05,
+    "f2Decay": 0.5,
+    "f2Loop": false,
+    "f2ToFold": 0.2,
+    "f2ToFm": 0,
+    "f2ToPitch": 0,
+    "rndRate": 0.3,
+    "rndSmooth": 0.4,
+    "rndToFold": 0,
+    "rndToPitch": 0,
+    "polyMode": "mono",
+    "glide": 0.14,
+    "masterVol": 0.683
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "channelFx": {
+    "delayEnabled": true,
+    "delayMix": 0.22,
+    "delayFeedback": 0.38
+  },
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "wc259.foldTimbre",
+      "min": 0.37,
+      "max": 1,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "wc259.fmIndex",
+      "min": 0,
+      "max": 0.44999999999999996,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "wc259.foldTimbre",
+      "min": 0.62,
+      "max": 0.97,
+      "depth": 1
+    }
+  ]
+}

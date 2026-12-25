@@ -1,0 +1,31 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "ovxa",
+  "name": "Silk Brass Ensemble",
+  "category": "Brass & Poly",
+  "author": "Factory",
+  "filename": "ovxa_28_silk_brass_ensemble.vgpreset",
+  "params": {
+    "polyMode": "poly",
+    "osc1Saw": true,
+    "osc1Pulse": false,
+    "osc2Saw": true,
+    "osc2Pulse": false,
+    "osc2Detune": 0.24,
+    "oscMix": 0.5,
+    "filterSlope": "12dB",
+    "cutoff": 0.46,
+    "resonance": 0.16,
+    "fltEnvAmt": 0.58,
+    "fltAttack": 0.06,
+    "fltDecay": 0.48,
+    "fltSustain": 0.42,
+    "fltRelease": 0.32,
+    "ampAttack": 0.04,
+    "ampDecay": 0.45,
+    "ampSustain": 0.72,
+    "ampRelease": 0.36,
+    "masterVol": 0.675
+  }
+}

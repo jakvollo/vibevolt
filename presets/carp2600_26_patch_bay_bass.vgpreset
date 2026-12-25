@@ -1,0 +1,86 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Patch Bay Bass",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "carp2600_26_patch_bay_bass.vgpreset",
+  "params": {
+    "revision": "rev1_4012",
+    "vco1Coarse": -12,
+    "vco1Fine": 0,
+    "vco1Wave": 0,
+    "vco1LfMode": false,
+    "vco2Coarse": -12,
+    "vco2Fine": 0.08,
+    "vco2Pw": 0.5,
+    "vco2FmAmt": 0,
+    "vco2Wave": 0,
+    "vco2Sync": false,
+    "vco3Coarse": -24,
+    "vco3Fine": -0.05,
+    "vco3Wave": 0,
+    "vco3LfMode": false,
+    "shRate": 0.4,
+    "shVcoMod": 0,
+    "shFilterMod": 0,
+    "noiseColor": "white",
+    "vco1Level": 0.7,
+    "vco2Level": 0.55,
+    "vco3Level": 0.4,
+    "ringModLevel": 0,
+    "noiseLevel": 0,
+    "cutoff": 0.3,
+    "resonance": 0.35,
+    "vcfAdsrAmt": 0.6,
+    "vcfVco2Fm": 0,
+    "kbdTrack": 0.5,
+    "adsrAttack": 0.01,
+    "adsrDecay": 0.28,
+    "adsrSustain": 0.2,
+    "adsrRelease": 0.12,
+    "arAttack": 0.01,
+    "arRelease": 0.3,
+    "vcaSource": "adsr",
+    "portamento": 0,
+    "springMix": 0.03,
+    "masterVol": 0.667,
+    "vcfDirect": 0,
+    "shSync": false
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "carp2600.cutoff",
+      "min": 0,
+      "max": 0.75,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "carp2600.resonance",
+      "min": 0.05,
+      "max": 0.85,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "carp2600.cutoff",
+      "min": 0.3,
+      "max": 0.6499999999999999,
+      "depth": 1
+    }
+  ]
+}

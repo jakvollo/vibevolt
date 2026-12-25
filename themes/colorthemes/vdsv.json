@@ -1,0 +1,17 @@
+{
+  "id": "vdsv",
+  "name": "HEX-V Graphite and Red",
+  "instrumentId": "vdsv",
+  "bg": "#0f0e13",
+  "panel": "#26292c",
+  "sectionBg": "#14121b",
+  "header": "#09080c",
+  "border": "#4a3f5c",
+  "cheek": "#2b2233",
+  "accent": "#f64b3a",
+  "accent2": "#e7e5df",
+  "text": "#f8f7fb",
+  "dim": "#a19bb0",
+  "lcdBg": "#120914",
+  "lcdText": "#f64b3a"
+}

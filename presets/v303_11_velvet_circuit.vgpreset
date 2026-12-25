@@ -1,0 +1,137 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Velvet Circuit",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "v303_11_velvet_circuit.vgpreset",
+  "params": {
+    "bpm": 112,
+    "shuffle": 0,
+    "wave": "square",
+    "cutoff": 0.35,
+    "resonance": 0.38,
+    "envMod": 0.48,
+    "decay": 0.29,
+    "accent": 0.74,
+    "overdrive": 0.11,
+    "glideMs": 69,
+    "masterVol": 0.64
+  },
+  "patternSlots": [
+    {
+      "label": "A",
+      "populated": true,
+      "v303Steps": [
+        77,
+        268,
+        25,
+        13,
+        268,
+        16,
+        148,
+        23,
+        13,
+        268,
+        268,
+        25,
+        268,
+        20,
+        16,
+        268
+      ]
+    },
+    {
+      "label": "B",
+      "populated": true,
+      "v303Steps": [
+        70,
+        268,
+        18,
+        6,
+        268,
+        10,
+        13,
+        268,
+        82,
+        268,
+        22,
+        18,
+        268,
+        16,
+        141,
+        10
+      ]
+    },
+    {
+      "label": "C",
+      "populated": true,
+      "v303Steps": [
+        73,
+        268,
+        21,
+        268,
+        9,
+        13,
+        16,
+        268,
+        85,
+        268,
+        268,
+        16,
+        268,
+        13,
+        9,
+        10
+      ]
+    },
+    {
+      "label": "D",
+      "populated": true,
+      "v303Steps": [
+        75,
+        268,
+        23,
+        11,
+        268,
+        15,
+        146,
+        21,
+        75,
+        268,
+        18,
+        268,
+        23,
+        18,
+        268,
+        140
+      ]
+    }
+  ],
+  "patternChainEnabled": true,
+  "patternRepeatCounts": [
+    3,
+    1,
+    2,
+    2
+  ],
+  "v303Steps": [
+    77,
+    268,
+    25,
+    13,
+    268,
+    16,
+    148,
+    23,
+    13,
+    268,
+    268,
+    25,
+    268,
+    20,
+    16,
+    268
+  ]
+}

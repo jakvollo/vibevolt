@@ -1,0 +1,93 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "carp2600",
+  "name": "Ring Anvil",
+  "category": "Keys & Bells",
+  "author": "Factory",
+  "filename": "carp2600_29_ring_anvil.vgpreset",
+  "params": {
+    "revision": "rev1_4012",
+    "vco1Coarse": 0,
+    "vco1Fine": 0,
+    "vco1Wave": 0,
+    "vco1LfMode": false,
+    "vco2Coarse": 19,
+    "vco2Fine": 0.08,
+    "vco2Pw": 0.5,
+    "vco2FmAmt": 0,
+    "vco2Wave": 0,
+    "vco2Sync": false,
+    "vco3Coarse": -12,
+    "vco3Fine": -0.05,
+    "vco3Wave": 0,
+    "vco3LfMode": false,
+    "shRate": 0.4,
+    "shVcoMod": 0,
+    "shFilterMod": 0,
+    "noiseColor": "white",
+    "vco1Level": 0,
+    "vco2Level": 0,
+    "vco3Level": 0,
+    "ringModLevel": 0.85,
+    "noiseLevel": 0,
+    "cutoff": 0.72,
+    "resonance": 0.3,
+    "vcfAdsrAmt": 0.45,
+    "vcfVco2Fm": 0,
+    "kbdTrack": 0.5,
+    "adsrAttack": 0.01,
+    "adsrDecay": 0.6,
+    "adsrSustain": 0,
+    "adsrRelease": 0.55,
+    "arAttack": 0.01,
+    "arRelease": 0.3,
+    "vcaSource": "adsr",
+    "portamento": 0,
+    "springMix": 0.32,
+    "masterVol": 0.667,
+    "vcfDirect": 0,
+    "shSync": false
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "velocity",
+      "target": "carp2600.voiceAmp",
+      "min": 0.08,
+      "max": 1,
+      "depth": 1
+    },
+    {
+      "source": "macro1",
+      "target": "carp2600.cutoff",
+      "min": 0.42,
+      "max": 1,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "carp2600.resonance",
+      "min": 0.05,
+      "max": 0.85,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "carp2600.cutoff",
+      "min": 0.72,
+      "max": 1,
+      "depth": 1
+    }
+  ]
+}

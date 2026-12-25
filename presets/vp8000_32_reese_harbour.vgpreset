@@ -1,0 +1,93 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "vp8000",
+  "name": "Reese Harbour",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "vp8000_32_reese_harbour.vgpreset",
+  "params": {
+    "revision": "vp8000_1997",
+    "oscBalance": 0.5,
+    "xmod": 0,
+    "pitchEnvDepth": 0,
+    "pitchEnvDecay": 0.3,
+    "osc1Wave": "saw",
+    "osc1Ctrl1": 0.5,
+    "osc1Ctrl2": 0.6,
+    "osc2Wave": "saw",
+    "osc2Range": -12,
+    "osc2Fine": 0.28,
+    "osc2Pw": 0.5,
+    "osc2Sync": false,
+    "ringMod": false,
+    "lfo1Rate": 0.35,
+    "lfo1Shape": "tri",
+    "lfo1PitchAmt": 0,
+    "lfo2Rate": 0.25,
+    "lfo2CtrlAmt": 0,
+    "filterType": "lpf",
+    "slope24": true,
+    "cutoff": 0.34,
+    "resonance": 0.15,
+    "fltEnvAmt": 0.25,
+    "keyFollow": 0.4,
+    "fltLfoAmt": 0,
+    "fltAttack": 0.01,
+    "fltDecay": 0.45,
+    "fltSustain": 0.55,
+    "fltRelease": 0.35,
+    "ampAttack": 0.01,
+    "ampDecay": 0.45,
+    "ampSustain": 0.85,
+    "ampRelease": 0.15,
+    "unison": false,
+    "unisonMode": "poly",
+    "unisonDetune": 0.25,
+    "portamento": 0,
+    "toneBass": 0.62,
+    "toneTreble": 0.5,
+    "chorusMix": 0.1,
+    "delayTime": 0.4,
+    "delayFeedback": 0.3,
+    "delayMix": 0,
+    "masterVol": 0.68,
+    "lfo1Sync": false,
+    "lfo2Sync": false,
+    "delaySync": true
+  },
+  "macros": [
+    {
+      "id": 1,
+      "name": "CHARACTER",
+      "value": 0.5,
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "modRoutes": [
+    {
+      "source": "macro1",
+      "target": "vp8000.cutoff",
+      "min": 0,
+      "max": 0.69,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "macro1",
+      "target": "vp8000.osc1Ctrl1",
+      "min": 0.15,
+      "max": 0.95,
+      "depth": 1,
+      "bipolar": true
+    },
+    {
+      "source": "modWheel",
+      "target": "vp8000.cutoff",
+      "min": 0.34,
+      "max": 0.64,
+      "depth": 1
+    }
+  ]
+}

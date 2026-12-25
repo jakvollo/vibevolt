@@ -1,0 +1,48 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Pocket Change",
+  "category": "Bass",
+  "author": "Factory",
+  "filename": "v303_07_pocket_change.vgpreset",
+  "params": {
+    "wave": "saw",
+    "bpm": 108,
+    "masterVol": 0.725,
+    "shuffle": 0.31,
+    "cutoff": 0.3,
+    "resonance": 0.47,
+    "envMod": 0.65,
+    "decay": 0.09,
+    "accent": 0.88,
+    "overdrive": 0.12,
+    "midiGlide": false
+  },
+  "v303Steps": [
+    71,
+    268,
+    19,
+    7,
+    268,
+    138,
+    12,
+    268,
+    7,
+    83,
+    268,
+    14,
+    268,
+    10,
+    69,
+    268
+  ],
+  "channelFx": {
+    "chainOrder": "drive,eq,comp,mod,delay,reverb",
+    "reverbEnabled": true,
+    "reverbModel": "vrs_room",
+    "reverbSize": 0.2,
+    "reverbDecay": 0.14,
+    "reverbMix": 0.07
+  }
+}

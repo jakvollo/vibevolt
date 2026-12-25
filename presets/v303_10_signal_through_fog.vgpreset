@@ -1,0 +1,137 @@
+{
+  "format": "vibevolt-preset",
+  "version": 1,
+  "instrument": "v303",
+  "name": "Signal Through Fog",
+  "category": "Arp & Seq",
+  "author": "Factory",
+  "filename": "v303_10_signal_through_fog.vgpreset",
+  "params": {
+    "bpm": 96,
+    "shuffle": 0,
+    "wave": "saw",
+    "cutoff": 0.21,
+    "resonance": 0.53,
+    "envMod": 0.46,
+    "decay": 0.76,
+    "accent": 0.56,
+    "overdrive": 0.045,
+    "glideMs": 150,
+    "masterVol": 0.685
+  },
+  "patternSlots": [
+    {
+      "label": "A",
+      "populated": true,
+      "v303Steps": [
+        78,
+        142,
+        21,
+        268,
+        26,
+        268,
+        21,
+        268,
+        78,
+        268,
+        268,
+        17,
+        149,
+        24,
+        268,
+        21
+      ]
+    },
+    {
+      "label": "B",
+      "populated": true,
+      "v303Steps": [
+        74,
+        268,
+        17,
+        268,
+        150,
+        21,
+        268,
+        17,
+        74,
+        268,
+        14,
+        268,
+        17,
+        268,
+        150,
+        21
+      ]
+    },
+    {
+      "label": "C",
+      "populated": true,
+      "v303Steps": [
+        69,
+        268,
+        17,
+        268,
+        12,
+        268,
+        145,
+        21,
+        69,
+        268,
+        12,
+        17,
+        21,
+        268,
+        24,
+        268
+      ]
+    },
+    {
+      "label": "D",
+      "populated": true,
+      "v303Steps": [
+        73,
+        268,
+        16,
+        268,
+        149,
+        25,
+        268,
+        21,
+        73,
+        268,
+        16,
+        268,
+        13,
+        268,
+        268,
+        141
+      ]
+    }
+  ],
+  "patternChainEnabled": true,
+  "patternRepeatCounts": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "v303Steps": [
+    78,
+    142,
+    21,
+    268,
+    26,
+    268,
+    21,
+    268,
+    78,
+    268,
+    268,
+    17,
+    149,
+    24,
+    268,
+    21
+  ]
+}
